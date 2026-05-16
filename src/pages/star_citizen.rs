@@ -1,0 +1,693 @@
+//! Star Citizen control pages — the Rust port of `mfd_pages/star_citizen/`.
+//!
+//! Each page is a static grid of vJoy buttons (todo-01) plus `PageSelect`
+//! navigation. Pressing a vJoy button drives the matching `VBUTTON_*` virtual
+//! joystick button, which the Star Citizen keybind profile maps to a game
+//! action.
+//!
+//! The ore-price table on the UTIL page is deferred to todo-09; the commodity
+//! pages are todo-10. The UTIL page's GAIN up/down are already bound to the
+//! (todo-09) table scroll actions here, so they light up for free once the
+//! table lands.
+
+use std::cmp::Reverse;
+use std::collections::HashMap;
+
+use bevy::prelude::*;
+
+use crate::buttons::{ButtonAction, ButtonKind, CycleState, CycleValue};
+use crate::pages::{Page, PageId, PageRegistry};
+use crate::settings::ColorClass;
+use crate::table::{Cell, Table};
+use crate::uex::{AggMode, CommodityFilter, TerminalCommodity, UexData};
+
+// vJoy button ids — mirrors `star_citizen/const.py`. Values 32..=100; passed
+// straight to `VJoyOutput::set_button`.
+pub const VBUTTON_TOGGLE_LANDING_GEAR: u32 = 32;
+pub const VBUTTON_TOGGLE_WING_CONFIG: u32 = 33;
+pub const VBUTTON_TOGGLE_REQ_LANDING: u32 = 34;
+pub const VBUTTON_FLIGHT_READY: u32 = 35;
+pub const VBUTTON_PIP_COMBO: u32 = 36;
+pub const VBUTTON_PIP_PRECISION: u32 = 37;
+pub const VBUTTON_TOGGLE_HEADLIGHTS: u32 = 39;
+pub const VBUTTON_MAP: u32 = 40;
+pub const VBUTTON_TOGGLE_VTOL: u32 = 41;
+pub const VBUTTON_OPEN_DOORS: u32 = 42;
+pub const VBUTTON_CLOSE_DOORS: u32 = 43;
+pub const VBUTTON_LOCK: u32 = 44;
+pub const VBUTTON_UNLOCK: u32 = 45;
+pub const VBUTTON_QT_MODE: u32 = 46;
+pub const VBUTTON_QD_ENGAGE: u32 = 47;
+pub const VBUTTON_ENGINE_ON: u32 = 48;
+pub const VBUTTON_ENGINE_MAX: u32 = 49;
+pub const VBUTTON_ENGINE_OFF: u32 = 50;
+pub const VBUTTON_SHIELDS_ON: u32 = 51;
+pub const VBUTTON_SHIELDS_MAX: u32 = 52;
+pub const VBUTTON_SHIELDS_OFF: u32 = 53;
+pub const VBUTTON_WEAPONS_ON: u32 = 54;
+pub const VBUTTON_WEAPONS_MAX: u32 = 55;
+pub const VBUTTON_WEAPONS_OFF: u32 = 56;
+pub const VBUTTON_POWER_RESET: u32 = 57;
+pub const VBUTTON_TOGGLE_MINING_MODE: u32 = 58;
+pub const VBUTTON_TOGGLE_SALVAGE_MODE: u32 = 59;
+pub const VBUTTON_MINING_MODULE_1: u32 = 60;
+pub const VBUTTON_MINING_MODULE_2: u32 = 61;
+pub const VBUTTON_MINING_MODULE_3: u32 = 62;
+pub const VBUTTON_JETTISON_CARGO: u32 = 63;
+pub const VBUTTON_FOCUS_SALVAGE_LEFT: u32 = 64;
+pub const VBUTTON_FOCUS_SALVAGE_RIGHT: u32 = 65;
+pub const VBUTTON_FOCUS_DISINTEGRATE: u32 = 66;
+pub const VBUTTON_FOCUS_FRACTURE: u32 = 67;
+pub const VBUTTON_EXIT_SEAT: u32 = 68;
+pub const VBUTTON_CYCLE_SALVAGE_FOCUS: u32 = 69;
+pub const VBUTTON_CYCLE_SALVAGE_LEFT_MOD: u32 = 70;
+pub const VBUTTON_CYCLE_SALVAGE_RIGHT_MOD: u32 = 71;
+pub const VBUTTON_CYCLE_STRUCTURAL_SALVAGE_MODE: u32 = 72;
+pub const VBUTTON_POWER_ON: u32 = 73;
+pub const VBUTTON_POWER_OFF: u32 = 74;
+pub const VBUTTON_RESPAWN: u32 = 75;
+pub const VBUTTON_PLAYER_EXIT_SEAT: u32 = 76;
+pub const VBUTTON_HEAD_TRACKING: u32 = 77;
+pub const VBUTTON_HEAD_TRACKING_RESET: u32 = 78;
+pub const VBUTTON_POWER_TOGGLE_ALL: u32 = 79;
+pub const VBUTTON_PLAYER_HELMET: u32 = 80;
+pub const VBUTTON_INVENTORY: u32 = 81;
+pub const VBUTTON_PIT_MENU: u32 = 82;
+pub const VBUTTON_PLAYER_LIGHT: u32 = 83;
+pub const VBUTTON_SELF_DESTRUCT: u32 = 84;
+pub const VBUTTON_HAIL: u32 = 85;
+pub const VBUTTON_TGT_CYCLE_ALL_FORWARD: u32 = 86;
+pub const VBUTTON_TGT_CYCLE_ALL_BACK: u32 = 87;
+pub const VBUTTON_TGT_CYCLE_ALL_RESET: u32 = 88;
+pub const VBUTTON_GIMBAL_FIXED: u32 = 89;
+pub const VBUTTON_GIMBAL_AUTO: u32 = 90;
+pub const VBUTTON_GIMBAL_MANUAL: u32 = 91;
+pub const VBUTTON_LAG_PIP: u32 = 92;
+pub const VBUTTON_LEAD_PIP: u32 = 93;
+pub const VBUTTON_MINING_HEAD: u32 = 94;
+pub const VBUTTON_GUN_MODE: u32 = 95;
+pub const VBUTTON_JUMP: u32 = 96;
+pub const VBUTTON_GRAV_COMP: u32 = 97;
+pub const VBUTTON_AUTO_PRECISION: u32 = 98;
+pub const VBUTTON_ESP: u32 = 99;
+pub const VBUTTON_G_SAFE: u32 = 100;
+
+// Star Citizen page ids — mirrors the `PG_*` strings in `const.py`.
+pub const PG_ROOT: PageId = PageId("star_citizen");
+pub const PG_NAV_OPS: PageId = PageId("star_citizen_nav_ops");
+pub const PG_HULL_OPS: PageId = PageId("star_citizen_hull_ops");
+pub const PG_POWER_OPS: PageId = PageId("star_citizen_power_ops");
+pub const PG_UTIL_OPS: PageId = PageId("star_citizen_util_ops");
+pub const PG_PLAYER_OPS: PageId = PageId("star_citizen_player_ops");
+pub const PG_WEAPON_OPS: PageId = PageId("star_citizen_weapon_ops");
+/// The commodity browser — a filtered, paginated price table.
+pub const PG_COMMODITY: PageId = PageId("star_citizen_commodity");
+/// The commodity filter-configuration page (size / system / agg / buy / sell).
+pub const PG_COMMODITY_CONFIG: PageId = PageId("star_citizen_commodity_config");
+/// Per-system planet filter pages reached from [`PG_COMMODITY_CONFIG`].
+pub const PG_COMMODITY_CONFIG_PLANET_STANTON: PageId =
+    PageId("star_citizen_commodity_config_planet_stanton");
+pub const PG_COMMODITY_CONFIG_PLANET_PYRO: PageId =
+    PageId("star_citizen_commodity_config_planet_pyro");
+pub const PG_COMMODITY_CONFIG_PLANET_NYX: PageId =
+    PageId("star_citizen_commodity_config_planet_nyx");
+
+/// Registers every Star Citizen page, including the five commodity pages
+/// (todo-10). The commodity table itself is filled by [`populate_commodity_table`].
+pub fn register(reg: &mut PageRegistry) {
+    reg.register(PG_ROOT, root_page());
+    reg.register(PG_NAV_OPS, nav_ops_page());
+    reg.register(PG_HULL_OPS, hull_ops_page());
+    reg.register(PG_POWER_OPS, power_ops_page());
+    reg.register(PG_UTIL_OPS, util_ops_page());
+    reg.register(PG_PLAYER_OPS, player_ops_page());
+    reg.register(PG_WEAPON_OPS, weapon_ops_page());
+    reg.register(PG_COMMODITY, commodity_page());
+    reg.register(PG_COMMODITY_CONFIG, commodity_config_page());
+    reg.register(PG_COMMODITY_CONFIG_PLANET_STANTON, commodity_config_planet_stanton_page());
+    reg.register(PG_COMMODITY_CONFIG_PLANET_PYRO, commodity_config_planet_pyro_page());
+    reg.register(PG_COMMODITY_CONFIG_PLANET_NYX, commodity_config_planet_nyx_page());
+}
+
+fn vjoy(label: &str, vbutton: u32) -> ButtonKind {
+    ButtonKind::VJoy { label: label.into(), vbutton, selected: false }
+}
+
+fn page_select(label: &str, dest: PageId) -> ButtonKind {
+    ButtonKind::PageSelect { label: label.into(), destination: dest, color: None }
+}
+
+/// SC root — `star_citizen/root.py`.
+fn root_page() -> Page {
+    Page::new()
+        .with(0, page_select("NAV", PG_NAV_OPS))
+        .with(1, page_select("POWER", PG_POWER_OPS))
+        .with(2, page_select("HULL", PG_HULL_OPS))
+        .with(7, page_select("GAMES", PageId::GAMES))
+        .with(9, page_select("PLAYER", PG_PLAYER_OPS))
+        .with(12, page_select("COMMODITY", PG_COMMODITY))
+        .with(13, page_select("UTIL", PG_UTIL_OPS))
+        .with(14, page_select("WPN", PG_WEAPON_OPS))
+}
+
+/// `NavOpsPage` — flight / navigation controls.
+fn nav_ops_page() -> Page {
+    Page::new()
+        .with(0, vjoy("LDG GEAR", VBUTTON_TOGGLE_LANDING_GEAR))
+        .with(1, vjoy("WING CFG", VBUTTON_TOGGLE_WING_CONFIG))
+        .with(3, vjoy("HAIL", VBUTTON_HAIL))
+        .with(4, vjoy("ATC", VBUTTON_TOGGLE_REQ_LANDING))
+        .with(5, vjoy("SEAT", VBUTTON_EXIT_SEAT))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(9, vjoy("RDY", VBUTTON_FLIGHT_READY))
+        .with(10, vjoy("PRECISION", VBUTTON_AUTO_PRECISION))
+        .with(11, vjoy("GRAV COMP", VBUTTON_GRAV_COMP))
+        .with(12, vjoy("G SAFE", VBUTTON_G_SAFE))
+        .with(13, vjoy("ESP", VBUTTON_ESP))
+        .with(14, vjoy("LIGHTS", VBUTTON_TOGGLE_HEADLIGHTS))
+        .with(15, vjoy("MAP", VBUTTON_MAP))
+        .with(16, vjoy("QT", VBUTTON_QT_MODE))
+        .with(17, vjoy("JUMP", VBUTTON_JUMP))
+        .with(18, vjoy("QD ENG", VBUTTON_QD_ENGAGE))
+        .with(19, vjoy("VTOL", VBUTTON_TOGGLE_VTOL))
+}
+
+/// `HullOpsPage` — doors, locks, self-destruct.
+fn hull_ops_page() -> Page {
+    Page::new()
+        .with(0, vjoy("LDG GEAR", VBUTTON_TOGGLE_LANDING_GEAR))
+        .with(1, vjoy("WING CFG", VBUTTON_TOGGLE_WING_CONFIG))
+        .with(3, vjoy("DOORS OPEN", VBUTTON_OPEN_DOORS))
+        .with(4, vjoy("DOORS CLOSE", VBUTTON_CLOSE_DOORS))
+        .with(5, vjoy("LOCK", VBUTTON_LOCK))
+        .with(6, vjoy("UNLOCK", VBUTTON_UNLOCK))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(10, vjoy("SELF DESTRUCT", VBUTTON_SELF_DESTRUCT))
+        .with(14, vjoy("LIGHTS", VBUTTON_TOGGLE_HEADLIGHTS))
+        .with(15, vjoy("MAP", VBUTTON_MAP))
+        .with(19, vjoy("VTOL", VBUTTON_TOGGLE_VTOL))
+}
+
+/// `PowerOpsPage` — engine / shield / weapon power triage.
+fn power_ops_page() -> Page {
+    Page::new()
+        .with(0, vjoy("ENGINE ON", VBUTTON_ENGINE_ON))
+        .with(1, vjoy("ENGINE MAX", VBUTTON_ENGINE_MAX))
+        .with(2, vjoy("ENGINE OFF", VBUTTON_ENGINE_OFF))
+        .with(5, vjoy("ALL", VBUTTON_POWER_TOGGLE_ALL))
+        .with(6, vjoy("ON", VBUTTON_POWER_ON))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(8, vjoy("OFF", VBUTTON_POWER_OFF))
+        .with(9, vjoy("RDY", VBUTTON_FLIGHT_READY))
+        .with(12, vjoy("SHIELD OFF", VBUTTON_SHIELDS_OFF))
+        .with(13, vjoy("SHIELD MAX", VBUTTON_SHIELDS_MAX))
+        .with(14, vjoy("SHIELD ON", VBUTTON_SHIELDS_ON))
+        .with(16, vjoy("WPN OFF", VBUTTON_WEAPONS_OFF))
+        .with(17, vjoy("WPN MAX", VBUTTON_WEAPONS_MAX))
+        .with(18, vjoy("WPN ON", VBUTTON_WEAPONS_ON))
+        .with(19, vjoy("RST", VBUTTON_POWER_RESET))
+}
+
+/// Ore name column width, in characters — the Python `ore_name_max_length`.
+const ORE_NAME_MAX: usize = 10;
+/// Ore price column width, in characters — the Python `ore_price_max_lenth`.
+const ORE_PRICE_MAX: usize = 6;
+/// Sell price below which an ore renders in the secondary (rather than
+/// highlight) colour — the threshold from the Python `get_ore_rows`.
+const ORE_HIGHLIGHT_THRESHOLD: i64 = 8000;
+
+/// The empty ore-price table mounted on the UTIL page. Filled each UEX refresh
+/// by [`populate_ore_table`]; paged by GAIN up/down via `ButtonAction::ScrollTable`.
+fn ore_table() -> Table {
+    Table::new(15.0, vec![ORE_NAME_MAX, ORE_PRICE_MAX], 2, Some(10)).at(170.0, 130.0)
+}
+
+/// `UtilOpsPage` — mining / salvage, with the ore-price table down the centre.
+/// GAIN up/down page the table via the pre-bound `ScrollTable` actions.
+fn util_ops_page() -> Page {
+    Page::new()
+        .with(0, vjoy("HEAD", VBUTTON_MINING_HEAD))
+        .with(1, vjoy("MOD1", VBUTTON_MINING_MODULE_1))
+        .with(2, vjoy("MOD2", VBUTTON_MINING_MODULE_2))
+        .with(3, vjoy("MOD3", VBUTTON_MINING_MODULE_3))
+        .with(5, vjoy("JETT", VBUTTON_JETTISON_CARGO))
+        .with(6, vjoy("LIGHTS", VBUTTON_TOGGLE_HEADLIGHTS))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(8, vjoy("LEFT", VBUTTON_FOCUS_SALVAGE_LEFT))
+        .with(9, vjoy("RIGHT", VBUTTON_FOCUS_SALVAGE_RIGHT))
+        .with(10, vjoy("R MOD", VBUTTON_CYCLE_SALVAGE_RIGHT_MOD))
+        .with(11, vjoy("L MOD", VBUTTON_CYCLE_SALVAGE_LEFT_MOD))
+        .with(12, vjoy("DISINTEGRATE", VBUTTON_FOCUS_DISINTEGRATE))
+        .with(13, vjoy("FRACTURE", VBUTTON_FOCUS_FRACTURE))
+        .with(14, vjoy("FOCUS", VBUTTON_CYCLE_SALVAGE_FOCUS))
+        .with(15, vjoy("STRUCT", VBUTTON_CYCLE_STRUCTURAL_SALVAGE_MODE))
+        .with(16, vjoy("SALVAGE", VBUTTON_TOGGLE_SALVAGE_MODE))
+        .with(19, vjoy("MINING", VBUTTON_TOGGLE_MINING_MODE))
+        .with_table(ore_table())
+        .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1))
+}
+
+/// Formats `n` with thousands separators (`12345` → `"12,345"`) — the Rust
+/// counterpart of Python's `f"{n:,}"`.
+fn format_thousands(n: i64) -> String {
+    let digits = n.unsigned_abs().to_string();
+    let mut out = String::with_capacity(digits.len() + digits.len() / 3);
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    if n < 0 { format!("-{out}") } else { out }
+}
+
+/// Builds the UTIL page's ore-price rows from the latest UEX data — the port
+/// of `UtilOpsPage.get_ore_rows`. Filters to raw minerals, keeps each ore's
+/// best sell price, and sorts the rows by price, descending.
+fn ore_rows(uex: &UexData) -> Vec<Vec<Cell>> {
+    let filter = CommodityFilter {
+        mineral: Some(true),
+        raw: Some(false),
+        harvestable: Some(false),
+        agg: Some(AggMode::BestSellPrice),
+        ..Default::default()
+    };
+
+    let mut ores: Vec<(String, i64)> = uex
+        .filter_terminal_commodities(&filter)
+        .into_iter()
+        .map(|tc| (tc.commodity.name.clone(), tc.sell_price()))
+        .collect();
+    ores.sort_by(|a, b| b.1.cmp(&a.1));
+
+    ores
+        .into_iter()
+        .map(|(name, price)| {
+            // Below the threshold an ore is dim (secondary); at or above it is
+            // worth flagging (highlight) — both cells in the row share it.
+            let color = if price < ORE_HIGHLIGHT_THRESHOLD {
+                ColorClass::Secondary
+            } else {
+                ColorClass::Highlight
+            };
+            let name: String = name.chars().take(ORE_NAME_MAX).collect();
+            let price = format!("{:>ORE_PRICE_MAX$}", format_thousands(price));
+            vec![Cell::new(name, color), Cell::new(price, color)]
+        })
+        .collect()
+}
+
+/// Refills the UTIL page's ore table whenever the shared [`UexData`] changes —
+/// the Rust counterpart of `UtilOpsPage.update` calling `table.update_rows`.
+///
+/// `PageUpdate` (the per-frame page tick) is a bare `fn` pointer and so cannot
+/// reach the `UexData` resource; this dedicated system bridges that gap. It is
+/// gated on `UexData::is_changed`, so it touches the registry only on the
+/// 30-minute refresh (and once at startup) rather than every frame.
+pub fn populate_ore_table(uex: Res<UexData>, mut registry: ResMut<PageRegistry>) {
+    if !uex.is_changed() {
+        return;
+    }
+    let Some(page) = registry.get_mut(PG_UTIL_OPS) else { return };
+    let Some(table) = page.table.as_mut() else { return };
+    table.update_rows(ore_rows(&uex));
+}
+
+/// `PlayerOpsPage` — on-foot / character controls.
+fn player_ops_page() -> Page {
+    Page::new()
+        .with(0, vjoy("HEADTRACKING", VBUTTON_HEAD_TRACKING))
+        .with(1, vjoy("HEAD RESET", VBUTTON_HEAD_TRACKING_RESET))
+        .with(2, vjoy("HELMET", VBUTTON_PLAYER_HELMET))
+        .with(3, vjoy("LIGHT", VBUTTON_PLAYER_LIGHT))
+        .with(4, vjoy("GUN MODE", VBUTTON_GUN_MODE))
+        .with(5, vjoy("SEAT", VBUTTON_PLAYER_EXIT_SEAT))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(9, vjoy("PIT", VBUTTON_PIT_MENU))
+        .with(15, vjoy("RESPAWN", VBUTTON_RESPAWN))
+        .with(17, vjoy("INV", VBUTTON_INVENTORY))
+        .with(19, vjoy("MAP", VBUTTON_MAP))
+}
+
+/// `WeaponOpsPage` — targeting / gimbal / PIP controls.
+fn weapon_ops_page() -> Page {
+    Page::new()
+        .with(0, vjoy("TGT ALL +", VBUTTON_TGT_CYCLE_ALL_FORWARD))
+        .with(1, vjoy("TGT ALL -", VBUTTON_TGT_CYCLE_ALL_BACK))
+        .with(2, vjoy("TGT ALL RST", VBUTTON_TGT_CYCLE_ALL_RESET))
+        .with(3, vjoy("COMBO", VBUTTON_PIP_COMBO))
+        .with(4, vjoy("PRECISION", VBUTTON_PIP_PRECISION))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(10, vjoy("LEAD", VBUTTON_LEAD_PIP))
+        .with(11, vjoy("LAG", VBUTTON_LAG_PIP))
+        .with(12, vjoy("GIMBAL MANUAL", VBUTTON_GIMBAL_MANUAL))
+        .with(13, vjoy("GIMBAL FIXED", VBUTTON_GIMBAL_FIXED))
+        .with(14, vjoy("GIMBAL AUTO", VBUTTON_GIMBAL_AUTO))
+}
+
+// ===========================================================================
+// Commodity pages — the Rust port of `mfd_pages/star_citizen/commodity.py` and
+// `config.py` (todo-10).
+//
+// The Python `CommodityConfigButtons` is a bag of shared `CycleTextButton`s
+// that the commodity page and its three config pages all reference. Here the
+// shared state *is* the `PageRegistry`: each filter button lives as a
+// `ButtonKind::Cycle` on exactly one page (just as in Python), and the table
+// builder reads every filter button straight out of the registry — so a filter
+// toggled on a config page is seen by the commodity page on the next frame.
+// ===========================================================================
+
+/// Commodity-name column width, in characters — Python `COMM_NAME_MAX_LENGTH`.
+const COMM_NAME_MAX: usize = 13;
+/// Terminal-name column width, in characters — Python `COMM_TERMINAL_MAX_LENGTH`.
+const COMM_TERMINAL_MAX: usize = 12;
+/// Price column width, in characters — Python `COMM_PRICE_MAX_LENGTH`.
+const COMM_PRICE_MAX: usize = 10;
+
+/// A `PageSelect` button rendered in an explicit colour — the colour-carrying
+/// counterpart of [`page_select`].
+fn page_select_c(label: &str, dest: PageId, color: ColorClass) -> ButtonKind {
+    ButtonKind::PageSelect { label: label.into(), destination: dest, color: Some(color) }
+}
+
+/// Wraps a list of cycle states into a `ButtonKind::Cycle` starting at state 0.
+fn cycle(states: Vec<CycleState>) -> ButtonKind {
+    ButtonKind::Cycle { states, current: 0 }
+}
+
+/// The three states of a tri-state filter button — the Rust port of the Python
+/// `new_button_states`: unset (no filter), include (outlined), exclude (a red
+/// crossed-out outline). The carried [`CycleValue::Flag`] is what
+/// [`read_commodity_filter`] reads back into a [`CommodityFilter`] field.
+fn tristate(label: &str) -> Vec<CycleState> {
+    vec![
+        CycleState::simple(label),
+        CycleState::simple(label)
+            .with_value(CycleValue::Flag(true))
+            .with_outline(ColorClass::Primary),
+        CycleState::simple(label)
+            .with_value(CycleValue::Flag(false))
+            .with_outline(ColorClass::Negative)
+            .with_cross(),
+    ]
+}
+
+/// States for the minimum-container-size cycle button — 32 SCU down to 0 SCU.
+fn size_states() -> Vec<CycleState> {
+    [32, 24, 16, 8, 4, 2, 1, 0]
+        .into_iter()
+        .map(|scu| {
+            CycleState::simple(format!("{scu} SCU"))
+                .with_label_color(ColorClass::Secondary)
+                .with_value(CycleValue::Int(scu))
+        })
+        .collect()
+}
+
+/// States for the star-system cycle button. `None` selects every system; the
+/// text values are the `star_system_name`s the filter matches terminals on.
+fn system_states() -> Vec<CycleState> {
+    vec![
+        CycleState::simple("ALL SYSTEMS").with_label_color(ColorClass::Secondary),
+        CycleState::simple("STANTON")
+            .with_label_color(ColorClass::Secondary)
+            .with_value(CycleValue::Text("Stanton")),
+        CycleState::simple("PYRO")
+            .with_label_color(ColorClass::Secondary)
+            .with_value(CycleValue::Text("Pyro")),
+        CycleState::simple("NYX")
+            .with_label_color(ColorClass::Secondary)
+            .with_value(CycleValue::Text("Nyx")),
+    ]
+}
+
+/// States for the aggregation-mode cycle button. The text tags map to
+/// [`AggMode`] in [`commodity_agg_mode`] — the two `*PriceAgg` classes in the
+/// Python `config.py`.
+fn agg_states() -> Vec<CycleState> {
+    vec![
+        CycleState::simple("BEST SELL PRICE")
+            .with_label_color(ColorClass::Secondary)
+            .with_value(CycleValue::Text("best_sell")),
+        CycleState::simple("BEST BUY PRICE")
+            .with_label_color(ColorClass::Secondary)
+            .with_value(CycleValue::Text("best_buy")),
+    ]
+}
+
+/// The empty, paginated commodity price table mounted on [`PG_COMMODITY`].
+/// Filled each frame by [`populate_commodity_table`]; paged by GAIN up/down.
+fn commodity_table() -> Table {
+    // 3 columns + 3-char gaps → ~606px wide; centred in the 728px content
+    // frame. 17 rows per page is the most that fits its height.
+    Table::new(15.0, vec![COMM_NAME_MAX, COMM_TERMINAL_MAX, COMM_PRICE_MAX], 3, Some(17))
+        .at(61.0, 60.0)
+}
+
+/// `CommodityPage` — the filtered price table plus the five commodity-type
+/// filter buttons, RESET, and navigation. GAIN up/down page the table.
+fn commodity_page() -> Page {
+    Page::new()
+        .with(5, ButtonKind::Action {
+            label: "RESET".into(),
+            selected: false,
+            action: ButtonAction::ResetCommodityFilters,
+        })
+        .with(6, page_select("CFG", PG_COMMODITY_CONFIG))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(15, cycle(tristate("ILLEGAL")))
+        .with(16, cycle(tristate("HARVEST")))
+        .with(17, cycle(tristate("RAW")))
+        .with(18, cycle(tristate("REFINED")))
+        .with(19, cycle(tristate("MINERAL")))
+        .with_table(commodity_table())
+        .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1))
+}
+
+/// `CommodityConfigPage` — container size, star system, aggregation mode, the
+/// buy/sell filters, and a link into the per-system planet filter pages.
+fn commodity_config_page() -> Page {
+    Page::new()
+        .with(0, cycle(size_states()))
+        .with(2, page_select_c("PLANETS", PG_COMMODITY_CONFIG_PLANET_STANTON, ColorClass::Secondary))
+        .with(3, cycle(system_states()))
+        .with(4, cycle(agg_states()))
+        .with(7, page_select("BACK", PG_COMMODITY))
+        .with(18, cycle(tristate("BUY")))
+        .with(19, cycle(tristate("SELL")))
+}
+
+/// `CommodityConfigPlanetStantonPage` — the four Stanton planet filters.
+fn commodity_config_planet_stanton_page() -> Page {
+    Page::new()
+        .with(0, cycle(tristate("ARC CORP")))
+        .with(1, cycle(tristate("CRUSADER")))
+        // The Python source labels this "HURSON"; fixed to the real planet name.
+        .with(2, cycle(tristate("HURSTON")))
+        .with(3, cycle(tristate("MICROTECH")))
+        .with(5, page_select("COMMODITY", PG_COMMODITY))
+        .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
+        // Slot 17 cycles the planet pages Stanton → Pyro → Nyx → Stanton. The
+        // Python source labels each switch button with the page it leaves
+        // rather than the one it opens; kept verbatim.
+        .with(17, page_select_c("STANTON", PG_COMMODITY_CONFIG_PLANET_PYRO, ColorClass::Secondary))
+}
+
+/// `CommodityConfigPlanetPyroPage` — the six Pyro planet filters.
+fn commodity_config_planet_pyro_page() -> Page {
+    Page::new()
+        .with(0, cycle(tristate("PYRO I")))
+        .with(1, cycle(tristate("MONOX")))
+        .with(2, cycle(tristate("BLOOM")))
+        .with(3, cycle(tristate("PYRO IV")))
+        .with(5, page_select("COMMODITY", PG_COMMODITY))
+        .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
+        .with(13, cycle(tristate("PYRO V")))
+        .with(14, cycle(tristate("TERMINUS")))
+        // See the note on the Stanton page — label is the page being left.
+        .with(17, page_select_c("PYRO", PG_COMMODITY_CONFIG_PLANET_NYX, ColorClass::Secondary))
+}
+
+/// `CommodityConfigPlanetNyxPage` — the four Nyx planet filters.
+///
+/// NOTE: these buttons render and reset like the other planet filters, but
+/// UEX currently attributes *no* Nyx terminal to a planet (`id_planet == 0`
+/// for all 103 of them), so `TerminalCommodity::planet` is always `None` for
+/// Nyx rows. Selecting a planet here therefore has no effect in exclude mode
+/// and hides every Nyx row in include mode. They become live if UEX starts
+/// populating `id_planet`; the working Nyx filter today is the NYX entry on
+/// the config page's star-system cycle button.
+fn commodity_config_planet_nyx_page() -> Page {
+    Page::new()
+        .with(0, cycle(tristate("NYX I")))
+        .with(1, cycle(tristate("NYX II")))
+        .with(2, cycle(tristate("NYX III")))
+        .with(3, cycle(tristate("DELAMAR")))
+        .with(5, page_select("COMMODITY", PG_COMMODITY))
+        .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
+        // See the note on the Stanton page — label is the page being left.
+        .with(17, page_select_c("NYX", PG_COMMODITY_CONFIG_PLANET_STANTON, ColorClass::Secondary))
+}
+
+/// Maps each planet filter button's `(page, slot)` to the UEX `planet.name` it
+/// filters on — the planet keys of the Python `CommodityConfigButtons.planet_names`.
+const PLANET_KEYS: &[(PageId, u8, &str)] = &[
+    (PG_COMMODITY_CONFIG_PLANET_STANTON, 0, "ArcCorp"),
+    (PG_COMMODITY_CONFIG_PLANET_STANTON, 1, "Crusader"),
+    (PG_COMMODITY_CONFIG_PLANET_STANTON, 2, "Hurston"),
+    (PG_COMMODITY_CONFIG_PLANET_STANTON, 3, "MicroTech"),
+    (PG_COMMODITY_CONFIG_PLANET_PYRO, 0, "Pyro I"),
+    (PG_COMMODITY_CONFIG_PLANET_PYRO, 1, "Monox"),
+    (PG_COMMODITY_CONFIG_PLANET_PYRO, 2, "Bloom"),
+    (PG_COMMODITY_CONFIG_PLANET_PYRO, 3, "Pyro IV"),
+    (PG_COMMODITY_CONFIG_PLANET_PYRO, 13, "Pyro V"),
+    (PG_COMMODITY_CONFIG_PLANET_PYRO, 14, "Terminus"),
+    (PG_COMMODITY_CONFIG_PLANET_NYX, 0, "Nyx I"),
+    (PG_COMMODITY_CONFIG_PLANET_NYX, 1, "Nyx II"),
+    (PG_COMMODITY_CONFIG_PLANET_NYX, 2, "Nyx III"),
+    (PG_COMMODITY_CONFIG_PLANET_NYX, 3, "Delamar"),
+];
+
+/// The [`CycleValue`] of the cycle button at `(page, slot)`, or
+/// [`CycleValue::None`] when that slot holds no cycle button.
+fn cycle_value(reg: &PageRegistry, page: PageId, slot: u8) -> CycleValue {
+    match reg.get(page).and_then(|p| p.get(slot)) {
+        Some(ButtonKind::Cycle { states, current }) => states[*current].value.clone(),
+        _ => CycleValue::None,
+    }
+}
+
+/// Reads the aggregation mode selected on the config page — defaulting to
+/// `BestSellPrice`, the config button's first state.
+fn commodity_agg_mode(reg: &PageRegistry) -> AggMode {
+    match cycle_value(reg, PG_COMMODITY_CONFIG, 4) {
+        CycleValue::Text("best_buy") => AggMode::BestBuyPrice,
+        _ => AggMode::BestSellPrice,
+    }
+}
+
+/// Gathers every commodity filter button's state out of the registry into a
+/// [`CommodityFilter`] — the Rust port of how `CommodityPage.get_rows` reads
+/// the shared `CommodityConfigButtons`.
+fn read_commodity_filter(reg: &PageRegistry) -> CommodityFilter {
+    // A tri-state filter button reads back as `Some(true/false)` (include/
+    // exclude) or `None` (unset → don't filter on this).
+    let flag = |page, slot| match cycle_value(reg, page, slot) {
+        CycleValue::Flag(b) => Some(b),
+        _ => None,
+    };
+
+    // Planet buttons that are still unset contribute no entry; an empty map
+    // means "no planet filter" (Python returns `None`).
+    let mut planet_names: HashMap<String, bool> = HashMap::new();
+    for &(page, slot, key) in PLANET_KEYS {
+        if let CycleValue::Flag(b) = cycle_value(reg, page, slot) {
+            planet_names.insert(key.to_string(), b);
+        }
+    }
+
+    let star_system_name = match cycle_value(reg, PG_COMMODITY_CONFIG, 3) {
+        CycleValue::Text(s) => Some(s.to_string()),
+        _ => None,
+    };
+    let min_container_size = match cycle_value(reg, PG_COMMODITY_CONFIG, 0) {
+        CycleValue::Int(scu) => Some(scu),
+        _ => None,
+    };
+
+    CommodityFilter {
+        mineral: flag(PG_COMMODITY, 19),
+        harvestable: flag(PG_COMMODITY, 16),
+        raw: flag(PG_COMMODITY, 17),
+        refined: flag(PG_COMMODITY, 18),
+        illegal: flag(PG_COMMODITY, 15),
+        buyable: flag(PG_COMMODITY_CONFIG, 18),
+        sellable: flag(PG_COMMODITY_CONFIG, 19),
+        star_system_name,
+        planet_names: if planet_names.is_empty() { None } else { Some(planet_names) },
+        min_container_size,
+        agg: Some(commodity_agg_mode(reg)),
+    }
+}
+
+/// Formats one filtered `TerminalCommodity` into a table row — name, terminal,
+/// and the buy or sell price for the active aggregation. The port of the two
+/// `*PriceAgg.cells` methods; both columns are truncated to their table width.
+fn commodity_cells(tc: &TerminalCommodity, agg: AggMode) -> Vec<Cell> {
+    let name: String = tc.commodity.name.chars().take(COMM_NAME_MAX).collect();
+    let terminal: String =
+        tc.prices.terminal_name.chars().take(COMM_TERMINAL_MAX).collect();
+    let price = match agg {
+        AggMode::BestSellPrice => tc.sell_price(),
+        AggMode::BestBuyPrice => tc.buy_price(),
+    };
+    let price = format!("{:>COMM_PRICE_MAX$}", format_thousands(price));
+    vec![
+        Cell::new(name, ColorClass::Secondary),
+        Cell::new(terminal, ColorClass::Secondary),
+        Cell::new(price, ColorClass::Secondary),
+    ]
+}
+
+/// Builds the commodity table's rows from the latest UEX data and `filter` —
+/// the port of `CommodityPage.get_rows`. Filters + aggregates via
+/// [`UexData::filter_terminal_commodities`], then sorts by the active price
+/// (descending) before formatting.
+fn commodity_rows(uex: &UexData, filter: &CommodityFilter) -> Vec<Vec<Cell>> {
+    let agg = filter.agg.unwrap_or(AggMode::BestSellPrice);
+    let mut tcs = uex.filter_terminal_commodities(filter);
+    // Sort by the active price, descending (`Reverse`).
+    match agg {
+        AggMode::BestSellPrice => tcs.sort_by_key(|tc| Reverse(tc.sell_price())),
+        AggMode::BestBuyPrice => tcs.sort_by_key(|tc| Reverse(tc.buy_price())),
+    }
+    tcs.iter().map(|tc| commodity_cells(tc, agg)).collect()
+}
+
+/// Refills [`PG_COMMODITY`]'s table from the current filter state — the Rust
+/// counterpart of `CommodityPage.update` calling `table.update_rows`.
+///
+/// Like [`populate_ore_table`] this bridges the gap that the bare-`fn`
+/// `PageUpdate` hook cannot reach the [`UexData`] resource. Unlike the ore
+/// table, the commodity table also reacts to *filter* changes, which can
+/// happen any frame, so it cannot simply gate on `UexData::is_changed`.
+/// Instead it memos the last-applied filter in a `Local` and rewrites the
+/// table only when the filter or the UEX data actually changed — keeping the
+/// registry (and so `rebuild_pages`) quiet on idle frames.
+pub fn populate_commodity_table(
+    uex: Res<UexData>,
+    mut registry: ResMut<PageRegistry>,
+    mut last_filter: Local<Option<CommodityFilter>>,
+) {
+    let filter = read_commodity_filter(&registry);
+    if !uex.is_changed() && last_filter.as_ref() == Some(&filter) {
+        return;
+    }
+    let rows = commodity_rows(&uex, &filter);
+    *last_filter = Some(filter);
+
+    let Some(page) = registry.get_mut(PG_COMMODITY) else { return };
+    let Some(table) = page.table.as_mut() else { return };
+    table.update_rows(rows);
+}
+
+/// Resets every commodity filter cycle button — across all four commodity
+/// pages — to its first (unset) state. The port of `CommodityConfigButtons.reset()`,
+/// driven by the commodity page's RESET button via
+/// [`ButtonAction::ResetCommodityFilters`](crate::buttons::ButtonAction::ResetCommodityFilters).
+pub fn reset_commodity_filters(registry: &mut PageRegistry) {
+    for id in [
+        PG_COMMODITY,
+        PG_COMMODITY_CONFIG,
+        PG_COMMODITY_CONFIG_PLANET_STANTON,
+        PG_COMMODITY_CONFIG_PLANET_PYRO,
+        PG_COMMODITY_CONFIG_PLANET_NYX,
+    ] {
+        let Some(page) = registry.get_mut(id) else { continue };
+        for kind in page.buttons.values_mut() {
+            if let ButtonKind::Cycle { current, .. } = kind {
+                *current = 0;
+            }
+        }
+    }
+}

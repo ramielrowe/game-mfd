@@ -1,0 +1,394 @@
+//! Raw HID input from WinWing MFDs.
+//!
+//! Bevy's gilrs integration drops `gilrs::Button::Unknown` (everything that
+//! gilrs hasn't classified to a standard gamepad button), so WinWing's 47+ raw
+//! HID button ids never reach our app through the gamepad path. We bypass that
+//! by talking to the devices via `hidapi` directly:
+//!
+//! 1. Enumerate all HID devices with vendor id `0x4098` (WinWing).
+//! 2. Mint one Bevy `Entity` per device with a stable `Name`, so the existing
+//!    init-page "claim this controller" flow can bind a Bevy window to a
+//!    WinWing device exactly like it would bind a gamepad.
+//! 3. Open each device in a background thread, filter to HID report id `0x01`
+//!    (the button report — id `0x02` is firmware telemetry we ignore), diff
+//!    consecutive reports to extract per-button press/release transitions.
+//! 4. Forward those transitions through a crossbeam channel into the Bevy
+//!    world; a Bevy system drains it and emits `MfdInput` events that
+//!    `crate::input::handle_mfd_input` already knows how to dispatch.
+
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+use std::thread;
+
+use bevy::prelude::*;
+use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
+use hidapi::HidApi;
+use tracing::{debug, info, warn};
+
+use crate::buttons::{
+    ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, NIGHT_BUTTON, ROOT_BUTTON,
+    slot_for_hid,
+};
+use crate::input::{BoundJoystick, MfdInput};
+use crate::pages::{CurrentPage, PageRegistry};
+use crate::vjoy::{VJoyHandle, VJoyOutput};
+
+pub const WINWING_VENDOR_ID: u16 = 0x4098;
+
+/// The single HID report id we expect to carry MFD bezel button state.
+/// Verified empirically against the hardware — other report ids (`0x02`) are
+/// firmware telemetry and never represent user input.
+const BUTTON_REPORT_ID: u8 = 0x01;
+
+/// Identifies a specific WinWing HID interface across thread boundaries.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct WinwingDeviceId {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    /// HID device path — stable for the OS session and disambiguates multiple
+    /// devices that share a vendor/product pair.
+    pub path: String,
+}
+
+/// A press/release transition from a WinWing device's button report.
+#[derive(Debug, Clone)]
+pub struct WinwingButtonEvent {
+    pub device: WinwingDeviceId,
+    /// Bit position within the HID report (`byte * 8 + bit`), matching the
+    /// constants in `crate::buttons` (SIDE_BUTTONS, DAY_BUTTON, ...).
+    pub raw_button_id: u8,
+    pub pressed: bool,
+}
+
+/// Channel filled by background read threads, drained by Bevy each frame.
+#[derive(Resource)]
+pub struct WinwingChannel(pub Receiver<WinwingButtonEvent>);
+
+/// Bevy-side mapping from WinWing device → Bevy entity. The entity stands in
+/// for a "gamepad" in `MfdInput` events so the existing input dispatch in
+/// `crate::input` doesn't need to know about HID specifically.
+#[derive(Resource, Default)]
+pub struct WinwingEntities {
+    map: HashMap<WinwingDeviceId, Entity>,
+}
+
+impl WinwingEntities {
+    pub fn entity_for(&self, id: &WinwingDeviceId) -> Option<Entity> {
+        self.map.get(id).copied()
+    }
+
+    /// Reverse lookup: the WinWing device a Bevy entity stands in for, if any.
+    /// Used by [`update_vjoy_snapshots`] to map a window's `BoundJoystick`
+    /// entity back to the HID device its read thread is keyed on.
+    pub fn device_for(&self, entity: Entity) -> Option<&WinwingDeviceId> {
+        self.map.iter().find(|&(_, &e)| e == entity).map(|(id, _)| id)
+    }
+}
+
+/// Per-device `slot → vbutton` map: for one WinWing device, the vJoy button
+/// each bezel slot drives on the page that device's window currently shows.
+/// Only `ButtonKind::VJoy` slots appear; a slot absent from the map is not a
+/// fast-path button on the current page.
+type DeviceVjoyMap = HashMap<u8, u32>;
+
+/// Shared snapshot handed to the WinWing HID read threads so a bezel press can
+/// drive vJoy directly, decoupled from the Bevy frame rate.
+///
+/// Written by [`update_vjoy_snapshots`] only when a window's current page
+/// changes or a device is bound (rare); read by [`run_device_thread`] on every
+/// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
+/// meaningfully blocks the latency-critical HID path. See
+/// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
+#[derive(Resource, Clone, Default)]
+pub struct VjoySnapshots {
+    map: Arc<RwLock<HashMap<WinwingDeviceId, DeviceVjoyMap>>>,
+}
+
+pub struct WinwingPlugin;
+
+impl Plugin for WinwingPlugin {
+    fn build(&self, app: &mut App) {
+        let (tx, rx) = unbounded::<WinwingButtonEvent>();
+        app.insert_resource(WinwingChannel(rx));
+        app.init_resource::<WinwingEntities>();
+        app.init_resource::<VjoySnapshots>();
+        app.add_systems(Startup, start_winwing_threads(tx));
+        app.add_systems(Update, drain_winwing_events);
+    }
+}
+
+/// Startup system: enumerate WinWing HID interfaces, mint a Bevy entity per
+/// device (so each one acts as a "gamepad" for the init-page claim flow), and
+/// spawn a background read thread per device.
+fn start_winwing_threads(
+    tx: Sender<WinwingButtonEvent>,
+) -> impl FnMut(Commands, ResMut<WinwingEntities>, Res<VJoyOutput>, Res<VjoySnapshots>) {
+    move |mut commands: Commands,
+          mut entities: ResMut<WinwingEntities>,
+          vjoy: Res<VJoyOutput>,
+          snapshots: Res<VjoySnapshots>| {
+        let api = match HidApi::new() {
+            Ok(api) => api,
+            Err(e) => {
+                warn!("hidapi init failed, no WinWing input: {e}");
+                return;
+            }
+        };
+        let vjoy = vjoy.handle();
+        let snapshots = (*snapshots).clone();
+
+        let mut opened = 0;
+        for info in api.device_list() {
+            if info.vendor_id() != WINWING_VENDOR_ID {
+                continue;
+            }
+            let id = WinwingDeviceId {
+                vendor_id: info.vendor_id(),
+                product_id: info.product_id(),
+                path: info.path().to_string_lossy().to_string(),
+            };
+            let product_string = info.product_string().unwrap_or("?").to_string();
+            let serial = info.serial_number().unwrap_or("?").to_string();
+            let usage_page = info.usage_page();
+            let usage = info.usage();
+            info!(
+                "WinWing HID: vendor=0x{:04X} product=0x{:04X} usage_page=0x{:04X} usage=0x{:04X} product_string={:?} serial={:?} path={:?}",
+                id.vendor_id, id.product_id, usage_page, usage, product_string, serial, id.path
+            );
+
+            // One Bevy entity per device. Name is what `handle_mfd_input` uses
+            // as the claim key, so it must be stable and unique per physical
+            // device. (Two MFDs of the same product still have distinct paths.)
+            let entity_name = format!(
+                "WinWing {:04X}:{:04X} @{}",
+                id.vendor_id, id.product_id, id.path
+            );
+            let entity = commands.spawn(Name::new(entity_name)).id();
+            entities.map.insert(id.clone(), entity);
+
+            let path = info.path().to_owned();
+            let id_for_thread = id.clone();
+            let tx = tx.clone();
+            let vjoy = vjoy.clone();
+            let snapshots = snapshots.clone();
+            thread::Builder::new()
+                .name(format!("winwing-{:04X}", id.product_id))
+                .spawn(move || run_device_thread(path, id_for_thread, tx, vjoy, snapshots))
+                .expect("spawn winwing thread");
+            opened += 1;
+        }
+        if opened == 0 {
+            warn!("No WinWing HID devices found (vendor 0x{:04X}).", WINWING_VENDOR_ID);
+        } else {
+            info!("Started {opened} WinWing HID read thread(s).");
+        }
+    }
+}
+
+/// Per-device read loop. Blocks on `device.read`, filters to the MFD's button
+/// report id (`0x01`), and diffs consecutive button reports to extract per-bit
+/// press/release events.
+///
+/// For bezel slots that map to a `ButtonKind::VJoy` button on the device's
+/// current page (per `snapshots`), this drives vJoy *directly from this
+/// thread* — so press→vJoy latency is independent of the Bevy frame rate. The
+/// event is still forwarded on `tx` for the (now cosmetic, allowed-to-lag)
+/// on-screen highlight.
+fn run_device_thread(
+    path: std::ffi::CString,
+    id: WinwingDeviceId,
+    tx: Sender<WinwingButtonEvent>,
+    vjoy: VJoyHandle,
+    snapshots: VjoySnapshots,
+) {
+    let api = match HidApi::new() {
+        Ok(api) => api,
+        Err(e) => {
+            warn!("hidapi reinit failed in thread for {:?}: {e}", id);
+            return;
+        }
+    };
+    let device = match api.open_path(&path) {
+        Ok(d) => d,
+        Err(e) => {
+            warn!("Failed to open WinWing HID device {:?}: {e}", id);
+            return;
+        }
+    };
+    info!("WinWing HID opened: {:?}", id);
+
+    let mut buf = [0u8; 128];
+    let mut last_button_report: Vec<u8> = Vec::new();
+
+    loop {
+        let n = match device.read(&mut buf) {
+            Ok(n) => n,
+            Err(e) => {
+                warn!("WinWing HID read error ({:?}): {e}", id);
+                return;
+            }
+        };
+        if n == 0 {
+            continue;
+        }
+        let report = &buf[..n];
+        if report[0] != BUTTON_REPORT_ID {
+            // Firmware telemetry / other sub-reports. Ignore — only the
+            // button report has user input.
+            continue;
+        }
+
+        if !last_button_report.is_empty() && last_button_report.len() == report.len() {
+            for byte_idx in 1..report.len() {
+                let prev = last_button_report[byte_idx];
+                let curr = report[byte_idx];
+                if prev == curr {
+                    continue;
+                }
+                let diff = prev ^ curr;
+                for bit in 0..8u8 {
+                    if diff & (1 << bit) == 0 {
+                        continue;
+                    }
+                    let raw = byte_idx as u16 * 8 + bit as u16;
+                    if raw > u8::MAX as u16 {
+                        continue;
+                    }
+                    let pressed = curr & (1 << bit) != 0;
+                    let raw_button_id = raw as u8;
+                    debug!(
+                        "winwing button transition: product=0x{:04X} byte={} bit={} raw={} pressed={}",
+                        id.product_id, byte_idx, bit, raw_button_id, pressed
+                    );
+                    // Fast path: if this bezel slot maps to a vJoy button on
+                    // the device's current page, drive vJoy now rather than
+                    // waiting for a Bevy frame to drain the channel below. A
+                    // poisoned lock just skips the fast path — input still
+                    // flows via `tx`, so a bad lock can't wedge the device.
+                    if let Some(slot) = slot_for_hid(raw_button_id) {
+                        let vbutton = snapshots
+                            .map
+                            .read()
+                            .ok()
+                            .and_then(|m| m.get(&id).and_then(|s| s.get(&slot).copied()));
+                        if let Some(vbutton) = vbutton {
+                            vjoy.set_button(vbutton, pressed);
+                        }
+                    }
+                    let _ = tx.send(WinwingButtonEvent {
+                        device: id.clone(),
+                        raw_button_id,
+                        pressed,
+                    });
+                }
+            }
+        }
+        last_button_report = report.to_vec();
+    }
+}
+
+/// Drains queued button transitions and turns them into `MfdInput` events.
+/// Slot bezel buttons (HID raw ids in `SIDE_BUTTONS`) fire press AND release;
+/// DAY/NIGHT/ROOT fire on release only, matching the Python behaviour.
+pub fn drain_winwing_events(
+    channel: Res<WinwingChannel>,
+    entities: Res<WinwingEntities>,
+    mut out: EventWriter<MfdInput>,
+) {
+    loop {
+        let ev = match channel.0.try_recv() {
+            Ok(ev) => ev,
+            Err(TryRecvError::Empty) => break,
+            Err(TryRecvError::Disconnected) => {
+                warn!("WinWing event channel disconnected — HID threads died.");
+                break;
+            }
+        };
+        let Some(gamepad) = entities.entity_for(&ev.device) else {
+            continue;
+        };
+
+        if let Some(slot) = slot_for_hid(ev.raw_button_id) {
+            if ev.pressed {
+                out.write(MfdInput::SlotPressed { gamepad, slot });
+            } else {
+                out.write(MfdInput::SlotReleased { gamepad, slot });
+            }
+            continue;
+        }
+        if ev.pressed {
+            // DAY/NIGHT/ROOT only fire on release, like Python.
+            continue;
+        }
+        match ev.raw_button_id {
+            DAY_BUTTON => {
+                out.write(MfdInput::DayPressed { gamepad });
+            }
+            NIGHT_BUTTON => {
+                out.write(MfdInput::NightPressed { gamepad });
+            }
+            ROOT_BUTTON => {
+                out.write(MfdInput::RootPressed { gamepad });
+            }
+            GAIN_UP_BUTTON => {
+                out.write(MfdInput::GainUpPressed { gamepad });
+            }
+            GAIN_DOWN_BUTTON => {
+                out.write(MfdInput::GainDownPressed { gamepad });
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Rebuilds the [`VjoySnapshots`] map the HID read threads consult on the vJoy
+/// fast path. Runs every frame but does real work only when a window's current
+/// page changes or a device is freshly bound — the `slot → vbutton` mapping
+/// depends solely on which page a device's window shows, so in-place button
+/// edits (a `selected` highlight flipping) never need a rebuild.
+///
+/// The whole map is rebuilt on any change: there are only a handful of windows
+/// and ~20 buttons each, so a full walk is cheaper than tracking per-device
+/// deltas. Only `BoundJoystick` windows on a `Registered` page contribute —
+/// the init page has no vJoy buttons, and an unbound device can't be keyed.
+pub fn update_vjoy_snapshots(
+    snapshots: Res<VjoySnapshots>,
+    entities: Res<WinwingEntities>,
+    registry: Res<PageRegistry>,
+    windows: Query<(Ref<CurrentPage>, Option<Ref<BoundJoystick>>)>,
+) {
+    // A device is bound the same frame its `CurrentPage` is set to ROOT, but
+    // the `BoundJoystick` insert is a deferred command — so it first appears
+    // (as `is_added`) a frame later, when `CurrentPage` is no longer changed.
+    // Both checks are needed to catch a bind.
+    let dirty = windows.iter().any(|(current, bound)| {
+        current.is_changed() || bound.as_ref().is_some_and(|b| b.is_added())
+    });
+    if !dirty {
+        return;
+    }
+
+    let mut map = match snapshots.map.write() {
+        Ok(map) => map,
+        Err(_) => {
+            warn!("vjoy snapshot lock poisoned — skipping rebuild");
+            return;
+        }
+    };
+    map.clear();
+    for (current, bound) in windows.iter() {
+        let Some(bound) = bound else { continue };
+        let Some(device) = entities.device_for(bound.gamepad) else { continue };
+        let CurrentPage::Registered(id) = *current else { continue };
+        let Some(page) = registry.get(id) else { continue };
+        let slots: DeviceVjoyMap = page
+            .buttons
+            .iter()
+            .filter_map(|(slot, button)| match button {
+                ButtonKind::VJoy { vbutton, .. } => Some((*slot, *vbutton)),
+                _ => None,
+            })
+            .collect();
+        map.insert(device.clone(), slots);
+    }
+}

@@ -1,0 +1,495 @@
+//! UI rendering for MFD windows. Each MFD window has its own 2D camera and UI
+//! root; pages are rebuilt as Bevy UI nodes when `CurrentPage` changes.
+
+use bevy::prelude::*;
+use bevy::render::camera::RenderTarget;
+use bevy::ui::ComputedNode;
+use bevy::window::WindowRef;
+
+use crate::buttons::ButtonKind;
+use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
+use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
+use crate::settings::{ColorClass, MfdSettings};
+use crate::table::Table;
+
+/// Marker placed on the MFD window entity itself.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct MfdWindow {
+    pub index: u32,
+}
+
+/// The MFD display font, loaded once at startup. Cascadia Mono — the monospace
+/// face the Python implementation names in `mfd_settings.py`. Bundled under
+/// `assets/fonts/` (SIL OFL, redistributable).
+///
+/// Note: this is the variable font's default (Regular) weight. Bevy 0.16's
+/// `TextFont` has no weight selector, so the bold buttons of the Python UI
+/// render at regular weight here — bundling a static `CascadiaMono-Bold.ttf`
+/// and a second handle is the way to restore bold if it's wanted.
+#[derive(Resource, Debug, Clone)]
+pub struct MfdFont(pub Handle<Font>);
+
+/// Startup system: kicks off loading the MFD font into a `Handle<Font>`.
+/// Runs in `Startup`, so `MfdFont` exists before the first `rebuild_pages`.
+pub fn load_mfd_font(mut commands: Commands, assets: Res<AssetServer>) {
+    commands.insert_resource(MfdFont(assets.load("fonts/CascadiaMono.ttf")));
+}
+
+/// UI root node for an MFD window — children are the bezel buttons for the
+/// current page, plus the outer screen frame.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct MfdUiRoot {
+    pub window: Entity,
+}
+
+/// Spawns a camera + UI root for each newly-added MFD window.
+pub fn setup_mfd_ui(
+    mut commands: Commands,
+    windows: Query<Entity, Added<MfdWindow>>,
+) {
+    for window in windows.iter() {
+        let camera = commands
+            .spawn((
+                Camera2d,
+                Camera {
+                    target: RenderTarget::Window(WindowRef::Entity(window)),
+                    ..default()
+                },
+            ))
+            .id();
+
+        // The UI root fills the full 768x1024 window. The actual MFD content
+        // frame is anchored to the bottom 768px using explicit absolute
+        // positioning (the physical MFD's active LCD region sits in the
+        // bottom-square portion of the 768x1024 reported surface).
+        commands.spawn((
+            MfdUiRoot { window },
+            Node {
+                width: Val::Percent(100.0),
+                height: Val::Percent(100.0),
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                top: Val::Px(0.0),
+                ..default()
+            },
+            BackgroundColor(Color::BLACK),
+            UiTargetCamera(camera),
+        ));
+    }
+}
+
+/// Rebuilds button nodes for any window whose page content changed.
+///
+/// A rebuild is triggered when the window's `CurrentPage` or `MfdSettings`
+/// change, or when the shared `PageRegistry` / per-window `InitPage` change —
+/// the latter two cover in-place button-state edits (e.g. toggling a button),
+/// which mutate the page data without changing which page is shown.
+pub fn rebuild_pages(
+    mut commands: Commands,
+    registry: Res<PageRegistry>,
+    font: Res<MfdFont>,
+    windows: Query<(
+        Entity,
+        Ref<CurrentPage>,
+        Ref<MfdSettings>,
+        Option<Ref<InitPage>>,
+    )>,
+    roots: Query<(Entity, &MfdUiRoot, Option<&Children>)>,
+) {
+    let registry_changed = registry.is_changed();
+    for (window_entity, current, settings, init_page) in windows.iter() {
+        let init_changed = init_page.as_ref().is_some_and(|p| p.is_changed());
+        if !(registry_changed || current.is_changed() || settings.is_changed() || init_changed) {
+            continue;
+        }
+
+        let Some((root_entity, _, children)) =
+            roots.iter().find(|(_, r, _)| r.window == window_entity)
+        else {
+            continue;
+        };
+
+        // Despawn previous children.
+        if let Some(children) = children {
+            for child in children.iter() {
+                commands.entity(child).despawn();
+            }
+        }
+
+        // Resolve the page to render.
+        let page: Option<&Page> = match *current {
+            CurrentPage::Init => init_page.as_deref().map(|p| &p.0),
+            CurrentPage::Registered(id) => registry.get(id),
+        };
+
+        let Some(page) = page else { continue };
+
+        // 728x728 content frame, inset 20px from each visible edge of the
+        // 768x1024 window's bottom-768 region so the MFD bezel buttons (which
+        // overlap the LCD edges) don't clip our content.
+        commands.entity(root_entity).with_children(|root| {
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(UI_FRAME_LEFT),
+                    top: Val::Px(UI_FRAME_TOP),
+                    width: Val::Px(UI_AREA),
+                    height: Val::Px(UI_AREA),
+                    border: UiRect::all(Val::Px(1.0)),
+                    ..default()
+                },
+                BorderColor(settings.color(ColorClass::Primary)),
+            ))
+            .with_children(|frame| {
+                for (slot, button) in page.buttons.iter() {
+                    spawn_button(frame, *slot, button, &settings, &font);
+                }
+                if let Some(table) = page.table.as_ref() {
+                    spawn_table(frame, table, &settings, &font);
+                }
+            });
+        });
+    }
+}
+
+/// Fixed dimensions for the invisible centering wrapper used by center-anchored
+/// slots. The bordered button auto-sizes within this; the wrapper just gives
+/// Bevy UI a known size around which we can center the slot's anchor point.
+const CENTER_WRAPPER_W: f32 = 100.0;
+const CENTER_WRAPPER_H: f32 = 30.0;
+
+/// MFD text size in logical pixels. The Python implementation specifies
+/// `font_size=18` in *points*; pyglet rasterises at its default 96 DPI, so an
+/// 18 pt glyph is `18 * 96/72 = 24` px tall. Bevy's `TextFont::font_size` is
+/// already in pixels, so we use 24 here to match the pyglet visual size.
+const MFD_FONT_SIZE: f32 = 24.0;
+
+fn spawn_button(
+    parent: &mut ChildSpawnerCommands,
+    slot: u8,
+    button: &ButtonKind,
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let pos = slot_position(slot);
+    let v = button_visual(button);
+    let label_color = settings.color(v.label_color);
+    let outline_color = settings.color(v.outline_color);
+
+    // The border is always 1px so the node's box (border-box sized) is the same
+    // whether or not it's outlined — selecting a button only changes the border
+    // colour, never its layout. An unselected button just has a transparent
+    // border occupying that reserved 1px.
+    let base_node = Node {
+        padding: UiRect::axes(Val::Px(7.0), Val::Px(4.0)),
+        border: UiRect::all(Val::Px(1.0)),
+        // Don't let the fixed-width centering wrapper squeeze the button:
+        // flex-shrink would otherwise cap its width and force long labels
+        // (e.g. "WPN MAX", "QD ENG") to wrap. Python renders these on a single
+        // line; flex_shrink: 0 keeps the button at its natural width.
+        flex_shrink: 0.0,
+        ..default()
+    };
+    let border = BorderColor(if v.outlined { outline_color } else { Color::NONE });
+    let text = (
+        Text::new(v.label.to_string()),
+        TextFont { font: font.0.clone(), font_size: MFD_FONT_SIZE, ..default() },
+        TextColor(label_color),
+        // Center any label that still wraps, rather than left-justifying it.
+        TextLayout::new_with_justify(JustifyText::Center),
+    );
+
+    // Populates a bordered button node: the label, plus — for a crossed cycle
+    // state — two diagonal lines. The lines start zero-sized; `size_cross_lines`
+    // stretches and rotates them to the box's diagonals once layout has run.
+    let crossed = v.crossed;
+    let spawn_contents = move |b: &mut ChildSpawnerCommands| {
+        b.spawn(text);
+        if crossed {
+            for _ in 0..2 {
+                b.spawn((
+                    Node { position_type: PositionType::Absolute, ..default() },
+                    BackgroundColor(outline_color),
+                    Transform::default(),
+                    CrossLine,
+                ));
+            }
+        }
+    };
+
+    let needs_wrapper = matches!(pos.anchor.horizontal, Horizontal::Center)
+        || matches!(pos.anchor.vertical, Vertical::Center);
+
+    if needs_wrapper {
+        let wrapper = centering_wrapper(pos);
+        parent.spawn(wrapper).with_children(|w| {
+            let mut bx = w.spawn((base_node, border, BezelSlot(slot)));
+            if crossed {
+                bx.insert(CrossBox);
+            }
+            bx.with_children(spawn_contents);
+        });
+    } else {
+        // Single auto-sized node anchored by corner.
+        let mut node = base_node;
+        node.position_type = PositionType::Absolute;
+        match pos.anchor.horizontal {
+            Horizontal::Left => node.left = Val::Px(pos.x),
+            Horizontal::Right => node.right = Val::Px(UI_AREA - pos.x),
+            Horizontal::Center => unreachable!(),
+        }
+        match pos.anchor.vertical {
+            Vertical::Top => node.top = Val::Px(pos.y),
+            Vertical::Bottom => node.bottom = Val::Px(UI_AREA - pos.y),
+            Vertical::Center => unreachable!(),
+        }
+        let mut bx = parent.spawn((node, border, BezelSlot(slot)));
+        if crossed {
+            bx.insert(CrossBox);
+        }
+        bx.with_children(spawn_contents);
+    }
+}
+
+/// Invisible wrapper used whenever a slot has at least one `Center` anchor.
+/// Always fixes the wrapper's width (so horizontal centering has something to
+/// center against); height is auto when the vertical anchor is Top/Bottom (so
+/// the wrapper sizes to the bordered node and anchors cleanly to that edge),
+/// and fixed when the vertical anchor is Center (so we have a known center
+/// y to position the wrapper around).
+fn centering_wrapper(pos: SlotPos) -> Node {
+    let mut node = Node {
+        position_type: PositionType::Absolute,
+        width: Val::Px(CENTER_WRAPPER_W),
+        ..default()
+    };
+    match (pos.anchor.horizontal, pos.anchor.vertical) {
+        (Horizontal::Center, Vertical::Top) => {
+            node.left = Val::Px(pos.x - CENTER_WRAPPER_W / 2.0);
+            node.top = Val::Px(pos.y);
+            node.justify_content = JustifyContent::Center;
+            node.align_items = AlignItems::FlexStart;
+        }
+        (Horizontal::Center, Vertical::Bottom) => {
+            node.left = Val::Px(pos.x - CENTER_WRAPPER_W / 2.0);
+            node.bottom = Val::Px(UI_AREA - pos.y);
+            node.justify_content = JustifyContent::Center;
+            node.align_items = AlignItems::FlexEnd;
+        }
+        (Horizontal::Center, Vertical::Center) => {
+            node.left = Val::Px(pos.x - CENTER_WRAPPER_W / 2.0);
+            node.top = Val::Px(pos.y - CENTER_WRAPPER_H / 2.0);
+            node.height = Val::Px(CENTER_WRAPPER_H);
+            node.justify_content = JustifyContent::Center;
+            node.align_items = AlignItems::Center;
+        }
+        (Horizontal::Left, Vertical::Center) => {
+            node.left = Val::Px(pos.x);
+            node.top = Val::Px(pos.y - CENTER_WRAPPER_H / 2.0);
+            node.height = Val::Px(CENTER_WRAPPER_H);
+            node.justify_content = JustifyContent::FlexStart;
+            node.align_items = AlignItems::Center;
+        }
+        (Horizontal::Right, Vertical::Center) => {
+            node.left = Val::Px(pos.x - CENTER_WRAPPER_W);
+            node.top = Val::Px(pos.y - CENTER_WRAPPER_H / 2.0);
+            node.height = Val::Px(CENTER_WRAPPER_H);
+            node.justify_content = JustifyContent::FlexEnd;
+            node.align_items = AlignItems::Center;
+        }
+        _ => unreachable!(
+            "centering_wrapper only handles slots with at least one Center anchor"
+        ),
+    }
+    node
+}
+
+/// Marker tying a UI node to its bezel slot (for later input → highlight wiring).
+#[derive(Component, Debug, Clone, Copy)]
+pub struct BezelSlot(pub u8);
+
+/// The render-relevant facts about a button, extracted from its `ButtonKind`.
+struct ButtonVisual<'a> {
+    label: &'a str,
+    /// Colour class of the label text.
+    label_color: ColorClass,
+    /// Colour class of the outline (and of the cross, when crossed). For every
+    /// button kind except `Cycle` this equals `label_color` — only a cycle
+    /// state can outline in a different colour (e.g. a red "excluded" border).
+    outline_color: ColorClass,
+    /// Whether to draw the 1px border.
+    outlined: bool,
+    /// Whether to draw a diagonal cross over the button.
+    crossed: bool,
+}
+
+fn button_visual(button: &ButtonKind) -> ButtonVisual<'_> {
+    /// Most kinds: a label plus an optional selection outline, both in one
+    /// colour and never crossed.
+    fn plain(label: &str, color: ColorClass, outlined: bool) -> ButtonVisual<'_> {
+        ButtonVisual { label, label_color: color, outline_color: color, outlined, crossed: false }
+    }
+    match button {
+        ButtonKind::Static { label, color } => plain(label, color.unwrap_or(ColorClass::Primary), false),
+        ButtonKind::Toggle { label, selected } => plain(label, ColorClass::Primary, *selected),
+        ButtonKind::Momentary { label, selected } => plain(label, ColorClass::Primary, *selected),
+        ButtonKind::Cycle { states, current } => {
+            let st = &states[*current];
+            ButtonVisual {
+                label: st.label.as_str(),
+                label_color: st.label_color,
+                outline_color: st.outline_color,
+                outlined: st.outline,
+                crossed: st.cross,
+            }
+        }
+        ButtonKind::PageSelect { label, color, .. } => plain(label, color.unwrap_or(ColorClass::Primary), false),
+        ButtonKind::MfdConfig { label } => plain(label, ColorClass::Primary, false),
+        ButtonKind::Exit { label } => plain(label, ColorClass::Primary, false),
+        ButtonKind::VJoy { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
+        ButtonKind::Action { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
+    }
+}
+
+/// Thickness, in logical pixels, of the diagonal lines of a crossed-out button.
+const CROSS_LINE_THICKNESS: f32 = 1.5;
+
+/// Marker on a bordered button node that should be crossed out. Its two
+/// `CrossLine` children are sized + rotated after layout by [`size_cross_lines`].
+#[derive(Component, Debug, Clone, Copy)]
+pub struct CrossBox;
+
+/// Marker on each of the two diagonal line nodes forming a cross-out.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct CrossLine;
+
+/// Post-layout system: sizes and rotates the two diagonal lines of every
+/// crossed-out button so they span its box corner-to-corner — the Bevy-UI
+/// equivalent of the two `pyglet.shapes.Line`s `CycleTextButton.draw_at` draws.
+///
+/// A box's pixel size isn't known until layout has run, so the lines can't be
+/// sized at spawn time; this reads each `CrossBox`'s `ComputedNode` and runs in
+/// `PostUpdate` after `UiSystem::Layout`. It writes the line nodes only when
+/// their geometry actually changes, so it costs nothing once a page settles.
+pub fn size_cross_lines(
+    boxes: Query<(&ComputedNode, &Children), With<CrossBox>>,
+    mut lines: Query<(&mut Node, &mut Transform), With<CrossLine>>,
+) {
+    for (computed, children) in boxes.iter() {
+        // `ComputedNode` is in physical pixels; `Node`'s `Val::Px` is logical.
+        let size = computed.size() * computed.inverse_scale_factor();
+        let (w, h) = (size.x, size.y);
+        if w <= 0.0 || h <= 0.0 {
+            continue;
+        }
+        let diag = (w * w + h * h).sqrt();
+        let angle = h.atan2(w);
+        let want_width = Val::Px(diag);
+        let want_height = Val::Px(CROSS_LINE_THICKNESS);
+        let want_left = Val::Px((w - diag) / 2.0);
+        let want_top = Val::Px((h - CROSS_LINE_THICKNESS) / 2.0);
+
+        // The first line runs top-left → bottom-right, the second the other
+        // way; screen-space y grows downward, so the two z-rotations are
+        // mirror-signed.
+        let mut sign = 1.0_f32;
+        for child in children.iter() {
+            let Ok((mut node, mut transform)) = lines.get_mut(child) else { continue };
+            if node.width != want_width
+                || node.height != want_height
+                || node.left != want_left
+                || node.top != want_top
+            {
+                node.width = want_width;
+                node.height = want_height;
+                node.left = want_left;
+                node.top = want_top;
+            }
+            let want_rotation = Quat::from_rotation_z(sign * angle);
+            if transform.rotation != want_rotation {
+                transform.rotation = want_rotation;
+            }
+            sign = -1.0;
+        }
+    }
+}
+
+/// Fixed character advance of the MFD's monospace font, in logical pixels.
+/// Cascadia Mono advances ~0.586 em per glyph; at [`MFD_FONT_SIZE`] (24px)
+/// that is ~14.06px, so 14 lines table columns up exactly. Mirrors the Python
+/// table's `CHARACTER_WIDTH = 14` (its 18pt font rasterised to the same 24px).
+const MFD_CHAR_WIDTH: f32 = 14.0;
+
+/// Vertical pitch of one table row, in logical pixels. Comfortably larger than
+/// the 24px glyph box; sized so even a full 17-row commodity page (todo-10)
+/// fits inside the 728px content frame.
+const MFD_ROW_HEIGHT: f32 = 30.0;
+
+/// Spawns a [`Table`]'s outer box and its current page of cells inside the
+/// content frame — the Bevy-UI counterpart of `actors/table.py`'s `draw_at`.
+///
+/// The box is given an explicit width (so it stays put even when the table
+/// holds no rows) and `page_row_count` row slots of fixed height (so its
+/// height does not jump as pagination lands on a short final page). Each cell
+/// is a fixed-width text node — monospace, so the character-count column
+/// widths translate to exact pixel widths.
+fn spawn_table(
+    parent: &mut ChildSpawnerCommands,
+    table: &Table,
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let n_cols = table.column_widths.len();
+    let char_cells: usize = table.column_widths.iter().sum();
+    let gap_chars = n_cols.saturating_sub(1) * table.column_spacing;
+    let content_width = (char_cells + gap_chars) as f32 * MFD_CHAR_WIDTH;
+    let column_gap = table.column_spacing as f32 * MFD_CHAR_WIDTH;
+    let primary = settings.color(ColorClass::Primary);
+
+    let box_node = Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(table.left),
+        top: Val::Px(table.top),
+        width: Val::Px(content_width + table.padding * 2.0),
+        flex_direction: FlexDirection::Column,
+        padding: UiRect::all(Val::Px(table.padding)),
+        border: UiRect::all(Val::Px(1.0)),
+        ..default()
+    };
+
+    let visible = table.visible_rows();
+    parent
+        .spawn((box_node, BorderColor(primary)))
+        .with_children(|bx| {
+            for slot in 0..table.page_row_count() {
+                let mut row = bx.spawn(Node {
+                    height: Val::Px(MFD_ROW_HEIGHT),
+                    flex_direction: FlexDirection::Row,
+                    column_gap: Val::Px(column_gap),
+                    ..default()
+                });
+                // Slots past the current page's row count stay empty — blank
+                // rows that hold the box's height steady across pages.
+                let Some(cells) = visible.get(slot) else { continue };
+                row.with_children(|r| {
+                    for (j, cell) in cells.iter().enumerate() {
+                        let chars = table.column_widths.get(j).copied().unwrap_or(0);
+                        r.spawn((
+                            Node {
+                                width: Val::Px(chars as f32 * MFD_CHAR_WIDTH),
+                                ..default()
+                            },
+                            Text::new(cell.content.clone()),
+                            TextFont {
+                                font: font.0.clone(),
+                                font_size: MFD_FONT_SIZE,
+                                ..default()
+                            },
+                            TextColor(settings.color(cell.color)),
+                            TextLayout::new(JustifyText::Left, LineBreak::NoWrap),
+                        ));
+                    }
+                });
+            }
+        });
+}

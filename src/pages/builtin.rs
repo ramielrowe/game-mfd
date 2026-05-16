@@ -1,0 +1,61 @@
+//! Built-in pages mirroring `mfd_pages/__init__.py`.
+
+use crate::buttons::ButtonKind;
+use crate::pages::star_citizen;
+use crate::pages::{Page, PageId, PageRegistry};
+
+pub fn register_all(reg: &mut PageRegistry) {
+    reg.register(PageId::ROOT, root_page());
+    reg.register(PageId::SYS, sys_page());
+    reg.register(PageId::TEST, test_page());
+    reg.register(PageId::EMPTY, Page::new());
+    reg.register(PageId::GAMES, games_page());
+    star_citizen::register(reg);
+}
+
+fn page_select(label: &str, dest: PageId) -> ButtonKind {
+    ButtonKind::PageSelect { label: label.into(), destination: dest, color: None }
+}
+
+fn exit_button(label: &str) -> ButtonKind {
+    ButtonKind::Exit { label: label.into() }
+}
+
+fn toggle(label: &str) -> ButtonKind {
+    ButtonKind::Toggle { label: label.into(), selected: false }
+}
+
+fn momentary(label: &str) -> ButtonKind {
+    ButtonKind::Momentary { label: label.into(), selected: false }
+}
+
+fn root_page() -> Page {
+    Page::new()
+        .with(5, page_select("GAMES", PageId::GAMES))
+        .with(9, page_select("SYS", PageId::SYS))
+        .with(10, exit_button("EXIT"))
+}
+
+fn sys_page() -> Page {
+    Page::new()
+        .with(5, page_select("BLK", PageId::EMPTY))
+        .with(7, page_select("ROOT", PageId::ROOT))
+        .with(9, page_select("TEST", PageId::TEST))
+}
+
+fn test_page() -> Page {
+    let mut p = Page::new();
+    for slot in 0..=9 {
+        p.insert(slot, toggle(&format!("TGL{slot}")));
+    }
+    for slot in 10..=19 {
+        p.insert(slot, momentary(&format!("MMT{slot}")));
+    }
+    p
+}
+
+fn games_page() -> Page {
+    Page::new()
+        .with(0, page_select("STAR CITIZEN", star_citizen::PG_ROOT))
+        .with(7, page_select("ROOT", PageId::ROOT))
+}

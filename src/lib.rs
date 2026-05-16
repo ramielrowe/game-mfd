@@ -1,0 +1,67 @@
+//! game-mfd: software-defined controller for WinWing MFDs.
+//!
+//! The Bevy app is split into focused modules:
+//! - [`settings`]: per-MFD color palette + font state.
+//! - [`buttons`]: bezel layout constants + button-kind data model.
+//! - [`pages`]: page registry, current-page state, built-in pages.
+//! - [`layout`]: pixel positions for the 20 bezel slots on a 768x768 UI area.
+//! - [`render`]: per-window camera + UI root and page rebuild on changes.
+//! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
+//! - [`input`]: gamepad → bezel-slot translation and event dispatch.
+//! - [`table`]: paginated monospace table widget for data-driven pages.
+//! - [`uex`]: UEX Corp trade-data API client + background price refresh.
+
+use bevy::prelude::*;
+use bevy::ui::UiSystem;
+
+pub mod buttons;
+pub mod input;
+pub mod layout;
+pub mod mfd_window;
+pub mod pages;
+pub mod render;
+pub mod settings;
+pub mod table;
+pub mod uex;
+pub mod vjoy;
+pub mod winwing;
+
+pub struct GameMfdPlugin;
+
+impl Plugin for GameMfdPlugin {
+    fn build(&self, app: &mut App) {
+        let mut registry = pages::PageRegistry::default();
+        pages::builtin::register_all(&mut registry);
+
+        app.insert_resource(registry)
+            .init_resource::<mfd_window::MfdsSpawned>()
+            .init_resource::<input::ClaimedJoysticks>()
+            .add_event::<input::MfdInput>()
+            .add_plugins(vjoy::VJoyPlugin)
+            .add_plugins(winwing::WinwingPlugin)
+            .add_plugins(uex::UexPlugin)
+            .add_systems(Startup, render::load_mfd_font)
+            .add_systems(
+                Update,
+                (
+                    mfd_window::discover_and_spawn_mfds,
+                    render::setup_mfd_ui,
+                    pages::tick_pages,
+                    pages::star_citizen::populate_ore_table,
+                    pages::star_citizen::populate_commodity_table,
+                    render::rebuild_pages,
+                    input::log_gamepad_connections,
+                    input::translate_gamepad_events,
+                    input::handle_mfd_input,
+                    // After input: picks up page transitions / device binds
+                    // and refreshes the vJoy fast-path snapshot the HID read
+                    // threads consult (todo-11).
+                    winwing::update_vjoy_snapshots,
+                )
+                    .chain(),
+            )
+            // Cross-out lines need each button's post-layout pixel size, so
+            // this runs in PostUpdate once UI layout has settled.
+            .add_systems(PostUpdate, render::size_cross_lines.after(UiSystem::Layout));
+    }
+}

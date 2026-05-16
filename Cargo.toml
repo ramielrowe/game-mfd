@@ -1,0 +1,39 @@
+[package]
+name = "game-mfd"
+version = "0.1.0"
+edition = "2024"
+description = "Software-defined controller for WinWing MFDs (Star Citizen et al.)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+bevy = { version = "0.16", default-features = false, features = [
+    "bevy_window",
+    "bevy_winit",
+    "bevy_ui",
+    "bevy_text",
+    "bevy_core_pipeline",
+    "bevy_render",
+    "bevy_sprite",
+    "bevy_gilrs",
+    "bevy_log",
+    "bevy_state",
+    "default_font",
+    "x11",
+    "wayland",
+    "webgl2",
+    "multi_threaded",
+] }
+serde = { version = "1", features = ["derive"] }
+tracing = "0.1"
+hidapi = "2"
+crossbeam-channel = "0.5"
+libloading = "0.8"
+reqwest = { version = "0.13.3", features = ["blocking", "json"] }
+serde_json = "1.0.149"
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
