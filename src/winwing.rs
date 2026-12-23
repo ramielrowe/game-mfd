@@ -181,10 +181,11 @@ impl DownButtons {
         let output = output.filter(|_| pressed)?;
         if is_confirm(output) {
             // The screen has room to warn about one of these, so a second one
-            // stops the first instead of letting it fire unseen.
+            // ends the first instead of letting it fire unseen. That counts as
+            // letting go of it, so quick presses of two power switches do both.
             self.0.retain(|_, down| match down {
                 Down::Action(sent) if is_confirm(GameOutput::Action(sent.action)) => {
-                    outputs.cancel(*down);
+                    outputs.release(*down);
                     false
                 }
                 _ => true,
@@ -574,7 +575,7 @@ mod tests {
     }
 
     #[test]
-    fn a_second_confirm_on_the_same_mfd_cancels_the_first() {
+    fn a_second_confirm_on_the_same_mfd_lets_go_of_the_first() {
         let (outputs, mut commands) = outputs();
         let mut down = DownButtons::default();
         let mut press = |slot, action| {
@@ -589,10 +590,13 @@ mod tests {
             [
                 Command::Press(first, confirm("v_self_destruct")),
                 Command::Press(lights, LIGHTS),
-                Command::Release { id: first, tap: false },
+                Command::Release { id: first, tap: true },
                 Command::Press(second, confirm("v_power_set_off")),
             ]
         );
+        // Letting go of the first button later has nothing left to end.
+        down.change(10, false, None, &outputs);
+        assert!(commands.try_recv().is_err());
     }
 
     #[test]

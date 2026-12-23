@@ -443,7 +443,7 @@ fn spawn_button(
         border: UiRect::all(Val::Px(1.0)),
         // Don't let the fixed-width centering wrapper squeeze the button:
         // flex-shrink would otherwise cap its width and force long labels
-        // (e.g. "WPN MAX", "QD ENG") to wrap. Python renders these on a single
+        // (e.g. "LEAD EACH") to wrap. Python renders these on a single
         // line; flex_shrink: 0 keeps the button at its natural width.
         flex_shrink: 0.0,
         ..default()
@@ -1479,6 +1479,25 @@ mod tests {
             assert!(warned(Warning::Major), "{page:?}");
             assert!(!warned(Warning::Nominal), "{page:?}");
         }
+    }
+
+    /// Three to a row, inside the middle of the page.
+    #[test]
+    fn a_row_of_lights_fits() {
+        let gaps = (LIGHTS_IN_ROW - 1) as f32 * 10.0;
+        let width = LIGHTS_IN_ROW as f32 * LIGHT_WIDTH + gaps;
+        assert!(width <= MAX_CHARS as f32 * MFD_CHAR_WIDTH, "{width}");
+    }
+
+    #[test]
+    fn the_weapon_page_draws_the_radar_light() {
+        let (mut app, window) = game(crate::pages::star_citizen::PG_WEAPON_OPS);
+        let shown = texts(&mut app, window);
+        assert!(!shown.contains(&"RADR".to_string()));
+        app.world_mut().resource_mut::<Ship>().0.readouts.warnings =
+            vec![(crate::ship::RADAR, Warning::Nominal)];
+        let shown = texts(&mut app, window);
+        assert!(shown.contains(&"RADR".to_string()));
     }
 
     /// A light that comes on next to another doesn't push it aside.

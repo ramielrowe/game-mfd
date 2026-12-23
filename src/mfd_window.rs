@@ -25,7 +25,7 @@ pub struct MfdsSpawned(pub bool);
 /// spawns one Bevy window per MFD and flags itself complete.
 pub fn discover_and_spawn_mfds(
     mut commands: Commands,
-    monitors: Query<(Entity, &Monitor)>,
+    monitors: Query<&Monitor>,
     mut spawned: ResMut<MfdsSpawned>,
 ) {
     if spawned.0 {
@@ -36,7 +36,7 @@ pub fn discover_and_spawn_mfds(
     }
 
     info!("Enumerating {} monitor(s):", monitors.iter().count());
-    for (_, monitor) in monitors.iter() {
+    for monitor in monitors.iter() {
         info!(
             "  monitor name={:?} physical={}x{} position={:?} refresh={:?} scale={}",
             monitor.name,
@@ -51,9 +51,9 @@ pub fn discover_and_spawn_mfds(
     let is_mfd = |monitor: &Monitor| {
         monitor.physical_width == MFD_WIDTH && monitor.physical_height == MFD_HEIGHT
     };
-    let count = monitors.iter().filter(|(_, monitor)| is_mfd(monitor)).count() as u32;
+    let count = monitors.iter().filter(|monitor| is_mfd(monitor)).count() as u32;
     let mut index = 0u32;
-    for (_, monitor) in monitors.iter().filter(|(_, monitor)| is_mfd(monitor)) {
+    for monitor in monitors.iter().filter(|monitor| is_mfd(monitor)) {
         index += 1;
 
         // Undecorated windowed mode positioned exactly on the MFD monitor.

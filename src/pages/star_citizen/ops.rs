@@ -10,7 +10,7 @@ use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
 use crate::readout::{Gauge, Level, Line};
 use crate::ship::{
-    Controls, Deploy, MasterMode, QuantumPhase, RADAR, Reading, SeatMode, ShipState, Tool,
+    Controls, Deploy, MasterMode, QuantumPhase, RADAR, Reading, SYSTEMS, SeatMode, ShipState, Tool,
 };
 
 // vJoy button ids for the controls the telemetry API can't trigger. Numbers
@@ -500,8 +500,8 @@ pub(super) fn ship_page() -> Page {
         }))
         .with(4, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
         .with(9, eject())
-        // 10 is blank, as on WPN. The power switches are where WPN has the MAX
-        // button of the same system.
+        // 10 is blank, as on WPN. Each power switch from 12 on is where WPN has
+        // the MAX button of the same system.
         .with(11, ButtonKind::Live(|c| {
             let (on, off) = ("v_power_set_on", "v_power_set_off");
             power("ALL", c.all_power, on, off, "ALL POWER OFF", "TURN ALL ON")
@@ -521,9 +521,10 @@ pub(super) fn ship_page() -> Page {
         .with_readout(ship_readout)
 }
 
-/// On with a tap, off with a hold, whatever state is shown: a ship that lacks one
-/// of the power groups never reports all of them on, and would otherwise have no
-/// way to turn off. A button meant for WPN then doesn't turn anything off either.
+/// On with a tap, off with a hold, whatever state is shown. A press meant for WPN,
+/// which has other buttons here, then never turns anything off. And a ship that
+/// lacks one of the power groups never reports all of them on, but can still be
+/// turned off.
 fn power(
     label: &str,
     state: Reading<bool>,
@@ -539,12 +540,9 @@ fn power(
     Some(Face { label: format!("{label}\nPWR"), highlighted, action, goes_to: None, caption: None })
 }
 
-/// The lights of the ship's own systems. Of the others, RADR is on WPN, and the
-/// rest come up on every page when they are lit.
-const SYSTEMS: [&str; 6] = ["PWR", "THR", "WPN", "SHLD", "COOL", "QDRV"];
-
 /// The hull with the shields around it, each on its own side, and the lights of
-/// the ship's systems below.
+/// the ship's systems below. Of the other lights, RADR is on WPN, and the rest
+/// come up on every page when they are lit.
 fn ship_readout(ship: &ShipState) -> Vec<Line> {
     let hull = ship.readouts.hull.map(Gauge::hull);
     let row = |gauges: &[Option<Gauge>]| {
@@ -906,6 +904,53 @@ mod tests {
         assert_eq!(binds, vbuttons(registry.pages_mut()));
     }
 
+    /// The game knows these only by number, so a swapped one shows up nowhere else.
+    #[test]
+    fn every_vjoy_button_has_its_own_number_on_its_page_and_on_binds() {
+        #[rustfmt::skip]
+        let table: &[(fn() -> Page, u8, &str, u32)] = &[
+            (nav_page, 3, "JUMP", 96),
+            (weapon_page, 0, "▲", 86),
+            (weapon_page, 1, "▼", 87),
+            (weapon_page, 2, "TGT RST", 88),
+            (weapon_page, 11, "PWR RST", 57),
+            (weapon_page, 12, "SHLD MAX", 52),
+            (weapon_page, 13, "ENG MAX", 49),
+            (weapon_page, 14, "WPN MAX", 55),
+            (player_page, 2, "GUN MODE", 95),
+            (player_page, 10, "PLAY SEAT", 76),
+            (player_page, 11, "PIT", 82),
+            (player_page, 15, "RESPAWN", 75),
+        ];
+        let binds: Vec<String> = binds_page()
+            .buttons
+            .values()
+            .filter_map(|button| match button {
+                ButtonKind::VJoy { label, vbutton } => {
+                    let label = label.replace('\n', " ");
+                    assert!(label.starts_with(&format!("{vbutton} ")), "{label}");
+                    Some(label)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(binds.len(), table.len());
+        for (page, slot, name, number) in table {
+            let page = page();
+            let Some(ButtonKind::VJoy { label, vbutton }) = page.get(*slot) else {
+                panic!("{name} isn't at {slot}")
+            };
+            assert_eq!((&*label.replace('\n', " "), vbutton), (*name, number));
+            let on_binds = match *name {
+                "▲" => "TGT +",
+                "▼" => "TGT -",
+                name => name,
+            };
+            let wanted = format!("{number} {on_binds}");
+            assert!(binds.contains(&wanted), "{wanted} not in {binds:?}");
+        }
+    }
+
     /// What `slot` shows and does: label, highlighted, action name.
     fn live(page: &Page, slot: u8, controls: &Controls) -> Option<(String, bool, &'static str)> {
         let Some(ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _)) = page.get(slot) else { panic!("slot {slot} isn't live") };
@@ -991,20 +1036,22 @@ mod tests {
         let states = [Reading::Unknown, Reading::NotFitted, Reading::Is(true), Reading::Is(false)];
         let base = Controls::default();
         type With = fn(Controls, Reading<bool>) -> Controls;
-        let table: [(u8, &str, &str, With); 4] = [
-            (11, "ALL\nPWR", "v_power_set", |c, all_power| Controls { all_power, ..c }),
-            (12, "SHLD\nPWR", "v_power_set_shields", |c, shields| Controls { shields, ..c }),
-            (13, "ENG\nPWR", "v_power_set_thrusters", |c, engines| Controls { engines, ..c }),
-            (14, "WPN\nPWR", "v_power_set_weapons", |c, weapons| Controls { weapons, ..c }),
+        #[rustfmt::skip]
+        let table: [(u8, &str, &str, &str, With); 4] = [
+            (11, "ALL\nPWR", "ALL POWER OFF", "v_power_set", |c, all_power| Controls { all_power, ..c }),
+            (12, "SHLD\nPWR", "SHIELD POWER OFF", "v_power_set_shields", |c, shields| Controls { shields, ..c }),
+            (13, "ENG\nPWR", "ENGINE POWER OFF", "v_power_set_thrusters", |c, engines| Controls { engines, ..c }),
+            (14, "WPN\nPWR", "WEAPON POWER OFF", "v_power_set_weapons", |c, weapons| Controls { weapons, ..c }),
         ];
-        for (slot, label, name, with) in table {
+        for (slot, label, title, name, with) in table {
             for state in states {
                 let Some(ButtonKind::Live(face)) = page.get(slot) else { panic!("slot {slot}") };
                 let face = face(&with(base, state)).unwrap();
                 assert_eq!((&*face.label, face.highlighted), (label, state == Reading::Is(true)));
                 let action = face.action.unwrap();
                 assert_eq!(action.name, format!("{name}_off"));
-                let Press::Confirm { hold, tap, .. } = action.press else { panic!("no hold") };
+                let Press::Confirm { hold, tap, prompt } = action.press else { panic!("no hold") };
+                assert_eq!(prompt.title, title);
                 assert_eq!((hold, tap.unwrap()), (Duration::from_secs(1), &*format!("{name}_on")));
             }
         }
@@ -1041,6 +1088,7 @@ mod tests {
                 (13, "Λ", "v_ifcs_speed_limiter_up"),
                 (16, "G RST", "v_ifcs_reset_gmeter_max"),
             ]),
+            (util_page(), &[(19, "PING", "v_invoke_ping")]),
         ];
         for (page, wanted) in pages {
             let mut found: Vec<_> = page
@@ -1126,6 +1174,12 @@ mod tests {
             let unsure = if phase == Phase::Standby { nav } else { go };
             assert_eq!(show(Some(SeatMode::Turret)), is(unsure));
             assert_eq!(show(None), is(unsure));
+        }
+        // From any other seat that flies, as from the one for flying.
+        for seat_mode in [SeatMode::Guns, SeatMode::Scan, SeatMode::Mining, SeatMode::Salvage] {
+            let quantum = Reading::Is(Phase::Spooled);
+            let controls = Controls { quantum, seat_mode: Some(seat_mode), ..Default::default() };
+            assert_eq!(live(&page, 18, &controls).unwrap().2, "v_set_quantum_mode");
         }
         let show = |quantum| live(&page, 18, &Controls { quantum, ..Default::default() });
         assert_eq!(show(Reading::Unknown), Some(("QD".into(), false, go)));
@@ -1569,38 +1623,39 @@ mod tests {
                 ..Default::default()
             }
         }
-        // page, slot, unknown, off, on
+        // page, slot, name, unknown, off, on
         #[rustfmt::skip]
-        let table: &[(fn() -> Page, u8, &str, &str, &str)] = &[
-            (nav_page, 0, "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
-            (nav_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
-            (nav_page, 4, "v_lights", "v_lights_on", "v_lights_off"),
-            (nav_page, 2, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
-            (ship_page, 0, "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
-            (ship_page, 1, "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"),
-            (util_page, 18, "v_lights", "v_lights_on", "v_lights_off"),
-            (weapon_page, 4, "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_off"),
-            (weapon_page, 18, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
-            (weapon_page, 19, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
-            (flight_controls_page, 4, "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off"),
-            (flight_controls_page, 11, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
-            (flight_controls_page, 10, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
-            (flight_controls_page, 18, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle"),
-            (flight_controls_page, 2, "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
-            (flight_controls_page, 1, "v_ifcs_stability_toggle", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle"),
-            (flight_controls_page, 0, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle"),
-            (flight_controls_page, 14, "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle"),
-            (flight_controls_page, 3, "v_ifcs_toggle_esp", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp"),
-            (flight_controls_page, 17, "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety"),
-            (flight_controls_page, 19, "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle"),
+        let table: &[(fn() -> Page, u8, &str, &str, &str, &str)] = &[
+            (nav_page, 0, "GEAR", "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
+            (nav_page, 1, "WING", "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
+            (nav_page, 4, "LIGHTS", "v_lights", "v_lights_on", "v_lights_off"),
+            (nav_page, 2, "VTOL", "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
+            (ship_page, 0, "DOOR", "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
+            (ship_page, 1, "LOCKS", "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"),
+            (util_page, 18, "LIGHTS", "v_lights", "v_lights_on", "v_lights_off"),
+            (weapon_page, 4, "PREC", "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_off"),
+            (weapon_page, 18, "STGR", "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
+            (weapon_page, 19, "GMBL", "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
+            (flight_controls_page, 4, "LT AMP", "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off"),
+            (flight_controls_page, 11, "CRUIS", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
+            (flight_controls_page, 10, "PROX", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
+            (flight_controls_page, 18, "WIND", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle"),
+            (flight_controls_page, 2, "CMD", "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
+            (flight_controls_page, 1, "STAB", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle"),
+            (flight_controls_page, 0, "CPLD", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle"),
+            (flight_controls_page, 14, "SPD LIM", "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle"),
+            (flight_controls_page, 3, "ESP", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp"),
+            (flight_controls_page, 17, "G SAFE", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety"),
+            (flight_controls_page, 19, "G COMP", "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle"),
         ];
-        for (page, slot, unknown, off, on) in table {
+        for (page, slot, name, unknown, off, on) in table {
             let page = page();
             let states = [Reading::Unknown, Reading::Is(false), Reading::Is(true)];
             let sent = states.map(|state| live(&page, *slot, &all(state)).unwrap());
             assert_eq!(sent.each_ref().map(|(_, _, action)| *action), [*unknown, *off, *on]);
             // One state, one way of showing it: a word or a highlight.
             let [unknown, off, on] = sent;
+            assert!(unknown.0.replace('\n', " ").starts_with(name), "{} at {name}", unknown.0);
             assert!(!unknown.1 && !off.1, "{}", off.0);
             assert_ne!(on.0 != off.0, on.1, "{} / {}", off.0, on.0);
             assert_eq!(on.0 == unknown.0, on.1, "{} / {}", unknown.0, on.0);

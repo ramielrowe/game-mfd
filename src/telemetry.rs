@@ -123,9 +123,8 @@ impl TelemetryHandle {
         let _ = self.commands.send(Command::Release { id, tap: true });
     }
 
-    /// Ends a press that the player didn't let go of: the MFD was unplugged, or a
-    /// second hold took over its screen. Unlike a release, this never sends
-    /// anything.
+    /// Ends a press that the player didn't let go of, because the MFD was
+    /// unplugged. Unlike a release, this never sends anything.
     pub fn cancel(&self, id: PressId) {
         let _ = self.commands.send(Command::Release { id, tap: false });
     }

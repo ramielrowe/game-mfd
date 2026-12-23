@@ -513,7 +513,7 @@ impl Trade {
         let [mut note, below] = self.footer(ORE_WIDTH, String::new(), page_text(list));
         note.cells.extend(self.alert_cell(0));
         rows.extend([note, below]);
-        // Clear of LIGHTS on the left.
+        // Clear of the buttons on the left and their captions.
         Sheet { left: 112.0, rows, empty: list.is_empty().then(|| self.why_empty()) }
     }
 

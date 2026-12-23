@@ -363,6 +363,9 @@ const PROXIMITY: &str = "PROX";
 pub const RADAR: &str = "RADR";
 const SHIELDS: &str = "SHLD";
 
+/// The lights of the ship's own systems.
+pub const SYSTEMS: [&str; 6] = ["PWR", "THR", "WPN", SHIELDS, "COOL", "QDRV"];
+
 /// The lights that can show on every page, in the order of their places there.
 pub const ALERTS: [&str; 4] = [PROXIMITY, MISSILE, HIT, SHIELDS];
 
@@ -720,6 +723,26 @@ mod tests {
             vehicle: Some(VehicleFrame { state: Some(state) }),
             ..Default::default()
         })
+    }
+
+    /// Pages ask for a light by name, and get nothing for a name that isn't there.
+    #[test]
+    fn every_light_has_a_place_to_show() {
+        use sc_telemetry_proto::v1::VehicleAnnunciator;
+        let on = AnnunciatorState::Nominal.into();
+        #[rustfmt::skip]
+        let lights = VehicleAnnunciator {
+            pwr: on, thr: on, wpn: on, shld: on, cool: on,
+            qdrv: on, radr: on, prox: on, hit: on, misl: on,
+        };
+        let state = vehicle(VehicleState { annunciators: Some(lights), ..Default::default() });
+        let mut sent: Vec<_> = state.readouts.warnings.iter().map(|(name, _)| *name).collect();
+        let mut shown: Vec<_> = SYSTEMS.into_iter().chain(ALERTS).chain([RADAR]).collect();
+        sent.sort();
+        shown.sort();
+        // SHLD is both on SHIP and on every page.
+        shown.dedup();
+        assert_eq!(sent, shown);
     }
 
     #[test]

@@ -68,9 +68,9 @@ pub enum Press {
     /// Sent once, on press.
     Tap,
     /// Sent only after the button has been held for `hold`, for actions a stray
-    /// press must not start. Letting go sooner sends `tap` instead, if set. A
-    /// hold that is cancelled, by unplugging the MFD or starting another one on
-    /// it, sends nothing.
+    /// press must not start. Letting go sooner sends `tap` instead, if set, and
+    /// so does starting another one on the same MFD. Unplugging the MFD sends
+    /// nothing.
     Confirm {
         hold: Duration,
         /// Shown on the MFD while the button is held.
