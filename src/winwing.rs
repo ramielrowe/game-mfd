@@ -26,8 +26,8 @@ use hidapi::HidApi;
 use tracing::{debug, info, warn};
 
 use crate::buttons::{
-    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, GameOutput, NIGHT_BUTTON, ROOT_BUTTON,
-    slot_for_hid,
+    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, GameOutput, NIGHT_BUTTON, Press,
+    ROOT_BUTTON, slot_for_hid,
 };
 use crate::input::{BoundJoystick, MfdInput};
 use crate::pages::{CurrentPage, PageRegistry};
@@ -138,6 +138,58 @@ impl GameOutputs {
             Down::Action(sent) => self.telemetry.cancel(sent.press),
         }
     }
+}
+
+/// The buttons that are down on one MFD, with what each of them sent. A release
+/// ends exactly that, even if the page or the ship has changed meanwhile, so
+/// nothing is left held down: above all not a hold-to-confirm action, which
+/// would then fire.
+#[derive(Default)]
+struct DownButtons(HashMap<u8, Down>);
+
+impl DownButtons {
+    /// Sends what a press or release of `slot` means to the game. `output` is
+    /// what the slot does now. Returns the game action a press has started.
+    fn change(
+        &mut self,
+        slot: u8,
+        pressed: bool,
+        output: Option<GameOutput>,
+        outputs: &GameOutputs,
+    ) -> Option<SentAction> {
+        if let Some(down) = self.0.remove(&slot) {
+            outputs.release(down);
+        }
+        let output = output.filter(|_| pressed)?;
+        if is_confirm(output) {
+            // The screen has room to warn about one of these, so a second one
+            // stops the first instead of letting it fire unseen.
+            self.0.retain(|_, down| match down {
+                Down::Action(sent) if is_confirm(GameOutput::Action(sent.action)) => {
+                    outputs.cancel(*down);
+                    false
+                }
+                _ => true,
+            });
+        }
+        let down = outputs.press(output);
+        self.0.insert(slot, down);
+        match down {
+            Down::Action(sent) => Some(sent),
+            Down::VJoy(_) => None,
+        }
+    }
+
+    /// The MFD is gone.
+    fn cancel_all(self, outputs: &GameOutputs) {
+        for down in self.0.into_values() {
+            outputs.cancel(down);
+        }
+    }
+}
+
+fn is_confirm(output: GameOutput) -> bool {
+    matches!(output, GameOutput::Action(GameAction { press: Press::Confirm { .. }, .. }))
 }
 
 /// Per-device `slot → output` map: for one WinWing device, what each bezel slot
@@ -281,19 +333,14 @@ fn run_device_thread(
 
     let mut buf = [0u8; 128];
     let mut last_button_report: Vec<u8> = Vec::new();
-    // What each held slot sent on press. A release goes to the same output even
-    // if the page changed meanwhile, so nothing is left held down — above all
-    // not a hold-to-confirm action, which would then fire.
-    let mut held: HashMap<u8, Down> = HashMap::new();
+    let mut down = DownButtons::default();
 
     loop {
         let n = match device.read(&mut buf) {
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
-                for down in held.into_values() {
-                    outputs.cancel(down);
-                }
+                down.cancel_all(&outputs);
                 return;
             }
         };
@@ -334,24 +381,11 @@ fn run_device_thread(
                     // waiting for a Bevy frame to drain the channel below. A
                     // poisoned lock just skips the fast path — input still
                     // flows via `tx`, so a bad lock can't wedge the device.
-                    let mut sent = None;
-                    if let Some(slot) = slot_for_hid(raw_button_id) {
-                        if let Some(down) = held.remove(&slot) {
-                            outputs.release(down);
-                        }
-                        let output = snapshots
-                            .map
-                            .read()
-                            .ok()
-                            .and_then(|m| m.get(&id).and_then(|s| s.get(&slot).copied()));
-                        if let Some(output) = output.filter(|_| pressed) {
-                            let down = outputs.press(output);
-                            held.insert(slot, down);
-                            if let Down::Action(action) = down {
-                                sent = Some(action);
-                            }
-                        }
-                    }
+                    let sent = slot_for_hid(raw_button_id).and_then(|slot| {
+                        let map = snapshots.map.read().ok();
+                        let output = map.and_then(|m| m.get(&id)?.get(&slot).copied());
+                        down.change(slot, pressed, output, &outputs)
+                    });
                     let _ = tx.send(WinwingButtonEvent {
                         device: id.clone(),
                         raw_button_id,
@@ -464,5 +498,112 @@ pub fn update_fast_path_snapshots(
     match snapshots.map.write() {
         Ok(mut current) => *current = map,
         Err(_) => warn!("fast-path snapshot lock poisoned — skipping rebuild"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buttons::{ButtonKind, Face, Prompt};
+    use crate::pages::{Page, PageId};
+    use crate::ship::Reading;
+    use crate::telemetry::Command;
+    use std::time::Duration;
+    use tokio::sync::mpsc::UnboundedReceiver;
+
+    const LIGHTS: GameAction = GameAction::tap("v_lights");
+
+    const fn confirm(name: &'static str) -> GameAction {
+        let prompt = Prompt { heading: "", title: "", let_go: "" };
+        let hold = Duration::from_secs(1);
+        GameAction { name, press: Press::Confirm { hold, prompt, tap: None } }
+    }
+
+    fn outputs() -> (GameOutputs, UnboundedReceiver<Command>) {
+        let (telemetry, sent) = TelemetryHandle::recording();
+        (GameOutputs { vjoy: VJoyHandle::unavailable(), telemetry }, sent)
+    }
+
+    #[test]
+    fn a_release_ends_what_the_press_sent_even_if_the_button_has_changed() {
+        let (outputs, mut commands) = outputs();
+        let mut down = DownButtons::default();
+        let destruct = confirm("v_self_destruct");
+        let sent = down.change(10, true, Some(GameOutput::Action(destruct)), &outputs).unwrap();
+        assert_eq!(sent.action, destruct);
+        assert_eq!(commands.try_recv().unwrap(), Command::Press(sent.press, destruct));
+
+        let none = down.change(10, false, Some(GameOutput::Action(LIGHTS)), &outputs);
+        assert_eq!(none, None);
+        assert_eq!(commands.try_recv().unwrap(), Command::Release { id: sent.press, tap: true });
+        assert!(commands.try_recv().is_err(), "nothing else was sent");
+    }
+
+    #[test]
+    fn a_second_confirm_on_the_same_mfd_cancels_the_first() {
+        let (outputs, mut commands) = outputs();
+        let mut down = DownButtons::default();
+        let mut press = |slot, action| {
+            down.change(slot, true, Some(GameOutput::Action(action)), &outputs).unwrap().press
+        };
+        let first = press(10, confirm("v_self_destruct"));
+        let lights = press(14, LIGHTS);
+        let second = press(15, confirm("v_power_set_off"));
+        let sent: Vec<_> = std::iter::from_fn(|| commands.try_recv().ok()).collect();
+        assert_eq!(
+            sent,
+            [
+                Command::Press(first, confirm("v_self_destruct")),
+                Command::Press(lights, LIGHTS),
+                Command::Release { id: first, tap: false },
+                Command::Press(second, confirm("v_power_set_off")),
+            ]
+        );
+    }
+
+    #[test]
+    fn unplugging_cancels_without_a_tap() {
+        let (outputs, mut commands) = outputs();
+        let mut down = DownButtons::default();
+        let power = GameOutput::Action(confirm("v_power_set_off"));
+        let id = down.change(15, true, Some(power), &outputs).unwrap().press;
+        down.cancel_all(&outputs);
+        commands.try_recv().unwrap();
+        assert_eq!(commands.try_recv().unwrap(), Command::Release { id, tap: false });
+    }
+
+    #[test]
+    fn the_snapshot_follows_the_ship_and_the_page() {
+        const PAGE: PageId = PageId("test_page");
+        let mut registry = PageRegistry::default();
+        let live = ButtonKind::Live(|c| {
+            let name = if c.lights == Reading::Is(true) { "v_lights_off" } else { "v_lights_on" };
+            let action = Some(GameAction::tap(name));
+            Some(Face { label: String::new(), highlighted: false, action, goes_to: None })
+        });
+        registry.register(PAGE, Page::new().with(3, live));
+        registry.register(PageId::EMPTY, Page::new());
+        let mut app = App::new();
+        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
+        let gamepad = app.world_mut().spawn_empty().id();
+        app.insert_resource(registry)
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .init_resource::<FastPathSnapshots>()
+            .init_resource::<Ship>()
+            .add_systems(Update, update_fast_path_snapshots);
+        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let window = app.world_mut().spawn((CurrentPage::Registered(PAGE), bound)).id();
+        let sends = |app: &mut App| {
+            app.update();
+            let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            map[&device].get(&3).copied()
+        };
+        let tap = |name| Some(GameOutput::Action(GameAction::tap(name)));
+        assert_eq!(sends(&mut app), tap("v_lights_on"));
+        app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
+        assert_eq!(sends(&mut app), tap("v_lights_off"));
+        *app.world_mut().get_mut::<CurrentPage>(window).unwrap() =
+            CurrentPage::Registered(PageId::EMPTY);
+        assert_eq!(sends(&mut app), None);
     }
 }

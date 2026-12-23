@@ -175,9 +175,9 @@ pub struct HoldPrompt {
 pub enum HoldStage {
     /// The button is down.
     Holding,
-    /// Let go around the end of the hold, or later. Which it was is known when
-    /// the telemetry thread, which times the hold, reports the outcome.
-    Released { at: Duration },
+    /// The hold is over, or was let go right at its end. Which it was is known
+    /// when the telemetry thread, which times the hold, reports the outcome.
+    Due { at: Duration },
     /// The outcome, shown for [`RESULT_SHOWN`].
     Ended { at: Duration, outcome: Outcome },
 }
@@ -216,7 +216,7 @@ impl Held {
             if now.saturating_sub(prompt.since) + HOLD_SLACK < prompt.hold {
                 self.prompt = None;
             } else {
-                self.prompt = Some(HoldPrompt { stage: HoldStage::Released { at: now }, ..prompt });
+                self.prompt = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
             }
         }
         match self.slots.iter().position(|(s, _)| *s == slot) {
@@ -237,7 +237,10 @@ pub fn update_prompts(
     for mut held in &mut windows {
         let Some(prompt) = held.prompt else { continue };
         let mut next = Some(prompt);
-        if let HoldStage::Holding | HoldStage::Released { .. } = prompt.stage
+        if prompt.stage == HoldStage::Holding && now.saturating_sub(prompt.since) >= prompt.hold {
+            next = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
+        }
+        if let HoldStage::Holding | HoldStage::Due { .. } = prompt.stage
             && let Some(result) = results.iter().find(|r| r.press == prompt.press)
         {
             let stage = HoldStage::Ended { at: now, outcome: result.outcome };
@@ -246,7 +249,7 @@ pub fn update_prompts(
         }
         let expired = match prompt.stage {
             HoldStage::Holding => false,
-            HoldStage::Released { at } => now.saturating_sub(at) > RESULT_TIMEOUT,
+            HoldStage::Due { at } => now.saturating_sub(at) > RESULT_TIMEOUT,
             HoldStage::Ended { at, .. } => now.saturating_sub(at) > RESULT_SHOWN,
         };
         if expired {
@@ -546,7 +549,7 @@ mod tests {
                 .add_event::<AppExit>()
                 .add_systems(Update, (update_prompts, handle_mfd_input).chain());
             let (window, gamepad) = add_mfd(&mut app, 1, PAGE);
-            Self { app, window, gamepad, telemetry: TelemetryHandle::disconnected(), sent: None }
+            Self { app, window, gamepad, telemetry: TelemetryHandle::recording().0, sent: None }
         }
 
         fn at(&mut self, millis: u64) -> &mut Self {
@@ -614,12 +617,23 @@ mod tests {
     fn a_release_at_the_end_of_the_hold_waits_for_the_answer() {
         let mut bench = Bench::new();
         bench.press(0).at(100);
-        let released = HoldStage::Released { at: Duration::from_millis(1150) };
+        let released = HoldStage::Due { at: Duration::from_millis(1150) };
         assert_eq!(bench.release(0).at(1150).stage(), Some(released));
         assert!(matches!(
             bench.end(Outcome::NoAnswer).at(1200).stage(),
             Some(HoldStage::Ended { outcome: Outcome::NoAnswer, .. })
         ));
+    }
+
+    /// Past this point letting go no longer cancels, so the screen may not say so.
+    #[test]
+    fn a_finished_hold_stops_offering_to_cancel() {
+        let mut bench = Bench::new();
+        bench.press(0).at(100);
+        assert_eq!(bench.at(1050).stage(), Some(HoldStage::Holding));
+        let due = HoldStage::Due { at: Duration::from_millis(1100) };
+        assert_eq!(bench.at(1100).stage(), Some(due));
+        assert_eq!(bench.release(0).at(1500).stage(), Some(due));
     }
 
     #[test]

@@ -646,7 +646,7 @@ fn spawn_prompt(
                 let help = [Line::text("LET GO TO"), Line::text(prompt.prompt.let_go)];
                 spawn_lines(c, &help, settings, font);
             }
-            HoldStage::Released { .. } => {}
+            HoldStage::Due { .. } => spawn_lines(c, &[Line::text("STAND BY")], settings, font),
             HoldStage::Ended { outcome, .. } => {
                 // REL is the F-16's word for "a release signal was sent".
                 let (word, detail) = match outcome {
@@ -798,4 +798,76 @@ fn spawn_table(
                 });
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buttons::{Face, GameAction};
+    use crate::pages::PageId;
+    use crate::ship::Reading;
+
+    const PAGE: PageId = PageId("test_page");
+
+    /// What the screen shows at a slot: the label, and whether it is inverse.
+    fn shown(app: &mut App, slot: u8) -> Option<(String, bool)> {
+        app.update();
+        let world = app.world_mut();
+        let buttons: Vec<_> = world
+            .query::<(&BezelSlot, &BackgroundColor, Option<&Text>, Option<&Children>)>()
+            .iter(world)
+            .filter(|(at, ..)| at.0 == slot)
+            .map(|(_, fill, text, children)| {
+                (text.cloned(), children.map(|c| c.to_vec()), fill.0 != Color::NONE)
+            })
+            .collect();
+        assert!(buttons.len() <= 1, "slot {slot} is drawn {} times", buttons.len());
+        let (text, children, inverse) = buttons.into_iter().next()?;
+        let text = text.or_else(|| children?.iter().find_map(|c| world.get::<Text>(*c).cloned()));
+        Some((text?.0, inverse))
+    }
+
+    #[test]
+    fn a_live_button_is_redrawn_when_the_ship_changes() {
+        let live = ButtonKind::Live(|c| {
+            let on = match c.lights {
+                Reading::Is(on) => on,
+                _ => return None,
+            };
+            let action = Some(GameAction::tap("v_lights"));
+            Some(Face { label: "LIGHTS".into(), highlighted: on, action, goes_to: None })
+        });
+        let mut registry = PageRegistry::default();
+        registry.register(PAGE, Page::new().with(3, live).with(7, live_format(1)));
+        let mut app = App::new();
+        app.insert_resource(registry)
+            .insert_resource(MfdFont(Handle::default()))
+            .init_resource::<Ship>()
+            .add_systems(Update, rebuild_pages);
+        let window = app
+            .world_mut()
+            .spawn((
+                CurrentPage::Registered(PAGE),
+                MfdSettings::default(),
+                Held::default(),
+                Formats::default(),
+            ))
+            .id();
+        app.world_mut().spawn((MfdUiRoot { window }, Node::default()));
+
+        assert_eq!(shown(&mut app, 3), None);
+        assert_eq!(shown(&mut app, 7), Some(("WPN".into(), false)));
+        app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
+        assert_eq!(shown(&mut app, 3), Some(("LIGHTS".into(), true)));
+        app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(false);
+        assert_eq!(shown(&mut app, 3), Some(("LIGHTS".into(), false)));
+
+        let formats = &mut *app.world_mut().get_mut::<Formats>(window).unwrap();
+        formats.press(crate::formats::FormatKey::Slot(1), CurrentPage::Registered(PAGE));
+        assert_eq!(shown(&mut app, 7), Some(("WPN".into(), true)));
+    }
+
+    fn live_format(slot: usize) -> ButtonKind {
+        ButtonKind::Format(crate::formats::FormatKey::Slot(slot))
+    }
 }

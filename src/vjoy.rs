@@ -126,6 +126,12 @@ pub struct VJoyHandle {
 }
 
 impl VJoyHandle {
+    /// A handle with no device behind it.
+    #[cfg(test)]
+    pub(crate) fn unavailable() -> Self {
+        Self { lib: Arc::new(None) }
+    }
+
     /// True if a vJoy device was acquired and button output is live.
     pub fn available(&self) -> bool {
         self.lib.is_some()

@@ -74,7 +74,8 @@ const CONFIRM_SETTLE: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PressId(u64);
 
-enum Command {
+#[cfg_attr(test, derive(Debug, PartialEq))]
+pub(crate) enum Command {
     Press(PressId, GameAction),
     /// `tap` is whether an unfinished hold may send its tap action.
     Release { id: PressId, tap: bool },
@@ -93,10 +94,11 @@ impl TelemetryHandle {
         Self { commands, next_id: Arc::default() }
     }
 
-    /// A handle whose presses go nowhere.
+    /// A handle whose commands go to the test.
     #[cfg(test)]
-    pub fn disconnected() -> Self {
-        Self::new(mpsc::unbounded_channel().0)
+    pub(crate) fn recording() -> (Self, mpsc::UnboundedReceiver<Command>) {
+        let (commands, sent) = mpsc::unbounded_channel();
+        (Self::new(commands), sent)
     }
 
     /// Reports a physical press; [`Press`] decides when the action is sent.

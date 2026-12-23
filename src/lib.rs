@@ -61,6 +61,8 @@ impl Plugin for GameMfdPlugin {
                     telemetry::update_ship,
                     input::update_prompts,
                     render::rebuild_pages,
+                    // Right after, or a rebuilt bar shows empty for a frame.
+                    render::animate_hold_bars,
                     input::log_gamepad_connections,
                     input::translate_gamepad_events,
                     input::handle_mfd_input,
@@ -73,7 +75,6 @@ impl Plugin for GameMfdPlugin {
             )
             // Cross-out lines need each button's post-layout pixel size, so
             // this runs in PostUpdate once UI layout has settled.
-            .add_systems(Update, render::animate_hold_bars)
             .add_systems(PostUpdate, render::size_cross_lines.after(UiSystem::Layout));
     }
 }
