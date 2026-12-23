@@ -156,6 +156,8 @@ Each set has four colors.
 - The **small warning color** is yellow in the white set.
 - The **serious warning color** is red in the white set.
 
+The gauges use the two warning colors too.
+
 The warning colors are different in the other sets. A serious warning has a filled box, so you can tell it apart in any color. If the warning flashes, the fill comes and goes.
 
 ## Warnings
@@ -243,7 +245,7 @@ More figures sit around the compass. Each one has its own corner.
 
 This part changes as you go.
 
-- **SPOOL** and **CAL** are two more gauges. They show while the drive gets ready, and they stay full until you go. Each one is yellow until it reaches 100. Then it turns white. **SPOOL** is how warm the drive is. **CAL** is how close it is to a fix on the target.
+- **SPOOL** and **CAL** are two more gauges. They show while the drive gets ready, and they stay full until you go. Each one is yellow until it reaches 100. This is not a warning. It means that the drive is not ready yet. **SPOOL** is how warm the drive is. **CAL** is how close it is to a fix on the target.
 - **TO** is where you are going. It shows once your ship starts to line up.
 - **ETA** is how much time is left. It only shows while you are traveling.
 - **DIST** is how far you still have to go. It only shows while you are traveling. **GM** is one million kilometers. **MM** is one thousand kilometers.
@@ -301,7 +303,7 @@ Highlighted means that you have turned the setting on. Your ship may still hold 
 
 - **SPD LIM** turns the speed limiter on or off.
 - The **up arrowhead** raises the speed limit while you hold it.
-- The **down arrowhead** lowers the speed limit while you hold it.
+- The **down arrowhead** lowers the speed limit while you hold it. The game does not tell us what the limit is, so the page cannot show it.
 - **CPLD** is coupled flight. Turn it off to drift.
 - **STAB** is stability assist. It keeps your speeds steady for safer flight. Your ship can do more with it off, but it is less safe.
 
