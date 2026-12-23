@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 
 use crate::buttons::{ButtonAction, ButtonKind, CycleState, CycleValue};
+use crate::formats::FormatKey;
 use crate::pages::{Page, PageId, PageRegistry};
 use crate::settings::ColorClass;
 use crate::table::{Cell, Table};
@@ -70,18 +71,28 @@ fn page_select(label: &str, dest: PageId) -> ButtonKind {
     ButtonKind::PageSelect { label: label.into(), destination: dest, color: None }
 }
 
-/// SC root — `star_citizen/root.py`.
+/// The master menu: every page that can go in the format row, plus the way out.
 fn root_page() -> Page {
-    Page::new()
-        .with(0, page_select("NAV", PG_NAV_OPS))
-        .with(1, page_select("POWER", PG_POWER_OPS))
-        .with(2, page_select("HULL", PG_HULL_OPS))
-        .with(5, page_select("BINDS", PG_BINDS))
-        .with(7, page_select("GAMES", PageId::GAMES))
-        .with(9, page_select("PLAYER", PG_PLAYER_OPS))
-        .with(12, page_select("COMMODITY", PG_COMMODITY))
-        .with(13, page_select("UTIL", PG_UTIL_OPS))
-        .with(14, page_select("WPN", PG_WEAPON_OPS))
+    let pick = |page| ButtonKind::Format(FormatKey::Pick(page));
+    format_row(Page::new())
+        .with(0, pick(PG_NAV_OPS))
+        .with(1, pick(PG_POWER_OPS))
+        .with(2, pick(PG_HULL_OPS))
+        .with(3, pick(PG_PLAYER_OPS))
+        .with(4, pick(PG_BINDS))
+        .with(10, page_select("GAMES", PageId::GAMES))
+        .with(12, pick(PG_COMMODITY))
+        .with(13, pick(PG_UTIL_OPS))
+        .with(14, pick(PG_WEAPON_OPS))
+}
+
+/// Adds the row that all of the game's own pages share: SWAP at the bottom left
+/// and the three formats in the middle, as on the F-16.
+fn format_row(page: Page) -> Page {
+    page.with(5, ButtonKind::Format(FormatKey::Swap))
+        .with(6, ButtonKind::Format(FormatKey::Slot(0)))
+        .with(7, ButtonKind::Format(FormatKey::Slot(1)))
+        .with(8, ButtonKind::Format(FormatKey::Slot(2)))
 }
 
 /// Ore name column width, in characters — the Python `ore_name_max_length`.

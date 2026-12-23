@@ -1,6 +1,7 @@
 //! Built-in pages mirroring `mfd_pages/__init__.py`.
 
 use crate::buttons::ButtonKind;
+use crate::formats::FormatKey;
 use crate::pages::star_citizen;
 use crate::pages::{Page, PageId, PageRegistry};
 
@@ -56,6 +57,6 @@ fn test_page() -> Page {
 
 fn games_page() -> Page {
     Page::new()
-        .with(0, page_select("STAR CITIZEN", star_citizen::PG_ROOT))
+        .with(0, ButtonKind::Format(FormatKey::Resume))
         .with(7, page_select("ROOT", PageId::ROOT))
 }

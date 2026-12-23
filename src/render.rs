@@ -9,7 +9,8 @@ use bevy::ui::ComputedNode;
 use bevy::window::WindowRef;
 
 use crate::buttons::ButtonKind;
-use crate::input::{Held, HoldPrompt, HoldStage};
+use crate::formats::Formats;
+use crate::input::{BoundJoystick, Held, HoldPrompt, HoldStage};
 use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
 use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::readout::{Line, MAX_CHARS};
@@ -102,12 +103,19 @@ pub fn rebuild_pages(
         Ref<CurrentPage>,
         Ref<MfdSettings>,
         Ref<Held>,
+        Ref<Formats>,
         Option<Ref<InitPage>>,
+        Option<Ref<BoundJoystick>>,
     )>,
     roots: Query<(Entity, &MfdUiRoot, Option<&Children>)>,
 ) {
     let registry_changed = registry.is_changed();
-    for (window_entity, current, settings, held, init_page) in windows.iter() {
+    // SWAP shows only while there are two MFDs to swap, on every page that has it.
+    let bound = || windows.iter().filter_map(|w| w.6);
+    let can_swap = bound().count() > 1;
+    let bound_changed = bound().any(|b| b.is_added());
+
+    for (window_entity, current, settings, held, formats, init_page, _) in windows.iter() {
         let page: Option<&Page> = match *current {
             CurrentPage::Init => init_page.as_deref().map(|p| &p.0),
             CurrentPage::Registered(id) => registry.get(id),
@@ -118,6 +126,8 @@ pub fn rebuild_pages(
             || current.is_changed()
             || settings.is_changed()
             || held.is_changed()
+            || formats.is_changed()
+            || bound_changed
             || init_changed
             || ship_changed)
         {
@@ -158,7 +168,13 @@ pub fn rebuild_pages(
             .with_children(|frame| {
                 for (slot, button) in page.buttons.iter() {
                     let is_held = held.is_held(*slot, *current);
-                    if let Some(visual) = button_visual(button, is_held, &ship.0.controls) {
+                    let visual = match button {
+                        ButtonKind::Format(key) => formats
+                            .face(*key, can_swap)
+                            .map(|(label, on)| ButtonVisual::face(label, on, is_held)),
+                        _ => button_visual(button, is_held, &ship.0.controls),
+                    };
+                    if let Some(visual) = visual {
                         spawn_button(frame, *slot, visual, &settings, &font);
                     }
                 }
@@ -378,7 +394,23 @@ struct ButtonVisual {
     inverse: bool,
 }
 
-/// How to draw `button`, or `None` to leave its slot blank.
+impl ButtonVisual {
+    /// A label in inverse video if `highlighted`, outlined while held.
+    fn face(label: &str, highlighted: bool, held: bool) -> Self {
+        Self {
+            label: label.to_string(),
+            label_color: ColorClass::Primary,
+            // A primary outline would vanish against the primary fill.
+            outline_color: if highlighted { ColorClass::Highlight } else { ColorClass::Primary },
+            outlined: held,
+            crossed: false,
+            inverse: highlighted,
+        }
+    }
+}
+
+/// How to draw `button`, or `None` to leave its slot blank. Format buttons
+/// aren't handled here: they depend on the window.
 fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option<ButtonVisual> {
     /// Most kinds: a label plus an optional outline, both in one colour and
     /// never crossed.
@@ -416,13 +448,9 @@ fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option
         | ButtonKind::Action { label, .. } => plain(label, primary, held),
         ButtonKind::Live(face) => {
             let face = face(controls)?;
-            ButtonVisual {
-                inverse: face.highlighted,
-                // A primary outline would vanish against the primary fill.
-                outline_color: if face.highlighted { ColorClass::Highlight } else { primary },
-                ..plain(&face.label, primary, held)
-            }
+            ButtonVisual::face(&face.label, face.highlighted, held)
         }
+        ButtonKind::Format(_) => return None,
     })
 }
 

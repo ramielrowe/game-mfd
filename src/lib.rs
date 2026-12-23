@@ -3,6 +3,7 @@
 //! The Bevy app is split into focused modules:
 //! - [`settings`]: per-MFD color palette + font state.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
+//! - [`formats`]: the F-16 style row of three pages per MFD, and SWAP.
 //! - [`pages`]: page registry, current-page state, built-in pages.
 //! - [`layout`]: pixel positions for the 20 bezel slots on a 768x768 UI area.
 //! - [`readout`]: the live status text in the centre of a page.
@@ -18,6 +19,7 @@ use bevy::prelude::*;
 use bevy::ui::UiSystem;
 
 pub mod buttons;
+pub mod formats;
 pub mod input;
 pub mod layout;
 pub mod mfd_window;

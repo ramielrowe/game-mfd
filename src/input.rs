@@ -16,6 +16,7 @@ use crate::buttons::{
     ButtonAction, ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
     NIGHT_BUTTON, Press, Prompt, ROOT_BUTTON, slot_for_hid,
 };
+use crate::formats::{FormatKey, Formats};
 use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
@@ -262,7 +263,9 @@ pub fn update_prompts(
 #[query_data(mutable)]
 pub struct Mfd {
     entity: Entity,
+    window: &'static MfdWindow,
     page: &'static mut CurrentPage,
+    formats: &'static mut Formats,
     settings: &'static mut MfdSettings,
     bound: Option<&'static BoundJoystick>,
     init: &'static mut InitPage,
@@ -284,7 +287,7 @@ pub fn handle_mfd_input(
     // entities that have a `Name` but no `Gamepad` component, and we still
     // need their names as stable claim keys.
     gamepads: Query<&Name>,
-    mut windows: Query<Mfd, With<MfdWindow>>,
+    mut windows: Query<Mfd>,
 ) {
     let now = time.elapsed();
     for ev in events.read() {
@@ -317,6 +320,7 @@ pub fn handle_mfd_input(
             MfdInput::SlotReleased { gamepad, slot } => {
                 let gp_name = gamepads.get(gamepad).map(|n| n.as_str().to_string()).unwrap_or_default();
                 let device_claimed = claims.0.contains(&gp_name);
+                let mut swap = None;
                 for mut mfd in &mut windows {
                     if !accepts_from(mfd.bound, gamepad, mfd.page.is_init(), device_claimed) {
                         continue;
@@ -337,6 +341,12 @@ pub fn handle_mfd_input(
                         ButtonEvent::PageTransition(dest) => {
                             if mfd.bound.is_some() {
                                 *mfd.page = CurrentPage::Registered(dest);
+                            }
+                        }
+                        ButtonEvent::Format(FormatKey::Swap) => swap = Some(mfd.entity),
+                        ButtonEvent::Format(key) => {
+                            if let Some(page) = mfd.formats.press(key, page) {
+                                *mfd.page = CurrentPage::Registered(page);
                             }
                         }
                         ButtonEvent::JoystickConfig(_) => {
@@ -366,6 +376,9 @@ pub fn handle_mfd_input(
                         }
                     }
                 }
+                if let Some(window) = swap {
+                    swap_with_next(&mut windows, window);
+                }
             }
             MfdInput::DayPressed { gamepad } => {
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
@@ -394,10 +407,28 @@ pub fn handle_mfd_input(
 
 /// The window that `gamepad` drives. A device is claimed by at most one.
 fn bound_to<'a>(
-    windows: &'a mut Query<Mfd, With<MfdWindow>>,
+    windows: &'a mut Query<Mfd>,
     gamepad: Entity,
 ) -> Option<MfdItem<'a>> {
     windows.iter_mut().find(|mfd| mfd.bound.is_some_and(|b| b.gamepad == gamepad))
+}
+
+/// Trades what `window` shows, and its formats, with the next MFD in use. What
+/// each MFD's buttons are holding stays with its own buttons.
+fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
+    let mut in_use: Vec<(u32, Entity)> = windows
+        .iter()
+        .filter(|mfd| mfd.bound.is_some())
+        .map(|mfd| (mfd.window.index, mfd.entity))
+        .collect();
+    in_use.sort();
+    let Some(position) = in_use.iter().position(|(_, e)| *e == window) else { return };
+    let (_, next) = in_use[(position + 1) % in_use.len()];
+    // Fails only when both are the same window: nothing to swap with.
+    if let Ok([mut a, mut b]) = windows.get_many_mut([window, next]) {
+        std::mem::swap(&mut *a.page, &mut *b.page);
+        std::mem::swap(&mut *a.formats, &mut *b.formats);
+    }
 }
 
 /// Runs the GAIN action bound on the current page of whichever window owns
@@ -405,7 +436,7 @@ fn bound_to<'a>(
 /// only exist on registered pages (the per-window init page has none).
 fn dispatch_gain(
     gamepad: Entity,
-    windows: &mut Query<Mfd, With<MfdWindow>>,
+    windows: &mut Query<Mfd>,
     registry: &mut PageRegistry,
     up: bool,
 ) {
@@ -442,6 +473,7 @@ fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
         ButtonKind::Toggle { selected, .. } => { *selected = !*selected; ButtonEvent::None }
         ButtonKind::Cycle { states, current } => { *current = (*current + 1) % states.len(); ButtonEvent::None }
         ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
+        ButtonKind::Format(key) => ButtonEvent::Format(*key),
         ButtonKind::Live(face) => match face(controls).and_then(|f| f.goes_to) {
             Some(destination) => ButtonEvent::PageTransition(destination),
             None => ButtonEvent::None,
@@ -477,6 +509,21 @@ mod tests {
         sent: Option<SentAction>,
     }
 
+    fn add_mfd(app: &mut App, index: u32, page: PageId) -> (Entity, Entity) {
+        let name = format!("mfd{index}");
+        let gamepad = app.world_mut().spawn(Name::new(name.clone())).id();
+        let window = app.world_mut().spawn((
+            MfdWindow { index },
+            MfdSettings::default(),
+            CurrentPage::Registered(page),
+            InitPage(Page::new()),
+            BoundJoystick { gamepad, name },
+            Held::default(),
+            Formats::default(),
+        ));
+        (window.id(), gamepad)
+    }
+
     impl Bench {
         fn new() -> Self {
             let select = |destination| ButtonKind::PageSelect {
@@ -485,7 +532,8 @@ mod tests {
                 color: None,
             };
             let mut registry = PageRegistry::default();
-            registry.register(PAGE, Page::new().with(1, select(OTHER)));
+            let swap = ButtonKind::Format(FormatKey::Swap);
+            registry.register(PAGE, Page::new().with(1, select(OTHER)).with(5, swap));
             registry.register(OTHER, Page::new().with(1, select(PAGE)));
 
             let mut app = App::new();
@@ -497,18 +545,7 @@ mod tests {
                 .add_event::<ConfirmResult>()
                 .add_event::<AppExit>()
                 .add_systems(Update, (update_prompts, handle_mfd_input).chain());
-            let gamepad = app.world_mut().spawn(Name::new("mfd")).id();
-            let window = app
-                .world_mut()
-                .spawn((
-                    MfdWindow { index: 1 },
-                    MfdSettings::default(),
-                    CurrentPage::Registered(PAGE),
-                    InitPage(Page::new()),
-                    BoundJoystick { gamepad, name: "mfd".into() },
-                    Held::default(),
-                ))
-                .id();
+            let (window, gamepad) = add_mfd(&mut app, 1, PAGE);
             Self { app, window, gamepad, telemetry: TelemetryHandle::disconnected(), sent: None }
         }
 
@@ -616,5 +653,27 @@ mod tests {
             CurrentPage::Registered(OTHER);
         assert_eq!(bench.release(1).at(200).page(), CurrentPage::Registered(OTHER));
         assert_eq!(bench.press(1).release(1).at(300).page(), CurrentPage::Registered(PAGE));
+    }
+
+    #[test]
+    fn swap_trades_the_page_and_formats_with_the_next_mfd() {
+        let mut bench = Bench::new();
+        let get = |bench: &Bench, window: Entity| {
+            let window = bench.app.world().entity(window);
+            (*window.get::<CurrentPage>().unwrap(), *window.get::<Formats>().unwrap())
+        };
+        let first = bench.window;
+        let before = get(&bench, first);
+        // Alone, there is nothing to swap with.
+        bench.press(5).release(5).at(100);
+        assert_eq!(get(&bench, first), before);
+
+        let (second, _) = add_mfd(&mut bench.app, 2, OTHER);
+        let mut formats = Formats::default();
+        formats.press(FormatKey::Slot(2), CurrentPage::Registered(OTHER));
+        *bench.app.world_mut().get_mut::<Formats>(second).unwrap() = formats;
+        bench.press(5).release(5).at(200);
+        assert_eq!(get(&bench, first), (CurrentPage::Registered(OTHER), formats));
+        assert_eq!(get(&bench, second), before);
     }
 }

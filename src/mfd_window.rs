@@ -6,6 +6,7 @@ use tracing::{info, warn};
 use bevy::window::{Monitor, WindowPosition, WindowResolution};
 
 use crate::buttons::ButtonKind;
+use crate::formats::Formats;
 use crate::input::Held;
 use crate::pages::{CurrentPage, InitPage, Page};
 use crate::render::MfdWindow;
@@ -79,6 +80,7 @@ pub fn discover_and_spawn_mfds(
             CurrentPage::Init,
             InitPage(init_page),
             Held::default(),
+            Formats::default(),
         ));
 
         info!("Spawned MFD{index} on monitor {:?}", monitor.name);

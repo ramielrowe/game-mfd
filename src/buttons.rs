@@ -6,6 +6,7 @@
 
 use std::time::Duration;
 
+use crate::formats::FormatKey;
 use crate::pages::PageId;
 use crate::settings::ColorClass;
 use crate::ship::Controls;
@@ -66,6 +67,8 @@ pub enum ButtonAction {
 pub enum ButtonEvent {
     None,
     PageTransition(PageId),
+    /// Works on the window's formats.
+    Format(FormatKey),
     JoystickConfig(String),
     Exit,
     /// Run a page-local action against the page the button belongs to.
@@ -172,6 +175,9 @@ pub enum ButtonKind {
     /// the live state. `None` leaves the slot blank and dead, for equipment the
     /// ship doesn't have.
     Live(fn(&Controls) -> Option<Face>),
+    /// Changes which page this MFD shows, on release. Its look depends on the
+    /// window's [`Formats`](crate::formats::Formats).
+    Format(FormatKey),
     /// Fires a page-local `ButtonAction` on release. Mirrors a
     /// `MomentaryTextButton` built with an `on_joybutton_release_callback`.
     Action { label: String, action: ButtonAction },

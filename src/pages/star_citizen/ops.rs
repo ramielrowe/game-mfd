@@ -141,12 +141,11 @@ fn no_data() -> Vec<Line> {
 
 /// `NavOpsPage` — flight, quantum travel and landing.
 pub(super) fn nav_page() -> Page {
-    Page::new()
+    format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
         .with(1, ButtonKind::Live(wings))
         .with(3, action("HAIL", "v_target_hail"))
         .with(4, action("ATC", "v_atc_request"))
-        .with(7, page_select("BACK", PG_ROOT))
         .with(10, vjoy("SHIP\nSEAT", VBUTTON_EXIT_SEAT))
         .with(11, action("RDY", "v_flightready"))
         .with(12, ButtonKind::Live(master_mode))
@@ -257,7 +256,7 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
 pub(super) fn flight_controls_page() -> Page {
     let faster = GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
     let slower = GameAction { name: "v_ifcs_speed_limiter_down", press: Press::Repeat };
-    Page::new()
+    format_row(Page::new())
         .with(0, ButtonKind::Live(|c| {
             // The API has no on and off for this that CIG documents as such.
             let swap = "v_ifcs_throttle_swap_mode";
@@ -347,7 +346,6 @@ pub(super) fn flight_controls_page() -> Page {
             };
             switch("G\nCOMP", c.gravity_compensation, actions)
         }))
-        .with(7, page_select("BACK", PG_NAV_OPS))
         .with_readout(|ship| {
             let Some(flight) = &ship.readouts.flight else { return no_data() };
             let mut lines = Vec::new();
@@ -369,7 +367,7 @@ pub(super) fn seat_mode_page() -> Page {
         let face = face(label, c.seat_mode == Some(mode), name)?;
         Some(Face { goes_to: Some(PG_NAV_OPS), ..face })
     }
-    Page::new()
+    format_row(Page::new())
         .with(0, ButtonKind::Live(|c| pick(c, "FLT", SeatMode::Flight, "v_set_flight_mode")))
         .with(1, ButtonKind::Live(|c| pick(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")))
         .with(2, ButtonKind::Live(|c| pick(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")))
@@ -378,12 +376,11 @@ pub(super) fn seat_mode_page() -> Page {
         .with(13, ButtonKind::Live(|c| pick(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")))
         .with(14, ButtonKind::Live(|c| pick(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")))
         .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), true, PG_NAV_OPS)))
-        .with(7, page_select("BACK", PG_NAV_OPS))
 }
 
 /// `HullOpsPage` — doors, locks, self-destruct.
 pub(super) fn hull_page() -> Page {
-    Page::new()
+    format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
         .with(1, ButtonKind::Live(wings))
         .with(3, ButtonKind::Live(|c| {
@@ -402,7 +399,6 @@ pub(super) fn hull_page() -> Page {
             };
             choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
         }))
-        .with(7, page_select("BACK", PG_ROOT))
         .with(10, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
         .with(14, ButtonKind::Live(lights))
         .with(15, action("MAP", "v_starmap"))
@@ -436,7 +432,7 @@ fn hull_readout(ship: &ShipState) -> Vec<Line> {
 /// `PowerOpsPage` — engine / shield / weapon power triage. The MAX and RST
 /// buttons move the capacitor split, which the game doesn't report.
 pub(super) fn power_page() -> Page {
-    Page::new()
+    format_row(Page::new())
         .with(0, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_power_set_thrusters_on",
@@ -446,7 +442,6 @@ pub(super) fn power_page() -> Page {
             switch("ENG", c.engines, actions)
         }))
         .with(1, vjoy("ENG\nMAX", VBUTTON_ENGINE_MAX))
-        .with(7, page_select("BACK", PG_ROOT))
         .with(10, action("RDY", "v_flightready"))
         .with(13, vjoy("SHLD\nMAX", VBUTTON_SHIELDS_MAX))
         .with(14, ButtonKind::Live(|c| {
@@ -514,26 +509,48 @@ pub(super) fn util_page() -> Page {
         .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1))
 }
 
-/// `PlayerOpsPage` — on-foot / character controls.
+/// `PlayerOpsPage` — the player on foot. The game doesn't report the state of
+/// any of these controls, so the buttons are plain.
 pub(super) fn player_page() -> Page {
-    Page::new()
-        .with(0, action("HEADTRACKING", "headtrack_enabled"))
-        .with(1, action("HEAD RESET", "headtrack_recenter_device"))
+    format_row(Page::new())
+        .with(0, action("HEAD\nTRACK", "headtrack_enabled"))
+        .with(1, action("HEAD\nRST", "headtrack_recenter_device"))
         .with(2, action("HELMET", "toggleEquipHelmet"))
         .with(3, action("LIGHT", "toggle_flashlight"))
-        .with(4, vjoy("GUN MODE", VBUTTON_GUN_MODE))
-        .with(5, vjoy("PLAY SEAT", VBUTTON_PLAYER_EXIT_SEAT))
-        .with(7, page_select("BACK", PG_ROOT))
-        .with(9, vjoy("PIT", VBUTTON_PIT_MENU))
+        .with(4, vjoy("GUN\nMODE", VBUTTON_GUN_MODE))
+        .with(10, vjoy("PLAY\nSEAT", VBUTTON_PLAYER_EXIT_SEAT))
+        .with(11, vjoy("PIT", VBUTTON_PIT_MENU))
         .with(15, vjoy("RESPAWN", VBUTTON_RESPAWN))
         .with(17, action("INV", "pc_pit_inventory"))
         .with(19, action("MAP", "v_starmap"))
+        .with_readout(player_readout)
+}
+
+fn player_readout(ship: &ShipState) -> Vec<Line> {
+    let Some(player) = &ship.readouts.player else { return no_data() };
+    let mut lines = Vec::new();
+    let vitals = [
+        ("HEALTH", player.health),
+        ("O2", player.oxygen),
+        ("FOOD", player.food),
+        ("WATER", player.water),
+    ];
+    for (name, percent) in vitals {
+        lines.extend(percent.map(|percent| Line::pair(name, format!("{percent}%"))));
+    }
+    if let Some(breathable) = player.breathable {
+        lines.push(Line::pair("AIR", if breathable { "SAFE" } else { "UNSAFE" }));
+    }
+    if let Some(crime_stat) = player.crime_stat {
+        lines.push(Line::pair("CRIME", crime_stat.to_string()));
+    }
+    if lines.is_empty() { no_data() } else { lines }
 }
 
 /// `WeaponOpsPage` — targeting / gimbal / PIP controls around an F-16 style
 /// stores list.
 pub(super) fn weapon_page() -> Page {
-    Page::new()
+    format_row(Page::new())
         // An increment/decrement pair, where the F-16 radar has its range scale.
         .with(0, vjoy("▲", VBUTTON_TGT_CYCLE_ALL_FORWARD))
         .with(1, vjoy("▼", VBUTTON_TGT_CYCLE_ALL_BACK))
@@ -555,7 +572,6 @@ pub(super) fn weapon_page() -> Page {
             };
             switch("PREC", c.precision_lines, actions)
         }))
-        .with(7, page_select("BACK", PG_ROOT))
         .with(10, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_weapon_pip_set_lag",
@@ -619,13 +635,12 @@ pub(super) fn binds_page() -> Page {
     fn bind(name: &str, vbutton: u32) -> ButtonKind {
         vjoy(&format!("{vbutton} {name}"), vbutton)
     }
-    Page::new()
+    format_row(Page::new())
         // Left: power.
         .with(0, bind("ENG MAX", VBUTTON_ENGINE_MAX))
         .with(1, bind("SHLD MAX", VBUTTON_SHIELDS_MAX))
         .with(2, bind("WPN MAX", VBUTTON_WEAPONS_MAX))
         .with(3, bind("PWR RST", VBUTTON_POWER_RESET))
-        .with(7, page_select("BACK", PG_ROOT))
         // Right, bottom to top: on foot, targeting.
         .with(10, bind("RESPAWN", VBUTTON_RESPAWN))
         .with(11, bind("GUN MODE", VBUTTON_GUN_MODE))
@@ -799,5 +814,41 @@ mod tests {
             ]
         );
         assert_eq!(nav_readout(&ShipState::default()), [Line::text("NO DATA")]);
+    }
+
+    /// The row's own slots must be free on every page that has it, and every
+    /// page must lead back to the menu one way or another.
+    #[test]
+    fn every_page_in_the_menu_has_a_way_back_to_it() {
+        let mut registry = PageRegistry::default();
+        register(&mut registry);
+        let picks: Vec<PageId> = registry
+            .get(PG_ROOT)
+            .unwrap()
+            .buttons
+            .values()
+            .filter_map(|b| match b {
+                ButtonKind::Format(FormatKey::Pick(page)) => Some(*page),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(picks.len(), 8);
+        for id in picks.into_iter().chain([PG_FLIGHT_CONTROLS, PG_SEAT_MODE]) {
+            let page = registry.get(id).unwrap();
+            let row = [
+                (5, FormatKey::Swap),
+                (6, FormatKey::Slot(0)),
+                (7, FormatKey::Slot(1)),
+                (8, FormatKey::Slot(2)),
+            ];
+            let has_row = row.iter().all(|(slot, key)| {
+                matches!(page.get(*slot), Some(ButtonKind::Format(k)) if k == key)
+            });
+            let has_back = matches!(
+                page.get(7),
+                Some(ButtonKind::PageSelect { destination: PG_ROOT, .. })
+            );
+            assert!(has_row || has_back, "{id:?}");
+        }
     }
 }
