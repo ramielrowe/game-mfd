@@ -4,9 +4,11 @@
 //! Slot indices 0..20 correspond to clockwise positions starting from the top-left
 //! side (matching the Python implementation's `SIDE_BUTTONS` list).
 
+use std::time::Duration;
+
 use crate::pages::PageId;
 use crate::settings::ColorClass;
-use crate::telemetry::ShipState;
+use crate::ship::{Controls, Reading};
 
 /// Number of bezel slots around the screen.
 pub const SLOT_COUNT: usize = 20;
@@ -76,14 +78,47 @@ impl ButtonEvent {
     }
 }
 
+/// How a physical press turns into a [`GameAction`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Press {
+    /// Sent once, on press.
+    Tap,
+    /// Sent only after the button has been held for `hold`, for actions a stray
+    /// press must not start. Letting go sooner sends `tap` instead, if set.
+    Confirm {
+        hold: Duration,
+        /// Shown on the MFD while the button is held.
+        prompt: Prompt,
+        tap: Option<&'static str>,
+    },
+    /// Kept held in the game for as long as the button is down. Only for the few
+    /// actions the API lists as holdable.
+    Repeat,
+}
+
+/// What takes over the screen while a [`Press::Confirm`] button is held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Prompt {
+    /// The F-16 page this stands in for, e.g. `E-J`.
+    pub heading: &'static str,
+    /// What will happen.
+    pub title: &'static str,
+    /// What letting go early does.
+    pub let_go: &'static str,
+}
+
 /// A named action in the game's telemetry API — see [`crate::telemetry`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GameAction {
     /// The game's own action name, e.g. `v_lights`.
     pub name: &'static str,
-    /// Require a long press ([`crate::telemetry::CONFIRM_HOLD`]) before firing,
-    /// for actions that can't be undone.
-    pub hold_to_confirm: bool,
+    pub press: Press,
+}
+
+impl GameAction {
+    pub const fn tap(name: &'static str) -> Self {
+        Self { name, press: Press::Tap }
+    }
 }
 
 /// Live ship state that lights a [`ButtonKind::GameAction`] button.
@@ -94,11 +129,11 @@ pub enum Indicator {
 }
 
 impl Indicator {
-    /// Whether `ship` is known to be in this state. Unknown is never lit.
-    pub fn is_lit(self, ship: &ShipState) -> bool {
+    /// Whether the ship is known to be in this state. Unknown is never lit.
+    pub fn is_lit(self, controls: &Controls) -> bool {
         match self {
-            Indicator::GimbalsLocked => ship.gimbals_locked == Some(true),
-            Indicator::GimbalsFree => ship.gimbals_locked == Some(false),
+            Indicator::GimbalsLocked => controls.gimbals_locked == Reading::Is(true),
+            Indicator::GimbalsFree => controls.gimbals_locked == Reading::Is(false),
         }
     }
 }

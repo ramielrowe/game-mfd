@@ -7,8 +7,8 @@
 //! on [`crate::vjoy`].
 //!
 //! One background thread owns a tokio runtime, the SDK's connection task (which
-//! streams and reconnects) and the action queue. The rest of the app sees only
-//! [`TelemetryHandle`] and [`ShipState`].
+//! streams and reconnects) and the action queue. The HID threads hold a
+//! [`TelemetryHandle`]; the Bevy side reads [`Ship`] and [`ConfirmResult`].
 //!
 //! Setup: turn on *Game Telemetry* and *Game Telemetry Actions* under Options >
 //! Comms, FOIP, VR & Head Tracking, then paste the *Game Telemetry Passphrase*
@@ -31,8 +31,9 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::{debug, info, warn};
 
-use crate::buttons::{ButtonKind, GameAction};
+use crate::buttons::{ButtonKind, GameAction, Press};
 use crate::pages::PageRegistry;
+use crate::ship::ShipState;
 
 /// The game's default telemetry address.
 const GAME_ADDR: &str = "127.0.0.1:2942";
@@ -43,26 +44,23 @@ const PASSPHRASE_FILE_CANDIDATES: &[&str] = &["sc_passphrase.txt", "../sc_passph
 /// How often the passphrase file is checked for a change.
 const PASSPHRASE_POLL: Duration = Duration::from_secs(2);
 
-/// How long a `hold_to_confirm` button must be held before its action fires.
-pub const CONFIRM_HOLD: Duration = Duration::from_millis(1500);
+/// Length of each hold sent for a [`Press::Repeat`] action. The API can't end a
+/// hold early, so this is also the most it can overrun the player's release.
+const REPEAT_HOLD_MS: u32 = 250;
+
+/// Pause between the holds of a [`Press::Repeat`] action. Longer than the hold,
+/// since the game refuses an action whose last hold is still running.
+const REPEAT_EVERY: Duration = Duration::from_millis(300);
+
+/// A [`Press::Repeat`] stops here even if no release arrives.
+const REPEAT_LIMIT: Duration = Duration::from_secs(10);
 
 /// With no new frame for this long, the ship state is unknown rather than old.
 const STALE_AFTER: Duration = Duration::from_secs(5);
 
-/// The parts of a telemetry frame the MFD pages display.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct ShipState {
-    /// Whether the weapon gimbals are locked forward. `None` when unknown: not
-    /// connected, stale data, or no weapon controls available.
-    pub gimbals_locked: Option<bool>,
-}
-
-impl ShipState {
-    fn from_frame(frame: &TelemetryStreamResponse) -> Self {
-        let weapons = frame.weapons.as_ref().and_then(|w| w.settings.as_ref());
-        Self { gimbals_locked: weapons.map(|s| s.gimbals_locked) }
-    }
-}
+/// Shortest time between redraws caused only by a changed figure, such as speed.
+/// A changed button state is never delayed.
+const READOUT_INTERVAL: Duration = Duration::from_millis(200);
 
 enum Command {
     Press(GameAction),
@@ -77,13 +75,14 @@ pub struct TelemetryHandle {
 }
 
 impl TelemetryHandle {
-    /// Reports a physical press. Fires the action now, or after
-    /// [`CONFIRM_HOLD`] if it is `hold_to_confirm`. Never blocks.
+    /// Reports a physical press; [`Press`] decides when the action is sent.
+    /// Never blocks.
     pub fn press(&self, action: GameAction) {
         let _ = self.commands.send(Command::Press(action));
     }
 
-    /// Reports the matching release, which cancels an unconfirmed hold.
+    /// Reports the matching release, which ends a [`Press::Repeat`] and cancels
+    /// an unfinished [`Press::Confirm`].
     pub fn release(&self, action: GameAction) {
         let _ = self.commands.send(Command::Release(action));
     }
@@ -95,6 +94,19 @@ impl TelemetryHandle {
 pub struct Telemetry {
     handle: TelemetryHandle,
     ship: watch::Receiver<ShipState>,
+    results: crossbeam_channel::Receiver<ConfirmResult>,
+}
+
+/// The ship state the pages currently show.
+#[derive(Resource, Debug, Default)]
+pub struct Ship(pub ShipState);
+
+/// What became of a completed [`Press::Confirm`] hold.
+#[derive(Event, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ConfirmResult {
+    pub action: &'static str,
+    /// The game accepted the command. It doesn't say whether the ship obeyed.
+    pub accepted: bool,
 }
 
 impl Telemetry {
@@ -111,31 +123,53 @@ impl Plugin for TelemetryPlugin {
     fn build(&self, app: &mut App) {
         let (commands, command_rx) = mpsc::unbounded_channel();
         let (ship_tx, ship) = watch::channel(ShipState::default());
+        let (results_tx, results) = crossbeam_channel::unbounded();
         thread::Builder::new()
             .name("sc-telemetry".into())
             .spawn(move || {
                 match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                    Ok(rt) => rt.block_on(run(GAME_ADDR, read_passphrase, command_rx, ship_tx)),
+                    Ok(rt) => rt.block_on(run(GAME_ADDR, read_passphrase, command_rx, ship_tx, results_tx)),
                     Err(e) => warn!("SC telemetry: runtime failed to start: {e}"),
                 }
             })
             .expect("spawn sc-telemetry thread");
-        app.insert_resource(Telemetry { handle: TelemetryHandle { commands }, ship });
+        app.insert_resource(Telemetry { handle: TelemetryHandle { commands }, ship, results })
+            .init_resource::<Ship>()
+            .add_event::<ConfirmResult>();
     }
 }
 
-/// Lights every indicator button from the live ship state. Touches the registry
-/// (and so triggers a re-render) only when that state changes.
-pub fn update_indicators(mut telemetry: ResMut<Telemetry>, mut registry: ResMut<PageRegistry>) {
-    let ship = &mut telemetry.bypass_change_detection().ship;
-    if !ship.has_changed().unwrap_or(false) {
+/// Brings [`Ship`] up to date and forwards [`ConfirmResult`]s. `Ship` is marked
+/// changed (and so redrawn) only when there is something new to show.
+pub fn update_ship(
+    telemetry: Res<Telemetry>,
+    time: Res<Time<Real>>,
+    mut ship: ResMut<Ship>,
+    mut results: EventWriter<ConfirmResult>,
+    mut last_readout: Local<Duration>,
+) {
+    results.write_batch(telemetry.results.try_iter());
+
+    let latest = telemetry.ship.borrow();
+    if *latest == ship.0 {
         return;
     }
-    let state = *ship.borrow_and_update();
+    let due = time.elapsed().saturating_sub(*last_readout) >= READOUT_INTERVAL;
+    if due || latest.controls != ship.0.controls {
+        *last_readout = time.elapsed();
+        ship.0 = latest.clone();
+    }
+}
+
+/// Lights every indicator button from the live ship state.
+pub fn update_indicators(ship: Res<Ship>, mut registry: ResMut<PageRegistry>) {
+    if !ship.is_changed() {
+        return;
+    }
     for page in registry.pages_mut() {
         for button in page.buttons.values_mut() {
             if let ButtonKind::GameAction { indicator: Some(indicator), lit, .. } = button {
-                *lit = indicator.is_lit(&state);
+                *lit = indicator.is_lit(&ship.0.controls);
             }
         }
     }
@@ -198,13 +232,14 @@ async fn run(
     passphrase_source: impl Fn() -> Option<String>,
     mut commands: mpsc::UnboundedReceiver<Command>,
     ship: watch::Sender<ShipState>,
+    results: crossbeam_channel::Sender<ConfirmResult>,
 ) {
     let mut poll = tokio::time::interval(PASSPHRASE_POLL);
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut passphrase: Option<String> = None;
     let mut session: Option<Session> = None;
-    // Holds waiting out `CONFIRM_HOLD`, by action name.
-    let mut confirming: HashMap<&'static str, JoinHandle<()>> = HashMap::new();
+    // Tasks that a release must stop, by action name.
+    let mut held: HashMap<&'static str, JoinHandle<()>> = HashMap::new();
 
     if passphrase_source().is_none() {
         info!("SC telemetry: no sc_passphrase.txt found — game-action buttons disabled.");
@@ -228,25 +263,43 @@ async fn run(
                 Some(Command::Press(action)) => {
                     let Some(receivers) = session.as_ref().map(|s| s.receivers.clone()) else {
                         warn!("SC telemetry: {} dropped — no passphrase set.", action.name);
+                        if let Press::Confirm { .. } = action.press {
+                            let _ = results.send(ConfirmResult { action: action.name, accepted: false });
+                        }
                         continue;
                     };
-                    // Spawned so a slow reply never delays the next press.
-                    let task = tokio::spawn(async move {
-                        if action.hold_to_confirm {
-                            tokio::time::sleep(CONFIRM_HOLD).await;
+                    // Each is spawned, so a slow reply never delays the next press.
+                    let task = match action.press {
+                        Press::Tap => {
+                            tokio::spawn(trigger(receivers, action.name, None));
+                            continue;
                         }
-                        // Its own task: a release now must not cut the call short.
-                        tokio::spawn(trigger(receivers, action.name));
-                    });
-                    if action.hold_to_confirm
-                        && let Some(previous) = confirming.insert(action.name, task)
-                    {
+                        Press::Confirm { hold, .. } => {
+                            let results = results.clone();
+                            tokio::spawn(async move {
+                                tokio::time::sleep(hold).await;
+                                // Its own task: a release now must not cut the call short.
+                                tokio::spawn(async move {
+                                    let accepted = trigger(receivers, action.name, None).await;
+                                    let _ = results.send(ConfirmResult { action: action.name, accepted });
+                                });
+                            })
+                        }
+                        Press::Repeat => tokio::spawn(repeat(receivers, action.name)),
+                    };
+                    if let Some(previous) = held.insert(action.name, task) {
                         previous.abort();
                     }
                 }
                 Some(Command::Release(action)) => {
-                    if let Some(task) = confirming.remove(action.name) {
-                        task.abort();
+                    let Some(task) = held.remove(action.name) else { continue };
+                    let finished = task.is_finished();
+                    task.abort();
+                    if let Press::Confirm { tap: Some(tap), .. } = action.press
+                        && !finished
+                        && let Some(session) = &session
+                    {
+                        tokio::spawn(trigger(session.receivers.clone(), tap, None));
                     }
                 }
             }
@@ -254,22 +307,44 @@ async fn run(
     }
 }
 
+/// Keeps `name` held in the game until aborted by the player's release. Every
+/// hold it sends is short and starts while the button is physically down.
+async fn repeat(receivers: stream::Receivers, name: &'static str) {
+    let stop = Instant::now() + REPEAT_LIMIT;
+    let mut tick = tokio::time::interval(REPEAT_EVERY);
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    while Instant::now() < stop {
+        tick.tick().await;
+        // Its own task: a release must not cut a call short. If the game stops
+        // accepting, give up rather than keep asking.
+        let sent = tokio::spawn(trigger(receivers.clone(), name, Some(REPEAT_HOLD_MS)));
+        if !sent.await.unwrap_or(false) {
+            return;
+        }
+    }
+}
+
 /// Sends one action to the game. A press while disconnected is dropped, never
 /// queued: firing it on a later reconnect would surprise the player.
-async fn trigger(receivers: stream::Receivers, name: &'static str) {
+/// Returns whether the game accepted it.
+async fn trigger(receivers: stream::Receivers, name: &'static str, hold_ms: Option<u32>) -> bool {
     let link = receivers.channel.borrow().clone();
     let Some(link) = link else {
         warn!("SC telemetry: {name} dropped — not connected to the game.");
-        return;
+        return false;
     };
-    match trigger_game_action(&link, name, None).await {
-        Ok(TriggerGameActionStatus::Ok) => debug!("SC telemetry: {name} triggered"),
+    match trigger_game_action(&link, name, hold_ms).await {
+        Ok(TriggerGameActionStatus::Ok) => {
+            debug!("SC telemetry: {name} triggered");
+            return true;
+        }
         Ok(TriggerGameActionStatus::Failed) => {
             warn!("SC telemetry: {name} failed — is Game Telemetry Actions on in the options?");
         }
         Ok(status) => warn!("SC telemetry: {name} refused: {}", status.as_str_name()),
         Err(e) => warn!("SC telemetry: {name} not sent: {e}"),
     }
+    false
 }
 
 /// Publishes [`ShipState`] from the frame stream until the session ends.
@@ -278,7 +353,11 @@ async fn trigger(receivers: stream::Receivers, name: &'static str) {
 /// freshness is judged by the frame's sequence number, not by arrival.
 async fn watch_ship(mut frames: stream::FrameReceiver, ship: watch::Sender<ShipState>) {
     let publish = |next: ShipState| {
-        ship.send_if_modified(|current| std::mem::replace(current, next) != next);
+        ship.send_if_modified(|current| {
+            let changed = *current != next;
+            *current = next;
+            changed
+        });
     };
     let mut sequence = None;
     let mut stale_at: Option<Instant> = None;
@@ -323,13 +402,21 @@ async fn watch_ship(mut frames: stream::FrameReceiver, ship: watch::Sender<ShipS
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buttons::Prompt;
+    use crate::ship::Reading;
     use sc_telemetry_mock::MockServer;
     use sc_telemetry_proto::v1::{FrameHeader, WeaponsFrame, WeaponsSettings};
 
     const WAIT: Duration = Duration::from_secs(5);
-    const LIGHTS: GameAction = GameAction { name: "v_lights", hold_to_confirm: false };
-    const DESTRUCT: GameAction = GameAction { name: "v_self_destruct", hold_to_confirm: true };
+    const LIGHTS: GameAction = GameAction::tap("v_lights");
+    const HOLD: Duration = Duration::from_millis(600);
 
+    const fn confirm(name: &'static str, tap: Option<&'static str>) -> GameAction {
+        let prompt = Prompt { heading: "", title: "", let_go: "" };
+        GameAction { name, press: Press::Confirm { hold: HOLD, prompt, tap } }
+    }
+
+    /// A frame where the gimbals are locked or free, or with no weapons part.
     fn frame(sequence: u64, gimbals_locked: Option<bool>) -> TelemetryStreamResponse {
         TelemetryStreamResponse {
             header: Some(FrameHeader { sequence, ..Default::default() }),
@@ -341,19 +428,25 @@ mod tests {
         }
     }
 
-    fn start(
-        addr: String,
-        source: impl Fn() -> Option<String> + 'static,
-    ) -> (TelemetryHandle, watch::Receiver<ShipState>, tokio::task::LocalSet) {
-        let (commands, command_rx) = mpsc::unbounded_channel();
-        let (ship_tx, ship) = watch::channel(ShipState::default());
-        let local = tokio::task::LocalSet::new();
-        local.spawn_local(async move { run(&addr, source, command_rx, ship_tx).await });
-        (TelemetryHandle { commands }, ship, local)
+    /// The telemetry loop, running against a mock game.
+    struct Loop {
+        handle: TelemetryHandle,
+        ship: watch::Receiver<ShipState>,
+        results: crossbeam_channel::Receiver<ConfirmResult>,
+        local: tokio::task::LocalSet,
     }
 
-    async fn wait_for(ship: &mut watch::Receiver<ShipState>, gimbals_locked: Option<bool>) {
-        tokio::time::timeout(WAIT, ship.wait_for(|s| s.gimbals_locked == gimbals_locked))
+    fn start(addr: String, source: impl Fn() -> Option<String> + 'static) -> Loop {
+        let (commands, command_rx) = mpsc::unbounded_channel();
+        let (ship_tx, ship) = watch::channel(ShipState::default());
+        let (results_tx, results) = crossbeam_channel::unbounded();
+        let local = tokio::task::LocalSet::new();
+        local.spawn_local(async move { run(&addr, source, command_rx, ship_tx, results_tx).await });
+        Loop { handle: TelemetryHandle { commands }, ship, results, local }
+    }
+
+    async fn wait_for(ship: &mut watch::Receiver<ShipState>, gimbals_locked: Reading<bool>) {
+        tokio::time::timeout(WAIT, ship.wait_for(|s| s.controls.gimbals_locked == gimbals_locked))
             .await
             .unwrap_or_else(|_| panic!("gimbals_locked never became {gimbals_locked:?}"))
             .expect("the telemetry loop is running");
@@ -366,11 +459,11 @@ mod tests {
             .frames([frame(1, Some(true))])
             .start()
             .await;
-        let (handle, mut ship, local) =
+        let Loop { handle, mut ship, local, .. } =
             start(mock.addr().to_string(), || Some("one-two-three".into()));
         local
             .run_until(async {
-                wait_for(&mut ship, Some(true)).await;
+                wait_for(&mut ship, Reading::Is(true)).await;
                 handle.press(LIGHTS);
                 handle.release(LIGHTS);
                 assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_lights"]);
@@ -380,20 +473,71 @@ mod tests {
 
     #[tokio::test]
     async fn a_guarded_action_fires_only_after_the_full_hold() {
+        const DESTRUCT: GameAction = confirm("v_self_destruct", None);
         let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
-        let (handle, mut ship, local) = start(mock.addr().to_string(), || Some("x".into()));
+        let Loop { handle, mut ship, results, local } =
+            start(mock.addr().to_string(), || Some("x".into()));
         local
             .run_until(async {
-                wait_for(&mut ship, Some(true)).await;
+                wait_for(&mut ship, Reading::Is(true)).await;
 
                 handle.press(DESTRUCT);
-                tokio::time::sleep(CONFIRM_HOLD / 2).await;
+                tokio::time::sleep(HOLD / 2).await;
                 handle.release(DESTRUCT);
-                tokio::time::sleep(CONFIRM_HOLD).await;
+                tokio::time::sleep(HOLD).await;
                 assert!(mock.counters().trigger_calls.is_empty(), "a short press must not fire");
+                assert!(results.is_empty());
 
                 handle.press(DESTRUCT);
                 assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_self_destruct"]);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let sent = ConfirmResult { action: "v_self_destruct", accepted: true };
+                assert_eq!(results.try_iter().collect::<Vec<_>>(), [sent]);
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn letting_go_early_sends_the_tap_and_a_full_hold_does_not() {
+        const POWER: GameAction = confirm("v_power_set_off", Some("v_power_set_on"));
+        let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
+        let Loop { handle, mut ship, local, .. } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                handle.press(POWER);
+                tokio::time::sleep(HOLD / 4).await;
+                handle.release(POWER);
+                assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_power_set_on"]);
+
+                handle.press(POWER);
+                tokio::time::sleep(HOLD + Duration::from_millis(200)).await;
+                handle.release(POWER);
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                assert_eq!(mock.counters().trigger_calls, ["v_power_set_on", "v_power_set_off"]);
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_repeating_action_is_held_until_the_release() {
+        const FASTER: GameAction =
+            GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
+        let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
+        let Loop { handle, mut ship, local, .. } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                handle.press(FASTER);
+                mock.wait_for_trigger_calls(3, WAIT).await;
+                handle.release(FASTER);
+                tokio::time::sleep(REPEAT_EVERY).await;
+                let sent = mock.counters().trigger_holds;
+                assert!(sent.iter().all(|hold| *hold == Some(REPEAT_HOLD_MS)), "{sent:?}");
+                tokio::time::sleep(REPEAT_EVERY * 3).await;
+                assert_eq!(mock.counters().trigger_holds.len(), sent.len(), "still sending");
             })
             .await;
     }
@@ -408,52 +552,50 @@ mod tests {
         // Wrong passphrase first, then the player fixes the file.
         let passphrase = std::rc::Rc::new(std::cell::RefCell::new("wrong".to_string()));
         let source = passphrase.clone();
-        let (handle, mut ship, local) =
+        let Loop { handle, mut ship, results, local } =
             start(mock.addr().to_string(), move || Some(source.borrow().clone()));
         local
             .run_until(async {
                 tokio::time::sleep(Duration::from_millis(300)).await;
                 handle.press(LIGHTS);
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                handle.press(confirm("v_self_destruct", None));
+                tokio::time::sleep(HOLD + Duration::from_millis(100)).await;
+                let refused = ConfirmResult { action: "v_self_destruct", accepted: false };
+                assert_eq!(results.try_iter().collect::<Vec<_>>(), [refused]);
 
                 *passphrase.borrow_mut() = "right".into();
-                wait_for(&mut ship, Some(false)).await;
+                wait_for(&mut ship, Reading::Is(false)).await;
                 assert!(mock.counters().trigger_calls.is_empty());
             })
             .await;
     }
 
     #[test]
-    fn gimbal_buttons_light_from_the_ship_state() {
-        use crate::pages::star_citizen::{self, PG_WEAPON_OPS};
-
-        let mut registry = PageRegistry::default();
-        star_citizen::register(&mut registry);
+    fn a_button_state_shows_at_once_but_figures_are_throttled() {
         let (commands, _command_rx) = mpsc::unbounded_channel();
         let (ship_tx, ship) = watch::channel(ShipState::default());
+        let (_results_tx, results) = crossbeam_channel::unbounded();
         let mut app = App::new();
-        app.insert_resource(registry)
-            .insert_resource(Telemetry { handle: TelemetryHandle { commands }, ship })
-            .add_systems(Update, update_indicators);
-
-        for (gimbals_locked, expected) in [
-            (Some(true), vec!["GIMBAL FIXED"]),
-            (Some(false), vec!["GIMBAL FREE"]),
-            (None, vec![]),
-        ] {
-            ship_tx.send_replace(ShipState { gimbals_locked });
+        app.insert_resource(Telemetry { handle: TelemetryHandle { commands }, ship, results })
+            .init_resource::<Ship>()
+            .init_resource::<Time<Real>>()
+            .add_event::<ConfirmResult>()
+            .add_systems(Update, update_ship);
+        let mut step = |millis, change: &dyn Fn(&mut ShipState)| {
+            ship_tx.send_modify(|s| change(s));
+            let now = app.world().resource::<Time<Real>>().elapsed() + Duration::from_millis(millis);
+            let mut time = Time::<Real>::default();
+            time.advance_to(now);
+            app.insert_resource(time);
             app.update();
-            let page = app.world().resource::<PageRegistry>().get(PG_WEAPON_OPS).unwrap();
-            let lit: Vec<&str> = page
-                .buttons
-                .values()
-                .filter_map(|b| match b {
-                    ButtonKind::GameAction { label, lit: true, .. } => Some(label.as_str()),
-                    _ => None,
-                })
-                .collect();
-            assert_eq!(lit, expected, "gimbals_locked = {gimbals_locked:?}");
-        }
+            app.world().resource::<Ship>().0.clone()
+        };
+
+        assert_eq!(step(1000, &|s| s.readouts.hull = Some(90)).readouts.hull, Some(90));
+        assert_eq!(step(20, &|s| s.readouts.hull = Some(80)).readouts.hull, Some(90), "too soon");
+        assert_eq!(step(200, &|_| ()).readouts.hull, Some(80), "the last figure isn't lost");
+        let state = step(20, &|s| s.controls.lights = Reading::Is(true));
+        assert_eq!(state.controls.lights, Reading::Is(true));
     }
 
     #[tokio::test(start_paused = true)]
@@ -463,7 +605,7 @@ mod tests {
         tokio::spawn(watch_ship(frame_rx, ship_tx));
 
         frame_tx.send_replace(Some(frame(1, Some(true))));
-        wait_for(&mut ship, Some(true)).await;
+        wait_for(&mut ship, Reading::Is(true)).await;
 
         // The same frame keeps arriving, as when the game hangs.
         let resend = async {
@@ -473,7 +615,8 @@ mod tests {
             }
         };
         let stale = async {
-            tokio::time::timeout(STALE_AFTER * 2, ship.wait_for(|s| s.gimbals_locked.is_none()))
+            let gone = ship.wait_for(|s| *s == ShipState::default());
+            tokio::time::timeout(STALE_AFTER * 2, gone)
                 .await
                 .expect("a repeated frame must go stale")
                 .expect("the watcher is running");
@@ -481,10 +624,10 @@ mod tests {
         tokio::select! { () = resend => {}, () = stale => {} }
 
         frame_tx.send_replace(Some(frame(2, Some(false))));
-        wait_for(&mut ship, Some(false)).await;
+        wait_for(&mut ship, Reading::Is(false)).await;
 
         // On foot: frames flow, but there is no weapons part.
         frame_tx.send_replace(Some(frame(3, None)));
-        wait_for(&mut ship, None).await;
+        wait_for(&mut ship, Reading::Unknown).await;
     }
 }

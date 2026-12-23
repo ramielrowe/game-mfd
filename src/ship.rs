@@ -1,0 +1,609 @@
+//! The live ship and player state the MFD pages show, read from telemetry frames.
+//!
+//! Values are reduced to what the screen shows (whole percent, whole metres), so
+//! two frames that would draw the same picture compare equal. [`Controls`] is
+//! what decides how buttons look and what they send; [`Readouts`] only fills the
+//! centre of a page.
+//!
+//! [`ShipState::default`] is "nothing known": not connected, stale data, or a
+//! game that reports nothing for the current seat.
+
+use sc_telemetry_proto::v1::{
+    ActorFrame, ActorLocomotionState, ActorOperatorMode, Availability, Gauge, QuantumTravelState,
+    TelemetryStreamResponse, VehicleComponentDeploymentState, VehicleFlight, VehicleMasterMode,
+    VehiclePowerState, VehicleState, WeaponsFrame, countermeasures::CountermeasureType,
+    vehicle_annunciator::AnnunciatorState, vehicle_door_state::{DoorLockState, DoorOpenState},
+};
+
+/// One thing the game reports about the ship.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Reading<T> {
+    /// No current data, so nothing may be claimed about it.
+    #[default]
+    Unknown,
+    /// The game reports that this ship doesn't have it.
+    NotFitted,
+    Is(T),
+}
+
+/// Position of a moving part: gear, VTOL thrusters, wings.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deploy {
+    Retracted,
+    Moving,
+    Deployed,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MasterMode {
+    Nav,
+    Scm,
+    Stealth,
+}
+
+/// What the quantum drive is doing, as the player thinks of it: the game's own
+/// "idle" covers three of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuantumPhase {
+    Off,
+    /// Idle outside NAV master mode, where quantum travel isn't available.
+    Standby,
+    Spooling,
+    /// Spooled and calibrated.
+    Ready,
+    Aligning,
+    Traveling,
+    Cooldown,
+}
+
+/// The mode of the seat the player is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatMode {
+    Inactive,
+    Flight,
+    Guns,
+    Turret,
+    Missile,
+    Scan,
+    Mining,
+    Quantum,
+    Refuel,
+    Salvage,
+}
+
+/// State that changes what a button shows or sends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Controls {
+    pub gear: Reading<Deploy>,
+    pub vtol: Reading<Deploy>,
+    pub wings: Reading<Deploy>,
+    pub lights: Reading<bool>,
+    pub doors_open: Reading<bool>,
+    pub doors_locked: Reading<bool>,
+
+    pub engines: Reading<bool>,
+    pub shields: Reading<bool>,
+    pub weapons: Reading<bool>,
+    /// Every power group on. A ship that lacks one of the groups may never
+    /// report this, so nothing should depend on it becoming true.
+    pub all_power: Reading<bool>,
+
+    /// `None` when unknown, which includes not being in a seat.
+    pub seat_mode: Option<SeatMode>,
+    pub master_mode: Reading<MasterMode>,
+    pub quantum: Reading<QuantumPhase>,
+
+    pub coupled: Reading<bool>,
+    pub esp: Reading<bool>,
+    pub gravity_compensation: Reading<bool>,
+    pub g_safe: Reading<bool>,
+    pub cruise: Reading<bool>,
+    pub speed_limiter: Reading<bool>,
+    pub proximity_assist: Reading<bool>,
+    pub stability: Reading<bool>,
+    pub wind_compensation: Reading<bool>,
+    pub command_behaviour: Reading<bool>,
+    pub light_amplification: Reading<bool>,
+
+    pub gimbals_locked: Reading<bool>,
+    pub lag_pips: Reading<bool>,
+    pub single_pips: Reading<bool>,
+    pub precision_lines: Reading<bool>,
+    pub staggered_fire: Reading<bool>,
+}
+
+/// A warning light's severity. Flashing and steady lights are not told apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Warning {
+    Nominal,
+    Off,
+    Minor,
+    Major,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Gun {
+    pub name: String,
+    pub powered: bool,
+    pub ready: bool,
+    /// In the active weapon group.
+    pub selected: bool,
+}
+
+/// Figures for the centre of a page.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Readouts {
+    pub flight: Option<Flight>,
+    pub quantum: Option<Quantum>,
+    /// The ship's warning lights, in panel order. Empty when there is no panel.
+    pub warnings: Vec<(&'static str, Warning)>,
+    /// Percent per shield face, in the game's order: front, back, left, right.
+    /// One, two or four entries, depending on the ship.
+    pub shield_faces: Vec<u8>,
+    /// Hull health in percent.
+    pub hull: Option<u8>,
+    pub stores: Option<Stores>,
+    pub player: Option<Player>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Flight {
+    /// Metres per second.
+    pub speed: i32,
+    /// Metres above the ground.
+    pub radar_altitude: i32,
+    /// Degrees, 0 to 359.
+    pub heading: u16,
+    /// Percent.
+    pub hydrogen_fuel: u8,
+    /// Percent. `None` when the ship has no quantum fuel tank.
+    pub quantum_fuel: Option<u8>,
+    /// Current and peak G, in tenths.
+    pub g: Option<(i32, i32)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Quantum {
+    /// Percent.
+    pub spool: u8,
+    /// Percent.
+    pub calibration: u8,
+    pub destination: Option<String>,
+    pub eta_seconds: Option<u32>,
+    /// Remaining distance, formatted with its unit.
+    pub distance: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stores {
+    /// Name of the active weapon group.
+    pub group: String,
+    pub guns: Vec<Gun>,
+    pub decoys: u32,
+    pub noise: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Player {
+    /// Percent of each maximum. `None` where the game gives no maximum.
+    pub health: Option<u8>,
+    pub oxygen: Option<u8>,
+    pub food: Option<u8>,
+    pub water: Option<u8>,
+    pub breathable: Option<bool>,
+    /// `None` when the player's own state isn't reported.
+    pub crime_stat: Option<u32>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ShipState {
+    pub controls: Controls,
+    pub readouts: Readouts,
+}
+
+impl ShipState {
+    pub fn from_frame(frame: &TelemetryStreamResponse) -> Self {
+        let mut state = Self::default();
+        if let Some(vehicle) = frame.vehicle.as_ref().and_then(|v| v.state.as_ref()) {
+            read_vehicle(vehicle, &mut state);
+        }
+        if let Some(weapons) = &frame.weapons {
+            read_weapons(weapons, &mut state);
+        }
+        if let Some(actor) = &frame.actor {
+            read_actor(actor, &mut state);
+        }
+        if let Some(turret) = &frame.turret {
+            state.controls.light_amplification = Reading::Is(turret.light_amplification);
+        }
+        state
+    }
+}
+
+/// The warning lights, in panel order.
+const WARNING_COUNT: usize = 10;
+
+fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
+    let ShipState { controls, readouts } = state;
+
+    controls.lights = Reading::Is(vehicle.lights_enabled);
+    match &vehicle.doors {
+        None => {
+            controls.doors_open = Reading::NotFitted;
+            controls.doors_locked = Reading::NotFitted;
+        }
+        Some(doors) => {
+            controls.doors_open = match doors.open_state() {
+                DoorOpenState::Opened => Reading::Is(true),
+                DoorOpenState::Closed => Reading::Is(false),
+                DoorOpenState::Unspecified => Reading::Unknown,
+            };
+            controls.doors_locked = match doors.lock_state() {
+                DoorLockState::Locked => Reading::Is(true),
+                DoorLockState::Unlocked => Reading::Is(false),
+                DoorLockState::Unspecified => Reading::Unknown,
+            };
+        }
+    }
+    if let Some(power) = &vehicle.power {
+        controls.engines = Reading::Is(power.engines);
+        controls.shields = Reading::Is(power.shield_generators);
+        controls.weapons = Reading::Is(power.weapons);
+        controls.all_power = Reading::Is(all_power_on(power));
+    }
+    controls.master_mode = match &vehicle.master_mode {
+        None => Reading::NotFitted,
+        Some(master) => match master.mode() {
+            VehicleMasterMode::Navigation => Reading::Is(MasterMode::Nav),
+            VehicleMasterMode::Scm => Reading::Is(MasterMode::Scm),
+            VehicleMasterMode::Stealth => Reading::Is(MasterMode::Stealth),
+            VehicleMasterMode::Unspecified => Reading::Unknown,
+        },
+    };
+    if let Some(flight) = &vehicle.flight {
+        read_flight(flight, controls, readouts);
+    }
+    match &vehicle.quantum_travel {
+        None => controls.quantum = Reading::NotFitted,
+        Some(drive) => {
+            // Ratios are floats that settle a hair under 1; CIG's own plugin
+            // uses the same threshold.
+            const FULL: f32 = 0.999;
+            let charged = drive.spool_ratio >= FULL && drive.calibration_ratio >= FULL;
+            controls.quantum = match drive.state() {
+                QuantumTravelState::Off => Reading::Is(QuantumPhase::Off),
+                QuantumTravelState::Idle => Reading::Is(match controls.master_mode {
+                    Reading::Is(MasterMode::Scm | MasterMode::Stealth) => QuantumPhase::Standby,
+                    _ if charged => QuantumPhase::Ready,
+                    _ => QuantumPhase::Spooling,
+                }),
+                QuantumTravelState::Aligning => Reading::Is(QuantumPhase::Aligning),
+                QuantumTravelState::Traveling => Reading::Is(QuantumPhase::Traveling),
+                QuantumTravelState::Cooldown => Reading::Is(QuantumPhase::Cooldown),
+                QuantumTravelState::Unspecified => Reading::Unknown,
+            };
+            readouts.quantum = Some(Quantum {
+                spool: percent(drive.spool_ratio),
+                calibration: percent(drive.calibration_ratio),
+                destination: drive.destination.as_ref().map(|d| d.display_name.clone()),
+                eta_seconds: drive.eta_seconds.map(|s| s.max(0.0).ceil() as u32),
+                distance: drive.remaining_distance_m.map(distance),
+            });
+        }
+    }
+
+    if let Some(panel) = &vehicle.annunciators {
+        let lights: [(&'static str, AnnunciatorState); WARNING_COUNT] = [
+            ("PWR", panel.pwr()),
+            ("THR", panel.thr()),
+            ("WPN", panel.wpn()),
+            ("SHLD", panel.shld()),
+            ("COOL", panel.cool()),
+            ("QDRV", panel.qdrv()),
+            ("RADR", panel.radr()),
+            ("PROX", panel.prox()),
+            ("HIT", panel.hit()),
+            ("MISL", panel.misl()),
+        ];
+        readouts.warnings = lights
+            .into_iter()
+            .filter_map(|(name, light)| {
+                let warning = match light {
+                    AnnunciatorState::Unspecified => return None,
+                    AnnunciatorState::Nominal => Warning::Nominal,
+                    AnnunciatorState::Off => Warning::Off,
+                    AnnunciatorState::MinorFlashing | AnnunciatorState::MinorOn => Warning::Minor,
+                    AnnunciatorState::MajorFlashing | AnnunciatorState::MajorOn => Warning::Major,
+                };
+                Some((name, warning))
+            })
+            .collect();
+    }
+    if let Some(shields) = &vehicle.shields {
+        readouts.shield_faces = shields.faces.iter().map(|f| percent(*f)).collect();
+    }
+    readouts.hull = vehicle.health.map(percent);
+}
+
+fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut Readouts) {
+    if let Some(parts) = &flight.state {
+        // Absent means not fitted. Present but unspecified means no reading.
+        let deploy = |part: Option<i32>| match part.map(VehicleComponentDeploymentState::try_from) {
+            None => Reading::NotFitted,
+            Some(Ok(VehicleComponentDeploymentState::Retracted)) => Reading::Is(Deploy::Retracted),
+            Some(Ok(VehicleComponentDeploymentState::Deployed)) => Reading::Is(Deploy::Deployed),
+            Some(Ok(
+                VehicleComponentDeploymentState::Deploying
+                | VehicleComponentDeploymentState::Retracting,
+            )) => Reading::Is(Deploy::Moving),
+            Some(Ok(VehicleComponentDeploymentState::Unspecified) | Err(_)) => Reading::Unknown,
+        };
+        controls.gear = deploy(parts.gear);
+        controls.vtol = deploy(parts.vtol);
+        controls.wings = deploy(parts.transformation);
+    }
+    if let Some(settings) = &flight.settings {
+        controls.coupled = available(&settings.ifcs_coupled);
+        controls.esp = available(&settings.ifcs_esp);
+        controls.gravity_compensation = available(&settings.ifcs_gravity_compensation);
+        controls.g_safe = available(&settings.ifcs_g_safe);
+        controls.cruise = available(&settings.ifcs_cruise_mode);
+        controls.speed_limiter = available(&settings.ifcs_speed_limiter);
+        controls.proximity_assist = available(&settings.ifcs_proximity_assist);
+        controls.stability = available(&settings.ifcs_stability);
+        controls.wind_compensation = available(&settings.ifcs_wind_compensation);
+        controls.command_behaviour = available(&settings.ifcs_command_behaviour);
+        controls.light_amplification = Reading::Is(settings.flight_light_amplification);
+    }
+    readouts.flight = flight.instruments.as_ref().map(|i| Flight {
+        speed: i.speed.round() as i32,
+        radar_altitude: i.radar_altitude.round() as i32,
+        heading: i.heading.round().rem_euclid(360.0) as u16,
+        hydrogen_fuel: percent(i.hydrogen_fuel),
+        quantum_fuel: i.quantum_fuel.map(percent),
+        g: i.g_meter.as_ref().map(|g| (tenths(g.current), tenths(g.max))),
+    });
+}
+
+fn read_weapons(weapons: &WeaponsFrame, state: &mut ShipState) {
+    let ShipState { controls, readouts } = state;
+    if let Some(settings) = &weapons.settings {
+        controls.gimbals_locked = Reading::Is(settings.gimbals_locked);
+        controls.lag_pips = Reading::Is(settings.use_lag_pips);
+        controls.single_pips = Reading::Is(settings.use_single_pips);
+        controls.precision_lines = Reading::Is(settings.precision_lines);
+        controls.staggered_fire = Reading::Is(settings.staggered_fire);
+    }
+    let count = |kind| {
+        weapons.countermeasures.iter().filter(|c| c.r#type() == kind).map(|c| c.amount).sum()
+    };
+    readouts.stores = Some(Stores {
+        group: weapons.preset_name.clone(),
+        guns: weapons
+            .weapons
+            .iter()
+            .map(|w| Gun {
+                name: w.name.clone(),
+                powered: w.is_powered,
+                ready: w.ready_to_fire,
+                selected: w.contained_in_preset,
+            })
+            .collect(),
+        decoys: count(CountermeasureType::Decoy),
+        noise: count(CountermeasureType::Noise),
+    });
+}
+
+fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
+    if let Some(player) = &actor.state
+        && player.locomotion() == ActorLocomotionState::Seated
+    {
+        state.controls.seat_mode =
+            player.operator_mode.and_then(|m| ActorOperatorMode::try_from(m).ok()).and_then(|m| {
+                Some(match m {
+                    ActorOperatorMode::Unspecified => return None,
+                    ActorOperatorMode::Inactive => SeatMode::Inactive,
+                    ActorOperatorMode::Flight => SeatMode::Flight,
+                    ActorOperatorMode::Combat => SeatMode::Guns,
+                    ActorOperatorMode::Turret => SeatMode::Turret,
+                    ActorOperatorMode::Missile => SeatMode::Missile,
+                    ActorOperatorMode::Scanning => SeatMode::Scan,
+                    ActorOperatorMode::Mining => SeatMode::Mining,
+                    ActorOperatorMode::QuantumNavigation => SeatMode::Quantum,
+                    ActorOperatorMode::Refuel => SeatMode::Refuel,
+                    ActorOperatorMode::Salvage => SeatMode::Salvage,
+                })
+            });
+    }
+    let vitals = actor.vitals.as_ref();
+    state.readouts.player = Some(Player {
+        health: vitals.and_then(|v| gauge(&v.health)),
+        oxygen: vitals.and_then(|v| gauge(&v.oxygen)),
+        food: vitals.and_then(|v| gauge(&v.hunger)),
+        water: vitals.and_then(|v| gauge(&v.thirst)),
+        breathable: actor.environment.as_ref().map(|e| e.breathable_atmosphere),
+        crime_stat: actor.state.as_ref().map(|s| s.crime_stat),
+    });
+}
+
+/// A setting that is active is shown even if it can't be changed right now.
+fn available(setting: &Option<Availability>) -> Reading<bool> {
+    match setting {
+        None => Reading::Unknown,
+        Some(Availability { enabled: false, active: false }) => Reading::NotFitted,
+        Some(setting) => Reading::Is(setting.active),
+    }
+}
+
+/// All nine groups, as CIG's own field catalog defines "all power".
+fn all_power_on(p: &VehiclePowerState) -> bool {
+    p.powerplants
+        && p.engines
+        && p.weapons
+        && p.coolers
+        && p.life_support
+        && p.gravity_generators
+        && p.sensors
+        && p.shield_generators
+        && p.shield_emitters
+}
+
+/// Whole percent. Only a truly full value reads 100 and only an empty one reads
+/// 0, so a shield can't look intact or gone when it isn't.
+fn percent(ratio: f32) -> u8 {
+    match ratio * 100.0 {
+        p if p >= 99.9 => 100,
+        p if p > 0.0 => p.round().clamp(1.0, 99.0) as u8,
+        _ => 0,
+    }
+}
+
+fn gauge(gauge: &Option<Gauge>) -> Option<u8> {
+    gauge.as_ref().filter(|g| g.max > 0.0).map(|g| percent(g.current / g.max))
+}
+
+fn tenths(value: f32) -> i32 {
+    (value * 10.0).round() as i32
+}
+
+fn distance(metres: f64) -> String {
+    if metres >= 1e9 {
+        format!("{:.1} GM", metres / 1e9)
+    } else if metres >= 1e6 {
+        format!("{:.0} MM", metres / 1e6)
+    } else {
+        format!("{:.0} KM", metres.max(0.0) / 1e3)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sc_telemetry_proto::v1::{
+        ActorState, ActorVitals, VehicleFlightSettings, VehicleFlightState, VehicleFrame,
+        VehicleMasterModeState, VehicleQuantumTravel,
+    };
+
+    fn vehicle(state: VehicleState) -> ShipState {
+        ShipState::from_frame(&TelemetryStreamResponse {
+            vehicle: Some(VehicleFrame { state: Some(state) }),
+            ..Default::default()
+        })
+    }
+
+    #[test]
+    fn an_empty_frame_claims_nothing() {
+        assert_eq!(ShipState::from_frame(&TelemetryStreamResponse::default()), ShipState::default());
+    }
+
+    #[test]
+    fn parts_are_fitted_missing_or_unread() {
+        use VehicleComponentDeploymentState as Raw;
+        let controls = vehicle(VehicleState {
+            flight: Some(VehicleFlight {
+                state: Some(VehicleFlightState {
+                    gear: Some(Raw::Retracting.into()),
+                    vtol: None,
+                    transformation: Some(Raw::Unspecified.into()),
+                    ..Default::default()
+                }),
+                settings: Some(VehicleFlightSettings {
+                    ifcs_esp: Some(Availability { enabled: true, active: false }),
+                    ifcs_g_safe: Some(Availability { enabled: false, active: true }),
+                    ifcs_cruise_mode: Some(Availability { enabled: false, active: false }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .controls;
+        assert_eq!(controls.gear, Reading::Is(Deploy::Moving));
+        assert_eq!(controls.vtol, Reading::NotFitted);
+        assert_eq!(controls.wings, Reading::Unknown);
+        assert_eq!(controls.esp, Reading::Is(false));
+        assert_eq!(controls.g_safe, Reading::Is(true));
+        assert_eq!(controls.cruise, Reading::NotFitted);
+        assert_eq!(controls.stability, Reading::Unknown);
+        assert_eq!(controls.doors_open, Reading::NotFitted);
+        assert_eq!(controls.engines, Reading::Unknown, "no power report is not 'off'");
+    }
+
+    #[test]
+    fn an_idle_drive_is_standby_spooling_or_ready() {
+        let phase = |mode: VehicleMasterMode, spool_ratio, calibration_ratio| {
+            vehicle(VehicleState {
+                master_mode: Some(VehicleMasterModeState { mode: mode.into(), spooled: true }),
+                quantum_travel: Some(VehicleQuantumTravel {
+                    state: QuantumTravelState::Idle.into(),
+                    spool_ratio,
+                    calibration_ratio,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .controls
+            .quantum
+        };
+        assert_eq!(phase(VehicleMasterMode::Scm, 1.0, 1.0), Reading::Is(QuantumPhase::Standby));
+        assert_eq!(phase(VehicleMasterMode::Navigation, 1.0, 0.4), Reading::Is(QuantumPhase::Spooling));
+        assert_eq!(phase(VehicleMasterMode::Navigation, 0.9995, 1.0), Reading::Is(QuantumPhase::Ready));
+        assert_eq!(vehicle(VehicleState::default()).controls.quantum, Reading::NotFitted);
+    }
+
+    #[test]
+    fn the_seat_mode_is_unknown_out_of_a_seat() {
+        let mode = |locomotion: ActorLocomotionState| {
+            ShipState::from_frame(&TelemetryStreamResponse {
+                actor: Some(ActorFrame {
+                    state: Some(ActorState {
+                        locomotion: locomotion.into(),
+                        operator_mode: Some(ActorOperatorMode::Mining.into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            })
+            .controls
+            .seat_mode
+        };
+        assert_eq!(mode(ActorLocomotionState::Seated), Some(SeatMode::Mining));
+        assert_eq!(mode(ActorLocomotionState::OnFoot), None);
+    }
+
+    #[test]
+    fn vitals_without_a_maximum_are_not_shown_as_empty() {
+        let player = ShipState::from_frame(&TelemetryStreamResponse {
+            actor: Some(ActorFrame {
+                vitals: Some(ActorVitals {
+                    health: Some(Gauge { current: 50.0, max: 100.0 }),
+                    oxygen: Some(Gauge { current: 0.0, max: 0.0 }),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .readouts
+        .player
+        .unwrap();
+        assert_eq!((player.health, player.oxygen, player.food), (Some(50), None, None));
+        assert_eq!((player.breathable, player.crime_stat), (None, None));
+    }
+
+    #[test]
+    fn percent_never_rounds_to_full_or_empty() {
+        let cases = [(0.0, 0), (0.001, 1), (0.5, 50), (0.996, 99), (1.0, 100), (-1.0, 0), (f32::NAN, 0)];
+        for (ratio, expected) in cases {
+            assert_eq!(percent(ratio), expected, "{ratio}");
+        }
+    }
+
+    #[test]
+    fn distances_pick_a_readable_unit() {
+        assert_eq!(distance(19.24e9), "19.2 GM");
+        assert_eq!(distance(42.4e6), "42 MM");
+        assert_eq!(distance(1500.0), "2 KM");
+    }
+}

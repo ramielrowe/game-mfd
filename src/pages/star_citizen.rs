@@ -13,11 +13,12 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::time::Duration;
 
 use bevy::prelude::*;
 
 use crate::buttons::{
-    ButtonAction, ButtonKind, CycleState, CycleValue, GameAction, Indicator,
+    ButtonAction, ButtonKind, CycleState, CycleValue, GameAction, Indicator, Press, Prompt,
 };
 use crate::pages::{Page, PageId, PageRegistry};
 use crate::settings::ColorClass;
@@ -84,15 +85,13 @@ fn vjoy(label: &str, vbutton: u32) -> ButtonKind {
     ButtonKind::VJoy { label: label.into(), vbutton, selected: false }
 }
 
-fn game_action(
-    label: &str,
-    name: &'static str,
-    hold_to_confirm: bool,
-    indicator: Option<Indicator>,
-) -> ButtonKind {
+/// How long a button that can't be undone must be held.
+const CONFIRM_HOLD: Duration = Duration::from_millis(1500);
+
+fn game_action(label: &str, action: GameAction, indicator: Option<Indicator>) -> ButtonKind {
     ButtonKind::GameAction {
         label: label.into(),
-        action: GameAction { name, hold_to_confirm },
+        action,
         selected: false,
         indicator,
         lit: false,
@@ -101,17 +100,19 @@ fn game_action(
 
 /// A button that triggers the game action `name` when pressed.
 fn action(label: &str, name: &'static str) -> ButtonKind {
-    game_action(label, name, false, None)
+    game_action(label, GameAction::tap(name), None)
 }
 
 /// An [`action`] that needs a long press, for actions that can't be undone.
-fn guarded_action(label: &str, name: &'static str) -> ButtonKind {
-    game_action(label, name, true, None)
+fn guarded_action(label: &'static str, name: &'static str) -> ButtonKind {
+    let prompt = Prompt { heading: "HOLD", title: label, let_go: "CANCEL" };
+    let press = Press::Confirm { hold: CONFIRM_HOLD, prompt, tap: None };
+    game_action(label, GameAction { name, press }, None)
 }
 
 /// An [`action`] that lights up while the ship is in the `indicator` state.
 fn indicator_action(label: &str, name: &'static str, indicator: Indicator) -> ButtonKind {
-    game_action(label, name, false, Some(indicator))
+    game_action(label, GameAction::tap(name), Some(indicator))
 }
 
 fn page_select(label: &str, dest: PageId) -> ButtonKind {

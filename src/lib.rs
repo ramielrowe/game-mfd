@@ -8,8 +8,9 @@
 //! - [`render`]: per-window camera + UI root and page rebuild on changes.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
+//! - [`ship`]: the live ship state the pages show.
 //! - [`table`]: paginated monospace table widget for data-driven pages.
-//! - [`telemetry`]: Star Citizen telemetry API — game actions + live ship state.
+//! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
 //! - [`uex`]: UEX Corp trade-data API client + background price refresh.
 
 use bevy::prelude::*;
@@ -22,6 +23,7 @@ pub mod mfd_window;
 pub mod pages;
 pub mod render;
 pub mod settings;
+pub mod ship;
 pub mod table;
 pub mod telemetry;
 pub mod uex;
@@ -52,6 +54,7 @@ impl Plugin for GameMfdPlugin {
                     pages::tick_pages,
                     pages::star_citizen::populate_ore_table,
                     pages::star_citizen::populate_commodity_table,
+                    telemetry::update_ship,
                     telemetry::update_indicators,
                     render::rebuild_pages,
                     input::log_gamepad_connections,
