@@ -375,7 +375,11 @@ pub fn handle_mfd_input(
                         ButtonEvent::Exit => {
                             app_exit.write(AppExit::Success);
                         }
-                        ButtonEvent::Filter(key) => mfd.trade.press(key),
+                        ButtonEvent::Trade(key) => {
+                            if let Some(page) = mfd.trade.press(key) {
+                                *mfd.page = CurrentPage::Registered(page);
+                            }
+                        }
                     }
                 }
                 if let Some(window) = swap {
@@ -423,7 +427,7 @@ fn bound_to<'a>(
     windows.iter_mut().find(|mfd| mfd.bound.is_some_and(|b| b.gamepad == gamepad))
 }
 
-/// Trades what `window` shows, its formats and its price filters with the next MFD in use. What
+/// Trades what `window` shows, its formats and its prices with the next MFD in use. What
 /// each MFD's buttons are holding stays with its own buttons.
 fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
     let mut in_use: Vec<(u32, Entity)> = windows
@@ -444,7 +448,7 @@ fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
     }
 }
 
-/// Turns the page of the table on the MFD that `gamepad` belongs to. A table that
+/// Turns the page of the list on the MFD that `gamepad` belongs to. A list that
 /// isn't on screen stays where it is.
 fn turn_page(
     gamepad: Entity,
@@ -455,8 +459,8 @@ fn turn_page(
 ) {
     let Some(mut mfd) = bound_to(windows, gamepad) else { return };
     let CurrentPage::Registered(id) = *mfd.page else { return };
-    if let Some(table) = registry.get(id).and_then(|page| page.shown_table(controls)) {
-        mfd.trade.scroll(table, pages);
+    if let Some(panel) = registry.get(id).and_then(|page| page.shown_panel(controls)) {
+        mfd.trade.turn(panel, pages);
     }
 }
 
@@ -484,13 +488,16 @@ fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
         ButtonKind::Toggle { selected, .. } => { *selected = !*selected; ButtonEvent::None }
         ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
         ButtonKind::Format(key) => ButtonEvent::Format(*key),
-        ButtonKind::Live(face) => match face(controls).and_then(|f| f.goes_to) {
-            Some(destination) => ButtonEvent::PageTransition(destination),
-            None => ButtonEvent::None,
-        },
+        ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) if face(controls).is_some() => {
+            match face(controls).and_then(|f| f.goes_to) {
+                Some(destination) => ButtonEvent::PageTransition(destination),
+                None => ButtonEvent::None,
+            }
+        }
+        ButtonKind::Live(_) => ButtonEvent::None,
+        ButtonKind::LiveOrTrade(_, key) | ButtonKind::Trade(key) => ButtonEvent::Trade(*key),
         ButtonKind::MfdConfig { .. } => ButtonEvent::JoystickConfig(String::new()),
         ButtonKind::Exit { .. } => ButtonEvent::Exit,
-        ButtonKind::Filter(key) => ButtonEvent::Filter(*key),
         ButtonKind::Static { .. }
         | ButtonKind::Momentary { .. }
         | ButtonKind::VJoy { .. }
@@ -774,18 +781,19 @@ mod tests {
     }
 
     #[test]
-    fn gain_pages_only_the_table_on_this_screen() {
+    fn gain_pages_only_the_list_on_this_screen() {
         use crate::ship::Reading;
-        use crate::trade::TableId;
+        use crate::table::tests::offers;
+        use crate::trade::Panel;
         let mut bench = Bench::new();
         let (other, _) = add_mfd(&mut bench.app, 2, PAGE);
         let page = Page::new()
-            .with_table(TableId::Goods)
-            .with_table_when(|c| c.lights == Reading::Is(true));
+            .with_panel(Panel::Goods)
+            .with_panel_when(|c| c.lights == Reading::Is(true));
         bench.app.world_mut().resource_mut::<PageRegistry>().register(PAGE, page);
         for window in [bench.window, other] {
             let mut trade = bench.app.world_mut().get_mut::<Trade>(window).unwrap();
-            trade.table_mut(TableId::Goods).update_rows((0..99).map(|_| vec![]).collect());
+            trade.list_mut(Panel::Goods).unwrap().refill(offers(0..99), false);
         }
         let (gamepad, first) = (bench.gamepad, bench.window);
         let mut after_gain = |on| {
@@ -794,7 +802,7 @@ mod tests {
             bench.app.update();
             [first, other].map(|window| {
                 let trade = bench.app.world().get::<Trade>(window).unwrap();
-                trade.table(TableId::Goods).current_page()
+                trade.list(Panel::Goods).unwrap().page()
             })
         };
         assert_eq!([after_gain(false), after_gain(true)], [[0, 0], [1, 0]]);
@@ -802,20 +810,20 @@ mod tests {
 
     #[test]
     fn each_mfd_has_its_own_filters_and_swap_hands_them_over() {
-        use crate::trade::{FilterKey, Setting};
+        use crate::trade::TradeKey;
         let mut bench = Bench::new();
         let (other, _) = add_mfd(&mut bench.app, 2, PAGE);
-        let raw = ButtonKind::Filter(FilterKey::Raw);
+        let raw = ButtonKind::Trade(TradeKey::Raw);
         bench.app.world_mut().resource_mut::<PageRegistry>().get_mut(PAGE).unwrap().insert(2, raw);
         let set = |bench: &Bench| {
             [bench.window, other].map(|window| {
                 let trade = bench.app.world().get::<Trade>(window).unwrap();
-                trade.face(FilterKey::Raw).unwrap().setting
+                trade.face(TradeKey::Raw).unwrap().label
             })
         };
         bench.press(2).release(2).at(100);
-        assert_eq!(set(&bench), [Setting::Only, Setting::Unset]);
+        assert_eq!(set(&bench), ["RAW\nONLY", "RAW\nANY"]);
         bench.press(5).release(5).at(200);
-        assert_eq!(set(&bench), [Setting::Unset, Setting::Only]);
+        assert_eq!(set(&bench), ["RAW\nANY", "RAW\nONLY"]);
     }
 }

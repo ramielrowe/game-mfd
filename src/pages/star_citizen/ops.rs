@@ -75,7 +75,7 @@ fn face(label: impl Into<String>, highlighted: bool, name: &'static str) -> Opti
 
 /// A button that only opens a page. Highlighted, it is the page being shown and
 /// goes back up to `destination`.
-fn link(label: impl Into<String>, highlighted: bool, destination: PageId) -> Option<Face> {
+pub(super) fn link(label: impl Into<String>, highlighted: bool, destination: PageId) -> Option<Face> {
     Some(Face { label: label.into(), highlighted, action: None, goes_to: Some(destination) })
 }
 
@@ -484,13 +484,19 @@ pub(super) fn util_page() -> Page {
         .with(10, ButtonKind::Live(|c| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right")))
         .with(11, ButtonKind::Live(|c| salvage(c, "L\nMOD", "v_salvage_cycle_modifiers_left")))
         .with(12, ButtonKind::Live(|c| salvage(c, "DSNTG", "v_salvage_focus_disintegrate")))
-        .with(13, ButtonKind::Live(|c| salvage(c, "FRACT", "v_salvage_focus_fracture")))
-        .with(14, ButtonKind::Live(|c| salvage(c, "FOCUS", "v_salvage_cycle_modifiers_focused")))
+        .with(13, ButtonKind::LiveOrTrade(
+            |c| salvage(c, "FRACT", "v_salvage_focus_fracture"),
+            TradeKey::Down(Panel::Ore),
+        ))
+        .with(14, ButtonKind::LiveOrTrade(
+            |c| salvage(c, "FOCUS", "v_salvage_cycle_modifiers_focused"),
+            TradeKey::Up(Panel::Ore),
+        ))
         .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
         .with(16, ButtonKind::Live(|c| mode(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
         .with(19, ButtonKind::Live(|c| mode(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
-        .with_table(TableId::Ore)
-        .with_table_when(|c| c.tool() != Some(Tool::Salvage))
+        .with_panel(Panel::Ore)
+        .with_panel_when(|c| c.tool() != Some(Tool::Salvage))
 }
 
 /// `PlayerOpsPage` — the player on foot. The game doesn't report the state of
@@ -666,7 +672,7 @@ mod tests {
 
     /// What `slot` shows and does: label, highlighted, action name.
     fn live(page: &Page, slot: u8, controls: &Controls) -> Option<(String, bool, &'static str)> {
-        let Some(ButtonKind::Live(face)) = page.get(slot) else { panic!("slot {slot} isn't live") };
+        let Some(ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _)) = page.get(slot) else { panic!("slot {slot} isn't live") };
         face(controls).map(|f| (f.label, f.highlighted, f.action.map_or("", |a| a.name)))
     }
 
@@ -827,7 +833,12 @@ mod tests {
             let face = crate::formats::Formats::default().face(FormatKey::Pick(page), false);
             assert_eq!(face.unwrap().0, name);
         }
-        for id in picks.into_iter().chain([PG_FLIGHT_CONTROLS, PG_SEAT_MODE]) {
+        for id in picks.into_iter().chain([
+            PG_FLIGHT_CONTROLS,
+            PG_SEAT_MODE,
+            PG_COMMODITY_CONTROL,
+            PG_COMMODITY_PLANETS,
+        ]) {
             let page = registry.get(id).unwrap();
             let row = [
                 (5, FormatKey::Swap),
@@ -838,11 +849,7 @@ mod tests {
             let has_row = row.iter().all(|(slot, key)| {
                 matches!(page.get(*slot), Some(ButtonKind::Format(k)) if k == key)
             });
-            let has_back = matches!(
-                page.get(7),
-                Some(ButtonKind::PageSelect { destination: PG_ROOT, .. })
-            );
-            assert!(has_row || has_back, "{id:?}");
+            assert!(has_row, "{id:?}");
         }
     }
 
@@ -1016,7 +1023,7 @@ mod tests {
                     format!("{}{} {action}", label.replace('\n', " "), if on { "*" } else { "" })
                 })
                 .collect();
-            labels.push(format!("ores {}", page.shown_table(&controls).is_some()));
+            labels.push(format!("ores {}", page.shown_panel(&controls).is_some()));
             labels
         };
         let mining = [

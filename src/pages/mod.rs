@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use crate::buttons::ButtonKind;
 use crate::readout::Line;
 use crate::ship::{Controls, ShipState};
-use crate::trade::TableId;
+use crate::trade::Panel;
 
 pub mod builtin;
 pub mod star_citizen;
@@ -41,11 +41,11 @@ pub struct Page {
     /// pages today), so `tick_pages` stays free until a data-driven page adds
     /// one. See [`tick_pages`].
     pub update: Option<PageUpdate>,
-    /// The price table shown in the content frame, paged with GAIN up/down. Its
-    /// contents belong to the window, see [`Trade`](crate::trade::Trade).
-    pub table: Option<TableId>,
-    /// When to show the table. `None` for always.
-    pub table_when: Option<fn(&Controls) -> bool>,
+    /// What the page shows of the prices, paged with GAIN up/down. The contents
+    /// belong to the window, see [`Trade`](crate::trade::Trade).
+    pub panel: Option<Panel>,
+    /// When to show the panel. `None` for always.
+    pub panel_when: Option<fn(&Controls) -> bool>,
     /// Builds the status text in the centre from the live ship state.
     pub readout: Option<fn(&ShipState) -> Vec<Line>>,
     /// Text on the left edge, halfway between the slot it names and the next
@@ -69,15 +69,15 @@ impl Page {
         self
     }
 
-    /// Shows one of the price tables (see [`Page::table`]).
-    pub fn with_table(mut self, table: TableId) -> Self {
-        self.table = Some(table);
+    /// Shows some of the prices (see [`Page::panel`]).
+    pub fn with_panel(mut self, panel: Panel) -> Self {
+        self.panel = Some(panel);
         self
     }
 
-    /// Shows the table only while `when` holds for the ship.
-    pub fn with_table_when(mut self, when: fn(&Controls) -> bool) -> Self {
-        self.table_when = Some(when);
+    /// Shows the panel only while `when` holds for the ship.
+    pub fn with_panel_when(mut self, when: fn(&Controls) -> bool) -> Self {
+        self.panel_when = Some(when);
         self
     }
 
@@ -96,13 +96,16 @@ impl Page {
     /// Whether any of this page is drawn from the live ship state.
     pub fn is_live(&self) -> bool {
         self.readout.is_some()
-            || self.table_when.is_some()
-            || self.buttons.values().any(|b| matches!(b, ButtonKind::Live(_)))
+            || self.panel_when.is_some()
+            || self
+                .buttons
+                .values()
+                .any(|b| matches!(b, ButtonKind::Live(_) | ButtonKind::LiveOrTrade(..)))
     }
 
-    /// The table, if the page shows one with the ship as it is.
-    pub fn shown_table(&self, controls: &Controls) -> Option<TableId> {
-        self.table.filter(|_| self.table_when.is_none_or(|when| when(controls)))
+    /// The panel, if the page shows one with the ship as it is.
+    pub fn shown_panel(&self, controls: &Controls) -> Option<Panel> {
+        self.panel.filter(|_| self.panel_when.is_none_or(|when| when(controls)))
     }
 
     pub fn insert(&mut self, slot: u8, kind: ButtonKind) -> &mut Self {

@@ -1,4 +1,4 @@
-//! The price tables and the filters behind them.
+//! The price lists and the filters behind them.
 //!
 //! The pages are shared between MFDs, but what is looked up isn't: one MFD can
 //! show where to buy while the other shows where to sell. So each MFD window has
@@ -9,77 +9,101 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
-use crate::settings::ColorClass;
-use crate::table::{Cell, Table};
+use crate::pages::PageId;
+use crate::pages::star_citizen::{PG_COMMODITY, PG_COMMODITY_PLANETS};
+use crate::readout::Line;
+use crate::table::{Cell, LINES, List, Offer, Row, Sheet};
 use crate::uex::{AggMode, CommodityFilter, Failure, TerminalCommodity, UexData, UexStatus};
 
-/// Column widths in characters: commodity, terminal, star system, SCU, price.
-const GOODS_COLUMNS: [usize; 5] = [16, 15, 1, 5, 7];
-/// The same without the SCU.
-const ORE_COLUMNS: [usize; 4] = [13, 15, 1, 7];
-/// The most that fits between the button labels, with the text around the table.
-const ROWS: usize = 16;
-/// Sell price below which an ore renders in the secondary (rather than
-/// highlight) colour.
-const ORE_HIGHLIGHT_THRESHOLD: i64 = 8000;
+/// Characters on a line of the commodity page: all that fits beside its labels.
+const GOODS_WIDTH: usize = 44;
+/// Characters on a line of the ore prices, which have labels on both sides.
+const ORE_WIDTH: usize = 37;
 
 /// The box sizes to choose from, in SCU, after "any".
 const SIZES: [i64; 7] = [32, 24, 16, 8, 4, 2, 1];
-/// The star systems to choose from, after "all", as UEX names them.
-const SYSTEMS: [&str; 3] = ["Stanton", "Pyro", "Nyx"];
+/// The star systems to choose from, after "all", and the planets in them that
+/// have terminals. The names are UEX's own, to the letter. It has terminals at
+/// none of Nyx's planets, only on Delamar.
+const SYSTEMS: [(&str, &[&str]); 3] = [
+    ("Stanton", &["ArcCorp", "Crusader", "Hurston", "MicroTech"]),
+    ("Pyro", &["Pyro I", "Monox", "Bloom", "Pyro IV", "Pyro V", "Terminus"]),
+    ("Nyx", &["Delamar"]),
+];
+/// Where the text below a list starts, in lines.
+const NOTE_LINE: f32 = LINES as f32 + 1.25;
+/// How many offers the expanded view lists for each direction.
+const OFFERS: usize = 5;
 
-/// Which of the tables a page shows.
+/// What a page shows of the prices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TableId {
+pub enum Panel {
+    /// The commodities that the filters select, or one of them expanded.
+    Goods,
     /// What refined ores sell for.
     Ore,
-    /// What the filters select.
-    Goods,
+    /// How many commodities the filters select, and the first few of them.
+    Summary,
+    /// The same, once there is a star system to choose planets in.
+    Planets,
 }
 
-/// A button that works on the filters of the MFD it is pressed on.
+/// What is drawn for a [`Panel`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum Shown {
+    Sheet(Sheet),
+    /// In the usual centre of a page.
+    Lines(Vec<Line>),
+}
+
+/// A button that works on the prices of the MFD it is pressed on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FilterKey {
+pub enum TradeKey {
     Mineral,
     Refined,
     Raw,
     Harvest,
     Illegal,
     Buyable,
-    /// A planet, or an orbit that counts as one, as UEX names it.
-    Place(&'static str),
+    /// A planet of the chosen star system, by its place in the list of them.
+    Place(usize),
+    /// Opens the planets, or goes back if they are `open`.
+    Planets { open: bool },
     Size,
     System,
     Price,
     Reset,
+    /// Moves the selected line of the goods or the ores up or down.
+    Up(Panel),
+    Down(Panel),
+    /// Expands the selected line, or goes back to the list.
+    Expand,
 }
 
-/// How a filter button looks.
+/// How a [`TradeKey`] button looks.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FilterFace {
+pub struct TradeFace {
     pub label: String,
-    pub setting: Setting,
+    /// Drawn in inverse video: the page being shown.
+    pub highlighted: bool,
+    /// What this button and the one below it change, written between them.
+    pub caption: Option<&'static str>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Setting {
-    /// Not filtered on, or a plain command.
-    Unset,
-    /// Only these are shown.
-    Only,
-    /// These are left out.
-    Not,
-    /// The label names the choice.
-    Named,
-}
-
-/// The filters and tables of one MFD window.
+/// The filters and lists of one MFD window.
 #[derive(Component, Debug, Clone)]
 pub struct Trade {
+    /// Keeps the planets chosen in every star system; [`effective`] goes by the
+    /// current one.
+    ///
+    /// [`effective`]: Trade::effective
     filter: CommodityFilter,
-    goods: Table,
-    ore: Table,
-    /// Whether the filters have changed since the tables were filled.
+    goods: List,
+    ore: List,
+    /// Whether what is chosen in `goods` is shown expanded.
+    expanded: bool,
+    market: Market,
+    /// Whether anything has changed since the lists were filled.
     stale: bool,
     /// What is wrong with the updates, if anything.
     alert: Option<&'static str>,
@@ -87,27 +111,23 @@ pub struct Trade {
     age: Option<String>,
 }
 
-/// A table with the text around it.
-pub struct TableView<'a> {
-    pub table: &'a Table,
-    /// Above: what is looked up.
-    pub title: String,
-    /// Below: what is wrong, how old the prices are, and which page this is.
-    pub alert: Option<&'static str>,
-    pub age: Option<&'a str>,
-    pub page: Option<String>,
-    /// In the middle, if the table is empty: why.
-    pub empty: Option<&'static str>,
+/// Everything about one commodity, for the expanded view.
+#[derive(Debug, Clone, Default)]
+struct Market {
+    name: String,
+    kinds: String,
+    sell: Vec<Offer>,
+    buy: Vec<Offer>,
 }
 
 impl Default for Trade {
     fn default() -> Self {
         Self {
             filter: CommodityFilter::default(),
-            // The full width: this page has no buttons at the sides.
-            goods: Table::new(10.0, GOODS_COLUMNS.into(), 1, Some(ROWS)).at(16.0, 86.0),
-            // Clear of the buttons on the left.
-            ore: Table::new(10.0, ORE_COLUMNS.into(), 1, Some(ROWS)).at(118.0, 86.0),
+            goods: List::default(),
+            ore: List::default(),
+            expanded: false,
+            market: Market::default(),
             stale: true,
             alert: None,
             age: None,
@@ -115,7 +135,7 @@ impl Default for Trade {
     }
 }
 
-/// Unset, then only these, then all but these.
+/// Any, then only these, then all but these.
 fn next(choice: Option<bool>) -> Option<bool> {
     match choice {
         None => Some(true),
@@ -125,158 +145,451 @@ fn next(choice: Option<bool>) -> Option<bool> {
 }
 
 /// The choice after `current`, going round by way of `None`.
-fn next_of<T: Copy + PartialEq>(choices: &[T], current: Option<T>) -> Option<T> {
+fn next_of<T: Copy + PartialEq>(
+    choices: impl IntoIterator<Item = T>,
+    current: Option<T>,
+) -> Option<T> {
+    let mut choices = choices.into_iter();
     match current {
-        None => choices.first().copied(),
-        Some(current) => choices.iter().copied().skip_while(|c| *c != current).nth(1),
+        None => choices.next(),
+        Some(current) => choices.skip_while(|c| *c != current).nth(1),
     }
 }
 
 impl Trade {
-    pub fn table(&self, id: TableId) -> &Table {
-        match id {
-            TableId::Ore => &self.ore,
-            TableId::Goods => &self.goods,
+    /// The planets of the chosen star system. None without one.
+    fn planets(&self) -> &'static [&'static str] {
+        let chosen = SYSTEMS.iter().find(|(name, _)| Some(*name) == self.filter.star_system);
+        chosen.map_or(&[], |(_, planets)| planets)
+    }
+
+    /// The filters that apply. What was chosen in another star system is kept for
+    /// when the pilot goes back there.
+    fn effective(&self) -> CommodityFilter {
+        let mut filter = self.filter.clone();
+        let planets = self.planets();
+        filter.places.retain(|place, _| planets.contains(place));
+        filter
+    }
+
+    /// The list on `panel`, if it has one with a line to select.
+    pub(crate) fn list(&self, panel: Panel) -> Option<&List> {
+        match panel {
+            Panel::Goods => Some(&self.goods),
+            Panel::Ore => Some(&self.ore),
+            Panel::Summary | Panel::Planets => None,
         }
     }
 
-    pub fn view(&self, id: TableId) -> TableView<'_> {
-        let table = self.table(id);
-        let pages = format!("PG {}/{}", table.current_page() + 1, table.page_count());
-        let title = match id {
-            TableId::Ore => "REFINED ORE  BEST SELL".into(),
-            TableId::Goods => title(&self.filter),
-        };
-        TableView {
-            table,
-            title,
-            alert: self.alert.filter(|_| self.age.is_some()),
-            age: self.age.as_deref(),
-            page: (!table.is_empty()).then_some(pages),
-            empty: table.is_empty().then(|| match self.age {
-                Some(_) => "NO MATCHES",
-                None => self.alert.unwrap_or("LOADING"),
-            }),
+    pub(crate) fn list_mut(&mut self, panel: Panel) -> Option<&mut List> {
+        match panel {
+            Panel::Goods => Some(&mut self.goods),
+            Panel::Ore => Some(&mut self.ore),
+            Panel::Summary | Panel::Planets => None,
         }
     }
 
-    pub(crate) fn table_mut(&mut self, id: TableId) -> &mut Table {
-        match id {
-            TableId::Ore => &mut self.ore,
-            TableId::Goods => &mut self.goods,
+    /// Turns the list on `panel` `pages` pages on, or back if negative. In the
+    /// expanded view, goes to the next commodity instead.
+    pub fn turn(&mut self, panel: Panel, pages: i32) {
+        let expanded = self.expanded && panel == Panel::Goods;
+        let Some(list) = self.list_mut(panel) else { return };
+        if expanded {
+            list.step(pages);
+            self.stale = true;
+        } else {
+            list.turn(pages);
         }
     }
 
-    /// Turns `pages` pages on, or back if negative.
-    pub fn scroll(&mut self, id: TableId, pages: i32) {
-        self.table_mut(id).scroll(pages);
+    fn step(&mut self, panel: Panel, by: i32) {
+        if let Some(list) = self.list_mut(panel) {
+            list.step(by);
+        }
+        self.stale |= self.expanded && panel == Panel::Goods;
     }
 
-    pub fn press(&mut self, key: FilterKey) {
-        if self.face(key).is_none() {
-            return;
-        }
+    /// Does what `key` stands for. Returns the page to go to, if any.
+    pub fn press(&mut self, key: TradeKey) -> Option<PageId> {
+        // A blank button is dead.
+        self.face(key)?;
+        let planets = self.planets();
         let filter = &mut self.filter;
         match key {
-            FilterKey::Mineral => filter.mineral = next(filter.mineral),
-            FilterKey::Refined => filter.refined = next(filter.refined),
-            FilterKey::Raw => filter.raw = next(filter.raw),
-            FilterKey::Harvest => filter.harvestable = next(filter.harvestable),
-            FilterKey::Illegal => filter.illegal = next(filter.illegal),
-            FilterKey::Buyable => filter.buyable = next(filter.buyable),
-            FilterKey::Place(place) => {
+            TradeKey::Planets { open: false } => return Some(PG_COMMODITY_PLANETS),
+            TradeKey::Planets { open: true } => return Some(PG_COMMODITY),
+            TradeKey::Up(panel) => {
+                self.step(panel, -1);
+                return None;
+            }
+            TradeKey::Down(panel) => {
+                self.step(panel, 1);
+                return None;
+            }
+            TradeKey::Expand => {
+                if !self.expanded {
+                    self.goods.choose();
+                } else if !self.goods.lists_chosen() {
+                    self.goods.rewind();
+                }
+                self.expanded = !self.expanded;
+                self.stale = true;
+                return None;
+            }
+            TradeKey::Mineral => filter.mineral = next(filter.mineral),
+            TradeKey::Refined => filter.refined = next(filter.refined),
+            TradeKey::Raw => filter.raw = next(filter.raw),
+            TradeKey::Harvest => filter.harvestable = next(filter.harvestable),
+            TradeKey::Illegal => filter.illegal = next(filter.illegal),
+            TradeKey::Buyable => filter.buyable = next(filter.buyable),
+            TradeKey::Place(index) => {
+                let place = planets[index];
                 match next(filter.places.remove(place)) {
                     Some(include) => filter.places.insert(place, include),
                     None => None,
                 };
             }
-            FilterKey::Size => filter.container_size = next_of(&SIZES, filter.container_size),
-            FilterKey::System => filter.star_system = next_of(&SYSTEMS, filter.star_system),
-            FilterKey::Price => {
+            TradeKey::Size => filter.container_size = next_of(SIZES, filter.container_size),
+            TradeKey::System => {
+                filter.star_system = next_of(SYSTEMS.map(|(name, _)| name), filter.star_system);
+            }
+            TradeKey::Price => {
                 filter.agg = match filter.agg {
                     AggMode::BestSellPrice => AggMode::BestBuyPrice,
                     AggMode::BestBuyPrice => AggMode::BestSellPrice,
                 };
             }
-            FilterKey::Reset => *filter = CommodityFilter::default(),
+            TradeKey::Reset => {
+                *filter = CommodityFilter::default();
+                self.expanded = false;
+            }
         }
-        // Another selection starts at its best.
-        self.goods.rewind();
+        // Another selection starts at its best, but one commodity can be looked at
+        // through different filters.
+        if !self.expanded {
+            self.goods.rewind();
+        }
         self.stale = true;
+        None
     }
 
     /// How `key` looks. `None` leaves the button blank and dead.
-    pub fn face(&self, key: FilterKey) -> Option<FilterFace> {
+    pub fn face(&self, key: TradeKey) -> Option<TradeFace> {
         let filter = &self.filter;
-        let choice = |label: &str, choice| {
-            let setting = match choice {
-                None => Setting::Unset,
-                Some(true) => Setting::Only,
-                Some(false) => Setting::Not,
-            };
-            Some(FilterFace { label: label.to_uppercase(), setting })
+        let plain = |label: String| {
+            Some(TradeFace { label: label.to_uppercase(), highlighted: false, caption: None })
         };
-        let named = |label: String| Some(FilterFace { label, setting: Setting::Named });
+        // As on the F-16: the name, with its setting on the line below.
+        let set = |name: &str, setting: &str| plain(format!("{name}\n{setting}"));
+        let choice = |name: &str, choice: Option<bool>| {
+            set(name, choice.map_or("ANY", |only| if only { "ONLY" } else { "OMIT" }))
+        };
         match key {
-            FilterKey::Mineral => choice("MINERAL", filter.mineral),
-            FilterKey::Refined => choice("REFINED", filter.refined),
-            FilterKey::Raw => choice("RAW", filter.raw),
-            FilterKey::Harvest => choice("HARVEST", filter.harvestable),
-            FilterKey::Illegal => choice("ILLEGAL", filter.illegal),
+            TradeKey::Mineral => choice("MINERAL", filter.mineral),
+            TradeKey::Refined => choice("REFINED", filter.refined),
+            TradeKey::Raw => choice("RAW", filter.raw),
+            TradeKey::Harvest => choice("HARVEST", filter.harvestable),
+            TradeKey::Illegal => choice("ILLEGAL", filter.illegal),
             // Where to buy something is only ever about what can be bought.
-            FilterKey::Buyable if filter.agg == AggMode::BestBuyPrice => None,
-            FilterKey::Buyable => choice("BUYABLE", filter.buyable),
-            FilterKey::Place(place) => choice(place, filter.places.get(place).copied()),
-            FilterKey::Size => named(match filter.container_size {
-                None => "ANY SCU".into(),
-                Some(scu) => format!("{scu} SCU"),
+            TradeKey::Buyable if filter.agg == AggMode::BestBuyPrice => None,
+            TradeKey::Buyable => choice("BUYABLE", filter.buyable),
+            TradeKey::Place(index) => {
+                let place = self.planets().get(index)?;
+                choice(place, filter.places.get(place).copied())
+            }
+            TradeKey::Planets { open } => {
+                let face = set("PLNT", &self.planets_word())?;
+                Some(TradeFace { highlighted: open, ..face })
+            }
+            TradeKey::Size => match filter.container_size {
+                None => set("SCU", "ANY"),
+                Some(scu) => set("SCU", &scu.to_string()),
+            },
+            TradeKey::System => set("SYS", filter.star_system.unwrap_or("ALL")),
+            TradeKey::Price => set("BEST", match filter.agg {
+                AggMode::BestSellPrice => "SELL",
+                AggMode::BestBuyPrice => "BUY",
             }),
-            FilterKey::System => named(filter.star_system.unwrap_or("All systems").to_uppercase()),
-            FilterKey::Price => named(match filter.agg {
-                AggMode::BestSellPrice => "BEST SELL PRICE".into(),
-                AggMode::BestBuyPrice => "BEST BUY PRICE".into(),
-            }),
-            FilterKey::Reset => choice("RESET", None),
+            TradeKey::Reset => plain("RST".into()),
+            TradeKey::Up(panel) | TradeKey::Down(panel) => {
+                if self.list(panel)?.is_empty() {
+                    return None;
+                }
+                let up = matches!(key, TradeKey::Up(_));
+                let face = plain(if up { "▲" } else { "▼" }.into())?;
+                Some(TradeFace { caption: up.then_some("LINE"), ..face })
+            }
+            TradeKey::Expand if self.expanded => plain("EXP".into()),
+            TradeKey::Expand if self.goods.is_empty() => None,
+            TradeKey::Expand => plain("NORM".into()),
         }
     }
 
-    fn fill(&mut self, uex: &UexData) {
-        let scu = match self.filter.agg {
-            AggMode::BestSellPrice => "DMND",
-            AggMode::BestBuyPrice => "STOCK",
+    /// Which planets the list covers. A minus means all but.
+    fn planets_word(&self) -> String {
+        let places = self.effective().places;
+        // If any place is included, the excluded ones make no difference.
+        let only = places.values().any(|include| *include);
+        let named: Vec<_> = places.iter().filter(|(_, include)| **include == only).collect();
+        let sign = if only { "" } else { "-" };
+        match named[..] {
+            [] => "ALL".into(),
+            [(place, _)] => format!("{sign}{place}"),
+            _ => format!("{sign}{}", named.len()),
+        }
+    }
+
+    /// The filters by kind that are set, which the price page has no labels for.
+    fn kinds_note(&self) -> String {
+        let filter = &self.filter;
+        let buyable = filter.buyable.filter(|_| filter.agg == AggMode::BestSellPrice);
+        let set: Vec<_> = [
+            (filter.mineral, "MINERAL"),
+            (filter.refined, "REFINED"),
+            (filter.raw, "RAW"),
+            (filter.harvestable, "HARVEST"),
+            (filter.illegal, "ILLEGAL"),
+            (buyable, "BUYABLE"),
+        ]
+        .into_iter()
+        .filter_map(|(choice, name)| {
+            choice.map(|only| format!("{}{name}", if only { '+' } else { '-' }))
+        })
+        .collect();
+        let note = set.join(" ");
+        if note.len() > GOODS_WIDTH { format!("{} FILTERS", set.len()) } else { note }
+    }
+
+    pub fn show(&self, panel: Panel) -> Shown {
+        match panel {
+            Panel::Goods if self.expanded => Shown::Sheet(self.market_sheet()),
+            Panel::Goods => Shown::Sheet(self.goods_sheet()),
+            Panel::Ore => Shown::Sheet(self.ore_sheet()),
+            Panel::Planets if self.planets().is_empty() => {
+                Shown::Lines(vec![Line::text("SELECT A SYSTEM"), Line::text("WITH SYS")])
+            }
+            Panel::Summary | Panel::Planets => Shown::Lines(self.summary()),
+        }
+    }
+
+    /// Why there is nothing to list.
+    fn why_empty(&self) -> &'static str {
+        match self.age {
+            Some(_) => "NO MATCHES",
+            None => self.alert.unwrap_or("LOADING"),
+        }
+    }
+
+    fn summary(&self) -> Vec<Line> {
+        let offers = self.goods.offers();
+        if offers.is_empty() {
+            return vec![Line::text(self.why_empty())];
+        }
+        let best = match self.filter.agg {
+            AggMode::BestSellPrice => "BEST SELL",
+            AggMode::BestBuyPrice => "BEST BUY",
         };
-        self.goods.headers = vec!["COMMODITY".into(), "TERMINAL".into(), "".into()];
-        self.goods.headers.extend([right(scu, GOODS_COLUMNS[3]), right("PRICE", GOODS_COLUMNS[4])]);
-        self.goods.update_rows(goods_rows(uex, &self.filter));
-        self.ore.headers = vec!["ORE".into(), "TERMINAL".into(), "".into()];
-        self.ore.headers.push(right("PRICE", ORE_COLUMNS[3]));
-        self.ore.update_rows(ore_rows(uex));
+        let mut lines = vec![
+            Line::pair("COMMODITIES", offers.len().to_string()),
+            Line::Gap,
+            Line::text(best),
+            Line::Gap,
+        ];
+        let first = offers.iter().take(6);
+        lines.extend(first.map(|o| Line::pair(o.commodity.as_str(), price_text(o.price))));
+        lines
+    }
+
+    /// The two lines below a list: a note, then how old the prices are and where
+    /// in the list this is.
+    fn footer(&self, width: usize, note: String, place: Option<String>) -> [Row; 2] {
+        let mut below = vec![Cell::new(0, self.age.as_deref().unwrap_or_default())];
+        below.extend(place.map(|place| Cell::right(0, width, &place)));
+        [Row::new(NOTE_LINE, vec![Cell::new(0, note)]), Row::new(NOTE_LINE + 1.0, below)]
+    }
+
+    /// What is wrong with the updates, if there are prices for it to matter to.
+    /// Without any it takes the middle of the page instead.
+    fn alert_cell(&self, column: usize) -> Option<Cell> {
+        let alert = self.alert.filter(|_| self.age.is_some())?;
+        Some(Cell::new(column, alert).alert_if(true))
+    }
+
+    /// The lines of a list, with `extra` for the cells after the names.
+    fn list_rows(
+        list: &List,
+        width: usize,
+        terminal_width: usize,
+        header: Vec<Cell>,
+        extra: impl Fn(&Offer) -> Vec<Cell>,
+    ) -> Vec<Row> {
+        let mut rows = vec![Row::new(0.0, header)];
+        rows.extend(list.visible().enumerate().map(|(i, (offer, selected))| {
+            let mut cells = vec![
+                Cell::new(0, cut(&offer.commodity, 13)),
+                Cell::new(14, cut(&offer.terminal, terminal_width)),
+                Cell::new(14 + terminal_width + 1, cut(&offer.system, 1)),
+            ];
+            cells.extend(extra(offer));
+            Row { filled: selected.then_some(width), ..Row::new(i as f32 + 1.0, cells) }
+        }));
+        rows
+    }
+
+    fn goods_sheet(&self) -> Sheet {
+        let list = &self.goods;
+        let mut rows = Vec::new();
+        if !list.is_empty() {
+            let header = vec![
+                Cell::new(0, "COMMODITY"),
+                Cell::new(14, "TERMINAL"),
+                Cell::right(31, 5, scu_word(self.filter.agg)),
+                Cell::right(37, 7, "PRICE"),
+            ];
+            rows = Self::list_rows(list, GOODS_WIDTH, 14, header, |offer| {
+                vec![
+                    Cell::right(31, 5, &offer.scu).alert_if(offer.scarce),
+                    Cell::right(37, 7, &price_text(offer.price)),
+                ]
+            });
+        }
+        let empty = list.is_empty().then(|| self.why_empty());
+        self.goods_page(rows, page_text(list), empty)
+    }
+
+    /// The commodity page around `rows`.
+    fn goods_page(
+        &self,
+        mut rows: Vec<Row>,
+        place: Option<String>,
+        empty: Option<&'static str>,
+    ) -> Sheet {
+        let [note, mut below] = self.footer(GOODS_WIDTH, self.kinds_note(), place);
+        let after_age = self.age.as_ref().map_or(0, |age| age.len() + 2);
+        below.cells.extend(self.alert_cell(after_age));
+        rows.extend([note, below]);
+        Sheet { left: 86.0, rows, empty }
+    }
+
+    fn ore_sheet(&self) -> Sheet {
+        let list = &self.ore;
+        let mut rows = Vec::new();
+        if !list.is_empty() {
+            let header = vec![
+                Cell::new(0, "REFINED ORE"),
+                Cell::new(14, "SELL AT"),
+                Cell::right(30, 7, "PRICE"),
+            ];
+            rows = Self::list_rows(list, ORE_WIDTH, 13, header, |offer| {
+                vec![Cell::right(30, 7, &price_text(offer.price))]
+            });
+        }
+        // Too narrow for the alert to go beside the age.
+        let [mut note, below] = self.footer(ORE_WIDTH, String::new(), page_text(list));
+        note.cells.extend(self.alert_cell(0));
+        rows.extend([note, below]);
+        // Clear of LIGHTS on the left.
+        Sheet { left: 112.0, rows, empty: list.is_empty().then(|| self.why_empty()) }
+    }
+
+    /// Where the chosen commodity is bought and sold, best first.
+    fn market_sheet(&self) -> Sheet {
+        let market = &self.market;
+        let name = format!(" {} ", cut(&market.name, GOODS_WIDTH - 2));
+        let filled = Some(name.chars().count());
+        let mut rows = vec![
+            Row { filled, ..Row::new(0.0, vec![Cell::new(0, name)]) },
+            Row::new(1.0, vec![Cell::new(0, market.kinds.clone())]),
+        ];
+        let sides = [
+            (2.5, "SELL AT", AggMode::BestSellPrice, &market.sell, "NOBODY BUYS IT HERE"),
+            (9.0, "BUY AT", AggMode::BestBuyPrice, &market.buy, "NOT FOR SALE HERE"),
+        ];
+        for (line, title, agg, offers, none) in sides {
+            let title = match offers.len() {
+                ..=OFFERS => title.to_string(),
+                all => format!("{title}  {OFFERS} OF {all}"),
+            };
+            rows.push(Row::new(line, vec![
+                Cell::new(0, title),
+                Cell::right(30, 6, scu_word(agg)),
+                Cell::right(37, 7, "PRICE"),
+            ]));
+            if offers.is_empty() {
+                rows.push(Row::new(line + 1.0, vec![Cell::new(0, none)]));
+            }
+            rows.extend(offers.iter().take(OFFERS).enumerate().map(|(i, offer)| {
+                Row::new(line + 1.0 + i as f32, vec![
+                    Cell::new(0, cut(&offer.terminal, 21)),
+                    Cell::new(22, cut(&offer.system, 7)),
+                    Cell::right(30, 6, &offer.scu).alert_if(offer.scarce),
+                    Cell::right(37, 7, &price_text(offer.price)),
+                ])
+            }));
+        }
+        if let (Some(sell), Some(buy)) = (market.sell.first(), market.buy.first()) {
+            let margin = format!("MARGIN  {} PER SCU", format_thousands(sell.price - buy.price));
+            rows.push(Row::new(15.5, vec![Cell::new(0, margin)]));
+        }
+        let place = match self.goods.offers().len() {
+            0 => None,
+            all if self.goods.lists_chosen() => Some(format!("{}/{all}", self.goods.line() + 1)),
+            all => Some(format!("-/{all}")),
+        };
+        self.goods_page(rows, place, None)
+    }
+
+    fn fill(&mut self, uex: &UexData) {
+        let filter = self.effective();
+        self.goods.refill(best_offers(uex, &filter), self.expanded);
+        let ores = CommodityFilter { refined_ore: true, ..Default::default() };
+        self.ore.refill(best_offers(uex, &ores), false);
+        if let Some(chosen) = self.goods.chosen().filter(|_| self.expanded) {
+            self.market = Market::of(chosen, uex, &filter);
+        }
         self.stale = false;
     }
 }
 
-/// The settings behind the goods table that don't show on its own page: the
-/// buttons along its top speak for themselves.
-fn title(filter: &CommodityFilter) -> String {
-    let mut parts = vec![match filter.agg {
-        AggMode::BestSellPrice => "BEST SELL".to_string(),
-        AggMode::BestBuyPrice => "BEST BUY".to_string(),
-    }];
-    parts.extend(filter.star_system.map(str::to_uppercase));
-    parts.extend(filter.container_size.map(|scu| format!("{scu} SCU")));
-    if filter.agg == AggMode::BestSellPrice {
-        parts.extend(filter.buyable.map(|yes| if yes { "BUYABLE" } else { "UNBUYABLE" }.into()));
+impl Market {
+    fn of(commodity: &str, uex: &UexData, filter: &CommodityFilter) -> Self {
+        let offers = |agg| -> Vec<Offer> {
+            uex.offers(commodity, filter, agg).into_iter().map(|tc| offer(tc, agg)).collect()
+        };
+        let known = uex.terminal_commodities.iter().find(|tc| tc.commodity.name == commodity);
+        let kinds = known.map_or(vec![], |tc| {
+            let c = &tc.commodity;
+            vec![
+                (c.is_mineral, "MINERAL"),
+                (c.is_refined, "REFINED"),
+                (c.is_raw, "RAW"),
+                (c.is_harvestable, "HARVEST"),
+                (c.is_illegal, "ILLEGAL"),
+            ]
+        });
+        let kinds: Vec<_> = kinds.iter().filter(|(is, _)| *is == 1).map(|(_, name)| *name).collect();
+        Self {
+            name: short_name(commodity),
+            kinds: kinds.join("  "),
+            sell: offers(AggMode::BestSellPrice),
+            buy: offers(AggMode::BestBuyPrice),
+        }
     }
-    // If any place is included, the excluded ones make no difference.
-    let only = filter.places.values().any(|include| *include);
-    let places: Vec<_> = filter.places.iter().filter(|(_, include)| **include == only).collect();
-    let sign = if only { "" } else { "-" };
-    match places[..] {
-        [] => {}
-        [(place, _)] => parts.push(format!("{sign}{}", place.to_uppercase())),
-        _ => parts.push(format!("{sign}{} PLANETS", places.len())),
+}
+
+fn scu_word(agg: AggMode) -> &'static str {
+    match agg {
+        AggMode::BestSellPrice => "DMND",
+        AggMode::BestBuyPrice => "STOCK",
     }
-    parts.join("  ")
+}
+
+fn page_text(list: &List) -> Option<String> {
+    (!list.is_empty()).then(|| format!("PG {}/{}", list.page() + 1, list.pages()))
+}
+
+fn cut(text: &str, width: usize) -> String {
+    text.chars().take(width).collect()
 }
 
 fn alert(status: UexStatus) -> Option<&'static str> {
@@ -302,9 +615,9 @@ fn age(since: Option<Duration>) -> String {
     if minutes < 60 { format!("FETCHED {minutes} MIN AGO") } else { format!("FETCHED {} H AGO", minutes / 60) }
 }
 
-/// Fills the tables of each MFD from the prices and its filters, when either has
+/// Fills the lists of each MFD from the prices and its filters, when either has
 /// changed. New prices keep the pilot's place.
-pub fn fill_tables(uex: Res<UexData>, mut windows: Query<&mut Trade>) {
+pub fn fill_lists(uex: Res<UexData>, mut windows: Query<&mut Trade>) {
     let alert = alert(uex.status);
     let age = uex.fetched.map(|at| age(at.elapsed().ok()));
     for mut trade in &mut windows {
@@ -333,71 +646,35 @@ fn format_thousands(n: i64) -> String {
 
 /// What the filters select, dearest first, then by name, so that equal prices
 /// keep their order.
-fn best_prices<'a>(uex: &'a UexData, filter: &CommodityFilter) -> Vec<(&'a TerminalCommodity, i64)> {
-    let mut rows: Vec<_> = uex
-        .best_prices(filter)
-        .into_iter()
-        .map(|tc| match filter.agg {
-            AggMode::BestSellPrice => (tc, tc.sell_price()),
-            AggMode::BestBuyPrice => (tc, tc.buy_price()),
-        })
-        .collect();
-    rows.sort_by_key(|(tc, price)| (Reverse(*price), &tc.commodity.name));
-    rows
+fn best_offers(uex: &UexData, filter: &CommodityFilter) -> Vec<Offer> {
+    let mut best = uex.best_prices(filter);
+    best.sort_by_key(|tc| (Reverse(filter.agg.price(tc)), &tc.commodity.name));
+    best.into_iter().map(|tc| offer(tc, filter.agg)).collect()
 }
 
-/// What each ore sells for at best, once refined.
-fn ore_rows(uex: &UexData) -> Vec<Vec<Cell>> {
-    let filter = CommodityFilter { refined_ore: true, ..Default::default() };
-    best_prices(uex, &filter)
-        .into_iter()
-        .map(|(tc, price)| {
-            // Below the threshold an ore is dim (secondary); at or above it is
-            // worth flagging (highlight) — both cells in the row share it.
-            let color = if price < ORE_HIGHLIGHT_THRESHOLD {
-                ColorClass::Secondary
-            } else {
-                ColorClass::Highlight
-            };
-            let [name, shop, system] = names(tc);
-            let price = right(&price_text(price), ORE_COLUMNS[3]);
-            [name, shop, system, price].map(|text| Cell::new(text, color)).into()
-        })
-        .collect()
-}
-
-fn goods_rows(uex: &UexData, filter: &CommodityFilter) -> Vec<Vec<Cell>> {
-    best_prices(uex, filter)
-        .into_iter()
-        .map(|(tc, price)| {
-            // UEX's levels run from 1, empty, to 7, full.
-            let (scu, scarce) = match filter.agg {
-                AggMode::BestSellPrice => (tc.demand(), tc.prices.status_sell >= 6),
-                AggMode::BestBuyPrice => (tc.stock(), tc.prices.status_buy <= 2),
-            };
-            let mut row: Vec<_> =
-                names(tc).map(|text| Cell::new(text, ColorClass::Secondary)).into();
-            let scu_color = if scarce { ColorClass::Negative } else { ColorClass::Secondary };
-            row.push(Cell::new(right(&scu_text(scu), GOODS_COLUMNS[3]), scu_color));
-            let price = right(&price_text(price), GOODS_COLUMNS[4]);
-            row.push(Cell::new(price, ColorClass::Secondary));
-            row
-        })
-        .collect()
-}
-
-/// The commodity, the terminal and its star system's first letter. The table
-/// cuts off what doesn't fit; this makes sure that they still differ.
-fn names(tc: &TerminalCommodity) -> [String; 3] {
-    let commodity = tc.commodity.name.replace("Ammunition - Size ", "Ammo S");
+fn offer(tc: &TerminalCommodity, agg: AggMode) -> Offer {
+    // UEX's levels run from 1, empty, to 7, full.
+    let (scu, scarce) = match agg {
+        AggMode::BestSellPrice => (tc.demand(), tc.prices.status_sell >= 6),
+        AggMode::BestBuyPrice => (tc.stock(), tc.prices.status_buy <= 2),
+    };
     let system = tc.terminal.as_ref().map_or("", |t| t.star_system_name.as_str());
     // Gateways carry their own system in the name, which has its own column.
     let terminal = tc.prices.terminal_name.replace(&format!(" ({system})"), "");
-    [commodity, terminal, system.chars().take(1).collect()]
+    Offer {
+        id: tc.commodity.name.clone(),
+        commodity: short_name(&tc.commodity.name),
+        terminal: terminal.to_uppercase(),
+        system: system.to_uppercase(),
+        scu: scu_text(scu),
+        scarce,
+        price: agg.price(tc),
+    }
 }
 
-fn right(text: &str, width: usize) -> String {
-    format!("{text:>width$}")
+/// The lists cut off what doesn't fit; this makes sure that they still differ.
+fn short_name(commodity: &str) -> String {
+    commodity.replace("Ammunition - Size ", "Ammo S").to_uppercase()
 }
 
 /// At most 7 characters.
@@ -422,65 +699,136 @@ fn scu_text(scu: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::table::tests::offers;
+    use crate::uex::{Commodity, Terminal};
 
-    fn setting(trade: &Trade, key: FilterKey) -> Option<Setting> {
-        trade.face(key).map(|face| face.setting)
+    /// UEX's row for `price` at a terminal in `system`, sold and bought alike.
+    fn row(commodity: &str, system: &str, planet: &str, price: i64) -> TerminalCommodity {
+        let prices = serde_json::json!({
+            "terminal_name": format!("{planet} shop"),
+            "price_sell": price + 100, "status_sell": 1, "scu_sell": 40,
+            "price_buy": price, "status_buy": 2, "scu_buy": 30,
+        });
+        TerminalCommodity {
+            prices: serde_json::from_value(prices).unwrap(),
+            commodity: Commodity { name: commodity.into(), is_mineral: 1, ..Default::default() },
+            terminal: Some(Terminal {
+                star_system_name: system.into(),
+                planet_name: Some(planet.into()),
+                ..Default::default()
+            }),
+        }
     }
+
+    fn data() -> UexData {
+        UexData {
+            terminal_commodities: vec![
+                row("Gold", "Stanton", "Hurston", 900),
+                row("Gold", "Pyro", "Bloom", 500),
+                row("Tin", "Stanton", "ArcCorp", 200),
+                row("Tin", "Stanton", "Hurston", 100),
+                row("Wax", "Pyro", "Bloom", 50),
+            ],
+            fetched: Some(std::time::SystemTime::now()),
+            status: UexStatus::Ready,
+        }
+    }
+
+    /// Presses the keys one after another, with the lists filled in between.
+    fn press(trade: &mut Trade, uex: &UexData, keys: &[TradeKey]) {
+        trade.fill(uex);
+        trade.age = Some("FETCHED 1 MIN AGO".into());
+        for key in keys {
+            trade.press(*key);
+            if trade.stale {
+                trade.fill(uex);
+            }
+        }
+    }
+
+    fn label(trade: &Trade, key: TradeKey) -> Option<String> {
+        trade.face(key).map(|face| face.label)
+    }
+
+    /// The text of each line, columns separated by a bar.
+    fn text(trade: &Trade, panel: Panel) -> Vec<String> {
+        let Shown::Sheet(sheet) = trade.show(panel) else { panic!("{panel:?} isn't a sheet") };
+        let line = |row: &Row| {
+            row.cells.iter().map(|cell| cell.text.trim()).collect::<Vec<_>>().join("|")
+        };
+        sheet.rows.iter().map(line).collect()
+    }
+
+    const DOWN: TradeKey = TradeKey::Down(Panel::Goods);
 
     #[test]
     fn a_choice_goes_round_and_reset_clears_every_one() {
         let mut trade = Trade::default();
-        for key in [FilterKey::Raw, FilterKey::Place("Hurston")] {
-            for expected in [Setting::Only, Setting::Not, Setting::Unset, Setting::Only] {
+        let mut round = |key, words: &[&str]| {
+            for word in words {
+                let label = label(&trade, key).unwrap();
+                assert_eq!(label.split_once('\n').unwrap().1, *word);
                 trade.press(key);
-                assert_eq!(setting(&trade, key), Some(expected));
             }
-        }
-        let label = |trade: &Trade, key| trade.face(key).unwrap().label;
-        let mut seen = Vec::new();
-        for _ in 0..5 {
-            seen.push(label(&trade, FilterKey::System));
-            trade.press(FilterKey::System);
-        }
-        assert_eq!(seen, ["ALL SYSTEMS", "STANTON", "PYRO", "NYX", "ALL SYSTEMS"]);
-        trade.press(FilterKey::Size);
-        assert_eq!(label(&trade, FilterKey::Size), "32 SCU");
-        trade.press(FilterKey::Reset);
+        };
+        round(TradeKey::Raw, &["ANY", "ONLY", "OMIT", "ANY"]);
+        round(TradeKey::System, &["ALL", "STANTON", "PYRO", "NYX", "ALL"]);
+        round(TradeKey::Place(2), &["ANY", "ONLY", "OMIT", "ANY"]);
+        round(TradeKey::Size, &["ANY", "32", "24"]);
+        round(TradeKey::Price, &["SELL", "BUY", "SELL"]);
+        trade.press(TradeKey::Reset);
         assert_eq!(trade.filter, CommodityFilter::default());
     }
 
     #[test]
     fn buyable_goes_blank_and_dead_when_looking_for_where_to_buy() {
         let mut trade = Trade::default();
-        trade.press(FilterKey::Price);
-        trade.press(FilterKey::Buyable);
-        assert_eq!((setting(&trade, FilterKey::Buyable), trade.filter.buyable), (None, None));
-        trade.press(FilterKey::Price);
-        assert_eq!(setting(&trade, FilterKey::Buyable), Some(Setting::Unset));
+        trade.press(TradeKey::Buyable);
+        assert_eq!(trade.kinds_note(), "+BUYABLE");
+        trade.press(TradeKey::Price);
+        trade.press(TradeKey::Buyable);
+        assert_eq!((label(&trade, TradeKey::Buyable), trade.filter.buyable), (None, Some(true)));
+        assert_eq!(trade.kinds_note(), "");
     }
 
     #[test]
-    fn the_title_says_what_the_page_itself_doesnt_and_always_fits() {
+    fn planets_are_those_of_the_system_and_are_kept_for_when_it_comes_back() {
+        let (mut trade, uex) = (Trade::default(), data());
+        assert_eq!(label(&trade, TradeKey::Place(0)), None);
+        assert!(matches!(trade.show(Panel::Planets), Shown::Lines(l) if l.len() == 2));
+        press(&mut trade, &uex, &[TradeKey::System, TradeKey::Place(2)]);
+        assert_eq!(label(&trade, TradeKey::Place(2)).unwrap(), "HURSTON\nONLY");
+        assert_eq!(label(&trade, TradeKey::Planets { open: false }).unwrap(), "PLNT\nHURSTON");
+        assert_eq!(trade.goods.offers()[1].terminal, "HURSTON SHOP");
+
+        // Pyro has none of its own chosen, so all of it counts.
+        press(&mut trade, &uex, &[TradeKey::System]);
+        assert_eq!(trade.goods.offers().len(), 2);
+        assert_eq!(label(&trade, TradeKey::Planets { open: false }).unwrap(), "PLNT\nALL");
+        press(&mut trade, &uex, &[TradeKey::Place(0), TradeKey::Place(0)]);
+        assert_eq!(label(&trade, TradeKey::Planets { open: false }).unwrap(), "PLNT\n-PYRO I");
+        press(&mut trade, &uex, &[TradeKey::Place(2), TradeKey::Place(2)]);
+        assert_eq!(label(&trade, TradeKey::Planets { open: false }).unwrap(), "PLNT\n-2");
+        assert!(trade.goods.is_empty(), "nothing but Bloom in Pyro here");
+
+        press(&mut trade, &uex, &[TradeKey::System, TradeKey::System]);
+        assert_eq!(trade.goods.offers().len(), 3, "all systems again");
+        press(&mut trade, &uex, &[TradeKey::System]);
+        assert_eq!(label(&trade, TradeKey::Planets { open: false }).unwrap(), "PLNT\nHURSTON");
+    }
+
+    #[test]
+    fn the_note_names_the_kinds_and_always_fits() {
         let mut trade = Trade::default();
-        assert_eq!(title(&trade.filter), "BEST SELL");
-        trade.press(FilterKey::Raw);
-        trade.press(FilterKey::System);
-        trade.press(FilterKey::Size);
-        trade.press(FilterKey::Place("Hurston"));
-        assert_eq!(title(&trade.filter), "BEST SELL  STANTON  32 SCU  HURSTON");
-        trade.press(FilterKey::Place("Hurston"));
-        trade.press(FilterKey::Buyable);
-        trade.press(FilterKey::Buyable);
-        for place in ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"] {
-            trade.press(FilterKey::Place(place));
-            trade.press(FilterKey::Place(place));
+        for key in [TradeKey::Mineral, TradeKey::Refined, TradeKey::Raw, TradeKey::Harvest] {
+            trade.press(key);
         }
-        let longest = title(&trade.filter);
-        assert_eq!(longest, "BEST SELL  STANTON  32 SCU  UNBUYABLE  -11 PLANETS");
-        assert!(longest.len() <= 50);
-        // An included place overrules the excluded ones.
-        trade.press(FilterKey::Place("Bloom"));
-        assert!(title(&trade.filter).ends_with("UNBUYABLE  BLOOM"));
+        trade.press(TradeKey::Raw);
+        assert_eq!(trade.kinds_note(), "+MINERAL +REFINED -RAW +HARVEST");
+        trade.press(TradeKey::Illegal);
+        assert_eq!(trade.kinds_note(), "+MINERAL +REFINED -RAW +HARVEST +ILLEGAL");
+        trade.press(TradeKey::Buyable);
+        assert_eq!(trade.kinds_note(), "6 FILTERS");
     }
 
     #[test]
@@ -494,30 +842,137 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_table_says_why() {
+    fn an_empty_list_says_why_and_has_no_line_to_move() {
         let mut trade = Trade::default();
         let mut why = |status, fetched: Option<u64>| {
             trade.alert = alert(status);
             trade.age = fetched.map(|minutes| age(Some(Duration::from_secs(minutes * 60))));
-            let view = trade.view(TableId::Goods);
-            (view.empty, view.alert, view.age.map(str::to_string))
+            let Shown::Sheet(sheet) = trade.show(Panel::Goods) else { panic!("not a sheet") };
+            (sheet.empty.unwrap(), text(&trade, Panel::Goods).last().unwrap().clone())
         };
         let failed = UexStatus::Failed(Failure::NoConnection);
-        assert_eq!(why(UexStatus::Loading, None), (Some("LOADING"), None, None));
-        assert_eq!(why(UexStatus::NoKey, None), (Some("NO UEX KEY"), None, None));
-        assert_eq!(why(failed, None), (Some("NO CONNECTION"), None, None));
-        let old = Some("FETCHED 2 H AGO".to_string());
-        assert_eq!(why(failed, Some(150)), (Some("NO MATCHES"), Some("NO CONNECTION"), old));
+        assert_eq!(why(UexStatus::Loading, None), ("LOADING", "".into()));
+        assert_eq!(why(UexStatus::NoKey, None), ("NO UEX KEY", "".into()));
+        assert_eq!(why(failed, None), ("NO CONNECTION", "".into()));
+        let old = "FETCHED 2 H AGO|NO CONNECTION".into();
+        assert_eq!(why(failed, Some(150)), ("NO MATCHES", old));
+        for key in [TradeKey::Up(Panel::Goods), DOWN, TradeKey::Expand] {
+            assert_eq!(trade.face(key), None);
+        }
     }
 
     #[test]
-    fn another_selection_starts_on_the_first_page() {
+    fn the_line_starts_over_with_another_selection() {
+        let (mut trade, uex) = (Trade::default(), data());
+        press(&mut trade, &uex, &[DOWN]);
+        assert_eq!(trade.goods.line(), 1);
+        press(&mut trade, &uex, &[TradeKey::Mineral]);
+        assert_eq!((trade.goods.line(), trade.goods.chosen()), (0, None));
+    }
+
+    #[test]
+    fn one_commodity_shows_every_offer_and_the_margin() {
+        let (mut trade, uex) = (Trade::default(), data());
+        press(&mut trade, &uex, &[TradeKey::Expand]);
+        assert_eq!(label(&trade, TradeKey::Expand).unwrap(), "EXP");
+        assert_eq!(text(&trade, Panel::Goods), [
+            "GOLD",
+            "MINERAL",
+            "SELL AT|DMND|PRICE",
+            "HURSTON SHOP|STANTON|40|1,000",
+            "BLOOM SHOP|PYRO|40|600",
+            "BUY AT|STOCK|PRICE",
+            "BLOOM SHOP|PYRO|30|500",
+            "HURSTON SHOP|STANTON|30|900",
+            "MARGIN  500 PER SCU",
+            "",
+            "FETCHED 1 MIN AGO|1/3",
+        ]);
+        // Both the arrows and GAIN go on to the next commodity.
+        press(&mut trade, &uex, &[DOWN]);
+        assert_eq!(text(&trade, Panel::Goods)[0], "TIN");
+        trade.turn(Panel::Goods, 1);
+        press(&mut trade, &uex, &[]);
+        assert_eq!(text(&trade, Panel::Goods)[0], "WAX");
+    }
+
+    #[test]
+    fn one_commodity_stays_while_the_filters_change_even_if_they_leave_it_out() {
+        let (mut trade, uex) = (Trade::default(), data());
+        // Tin, which Pyro doesn't trade.
+        press(&mut trade, &uex, &[DOWN, TradeKey::Expand, TradeKey::System, TradeKey::System]);
+        let shown = text(&trade, Panel::Goods);
+        assert_eq!((shown[0].as_str(), shown[3].as_str()), ("TIN", "NOBODY BUYS IT HERE"));
+        assert_eq!(shown[5], "NOT FOR SALE HERE");
+        assert!(shown.last().unwrap().ends_with("|-/2"));
+        press(&mut trade, &uex, &[TradeKey::System, TradeKey::System]);
+        assert!(text(&trade, Panel::Goods).last().unwrap().ends_with("|2/3"));
+
+        // Back to a list that doesn't have it: the best of that list.
+        press(&mut trade, &uex, &[TradeKey::System, TradeKey::System, TradeKey::Expand]);
+        assert_eq!((trade.goods.line(), trade.goods.chosen()), (0, None));
+        press(&mut trade, &uex, &[TradeKey::Expand, TradeKey::Reset]);
+        assert_eq!(label(&trade, TradeKey::Expand).unwrap(), "NORM");
+    }
+
+    /// An empty list mustn't trap the pilot in the expanded view.
+    #[test]
+    fn the_expanded_view_can_be_left_with_an_empty_list() {
+        let (mut trade, uex) = (Trade::default(), data());
+        press(&mut trade, &uex, &[TradeKey::Expand, TradeKey::Raw]);
+        assert!(trade.goods.is_empty());
+        assert_eq!(text(&trade, Panel::Goods)[0], "GOLD");
+        press(&mut trade, &uex, &[TradeKey::Expand]);
+        assert!(!trade.expanded);
+    }
+
+    /// Whatever is shown stays inside the columns the page has room for.
+    #[test]
+    fn no_line_is_too_long() {
         let mut trade = Trade::default();
-        let rows = (0..40).map(|_| vec![]).collect();
-        trade.goods.update_rows(rows);
-        trade.scroll(TableId::Goods, 1);
-        assert_eq!(trade.goods.current_page(), 1);
-        trade.press(FilterKey::Raw);
-        assert_eq!(trade.goods.current_page(), 0);
+        let name = "RE-AUTHORIZER CRYPTOKEY (RECALLED)";
+        let long = |mut offer: Offer| {
+            offer.commodity = name.into();
+            offer.terminal = name.into();
+            offer.scu = "1248M".into();
+            offer.price = 34_567_890;
+            offer
+        };
+        let all: Vec<_> = offers(0..1700).into_iter().map(long).collect();
+        trade.goods.refill(all.clone(), false);
+        trade.ore.refill(all.clone(), false);
+        trade.goods.step(1650);
+        trade.ore.step(1650);
+        trade.market = Market {
+            name: "X".repeat(99),
+            kinds: "MINERAL  REFINED  RAW  HARVEST  ILLEGAL".into(),
+            sell: all.clone(),
+            buy: all,
+        };
+        trade.alert = Some("NO CONNECTION");
+        trade.age = Some("FETCHED 100 H AGO".into());
+        for (panel, expanded, width) in
+            [(Panel::Goods, false, GOODS_WIDTH), (Panel::Goods, true, GOODS_WIDTH), (Panel::Ore, false, ORE_WIDTH)]
+        {
+            trade.expanded = expanded;
+            let Shown::Sheet(sheet) = trade.show(panel) else { panic!("not a sheet") };
+            let lines: Vec<_> = sheet.rows.iter().map(|row| row.line).collect();
+            assert!(lines.windows(2).all(|pair| pair[1] - pair[0] >= 1.0), "{lines:?}");
+            assert_eq!(lines.last(), Some(&(NOTE_LINE + 1.0)));
+            for row in &sheet.rows {
+                let mut spans: Vec<_> = row
+                    .cells
+                    .iter()
+                    .filter(|cell| !cell.text.trim().is_empty())
+                    .map(|cell| {
+                        let padding = cell.text.len() - cell.text.trim_start().len();
+                        (cell.column + padding, cell.column + cell.text.trim_end().chars().count())
+                    })
+                    .collect();
+                spans.sort();
+                assert!(spans.iter().all(|(_, end)| *end <= width), "{row:?}");
+                assert!(spans.windows(2).all(|pair| pair[0].1 < pair[1].0), "{row:?}");
+            }
+        }
     }
 }

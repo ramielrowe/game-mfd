@@ -10,7 +10,7 @@ use crate::formats::FormatKey;
 use crate::pages::PageId;
 use crate::settings::ColorClass;
 use crate::ship::Controls;
-use crate::trade::FilterKey;
+use crate::trade::TradeKey;
 
 /// Number of bezel slots around the screen.
 pub const SLOT_COUNT: usize = 20;
@@ -53,8 +53,8 @@ pub enum ButtonEvent {
     Format(FormatKey),
     JoystickConfig(String),
     Exit,
-    /// Works on the window's price filters.
-    Filter(FilterKey),
+    /// Works on the window's prices.
+    Trade(TradeKey),
 }
 
 impl ButtonEvent {
@@ -160,9 +160,12 @@ pub enum ButtonKind {
     /// Changes which page this MFD shows, on release. Its look depends on the
     /// window's [`Formats`](crate::formats::Formats).
     Format(FormatKey),
-    /// Changes this MFD's price filters, on release. Its look depends on the
-    /// window's [`Trade`](crate::trade::Trade).
-    Filter(FilterKey),
+    /// Works on this MFD's prices, on release. Its look depends on the window's
+    /// [`Trade`](crate::trade::Trade).
+    Trade(TradeKey),
+    /// A [`Live`](Self::Live) button while the ship has a use for it, and a
+    /// [`Trade`](Self::Trade) one otherwise.
+    LiveOrTrade(fn(&Controls) -> Option<Face>, TradeKey),
 }
 
 impl ButtonKind {
@@ -171,7 +174,9 @@ impl ButtonKind {
         match self {
             ButtonKind::VJoy { vbutton, .. } => Some(GameOutput::VJoy(*vbutton)),
             ButtonKind::GameAction { action, .. } => Some(GameOutput::Action(*action)),
-            ButtonKind::Live(face) => face(controls)?.action.map(GameOutput::Action),
+            ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) => {
+                face(controls)?.action.map(GameOutput::Action)
+            }
             _ => None,
         }
     }

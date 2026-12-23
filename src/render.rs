@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::render::camera::RenderTarget;
-use bevy::ui::ComputedNode;
 use bevy::window::WindowRef;
 
 use crate::buttons::ButtonKind;
@@ -17,7 +16,8 @@ use crate::readout::{Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
-use crate::trade::{FilterFace, Setting, TableView, Trade};
+use crate::table::Sheet;
+use crate::trade::{Shown, Trade, TradeFace, TradeKey};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -170,13 +170,22 @@ pub fn rebuild_pages(
             .with_children(|frame| {
                 for (slot, button) in page.buttons.iter() {
                     let is_held = held.is_held(*slot, *current);
+                    let mut trade_button = |key: &TradeKey| {
+                        let TradeFace { label, highlighted, caption } = trade.face(*key)?;
+                        if let Some(caption) = caption {
+                            spawn_caption(frame, *slot, caption, &settings, &font);
+                        }
+                        Some(ButtonVisual::face(&label, highlighted, is_held))
+                    };
                     let visual = match button {
                         ButtonKind::Format(key) => formats
                             .face(*key, can_swap)
                             .map(|(label, on)| ButtonVisual::face(label, on, is_held)),
-                        ButtonKind::Filter(key) => {
-                            trade.face(*key).map(|face| ButtonVisual::filter(face, is_held))
-                        },
+                        ButtonKind::Trade(key) => trade_button(key),
+                        ButtonKind::LiveOrTrade(_, key) => {
+                            button_visual(button, is_held, &ship.0.controls)
+                                .or_else(|| trade_button(key))
+                        }
                         _ => button_visual(button, is_held, &ship.0.controls),
                     };
                     if let Some(visual) = visual {
@@ -191,8 +200,13 @@ pub fn rebuild_pages(
                     spawn_prompt(frame, prompt, &settings, &font);
                     return;
                 }
-                if let Some(table) = page.shown_table(&ship.0.controls) {
-                    spawn_table(frame, &trade.view(table), &settings, &font);
+                if let Some(panel) = page.shown_panel(&ship.0.controls) {
+                    match trade.show(panel) {
+                        Shown::Sheet(sheet) => spawn_sheet(frame, &sheet, &settings, &font),
+                        Shown::Lines(lines) => {
+                            spawn_centre(frame, |c| spawn_lines(c, &lines, &settings, &font));
+                        }
+                    }
                 }
                 if let Some(readout) = page.readout {
                     let lines = readout(&ship.0);
@@ -275,35 +289,13 @@ fn spawn_button(
         }),
     );
 
-    // Populates a bordered button node: the label, plus — for a crossed cycle
-    // state — two diagonal lines. The lines start zero-sized; `size_cross_lines`
-    // stretches and rotates them to the box's diagonals once layout has run.
-    let crossed = v.crossed;
-    let spawn_contents = move |b: &mut ChildSpawnerCommands| {
-        b.spawn(text);
-        if crossed {
-            for _ in 0..2 {
-                b.spawn((
-                    Node { position_type: PositionType::Absolute, ..default() },
-                    BackgroundColor(outline_color),
-                    Transform::default(),
-                    CrossLine,
-                ));
-            }
-        }
-    };
-
     let needs_wrapper = matches!(pos.anchor.horizontal, Horizontal::Center)
         || matches!(pos.anchor.vertical, Vertical::Center);
 
     if needs_wrapper {
         let wrapper = centering_wrapper(pos);
         parent.spawn(wrapper).with_children(|w| {
-            let mut bx = w.spawn((base_node, border, background, BezelSlot(slot)));
-            if crossed {
-                bx.insert(CrossBox);
-            }
-            bx.with_children(spawn_contents);
+            w.spawn((base_node, border, background, BezelSlot(slot))).with_child(text);
         });
     } else {
         // Single auto-sized node anchored by corner.
@@ -319,11 +311,7 @@ fn spawn_button(
             Vertical::Bottom => node.bottom = Val::Px(UI_AREA - pos.y),
             Vertical::Center => unreachable!(),
         }
-        let mut bx = parent.spawn((node, border, background, BezelSlot(slot)));
-        if crossed {
-            bx.insert(CrossBox);
-        }
-        bx.with_children(spawn_contents);
+        parent.spawn((node, border, background, BezelSlot(slot))).with_child(text);
     }
 }
 
@@ -389,12 +377,10 @@ struct ButtonVisual {
     label: String,
     /// Colour class of the label text, or of its background when `inverse`.
     label_color: ColorClass,
-    /// Colour class of the outline (and of the cross, when crossed).
+    /// Colour class of the outline.
     outline_color: ColorClass,
     /// Whether to draw the 1px border.
     outlined: bool,
-    /// Whether to draw a diagonal cross over the button.
-    crossed: bool,
     /// Black text on a filled background: on, or selected.
     inverse: bool,
 }
@@ -408,36 +394,21 @@ impl ButtonVisual {
             // A primary outline would vanish against the primary fill.
             outline_color: if highlighted { ColorClass::Highlight } else { ColorClass::Primary },
             outlined: held,
-            crossed: false,
             inverse: highlighted,
-        }
-    }
-
-    /// Highlighted for what is included, crossed out for what is excluded.
-    fn filter(face: FilterFace, held: bool) -> Self {
-        let visual = Self::face(&face.label, face.setting == Setting::Only, held);
-        match face.setting {
-            Setting::Unset | Setting::Only => visual,
-            Setting::Named => Self { label_color: ColorClass::Secondary, ..visual },
-            Setting::Not => {
-                Self { outline_color: ColorClass::Negative, outlined: true, crossed: true, ..visual }
-            }
         }
     }
 }
 
-/// How to draw `button`, or `None` to leave its slot blank. Format and filter
+/// How to draw `button`, or `None` to leave its slot blank. Format and trade
 /// buttons aren't handled here: they depend on the window.
 fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option<ButtonVisual> {
-    /// Most kinds: a label plus an optional outline, both in one colour and
-    /// never crossed.
+    /// Most kinds: a label plus an optional outline, both in one colour.
     fn plain(label: &str, color: ColorClass, outlined: bool) -> ButtonVisual {
         ButtonVisual {
             label: label.to_string(),
             label_color: color,
             outline_color: color,
             outlined,
-            crossed: false,
             inverse: false,
         }
     }
@@ -451,15 +422,16 @@ fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option
         ButtonKind::Momentary { label }
         | ButtonKind::VJoy { label, .. }
         | ButtonKind::GameAction { label, .. } => plain(label, primary, held),
-        ButtonKind::Live(face) => {
+        ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) => {
             let face = face(controls)?;
             ButtonVisual::face(&face.label, face.highlighted, held)
         }
-        ButtonKind::Format(_) | ButtonKind::Filter(_) => return None,
+        ButtonKind::Format(_) | ButtonKind::Trade(_) => return None,
     })
 }
 
-/// Draws an increment/decrement pair's caption between two left-side slots.
+/// Draws an increment/decrement pair's caption between the slot `above` and the
+/// next one down the same side.
 fn spawn_caption(
     parent: &mut ChildSpawnerCommands,
     above: u8,
@@ -467,12 +439,21 @@ fn spawn_caption(
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
-    let (upper, lower) = (slot_position(above), slot_position(above + 1));
+    // The slots run down the left side and up the right.
+    let on_left = above < 5;
+    let below = if on_left { above + 1 } else { above - 1 };
+    let (upper, lower) = (slot_position(above), slot_position(below));
+    // In line with the text of the labels above and below, past their padding.
+    let (left, right) = if on_left {
+        (Val::Px(upper.x + 8.0), Val::Auto)
+    } else {
+        (Val::Auto, Val::Px(UI_AREA - upper.x + 8.0))
+    };
     parent.spawn((
         Node {
             position_type: PositionType::Absolute,
-            // Level with the text of the labels above and below, past their padding.
-            left: Val::Px(upper.x + 8.0),
+            left,
+            right,
             bottom: Val::Px(UI_AREA - (upper.y + lower.y) / 2.0 + 5.0),
             ..default()
         },
@@ -670,188 +651,61 @@ fn spawn_prompt(
     });
 }
 
-/// Thickness, in logical pixels, of the diagonal lines of a crossed-out button.
-const CROSS_LINE_THICKNESS: f32 = 1.5;
+/// Fixed character advance of the MFD's monospace font, in logical pixels:
+/// 1200/2048 em at [`MFD_FONT_SIZE`].
+const MFD_CHAR_WIDTH: f32 = 14.0625;
 
-/// Marker on a bordered button node that should be crossed out. Its two
-/// `CrossLine` children are sized + rotated after layout by [`size_cross_lines`].
-#[derive(Component, Debug, Clone, Copy)]
-pub struct CrossBox;
-
-/// Marker on each of the two diagonal line nodes forming a cross-out.
-#[derive(Component, Debug, Clone, Copy)]
-pub struct CrossLine;
-
-/// Post-layout system: sizes and rotates the two diagonal lines of every
-/// crossed-out button so they span its box corner-to-corner — the Bevy-UI
-/// equivalent of the two `pyglet.shapes.Line`s `CycleTextButton.draw_at` draws.
-///
-/// A box's pixel size isn't known until layout has run, so the lines can't be
-/// sized at spawn time; this reads each `CrossBox`'s `ComputedNode` and runs in
-/// `PostUpdate` after `UiSystem::Layout`. It writes the line nodes only when
-/// their geometry actually changes, so it costs nothing once a page settles.
-pub fn size_cross_lines(
-    boxes: Query<(&ComputedNode, &Children), With<CrossBox>>,
-    mut lines: Query<(&mut Node, &mut Transform), With<CrossLine>>,
-) {
-    for (computed, children) in boxes.iter() {
-        // `ComputedNode` is in physical pixels; `Node`'s `Val::Px` is logical.
-        let size = computed.size() * computed.inverse_scale_factor();
-        let (w, h) = (size.x, size.y);
-        if w <= 0.0 || h <= 0.0 {
-            continue;
-        }
-        let diag = (w * w + h * h).sqrt();
-        let angle = h.atan2(w);
-        let want_width = Val::Px(diag);
-        let want_height = Val::Px(CROSS_LINE_THICKNESS);
-        let want_left = Val::Px((w - diag) / 2.0);
-        let want_top = Val::Px((h - CROSS_LINE_THICKNESS) / 2.0);
-
-        // The first line runs top-left → bottom-right, the second the other
-        // way; screen-space y grows downward, so the two z-rotations are
-        // mirror-signed.
-        let mut sign = 1.0_f32;
-        for child in children.iter() {
-            let Ok((mut node, mut transform)) = lines.get_mut(child) else { continue };
-            if node.width != want_width
-                || node.height != want_height
-                || node.left != want_left
-                || node.top != want_top
-            {
-                node.width = want_width;
-                node.height = want_height;
-                node.left = want_left;
-                node.top = want_top;
-            }
-            let want_rotation = Quat::from_rotation_z(sign * angle);
-            if transform.rotation != want_rotation {
-                transform.rotation = want_rotation;
-            }
-            sign = -1.0;
-        }
-    }
-}
-
-/// Fixed character advance of the MFD's monospace font, in logical pixels.
-/// Cascadia Mono advances ~0.586 em per glyph; at [`MFD_FONT_SIZE`] (24px)
-/// that is ~14.06px, so 14 lines table columns up exactly. Mirrors the Python
-/// table's `CHARACTER_WIDTH = 14` (its 18pt font rasterised to the same 24px).
-const MFD_CHAR_WIDTH: f32 = 14.0;
-
-/// Vertical pitch of one table row, in logical pixels. Comfortably larger than
+/// Vertical pitch of one line of text, in logical pixels. Comfortably larger than
 /// the 24px glyph box, and small enough for a full page of prices.
 const MFD_ROW_HEIGHT: f32 = 30.0;
 
-/// Spawns a table's outer box with its headers and current page of cells inside
-/// the content frame, and the text around it.
-///
-/// The box is given an explicit width (so it stays put even when the table
-/// holds no rows) and `page_row_count` row slots of fixed height (so its
-/// height does not jump as pagination lands on a short final page). Each cell
-/// is a fixed-width text node — monospace, so the character-count column
-/// widths translate to exact pixel widths.
-fn spawn_table(
+/// Top of a sheet's first line: clear of two-line labels along the top.
+const SHEET_TOP: f32 = 84.0;
+
+/// How far the fill of a selected line reaches past its text on either side.
+const FILL_MARGIN: f32 = 4.0;
+
+/// Draws text in columns straight onto the page. Every cell is placed by its
+/// column, so nothing can push the rest of a line aside.
+fn spawn_sheet(
     parent: &mut ChildSpawnerCommands,
-    view: &TableView,
+    sheet: &Sheet,
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
-    let table = view.table;
-    let n_cols = table.column_widths.len();
-    let char_cells: usize = table.column_widths.iter().sum();
-    let gap_chars = n_cols.saturating_sub(1) * table.column_spacing;
-    let content_width = (char_cells + gap_chars) as f32 * MFD_CHAR_WIDTH;
-    let column_gap = table.column_spacing as f32 * MFD_CHAR_WIDTH;
     let primary = settings.color(ColorClass::Primary);
-
-    let width = content_width + (table.padding + 1.0) * 2.0;
-    let height = (table.page_row_count() + 1) as f32 * MFD_ROW_HEIGHT + (table.padding + 1.0) * 2.0;
-
-    // The text above and below, in line with the box.
-    let line = |top: f32| Node {
-        position_type: PositionType::Absolute,
-        left: Val::Px(table.left),
-        top: Val::Px(top),
-        width: Val::Px(width),
-        height: Val::Px(MFD_ROW_HEIGHT),
-        justify_content: JustifyContent::SpaceBetween,
-        ..default()
-    };
-    let no_wrap = TextLayout::new_with_no_wrap;
-    parent.spawn(line(table.top - MFD_ROW_HEIGHT)).with_children(|l| {
-        l.spawn((mfd_text(view.title.clone(), primary, font), no_wrap()));
-    });
-    parent.spawn(line(table.top + height + 4.0)).with_children(|l| {
-        l.spawn(Node { column_gap: Val::Px(2.0 * MFD_CHAR_WIDTH), ..default() }).with_children(|l| {
-            if let Some(alert) = view.alert {
-                l.spawn((mfd_text(alert, settings.color(ColorClass::Negative), font), no_wrap()));
-            }
-            if let Some(age) = view.age {
-                l.spawn((mfd_text(age, primary, font), no_wrap()));
-            }
-        });
-        if let Some(page) = &view.page {
-            l.spawn((mfd_text(page.clone(), primary, font), no_wrap()));
-        }
-    });
-
-    let box_node = Node {
-        position_type: PositionType::Absolute,
-        left: Val::Px(table.left),
-        top: Val::Px(table.top),
-        width: Val::Px(width),
-        flex_direction: FlexDirection::Column,
-        padding: UiRect::all(Val::Px(table.padding)),
-        border: UiRect::all(Val::Px(1.0)),
-        ..default()
-    };
-
-    let visible = table.visible_rows();
-    parent
-        .spawn((box_node, BorderColor(primary)))
-        .with_children(|bx| {
-            let headers = table.headers.iter().map(|text| (text, primary)).collect();
-            // Slots past the current page's row count stay empty — blank rows
-            // that hold the box's height steady across pages.
-            let rows = (0..table.page_row_count()).map(|slot| {
-                let cells = visible.get(slot).into_iter().flatten();
-                cells.map(|cell| (&cell.content, settings.color(cell.color))).collect()
-            });
-            for cells in std::iter::once::<Vec<_>>(headers).chain(rows) {
-                bx.spawn(Node {
-                    height: Val::Px(MFD_ROW_HEIGHT),
-                    column_gap: Val::Px(column_gap),
-                    ..default()
-                })
-                .with_children(|r| {
-                    for ((text, color), chars) in cells.into_iter().zip(&table.column_widths) {
-                        // Never wider than its column, or it would push the rest.
-                        let text: String = text.chars().take(*chars).collect();
-                        r.spawn((
-                            Node { width: Val::Px(*chars as f32 * MFD_CHAR_WIDTH), ..default() },
-                            mfd_text(text, color, font),
-                            TextLayout::new(JustifyText::Left, LineBreak::NoWrap),
-                        ));
-                    }
-                });
-            }
-            if let Some(why) = view.empty {
-                bx.spawn(Node {
-                    position_type: PositionType::Absolute,
-                    width: Val::Percent(100.0),
-                    height: Val::Percent(100.0),
-                    left: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    justify_content: JustifyContent::Center,
-                    align_items: AlignItems::Center,
-                    ..default()
-                })
-                .with_children(|c| {
-                    c.spawn((mfd_text(why, primary, font), no_wrap()));
-                });
+    for row in &sheet.rows {
+        let (width, fill) = match row.filled {
+            Some(chars) => (chars as f32 * MFD_CHAR_WIDTH + 2.0 * FILL_MARGIN, primary),
+            None => (0.0, Color::NONE),
+        };
+        let line = Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(sheet.left - FILL_MARGIN),
+            top: Val::Px(SHEET_TOP + row.line * MFD_ROW_HEIGHT),
+            width: Val::Px(width),
+            height: Val::Px(MFD_ROW_HEIGHT),
+            ..default()
+        };
+        parent.spawn((line, BackgroundColor(fill))).with_children(|line| {
+            for cell in &row.cells {
+                let color =
+                    if row.filled.is_some() { INVERSE_TEXT } else { settings.color(cell.color) };
+                line.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(FILL_MARGIN + cell.column as f32 * MFD_CHAR_WIDTH),
+                        ..default()
+                    },
+                    mfd_text(cell.text.as_str(), color, font),
+                    TextLayout::new_with_no_wrap(),
+                ));
             }
         });
+    }
+    if let Some(why) = sheet.empty {
+        spawn_centre(parent, |c| spawn_lines(c, &[Line::text(why)], settings, font));
+    }
 }
 
 #[cfg(test)]
@@ -960,7 +814,7 @@ mod tests {
                 (
                     crate::input::update_prompts,
                     crate::input::handle_mfd_input,
-                    crate::trade::fill_tables,
+                    crate::trade::fill_lists,
                     rebuild_pages,
                 )
                     .chain(),
@@ -1037,14 +891,9 @@ mod tests {
         assert_eq!(centre(&mut app, 8800), ["NO DATA"]);
     }
 
-    #[test]
-    fn the_goods_table_shows_what_the_filters_of_its_mfd_select() {
-        use crate::input::MfdInput;
-        use crate::pages::star_citizen::{PG_COMMODITY, PG_COMMODITY_CONFIG};
+    /// Gold at a gateway, sold there and bought there.
+    fn gold() -> crate::uex::UexData {
         use crate::uex::{Terminal, TerminalCommodity, UexData, UexStatus};
-        let (mut app, window) = game(PG_COMMODITY);
-        assert!(texts(&mut app, window).contains(&"LOADING".to_string()));
-
         let row = serde_json::json!({
             "terminal_name": "Pyro Gateway (Nyx)", "price_sell": 31000, "status_sell": 6, "scu_sell": 40,
             "price_buy": 29000, "status_buy": 7, "scu_buy": 250000,
@@ -1054,40 +903,94 @@ mod tests {
             commodity: Default::default(),
             terminal: Some(Terminal { star_system_name: "Nyx".into(), ..Default::default() }),
         };
-        tc.commodity.name = "Ship Ammunition - Size 1".into();
-        app.insert_resource(UexData {
+        tc.commodity.name = "Gold".into();
+        tc.commodity.is_refined_ore = true;
+        UexData {
             terminal_commodities: vec![tc],
             fetched: Some(std::time::SystemTime::now()),
             status: UexStatus::Ready,
-        });
-        let shown = texts(&mut app, window);
-        let sell = ["BEST SELL", "DMND", "Ship Ammo S1", "Pyro Gateway", "N", "   40", " 31,000", "PG 1/1"];
-        for text in sell.iter().chain(&["FETCHED 0 MIN AGO"]) {
-            assert!(shown.iter().any(|s| s.trim() == text.trim()), "{text} not in {shown:?}");
-        }
-
-        *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(PG_COMMODITY_CONFIG);
-        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
-        app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot: 4 });
-        app.update();
-        *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(PG_COMMODITY);
-        let shown = texts(&mut app, window);
-        for text in ["BEST BUY", "STOCK", " 250K", " 29,000"] {
-            assert!(shown.contains(&text.to_string()), "{text} not in {shown:?}");
         }
     }
 
     #[test]
-    fn the_ore_table_makes_way_for_the_salvage_tools() {
+    fn the_commodity_page_shows_what_its_own_buttons_select() {
+        use crate::input::MfdInput;
+        use crate::pages::star_citizen::PG_COMMODITY;
+        let (mut app, window) = game(PG_COMMODITY);
+        assert!(texts(&mut app, window).contains(&"LOADING".to_string()));
+        app.insert_resource(gold());
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        let has = |app: &mut App, wanted: &[&str]| {
+            let shown = texts(app, window);
+            for text in wanted {
+                assert!(shown.iter().any(|s| s.trim() == *text), "{text} not in {shown:?}");
+            }
+        };
+        let press = |app: &mut App, slot| {
+            let page = Some(PG_COMMODITY);
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent: None });
+            app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
+        };
+        has(&mut app, &["BEST\nSELL", "LINE", "DMND", "GOLD", "PYRO GATEWAY", "N", "40", "31,000"]);
+        has(&mut app, &["PG 1/1", "FETCHED 0 MIN AGO"]);
+        press(&mut app, 19);
+        has(&mut app, &["BEST\nBUY", "STOCK", "250K", "29,000"]);
+        press(&mut app, 17);
+        has(&mut app, &["EXP", "SELL AT", "BUY AT", "MARGIN  2,000 PER SCU", "1/1"]);
+    }
+
+    /// CNTL and PLNT open a page each, and the same button goes back.
+    #[test]
+    fn the_pages_below_the_prices_go_back_up_with_the_same_button() {
+        use crate::input::MfdInput;
+        use crate::pages::star_citizen::{
+            PG_COMMODITY, PG_COMMODITY_CONTROL, PG_COMMODITY_PLANETS,
+        };
+        let (mut app, window) = game(PG_COMMODITY);
+        app.insert_resource(gold());
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        for (slot, below) in [(15, PG_COMMODITY_CONTROL), (16, PG_COMMODITY_PLANETS)] {
+            for (from, to) in [(PG_COMMODITY, below), (below, PG_COMMODITY)] {
+                let page = Some(from);
+                app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent: None });
+                app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
+                app.update();
+                let page = *app.world().get::<CurrentPage>(window).unwrap();
+                assert_eq!(page, CurrentPage::Registered(to));
+                assert_eq!(shown(&mut app, slot).unwrap().1, to == below, "highlighted while open");
+            }
+        }
+    }
+
+    /// The same two buttons move the line and work the salvage tools.
+    #[test]
+    fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
+        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::ship::SeatMode;
+        let (mut app, _) = game(PG_UTIL_OPS);
+        app.insert_resource(gold());
+        let mut labels = |mode| {
+            app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
+            [14, 13].map(|slot| shown(&mut app, slot).map(|(label, _)| label))
+        };
+        let some = |labels: [&str; 2]| labels.map(|label| Some(label.to_string()));
+        assert_eq!(labels(SeatMode::Mining), some(["▲", "▼"]));
+        assert_eq!(labels(SeatMode::Salvage), some(["FOCUS", "FRACT"]));
+    }
+
+    #[test]
+    fn the_ore_prices_make_way_for_the_salvage_tools() {
         use crate::pages::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
         let (mut app, window) = game(PG_UTIL_OPS);
+        app.insert_resource(gold());
         let mut has_ore = |mode| {
             app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
-            texts(&mut app, window).contains(&"REFINED ORE  BEST SELL".to_string())
+            let shown = texts(&mut app, window);
+            ["REFINED ORE", "GOLD", "LINE"].map(|text| shown.contains(&text.to_string()))
         };
-        assert!(has_ore(SeatMode::Mining));
-        assert!(!has_ore(SeatMode::Salvage));
+        assert_eq!(has_ore(SeatMode::Mining), [true; 3]);
+        assert_eq!(has_ore(SeatMode::Salvage), [false; 3]);
     }
 
     #[test]

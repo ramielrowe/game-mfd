@@ -11,13 +11,12 @@
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
 //! - [`ship`]: the live ship state the pages show.
-//! - [`table`]: paginated monospace table widget for data-driven pages.
+//! - [`table`]: the price list with its selected line, and text in columns.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
-//! - [`trade`]: the price tables and each MFD's filters for them.
+//! - [`trade`]: the price lists and each MFD's filters for them.
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 use bevy::prelude::*;
-use bevy::ui::UiSystem;
 
 pub mod buttons;
 pub mod formats;
@@ -67,7 +66,7 @@ impl Plugin for GameMfdPlugin {
                     // and refreshes the fast-path snapshot the HID read
                     // threads consult (todo-11).
                     winwing::update_fast_path_snapshots,
-                    trade::fill_tables,
+                    trade::fill_lists,
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
                     render::rebuild_pages,
@@ -75,9 +74,6 @@ impl Plugin for GameMfdPlugin {
                     render::animate_hold_bars,
                 )
                     .chain(),
-            )
-            // Cross-out lines need each button's post-layout pixel size, so
-            // this runs in PostUpdate once UI layout has settled.
-            .add_systems(PostUpdate, render::size_cross_lines.after(UiSystem::Layout));
+            );
     }
 }

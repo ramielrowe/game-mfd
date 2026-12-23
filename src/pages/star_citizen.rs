@@ -2,14 +2,13 @@
 //! that control the game are in [`ops`]; the page ids, the root page and the
 //! commodity pages are here.
 //!
-//! The price tables on the UTIL and commodity pages, and the filters that the
-//! commodity pages set, are in [`crate::trade`].
+//! The prices on the UTIL and commodity pages, and the filters that the commodity
+//! pages set, are in [`crate::trade`].
 
 use crate::buttons::ButtonKind;
 use crate::formats::FormatKey;
 use crate::pages::{Page, PageId, PageRegistry};
-use crate::settings::ColorClass;
-use crate::trade::{FilterKey, TableId};
+use crate::trade::{Panel, TradeKey};
 
 mod ops;
 
@@ -27,17 +26,12 @@ pub const PG_FLIGHT_CONTROLS: PageId = PageId("star_citizen_flight_controls");
 pub const PG_SEAT_MODE: PageId = PageId("star_citizen_seat_mode");
 /// Every vJoy button on one page, for binding them in the game.
 pub const PG_BINDS: PageId = PageId("star_citizen_binds");
-/// The commodity browser — a filtered, paginated price table.
+/// Commodity prices: the best place to sell or buy each, or everything about one.
 pub const PG_COMMODITY: PageId = PageId("star_citizen_commodity");
-/// The commodity filter-configuration page (size / system / buy or sell).
-pub const PG_COMMODITY_CONFIG: PageId = PageId("star_citizen_commodity_config");
-/// Per-system planet filter pages reached from [`PG_COMMODITY_CONFIG`].
-pub const PG_COMMODITY_CONFIG_PLANET_STANTON: PageId =
-    PageId("star_citizen_commodity_config_planet_stanton");
-pub const PG_COMMODITY_CONFIG_PLANET_PYRO: PageId =
-    PageId("star_citizen_commodity_config_planet_pyro");
-pub const PG_COMMODITY_CONFIG_PLANET_NYX: PageId =
-    PageId("star_citizen_commodity_config_planet_nyx");
+/// The filters by kind of commodity, one level below [`PG_COMMODITY`].
+pub const PG_COMMODITY_CONTROL: PageId = PageId("star_citizen_commodity_control");
+/// The planets of the chosen star system, one level below [`PG_COMMODITY`].
+pub const PG_COMMODITY_PLANETS: PageId = PageId("star_citizen_commodity_planets");
 
 /// Registers every Star Citizen page.
 pub fn register(reg: &mut PageRegistry) {
@@ -52,20 +46,8 @@ pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_WEAPON_OPS, ops::weapon_page());
     reg.register(PG_BINDS, ops::binds_page());
     reg.register(PG_COMMODITY, commodity_page());
-    reg.register(PG_COMMODITY_CONFIG, commodity_config_page());
-    // The names are UEX's own, to the letter.
-    let stanton = [(0, "ArcCorp"), (1, "Crusader"), (2, "Hurston"), (3, "MicroTech")];
-    let pyro = [(0, "Pyro I"), (1, "Monox"), (2, "Bloom"), (3, "Pyro IV"), (13, "Pyro V"), (14, "Terminus")];
-    // UEX has terminals at none of Nyx's planets, only on Delamar.
-    let nyx = [(0, "Delamar")];
-    let (to_stanton, to_pyro, to_nyx) = (
-        PG_COMMODITY_CONFIG_PLANET_STANTON,
-        PG_COMMODITY_CONFIG_PLANET_PYRO,
-        PG_COMMODITY_CONFIG_PLANET_NYX,
-    );
-    reg.register(to_stanton, planet_page("STANTON", to_pyro, &stanton));
-    reg.register(to_pyro, planet_page("PYRO", to_nyx, &pyro));
-    reg.register(to_nyx, planet_page("NYX", to_stanton, &nyx));
+    reg.register(PG_COMMODITY_CONTROL, commodity_control_page());
+    reg.register(PG_COMMODITY_PLANETS, commodity_planets_page());
 }
 
 fn page_select(label: &str, dest: PageId) -> ButtonKind {
@@ -93,9 +75,8 @@ fn swap(page: Page) -> Page {
     page.with(5, ButtonKind::Format(FormatKey::Swap))
 }
 
-/// Adds the row shared by the menu and every page that controls the game: SWAP
-/// at the bottom left and the three formats in the middle, as on the F-16. The
-/// commodity pages need the room, so they have BACK instead of the formats.
+/// Adds the row shared by the menu and every page below it: SWAP
+/// at the bottom left and the three formats in the middle, as on the F-16.
 fn format_row(page: Page) -> Page {
     swap(page)
         .with(6, ButtonKind::Format(FormatKey::Slot(0)))
@@ -103,47 +84,46 @@ fn format_row(page: Page) -> Page {
         .with(8, ButtonKind::Format(FormatKey::Slot(2)))
 }
 
-/// `CommodityPage` — the filtered price table plus the five commodity-type
-/// filter buttons, RESET, and navigation. GAIN up/down page the table.
+/// What the commodity pages share: buying or selling, where, and RST, with the
+/// two pages below the prices at the top right.
+fn trade_page(planets_open: bool) -> Page {
+    format_row(Page::new())
+        .with(9, ButtonKind::Trade(TradeKey::Reset))
+        .with(15, page_select("CNTL", PG_COMMODITY_CONTROL))
+        .with(16, ButtonKind::Trade(TradeKey::Planets { open: planets_open }))
+        .with(18, ButtonKind::Trade(TradeKey::System))
+        .with(19, ButtonKind::Trade(TradeKey::Price))
+}
+
+/// The prices, with their selected line moved where the F-16 radar has its range
+/// scale and expanded where it has its expanded view. GAIN turns pages.
 fn commodity_page() -> Page {
-    swap(Page::new())
-        .with(6, page_select("CFG", PG_COMMODITY_CONFIG))
-        .with(7, page_select("BACK", PG_ROOT))
-        .with(9, ButtonKind::Filter(FilterKey::Reset))
-        .with(15, ButtonKind::Filter(FilterKey::Illegal))
-        .with(16, ButtonKind::Filter(FilterKey::Harvest))
-        .with(17, ButtonKind::Filter(FilterKey::Raw))
-        .with(18, ButtonKind::Filter(FilterKey::Refined))
-        .with(19, ButtonKind::Filter(FilterKey::Mineral))
-        .with_table(TableId::Goods)
+    trade_page(false)
+        .with(0, ButtonKind::Trade(TradeKey::Up(Panel::Goods)))
+        .with(1, ButtonKind::Trade(TradeKey::Down(Panel::Goods)))
+        .with(2, ButtonKind::Trade(TradeKey::Size))
+        .with(17, ButtonKind::Trade(TradeKey::Expand))
+        .with_panel(Panel::Goods)
 }
 
-/// `CommodityConfigPage` — box size, star system, buying or selling, and a link
-/// into the per-system planet filter pages.
-fn commodity_config_page() -> Page {
-    swap(Page::new())
-        .with(0, ButtonKind::Filter(FilterKey::Size))
-        .with(2, page_select_c("PLANETS", PG_COMMODITY_CONFIG_PLANET_STANTON, ColorClass::Secondary))
-        .with(3, ButtonKind::Filter(FilterKey::System))
-        .with(4, ButtonKind::Filter(FilterKey::Price))
-        .with(7, page_select("BACK", PG_COMMODITY))
-        .with(19, ButtonKind::Filter(FilterKey::Buyable))
+/// The filters by kind. CNTL, highlighted, goes back, as it does from NAV's.
+fn commodity_control_page() -> Page {
+    trade_page(false)
+        .with(0, ButtonKind::Trade(TradeKey::Mineral))
+        .with(1, ButtonKind::Trade(TradeKey::Refined))
+        .with(2, ButtonKind::Trade(TradeKey::Raw))
+        .with(3, ButtonKind::Trade(TradeKey::Harvest))
+        .with(4, ButtonKind::Trade(TradeKey::Illegal))
+        .with(14, ButtonKind::Trade(TradeKey::Buyable))
+        .with(15, ButtonKind::Live(|_| ops::link("CNTL", true, PG_COMMODITY)))
+        .with_panel(Panel::Summary)
 }
 
-/// The planet filters of one star system. Slot 17 goes round the systems; as in
-/// the Python version, its label is the page being left.
-fn planet_page(system: &str, next: PageId, places: &[(u8, &'static str)]) -> Page {
-    let page = swap(Page::new())
-        .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
-        .with(9, page_select("COMMODITY", PG_COMMODITY))
-        .with(17, page_select_c(system, next, ColorClass::Secondary));
-    places.iter().fold(page, |page, (slot, place)| {
-        page.with(*slot, ButtonKind::Filter(FilterKey::Place(place)))
+/// The planets of the star system that SYS is set to: down the left side, and
+/// the sixth at the top right.
+fn commodity_planets_page() -> Page {
+    [0, 1, 2, 3, 4, 14].into_iter().enumerate().fold(trade_page(true), |page, (place, slot)| {
+        page.with(slot, ButtonKind::Trade(TradeKey::Place(place)))
     })
-}
-
-/// A `PageSelect` button rendered in an explicit colour — the colour-carrying
-/// counterpart of [`page_select`].
-fn page_select_c(label: &str, dest: PageId, color: ColorClass) -> ButtonKind {
-    ButtonKind::PageSelect { label: label.into(), destination: dest, color: Some(color) }
+    .with_panel(Panel::Planets)
 }
