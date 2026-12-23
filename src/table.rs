@@ -1,11 +1,8 @@
 //! Paginated monospace text-table widget — the Rust port of `actors/table.py`.
 //!
-//! A [`Table`] is plain data: a grid of [`Cell`]s plus pagination state. It is
-//! mounted on a [`Page`](crate::pages::Page) via `Page::table` and rendered by
-//! `render::rebuild_pages` into the page's content frame. Scrolling is driven
-//! by the GAIN up/down controls, which dispatch
-//! [`ButtonAction::ScrollTable`](crate::buttons::ButtonAction::ScrollTable)
-//! into [`Page::apply_action`](crate::pages::Page::apply_action).
+//! A [`Table`] is plain data: a grid of [`Cell`]s plus pagination state. Each MFD
+//! window has its own in [`Trade`](crate::trade::Trade). `render::rebuild_pages`
+//! draws the one its page shows, and the GAIN up/down controls page it.
 //!
 //! Columns are measured in *characters*, not pixels: the MFD font is monospace
 //! (Cascadia Mono), so a fixed character advance turns the character counts

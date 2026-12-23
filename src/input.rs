@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use tracing::{debug, info};
 
 use crate::buttons::{
-    ButtonAction, ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
+    ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
     NIGHT_BUTTON, Press, Prompt, ROOT_BUTTON, slot_for_hid,
 };
 use crate::formats::{FormatKey, Formats};
@@ -22,6 +22,7 @@ use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
 use crate::ship::Controls;
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
+use crate::trade::Trade;
 use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
@@ -53,9 +54,8 @@ pub enum MfdInput {
     DayPressed { gamepad: Entity },
     NightPressed { gamepad: Entity },
     RootPressed { gamepad: Entity },
-    /// GAIN up/down controls. Not bezel slots and not rendered — they fire
-    /// (on release, like DAY/NIGHT/ROOT) a page-local action bound on the
-    /// current page. Used in Python for table pagination.
+    /// GAIN up/down controls, on release like DAY/NIGHT/ROOT. They turn the
+    /// pages of the table on screen.
     GainUpPressed { gamepad: Entity },
     GainDownPressed { gamepad: Entity },
     /// The device is gone. Picking it up again takes a restart.
@@ -284,6 +284,7 @@ pub struct Mfd {
     bound: Option<&'static BoundJoystick>,
     init: &'static mut InitPage,
     held: &'static mut Held,
+    trade: &'static mut Trade,
 }
 
 /// Handles translated MFD events: dispatches to the correct window's page,
@@ -374,21 +375,7 @@ pub fn handle_mfd_input(
                         ButtonEvent::Exit => {
                             app_exit.write(AppExit::Success);
                         }
-                        // Cross-page action: resets the commodity filter cycle
-                        // buttons on all four commodity pages at once, so it
-                        // needs the whole registry rather than a single page.
-                        ButtonEvent::Action(ButtonAction::ResetCommodityFilters) => {
-                            crate::pages::star_citizen::reset_commodity_filters(&mut registry);
-                        }
-                        ButtonEvent::Action(action) => {
-                            // Actions live on registered pages; the per-window
-                            // init page has none.
-                            if let CurrentPage::Registered(id) = page
-                                && let Some(page) = registry.get_mut(id)
-                            {
-                                page.apply_action(&action);
-                            }
-                        }
+                        ButtonEvent::Filter(key) => mfd.trade.press(key),
                     }
                 }
                 if let Some(window) = swap {
@@ -411,10 +398,10 @@ pub fn handle_mfd_input(
                 }
             }
             MfdInput::GainUpPressed { gamepad } => {
-                dispatch_gain(gamepad, &mut windows, &mut registry, &ship.0.controls, true);
+                turn_page(gamepad, &mut windows, &registry, &ship.0.controls, -1);
             }
             MfdInput::GainDownPressed { gamepad } => {
-                dispatch_gain(gamepad, &mut windows, &mut registry, &ship.0.controls, false);
+                turn_page(gamepad, &mut windows, &registry, &ship.0.controls, 1);
             }
             MfdInput::Unplugged { gamepad } => {
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
@@ -436,7 +423,7 @@ fn bound_to<'a>(
     windows.iter_mut().find(|mfd| mfd.bound.is_some_and(|b| b.gamepad == gamepad))
 }
 
-/// Trades what `window` shows, and its formats, with the next MFD in use. What
+/// Trades what `window` shows, its formats and its price filters with the next MFD in use. What
 /// each MFD's buttons are holding stays with its own buttons.
 fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
     let mut in_use: Vec<(u32, Entity)> = windows
@@ -451,29 +438,25 @@ fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
     if let Ok([mut a, mut b]) = windows.get_many_mut([window, next]) {
         std::mem::swap(&mut *a.page, &mut *b.page);
         std::mem::swap(&mut *a.formats, &mut *b.formats);
+        std::mem::swap(&mut *a.trade, &mut *b.trade);
         a.held.disown();
         b.held.disown();
     }
 }
 
-/// Runs the GAIN action bound on the current page of whichever window owns
-/// `gamepad`. `up` selects `Page::gain_up` vs `Page::gain_down`. GAIN bindings
-/// only exist on registered pages (the per-window init page has none).
-fn dispatch_gain(
+/// Turns the page of the table on the MFD that `gamepad` belongs to. A table that
+/// isn't on screen stays where it is.
+fn turn_page(
     gamepad: Entity,
     windows: &mut Query<Mfd>,
-    registry: &mut PageRegistry,
+    registry: &PageRegistry,
     controls: &Controls,
-    up: bool,
+    pages: i32,
 ) {
-    let Some(mfd) = bound_to(windows, gamepad) else { return };
+    let Some(mut mfd) = bound_to(windows, gamepad) else { return };
     let CurrentPage::Registered(id) = *mfd.page else { return };
-    let Some(page) = registry.get_mut(id) else { return };
-    let action = if up { page.gain_up.clone() } else { page.gain_down.clone() };
-    // A table that isn't on screen stays where it is.
-    let hidden = page.table.is_some() && page.shown_table(controls).is_none();
-    if let Some(action) = action.filter(|a| !(hidden && matches!(a, ButtonAction::ScrollTable(_)))) {
-        page.apply_action(&action);
+    if let Some(table) = registry.get(id).and_then(|page| page.shown_table(controls)) {
+        mfd.trade.scroll(table, pages);
     }
 }
 
@@ -499,7 +482,6 @@ fn accepts_from(
 fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
     match button {
         ButtonKind::Toggle { selected, .. } => { *selected = !*selected; ButtonEvent::None }
-        ButtonKind::Cycle { states, current } => { *current = (*current + 1) % states.len(); ButtonEvent::None }
         ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
         ButtonKind::Format(key) => ButtonEvent::Format(*key),
         ButtonKind::Live(face) => match face(controls).and_then(|f| f.goes_to) {
@@ -508,7 +490,7 @@ fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
         },
         ButtonKind::MfdConfig { .. } => ButtonEvent::JoystickConfig(String::new()),
         ButtonKind::Exit { .. } => ButtonEvent::Exit,
-        ButtonKind::Action { action, .. } => ButtonEvent::Action(action.clone()),
+        ButtonKind::Filter(key) => ButtonEvent::Filter(*key),
         ButtonKind::Static { .. }
         | ButtonKind::Momentary { .. }
         | ButtonKind::VJoy { .. }
@@ -550,6 +532,7 @@ mod tests {
             BoundJoystick { gamepad, name },
             Held::default(),
             Formats::default(),
+            Trade::default(),
         ));
         (window.id(), gamepad)
     }
@@ -791,25 +774,48 @@ mod tests {
     }
 
     #[test]
-    fn gain_leaves_a_hidden_table_alone() {
+    fn gain_pages_only_the_table_on_this_screen() {
         use crate::ship::Reading;
-        use crate::table::Table;
+        use crate::trade::TableId;
         let mut bench = Bench::new();
-        let mut table = Table::new(0.0, vec![1], 0, Some(1));
-        table.update_rows(vec![vec![], vec![], vec![]]);
+        let (other, _) = add_mfd(&mut bench.app, 2, PAGE);
         let page = Page::new()
-            .with_table(table)
-            .with_table_when(|c| c.lights == Reading::Is(true))
-            .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1));
+            .with_table(TableId::Goods)
+            .with_table_when(|c| c.lights == Reading::Is(true));
         bench.app.world_mut().resource_mut::<PageRegistry>().register(PAGE, page);
-        let gamepad = bench.gamepad;
+        for window in [bench.window, other] {
+            let mut trade = bench.app.world_mut().get_mut::<Trade>(window).unwrap();
+            trade.table_mut(TableId::Goods).update_rows((0..99).map(|_| vec![]).collect());
+        }
+        let (gamepad, first) = (bench.gamepad, bench.window);
         let mut after_gain = |on| {
             bench.app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(on);
             bench.app.world_mut().send_event(MfdInput::GainDownPressed { gamepad });
             bench.app.update();
-            let registry = bench.app.world().resource::<PageRegistry>();
-            registry.get(PAGE).unwrap().table.as_ref().unwrap().current_page()
+            [first, other].map(|window| {
+                let trade = bench.app.world().get::<Trade>(window).unwrap();
+                trade.table(TableId::Goods).current_page()
+            })
         };
-        assert_eq!([after_gain(false), after_gain(true)], [0, 1]);
+        assert_eq!([after_gain(false), after_gain(true)], [[0, 0], [1, 0]]);
+    }
+
+    #[test]
+    fn each_mfd_has_its_own_filters_and_swap_hands_them_over() {
+        use crate::trade::{FilterKey, Setting};
+        let mut bench = Bench::new();
+        let (other, _) = add_mfd(&mut bench.app, 2, PAGE);
+        let raw = ButtonKind::Filter(FilterKey::Raw);
+        bench.app.world_mut().resource_mut::<PageRegistry>().get_mut(PAGE).unwrap().insert(2, raw);
+        let set = |bench: &Bench| {
+            [bench.window, other].map(|window| {
+                let trade = bench.app.world().get::<Trade>(window).unwrap();
+                trade.face(FilterKey::Raw).unwrap().setting
+            })
+        };
+        bench.press(2).release(2).at(100);
+        assert_eq!(set(&bench), [Setting::Only, Setting::Unset]);
+        bench.press(5).release(5).at(200);
+        assert_eq!(set(&bench), [Setting::Unset, Setting::Only]);
     }
 }

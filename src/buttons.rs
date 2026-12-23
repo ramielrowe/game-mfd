@@ -10,6 +10,7 @@ use crate::formats::FormatKey;
 use crate::pages::PageId;
 use crate::settings::ColorClass;
 use crate::ship::Controls;
+use crate::trade::FilterKey;
 
 /// Number of bezel slots around the screen.
 pub const SLOT_COUNT: usize = 20;
@@ -42,25 +43,6 @@ pub fn slot_for_hid(hid: u8) -> Option<u8> {
     SIDE_BUTTONS.iter().position(|&b| b == hid).map(|i| i as u8)
 }
 
-/// A typed, page-local action a button triggers on release — the data-model
-/// counterpart of Python's arbitrary `on_joybutton_release_callback` closures.
-/// New page-local behaviours are added here as variants and interpreted by
-/// `Page::apply_action`.
-#[derive(Debug, Clone)]
-pub enum ButtonAction {
-    /// Scroll this page's table widget by `delta` pages (negative scrolls
-    /// back). Mirrors the `Prev`/`Next` buttons calling `table.previous_page()`
-    /// / `table.next_page()` in the Python `UtilOpsPage` / commodity pages.
-    ScrollTable(i32),
-    /// Reset every commodity filter cycle button — across all four commodity
-    /// pages — to its first state. Mirrors the commodity page's "RESET" button
-    /// calling `CommodityConfigButtons.reset()`. Unlike [`ScrollTable`] this is
-    /// not page-local: the filter buttons live on several pages, so it is
-    /// dispatched registry-wide by `input::handle_mfd_input` via
-    /// `star_citizen::reset_commodity_filters`, not through `Page::apply_action`.
-    ResetCommodityFilters,
-}
-
 /// Events produced when a button is released — these drive page transitions and
 /// app-level actions.
 #[derive(Debug, Clone)]
@@ -71,8 +53,8 @@ pub enum ButtonEvent {
     Format(FormatKey),
     JoystickConfig(String),
     Exit,
-    /// Run a page-local action against the page the button belongs to.
-    Action(ButtonAction),
+    /// Works on the window's price filters.
+    Filter(FilterKey),
 }
 
 impl ButtonEvent {
@@ -159,8 +141,6 @@ pub enum ButtonKind {
     Toggle { label: String, selected: bool },
     /// Outlined while held, and nothing else.
     Momentary { label: String },
-    /// Cycles through a list of states on each release.
-    Cycle { states: Vec<CycleState>, current: usize },
     /// Transitions to another page on release.
     PageSelect { label: String, destination: PageId, color: Option<ColorClass> },
     /// Used on the init page to claim a physical MFD device for this window.
@@ -180,9 +160,9 @@ pub enum ButtonKind {
     /// Changes which page this MFD shows, on release. Its look depends on the
     /// window's [`Formats`](crate::formats::Formats).
     Format(FormatKey),
-    /// Fires a page-local `ButtonAction` on release. Mirrors a
-    /// `MomentaryTextButton` built with an `on_joybutton_release_callback`.
-    Action { label: String, action: ButtonAction },
+    /// Changes this MFD's price filters, on release. Its look depends on the
+    /// window's [`Trade`](crate::trade::Trade).
+    Filter(FilterKey),
 }
 
 impl ButtonKind {
@@ -194,73 +174,5 @@ impl ButtonKind {
             ButtonKind::Live(face) => face(controls)?.action.map(GameOutput::Action),
             _ => None,
         }
-    }
-}
-
-/// The typed value carried by a [`CycleState`] — read by pages that interpret a
-/// cycle button as a filter or setting. Replaces Python's untyped
-/// `CycleButtonState.value: Any`; the commodity config (todo-10) is the only
-/// consumer, so this models exactly the value shapes it uses.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub enum CycleValue {
-    /// No value — an unset tri-state filter, or an "all"/"any" selection.
-    #[default]
-    None,
-    /// A tri-state filter's include (`true`) / exclude (`false`) branch.
-    Flag(bool),
-    /// An integer choice (e.g. a cargo size in SCU).
-    Int(i64),
-    /// A named choice (e.g. a star-system name, or an aggregation-mode id).
-    Text(&'static str),
-}
-
-#[derive(Debug, Clone)]
-pub struct CycleState {
-    pub label: String,
-    /// The value this state selects — see [`CycleValue`].
-    pub value: CycleValue,
-    pub outline: bool,
-    pub cross: bool,
-    pub label_color: ColorClass,
-    pub outline_color: ColorClass,
-}
-
-impl CycleState {
-    pub fn simple(label: impl Into<String>) -> Self {
-        Self {
-            label: label.into(),
-            value: CycleValue::None,
-            outline: false,
-            cross: false,
-            label_color: ColorClass::Primary,
-            outline_color: ColorClass::Primary,
-        }
-    }
-
-    /// Sets the value this state selects.
-    pub fn with_value(mut self, value: CycleValue) -> Self {
-        self.value = value;
-        self
-    }
-
-    /// Draws an outline around the button in this state, in `color`.
-    pub fn with_outline(mut self, color: ColorClass) -> Self {
-        self.outline = true;
-        self.outline_color = color;
-        self
-    }
-
-    /// Draws a diagonal cross over the button in this state. Implies an outline
-    /// (Python only ever crosses an outlined state).
-    pub fn with_cross(mut self) -> Self {
-        self.outline = true;
-        self.cross = true;
-        self
-    }
-
-    /// Sets the label colour.
-    pub fn with_label_color(mut self, color: ColorClass) -> Self {
-        self.label_color = color;
-        self
     }
 }

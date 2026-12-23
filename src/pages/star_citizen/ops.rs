@@ -489,9 +489,8 @@ pub(super) fn util_page() -> Page {
         .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
         .with(16, ButtonKind::Live(|c| mode(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
         .with(19, ButtonKind::Live(|c| mode(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
-        .with_table(ore_table())
+        .with_table(TableId::Ore)
         .with_table_when(|c| c.tool() != Some(Tool::Salvage))
-        .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1))
 }
 
 /// `PlayerOpsPage` — the player on foot. The game doesn't report the state of

@@ -8,10 +8,10 @@
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
-use crate::buttons::{ButtonAction, ButtonKind};
+use crate::buttons::ButtonKind;
 use crate::readout::Line;
 use crate::ship::{Controls, ShipState};
-use crate::table::Table;
+use crate::trade::TableId;
 
 pub mod builtin;
 pub mod star_citizen;
@@ -41,17 +41,9 @@ pub struct Page {
     /// pages today), so `tick_pages` stays free until a data-driven page adds
     /// one. See [`tick_pages`].
     pub update: Option<PageUpdate>,
-    /// Action bound to the physical GAIN-up control. GAIN is not a bezel slot
-    /// and is never rendered — it only triggers its action on release. In the
-    /// Python pages GAIN up/down scroll the page's table.
-    pub gain_up: Option<ButtonAction>,
-    /// Action bound to the physical GAIN-down control. See [`Page::gain_up`].
-    pub gain_down: Option<ButtonAction>,
-    /// Optional paginated data table rendered inside the content frame —
-    /// `None` for every button-only page. `ButtonAction::ScrollTable` (bound to
-    /// GAIN up/down) pages it; data-driven pages refill it from their own
-    /// systems (e.g. `star_citizen::populate_ore_table`).
-    pub table: Option<Table>,
+    /// The price table shown in the content frame, paged with GAIN up/down. Its
+    /// contents belong to the window, see [`Trade`](crate::trade::Trade).
+    pub table: Option<TableId>,
     /// When to show the table. `None` for always.
     pub table_when: Option<fn(&Controls) -> bool>,
     /// Builds the status text in the centre from the live ship state.
@@ -77,8 +69,8 @@ impl Page {
         self
     }
 
-    /// Mounts a paginated [`Table`] on this page (see [`Page::table`]).
-    pub fn with_table(mut self, table: Table) -> Self {
+    /// Shows one of the price tables (see [`Page::table`]).
+    pub fn with_table(mut self, table: TableId) -> Self {
         self.table = Some(table);
         self
     }
@@ -109,39 +101,8 @@ impl Page {
     }
 
     /// The table, if the page shows one with the ship as it is.
-    pub fn shown_table(&self, controls: &Controls) -> Option<&Table> {
-        self.table.as_ref().filter(|_| self.table_when.is_none_or(|when| when(controls)))
-    }
-
-    /// Binds page-local actions to the physical GAIN up/down controls — the
-    /// equivalent of the Python pages keying `MomentaryTextButton`s under
-    /// `GAIN_UP_BUTTON` / `GAIN_DOWN_BUTTON`. These controls are not rendered.
-    pub fn with_gain(mut self, up: ButtonAction, down: ButtonAction) -> Self {
-        self.gain_up = Some(up);
-        self.gain_down = Some(down);
-        self
-    }
-
-    /// Applies a page-local [`ButtonAction`] to this page — the Rust dispatch
-    /// point that replaces Python's per-button `on_joybutton_release_callback`
-    /// closures. Called by `handle_mfd_input` when a `ButtonKind::Action`
-    /// button on this page is released.
-    pub fn apply_action(&mut self, action: &ButtonAction) {
-        match action {
-            ButtonAction::ScrollTable(delta) => {
-                // Page this page's table by `delta` (negative scrolls back),
-                // clamped to its page count. Inert on a page with no table.
-                if let Some(table) = self.table.as_mut() {
-                    table.scroll(*delta);
-                }
-            }
-            ButtonAction::ResetCommodityFilters => {
-                // Not page-local: the commodity filter buttons span four pages,
-                // so `input::handle_mfd_input` intercepts this action and runs
-                // `star_citizen::reset_commodity_filters` against the whole
-                // registry before `apply_action` is ever reached for it.
-            }
-        }
+    pub fn shown_table(&self, controls: &Controls) -> Option<TableId> {
+        self.table.filter(|_| self.table_when.is_none_or(|when| when(controls)))
     }
 
     pub fn insert(&mut self, slot: u8, kind: ButtonKind) -> &mut Self {

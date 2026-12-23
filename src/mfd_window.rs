@@ -11,6 +11,7 @@ use crate::input::Held;
 use crate::pages::{CurrentPage, InitPage, Page};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
+use crate::trade::Trade;
 
 const MFD_WIDTH: u32 = 768;
 const MFD_HEIGHT: u32 = 1024;
@@ -81,6 +82,7 @@ pub fn discover_and_spawn_mfds(
             InitPage(init_page),
             Held::default(),
             Formats::default(),
+            Trade::default(),
         ));
 
         info!("Spawned MFD{index} on monitor {:?}", monitor.name);

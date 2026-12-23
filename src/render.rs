@@ -18,6 +18,7 @@ use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{Controls, Warning};
 use crate::table::Table;
 use crate::telemetry::{Outcome, Ship};
+use crate::trade::{FilterFace, Setting, Trade};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -87,7 +88,7 @@ pub fn setup_mfd_ui(
 
 /// Rebuilds button nodes for any window whose page content changed.
 ///
-/// A rebuild is triggered when the window's `CurrentPage`, `Formats` or
+/// A rebuild is triggered when the window's `CurrentPage`, `Formats`, `Trade` or
 /// `MfdSettings` change, when SWAP comes or goes because an MFD did, or when the shared `PageRegistry` / per-window `InitPage` change —
 /// the latter two cover in-place button-state edits (e.g. toggling a button),
 /// which mutate the page data without changing which page is shown. A press or
@@ -104,6 +105,7 @@ pub fn rebuild_pages(
         Ref<MfdSettings>,
         Ref<Held>,
         Ref<Formats>,
+        Ref<Trade>,
         Option<Ref<InitPage>>,
         Has<BoundJoystick>,
     )>,
@@ -112,10 +114,10 @@ pub fn rebuild_pages(
 ) {
     let registry_changed = registry.is_changed();
     // SWAP shows only while there are two MFDs to swap, on every page that has it.
-    let can_swap = windows.iter().filter(|w| w.6).count() > 1;
+    let can_swap = windows.iter().filter(|w| w.7).count() > 1;
     let can_swap_changed = std::mem::replace(&mut *could_swap, can_swap) != can_swap;
 
-    for (window_entity, current, settings, held, formats, init_page, _) in windows.iter() {
+    for (window_entity, current, settings, held, formats, trade, init_page, _) in windows.iter() {
         let page: Option<&Page> = match *current {
             CurrentPage::Init => init_page.as_deref().map(|p| &p.0),
             CurrentPage::Registered(id) => registry.get(id),
@@ -127,6 +129,7 @@ pub fn rebuild_pages(
             || settings.is_changed()
             || held.is_changed()
             || formats.is_changed()
+            || trade.is_changed()
             || can_swap_changed
             || init_changed
             || ship_changed)
@@ -172,6 +175,7 @@ pub fn rebuild_pages(
                         ButtonKind::Format(key) => formats
                             .face(*key, can_swap)
                             .map(|(label, on)| ButtonVisual::face(label, on, is_held)),
+                        ButtonKind::Filter(key) => trade.face(*key).map(ButtonVisual::filter),
                         _ => button_visual(button, is_held, &ship.0.controls),
                     };
                     if let Some(visual) = visual {
@@ -187,7 +191,7 @@ pub fn rebuild_pages(
                     return;
                 }
                 if let Some(table) = page.shown_table(&ship.0.controls) {
-                    spawn_table(frame, table, &settings, &font);
+                    spawn_table(frame, trade.table(table), &settings, &font);
                 }
                 if let Some(readout) = page.readout {
                     let lines = readout(&ship.0);
@@ -407,10 +411,26 @@ impl ButtonVisual {
             inverse: highlighted,
         }
     }
+
+    /// Outlined for what is included, crossed out for what is excluded.
+    fn filter(face: FilterFace) -> Self {
+        let excluded = face.setting == Setting::Not;
+        Self {
+            label: face.label,
+            label_color: match face.setting {
+                Setting::Named => ColorClass::Secondary,
+                _ => ColorClass::Primary,
+            },
+            outline_color: if excluded { ColorClass::Negative } else { ColorClass::Primary },
+            outlined: excluded || face.setting == Setting::Only,
+            crossed: excluded,
+            inverse: false,
+        }
+    }
 }
 
-/// How to draw `button`, or `None` to leave its slot blank. Format buttons
-/// aren't handled here: they depend on the window.
+/// How to draw `button`, or `None` to leave its slot blank. Format and filter
+/// buttons aren't handled here: they depend on the window.
 fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option<ButtonVisual> {
     /// Most kinds: a label plus an optional outline, both in one colour and
     /// never crossed.
@@ -430,27 +450,15 @@ fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option
             plain(label, color.unwrap_or(primary), false)
         }
         ButtonKind::Toggle { label, selected } => plain(label, primary, *selected),
-        ButtonKind::Cycle { states, current } => {
-            let st = &states[*current];
-            ButtonVisual {
-                label: st.label.clone(),
-                label_color: st.label_color,
-                outline_color: st.outline_color,
-                outlined: st.outline,
-                crossed: st.cross,
-                inverse: false,
-            }
-        }
         ButtonKind::MfdConfig { label } | ButtonKind::Exit { label } => plain(label, primary, false),
         ButtonKind::Momentary { label }
         | ButtonKind::VJoy { label, .. }
-        | ButtonKind::GameAction { label, .. }
-        | ButtonKind::Action { label, .. } => plain(label, primary, held),
+        | ButtonKind::GameAction { label, .. } => plain(label, primary, held),
         ButtonKind::Live(face) => {
             let face = face(controls)?;
             ButtonVisual::face(&face.label, face.highlighted, held)
         }
-        ButtonKind::Format(_) => return None,
+        ButtonKind::Format(_) | ButtonKind::Filter(_) => return None,
     })
 }
 
@@ -853,6 +861,7 @@ mod tests {
                 MfdSettings::default(),
                 Held::default(),
                 Formats::default(),
+                Trade::default(),
             ))
             .id();
         app.world_mut().spawn((MfdUiRoot { window }, Node::default()));
@@ -920,6 +929,7 @@ mod tests {
                 MfdSettings::default(),
                 Held::default(),
                 Formats::default(),
+                Trade::default(),
                 BoundJoystick { gamepad, name: "mfd".into() },
             ))
             .id();
@@ -981,10 +991,11 @@ mod tests {
         use crate::pages::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
         use crate::table::Cell;
+        use crate::trade::TableId;
         let (mut app, window) = game(PG_UTIL_OPS);
         let ore = vec![Cell::new("QUANTANIUM", ColorClass::Primary)];
-        let mut registry = app.world_mut().resource_mut::<PageRegistry>();
-        registry.get_mut(PG_UTIL_OPS).unwrap().table.as_mut().unwrap().update_rows(vec![ore]);
+        let mut trade = app.world_mut().get_mut::<Trade>(window).unwrap();
+        trade.table_mut(TableId::Ore).update_rows(vec![ore]);
         let mut has_ore = |mode| {
             app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
             texts(&mut app, window).contains(&"QUANTANIUM".to_string())

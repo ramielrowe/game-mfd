@@ -13,7 +13,8 @@
 //! - [`ship`]: the live ship state the pages show.
 //! - [`table`]: paginated monospace table widget for data-driven pages.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
-//! - [`uex`]: UEX Corp trade-data API client + background price refresh.
+//! - [`trade`]: the price tables and each MFD's filters for them.
+//! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 use bevy::prelude::*;
 use bevy::ui::UiSystem;
@@ -30,6 +31,7 @@ pub mod settings;
 pub mod ship;
 pub mod table;
 pub mod telemetry;
+pub mod trade;
 pub mod uex;
 pub mod vjoy;
 pub mod winwing;
@@ -56,8 +58,6 @@ impl Plugin for GameMfdPlugin {
                     mfd_window::discover_and_spawn_mfds,
                     render::setup_mfd_ui,
                     pages::tick_pages,
-                    pages::star_citizen::populate_ore_table,
-                    pages::star_citizen::populate_commodity_table,
                     telemetry::update_ship,
                     input::update_prompts,
                     input::log_gamepad_connections,
@@ -67,6 +67,7 @@ impl Plugin for GameMfdPlugin {
                     // and refreshes the fast-path snapshot the HID read
                     // threads consult (todo-11).
                     winwing::update_fast_path_snapshots,
+                    trade::fill_tables,
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
                     render::rebuild_pages,

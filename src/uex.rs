@@ -8,8 +8,7 @@
 //!    and the joined [`TerminalCommodity`];
 //! 2. [`feed`], which keeps the data up to date in the background;
 //! 3. the [`UexData`] resource that the results land in, and
-//!    [`UexData::filter_terminal_commodities`], the filter/group/reduce pipeline
-//!    that the pages query.
+//!    [`UexData::best_prices`], which the tables in [`crate::trade`] are made from.
 //!
 //! It needs an API key in `uexkeys.txt`; without one there is no data and
 //! [`UexStatus::NoKey`] says so.
@@ -260,20 +259,18 @@ fn join(
 // Filter / group / reduce pipeline.
 // ---------------------------------------------------------------------------
 
-/// Which best-price aggregation to apply after filtering. Each variant pairs
-/// the fixed "group by commodity name" grouper with one reducer — the two
-/// `*PriceAgg` classes in `mfd_pages/star_citizen/config.py`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Which terminal is the best one for a commodity.
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AggMode {
     /// Per commodity, keep the terminal with the highest sell price.
+    #[default]
     BestSellPrice,
     /// Per commodity, keep the terminal with the lowest buy price.
     BestBuyPrice,
 }
 
-/// Filter criteria for [`UexData::filter_terminal_commodities`] — the keyword
-/// arguments of the Python `filter_terminal_commodities`. A `None` field means
-/// "don't filter on this"; `Some(true/false)` requires the flag set/clear.
+/// What to look for, for [`UexData::best_prices`]. A `None` field means "don't
+/// filter on this"; `Some(true/false)` requires the flag set/clear.
 ///
 /// `PartialEq` lets the commodity page (todo-10) memo the last-applied filter
 /// and skip rebuilding its table on frames where no filter button changed.
@@ -285,18 +282,16 @@ pub struct CommodityFilter {
     pub refined: Option<bool>,
     pub illegal: Option<bool>,
     pub buyable: Option<bool>,
-    pub sellable: Option<bool>,
-    pub star_system_name: Option<String>,
-    /// Per-planet include/exclude map. If any value is `true` the filter is in
-    /// include mode (only listed-true planets pass); otherwise it is exclude
-    /// mode (listed-false planets are dropped, everything else passes).
-    pub planet_names: Option<HashMap<String, bool>>,
+    pub star_system: Option<&'static str>,
+    /// Planets to include or exclude. If any is included, only those pass;
+    /// otherwise all but the excluded ones do.
+    pub places: HashMap<&'static str, bool>,
     /// Only what is traded in boxes of this many SCU.
     pub container_size: Option<i64>,
     /// Only what ores are refined into.
     pub refined_ore: bool,
-    /// Optional post-filter aggregation; `None` returns every matching row.
-    pub agg: Option<AggMode>,
+    /// Which terminal to pick for each commodity.
+    pub agg: AggMode,
 }
 
 /// `commodity.is_<flag> == (1 if want else 0)` — or pass when `want` is None.
@@ -355,62 +350,45 @@ pub struct UexData {
 }
 
 impl UexData {
-    /// Filters (and optionally aggregates) the joined rows — the port of
-    /// `PriceMonitor.filter_terminal_commodities`. Returns borrows into
-    /// `self`; callers format them into table rows.
-    pub fn filter_terminal_commodities(&self, filter: &CommodityFilter) -> Vec<&TerminalCommodity> {
+    /// The best terminal for each commodity among the rows that `filter` lets
+    /// through, in no particular order.
+    pub fn best_prices(&self, filter: &CommodityFilter) -> Vec<&TerminalCommodity> {
+        // Where to buy is only ever about what can be bought.
+        let buyable = filter.buyable.filter(|_| filter.agg == AggMode::BestSellPrice);
         let matches = |tc: &TerminalCommodity| -> bool {
             commodity_flag_matches(tc.commodity.is_mineral, filter.mineral)
                 && commodity_flag_matches(tc.commodity.is_harvestable, filter.harvestable)
                 && commodity_flag_matches(tc.commodity.is_raw, filter.raw)
                 && commodity_flag_matches(tc.commodity.is_refined, filter.refined)
                 && commodity_flag_matches(tc.commodity.is_illegal, filter.illegal)
-                && commodity_flag_matches(tc.commodity.is_buyable, filter.buyable)
-                && commodity_flag_matches(tc.commodity.is_sellable, filter.sellable)
+                && commodity_flag_matches(tc.commodity.is_buyable, buyable)
                 && terminal_str_matches(
                     tc.terminal.as_ref().map(|t| t.star_system_name.as_str()),
-                    filter.star_system_name.as_deref(),
+                    filter.star_system,
                 )
                 && filter.container_size.is_none_or(|scu| tc.trades_boxes_of(scu))
                 && (!filter.refined_ore || tc.commodity.is_refined_ore)
-                && self.planet_matches(tc, filter.planet_names.as_ref())
+                && in_places(tc, &filter.places)
         };
 
-        let filtered: Vec<&TerminalCommodity> =
-            self.terminal_commodities.iter().filter(|tc| matches(tc)).collect();
-
-        match filter.agg {
-            None => filtered,
-            Some(agg) => {
-                // Group by commodity name, then reduce each group to its best
-                // row, dropping groups with no tradeable row.
-                let mut groups: HashMap<&str, Vec<&TerminalCommodity>> = HashMap::new();
-                for tc in filtered {
-                    groups.entry(tc.commodity.name.as_str()).or_default().push(tc);
-                }
-                groups
-                    .values()
-                    .filter_map(|group| agg.reduce(group))
-                    .collect()
-            }
+        let mut groups: HashMap<&str, Vec<&TerminalCommodity>> = HashMap::new();
+        for tc in self.terminal_commodities.iter().filter(|tc| matches(tc)) {
+            groups.entry(tc.commodity.name.as_str()).or_default().push(tc);
         }
+        // Drops commodities that nobody trades right now.
+        groups.values().filter_map(|group| filter.agg.reduce(group)).collect()
     }
+}
 
-    /// Include mode if any planet is set to include, else exclude mode. Levski's
-    /// Delamar isn't a planet to UEX but an orbit, so that counts as well.
-    fn planet_matches(
-        &self,
-        tc: &TerminalCommodity,
-        planet_names: Option<&HashMap<String, bool>>,
-    ) -> bool {
-        let Some(planet_names) = planet_names else { return true };
-        let places = tc.terminal.iter().flat_map(|t| [&t.planet_name, &t.orbit_name]).flatten();
-        let mut set = places.filter_map(|place| planet_names.get(place)).copied();
-        if planet_names.values().any(|&include| include) {
-            set.any(|include| include)
-        } else {
-            set.all(|include| include)
-        }
+/// Whether `places` lets the terminal's planet through. Levski's Delamar isn't a
+/// planet to UEX but an orbit, so that counts as well.
+fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bool {
+    let at = tc.terminal.iter().flat_map(|t| [&t.planet_name, &t.orbit_name]).flatten();
+    let mut set = at.filter_map(|place| places.get(place.as_str())).copied();
+    if places.values().any(|&include| include) {
+        set.any(|include| include)
+    } else {
+        set.all(|include| include)
     }
 }
 
@@ -489,8 +467,8 @@ mod tests {
 
     fn best(rows: Vec<TerminalCommodity>, agg: AggMode) -> Option<String> {
         let data = UexData { terminal_commodities: rows, ..Default::default() };
-        let filter = CommodityFilter { agg: Some(agg), ..Default::default() };
-        data.filter_terminal_commodities(&filter).first().map(|tc| tc.prices.terminal_name.clone())
+        let filter = CommodityFilter { agg, ..Default::default() };
+        data.best_prices(&filter).first().map(|tc| tc.prices.terminal_name.clone())
     }
 
     #[test]
@@ -531,6 +509,25 @@ mod tests {
             buy.rotate_left(1);
             sell.rotate_left(1);
         }
+    }
+
+    #[test]
+    fn places_are_planets_or_orbits_and_included_ones_rule() {
+        let at = |planet: Option<&str>, orbit: &str| {
+            let (planet_name, orbit_name) = (planet.map(Into::into), Some(orbit.into()));
+            let terminal = Some(Terminal { planet_name, orbit_name, ..Default::default() });
+            TerminalCommodity { terminal, ..row("x", (0, 0), (0, 0)) }
+        };
+        let (hurston, delamar) = (at(Some("Hurston"), "Hurston"), at(None, "Delamar"));
+        let through = |places: &[(&'static str, bool)]| {
+            let places = places.iter().copied().collect();
+            [&hurston, &delamar].map(|tc| in_places(tc, &places))
+        };
+        assert_eq!(through(&[]), [true, true]);
+        assert_eq!(through(&[("Delamar", true)]), [false, true]);
+        assert_eq!(through(&[("Delamar", false)]), [true, false]);
+        assert_eq!(through(&[("Hurston", false), ("Delamar", true)]), [false, true]);
+        assert_eq!(through(&[("Hurston", false), ("Bloom", true)]), [false, false]);
     }
 
     #[test]
