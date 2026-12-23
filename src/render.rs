@@ -4,7 +4,9 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
+use bevy::asset::RenderAssetUsages;
 use bevy::render::camera::RenderTarget;
+use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::WindowRef;
 
 use crate::buttons::ButtonKind;
@@ -33,13 +35,47 @@ pub struct MfdWindow {
 /// `TextFont` has no weight selector, so the bold buttons of the Python UI
 /// render at regular weight here — bundling a static `CascadiaMono-Bold.ttf`
 /// and a second handle is the way to restore bold if it's wanted.
-#[derive(Resource, Debug, Clone)]
-pub struct MfdFont(pub Handle<Font>);
+#[derive(Resource, Debug, Clone, Default)]
+pub struct MfdFont {
+    pub text: Handle<Font>,
+    /// A solid triangle pointing up, in white. It stands in for `▲` and, upside
+    /// down, for `▼` on a button, which the font draws too small to stand out.
+    pub triangle: Handle<Image>,
+}
 
-/// Startup system: kicks off loading the MFD font into a `Handle<Font>`.
+/// The size of the triangle in pixels: equilateral, about as tall as a capital.
+const TRIANGLE: UVec2 = UVec2::new(24, 21);
+
+/// Draws the triangle at the size it is shown, with smooth edges.
+fn triangle_image() -> Image {
+    /// Samples per pixel in each direction.
+    const SAMPLES: u32 = 8;
+    let (width, height) = (TRIANGLE.x as f32, TRIANGLE.y as f32);
+    let inside = |x: f32, y: f32| (x - width / 2.0).abs() <= y / height * width / 2.0;
+    let mut pixels = Vec::new();
+    for y in 0..TRIANGLE.y {
+        for x in 0..TRIANGLE.x {
+            let at = |pixel: u32, i: u32| pixel as f32 + (i as f32 + 0.5) / SAMPLES as f32;
+            let hits = (0..SAMPLES * SAMPLES)
+                .filter(|i| inside(at(x, i % SAMPLES), at(y, i / SAMPLES)))
+                .count() as u32;
+            pixels.extend([255, 255, 255, (hits * 255 / (SAMPLES * SAMPLES)) as u8]);
+        }
+    }
+    let size = Extent3d { width: TRIANGLE.x, height: TRIANGLE.y, depth_or_array_layers: 1 };
+    let format = TextureFormat::Rgba8UnormSrgb;
+    Image::new(size, TextureDimension::D2, pixels, format, RenderAssetUsages::RENDER_WORLD)
+}
+
+/// Startup system: kicks off loading the MFD font and draws the triangle.
 /// Runs in `Startup`, so `MfdFont` exists before the first `rebuild_pages`.
-pub fn load_mfd_font(mut commands: Commands, assets: Res<AssetServer>) {
-    commands.insert_resource(MfdFont(assets.load("fonts/CascadiaMono.ttf")));
+pub fn load_mfd_font(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut images: ResMut<Assets<Image>>,
+) {
+    let text = assets.load("fonts/CascadiaMono.ttf");
+    commands.insert_resource(MfdFont { text, triangle: images.add(triangle_image()) });
 }
 
 /// UI root node for an MFD window — children are the bezel buttons for the
@@ -238,7 +274,7 @@ const LABEL_LINE_HEIGHT: f32 = MFD_FONT_SIZE * 1.2;
 fn mfd_text(text: impl Into<String>, color: Color, font: &MfdFont) -> impl Bundle {
     (
         Text::new(text),
-        TextFont { font: font.0.clone(), font_size: MFD_FONT_SIZE, ..default() },
+        TextFont { font: font.text.clone(), font_size: MFD_FONT_SIZE, ..default() },
         TextColor(color),
     )
 }
@@ -280,6 +316,30 @@ fn spawn_button(
     };
     let border = BorderColor(if v.outlined { outline_color } else { Color::NONE });
     let background = BackgroundColor(background);
+    let triangle = match v.label.as_str() {
+        "▲" => Some(false),
+        "▼" => Some(true),
+        _ => None,
+    };
+    let symbol = triangle.map(|flip_y| {
+        let gap = Val::Px((LABEL_LINE_HEIGHT - TRIANGLE.y as f32) / 2.0);
+        (
+            Name::new(v.label.clone()),
+            ImageNode {
+                image: font.triangle.clone(),
+                color: label_color,
+                flip_y,
+                ..default()
+            },
+            Node {
+                width: Val::Px(TRIANGLE.x as f32),
+                height: Val::Px(TRIANGLE.y as f32),
+                // As tall as a line of text, so that the button is too.
+                margin: UiRect::vertical(gap),
+                ..default()
+            },
+        )
+    });
     let text = (
         mfd_text(v.label, label_color, font),
         // Second lines line up with the edge the label sits on.
@@ -290,13 +350,20 @@ fn spawn_button(
         }),
     );
 
+    let contents = |button: &mut ChildSpawnerCommands| {
+        match symbol {
+            Some(symbol) => button.spawn(symbol),
+            None => button.spawn(text),
+        };
+    };
+
     let needs_wrapper = matches!(pos.anchor.horizontal, Horizontal::Center)
         || matches!(pos.anchor.vertical, Vertical::Center);
 
     if needs_wrapper {
         let wrapper = centering_wrapper(pos);
         parent.spawn(wrapper).with_children(|w| {
-            w.spawn((base_node, border, background, BezelSlot(slot))).with_child(text);
+            w.spawn((base_node, border, background, BezelSlot(slot))).with_children(contents);
         });
     } else {
         // Single auto-sized node anchored by corner.
@@ -312,7 +379,7 @@ fn spawn_button(
             Vertical::Bottom => node.bottom = Val::Px(UI_AREA - pos.y),
             Vertical::Center => unreachable!(),
         }
-        parent.spawn((node, border, background, BezelSlot(slot))).with_child(text);
+        parent.spawn((node, border, background, BezelSlot(slot))).with_children(contents);
     }
 }
 
@@ -720,8 +787,12 @@ mod tests {
             .collect();
         assert!(buttons.len() <= 1, "slot {slot} is drawn {} times", buttons.len());
         let (text, children, inverse) = buttons.into_iter().next()?;
-        let text = text.or_else(|| children?.iter().find_map(|c| world.get::<Text>(*c).cloned()));
-        Some((text?.0, inverse))
+        let label = |entity: &Entity| {
+            let text = world.get::<Text>(*entity).map(|text| text.0.clone());
+            text.or_else(|| world.get::<Name>(*entity).map(|name| name.to_string()))
+        };
+        let label = text.map(|text| text.0).or_else(|| children?.iter().find_map(label));
+        Some((label?, inverse))
     }
 
     #[test]
@@ -738,7 +809,7 @@ mod tests {
         registry.register(PAGE, Page::new().with(3, live).with(7, live_format(1)));
         let mut app = App::new();
         app.insert_resource(registry)
-            .insert_resource(MfdFont(Handle::default()))
+            .insert_resource(MfdFont::default())
             .init_resource::<Ship>()
             .add_systems(Update, rebuild_pages);
         let window = app
@@ -790,7 +861,7 @@ mod tests {
         crate::pages::builtin::register_all(&mut registry);
         let mut app = App::new();
         app.insert_resource(registry)
-            .insert_resource(MfdFont(Handle::default()))
+            .insert_resource(MfdFont::default())
             .init_resource::<Ship>()
             .init_resource::<crate::uex::UexData>()
             .init_resource::<Time<Real>>()
@@ -1044,6 +1115,17 @@ mod tests {
         };
         assert_eq!(has_ore(SeatMode::Mining), [true; 3]);
         assert_eq!(has_ore(SeatMode::Salvage), [false; 3]);
+    }
+
+    #[test]
+    fn the_triangle_is_solid_and_points_up() {
+        let image = triangle_image();
+        let alpha = |x, y| image.get_color_at(x, y).unwrap().alpha();
+        let (right, bottom) = (TRIANGLE.x - 1, TRIANGLE.y - 1);
+        let middle = TRIANGLE.x / 2;
+        assert_eq!([alpha(0, 0), alpha(right, 0), alpha(0, bottom / 2)], [0.0; 3]);
+        assert!((1..=right).all(|x| alpha(x, bottom) > 0.5));
+        assert!((4..=bottom).all(|y| alpha(middle, y) == 1.0));
     }
 
     #[test]
