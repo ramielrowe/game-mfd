@@ -19,7 +19,7 @@ pub enum Line {
     Warnings(Vec<(&'static str, Warning)>),
     /// Round gauges next to each other.
     Gauges(Vec<Gauge>),
-    /// A compass with north at the top and an arrow for the heading, in degrees.
+    /// A compass that turns so that the heading, in degrees, is at the top.
     /// A name and a value go in each corner: the upper two, then the lower two.
     Compass { heading: u16, corners: [Option<(&'static str, String)>; 4] },
     /// Half a line of space.

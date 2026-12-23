@@ -230,7 +230,7 @@ The two fuel gauges also have colored marks, in place of the one at 25. When you
 
 **The compass in the middle**
 
-North is always at the top. The arrow turns to show your heading. The number above the compass is the same heading, from 0 to 359 degrees. East is 90, south is 180, and west is 270.
+The compass turns as your ship turns. The small triangle at the top does not move. It points at the way you are heading. The number in the middle is the same heading, from 0 to 359 degrees. North is 0, east is 90, south is 180, and west is 270.
 
 We do not know what the game uses as north when you are far from a planet.
 

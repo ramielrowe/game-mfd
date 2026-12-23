@@ -132,7 +132,7 @@ The number on each gauge is a percentage. The needle points straight up when the
 
 The fuel gauges turn yellow at 30 and red at 15. The word **LOW** shows next to the name. You only see this on the **NAV** page, so check your fuel now and then.
 
-Below the gauges is a compass. North is always at the top. The arrow shows which way you are heading. The number above the compass is your heading in degrees.
+Below the gauges is a compass. It turns as your ship turns. The small triangle at the top points at the way you are heading. The number in the middle is your heading in degrees.
 
 **SPD** is your speed. It is next to the compass.
 
