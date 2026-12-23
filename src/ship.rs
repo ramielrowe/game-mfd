@@ -177,10 +177,6 @@ impl Warning {
     pub fn is_lit(self) -> bool {
         !matches!(self, Self::Nominal | Self::Off)
     }
-
-    pub fn is_major(self) -> bool {
-        matches!(self, Self::Major | Self::MajorFlashing)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -323,10 +319,10 @@ impl Readouts {
     /// crash ahead, a missile that is locking on or coming, being fired at, and
     /// the loss of the shields. In the order of [`ALERTS`].
     pub fn alerts(&self) -> Vec<(&'static str, Warning)> {
-        // One generator less can wait.
-        let urgent = |name, warning: Warning| match name {
-            SHIELDS => warning.is_major(),
-            _ => warning.is_lit(),
+        // One generator less can wait. A misfire can't: the game then shows that
+        // light even when all the shields are down.
+        let urgent = |name, warning: Warning| {
+            warning.is_lit() && (name, warning) != (SHIELDS, Warning::Minor)
         };
         let light = |name| self.warnings.iter().copied().find(|(light, _)| *light == name);
         ALERTS.into_iter().filter_map(light).filter(|(name, w)| urgent(*name, *w)).collect()
@@ -831,13 +827,11 @@ mod tests {
             for warning in [Warning::Nominal, Warning::Off] {
                 assert_eq!(alerts(&[(name, warning)]), []);
             }
-            for warning in [major, major_flashing] {
+            for warning in [minor_flashing, major, major_flashing] {
                 assert_eq!(alerts(&[(name, warning)]), [(name, warning)]);
             }
-            for warning in [minor, minor_flashing] {
-                let shown = !alerts(&[(name, warning)]).is_empty();
-                assert_eq!(shown, name != SHIELDS, "{name}");
-            }
+            let shown = !alerts(&[(name, minor)]).is_empty();
+            assert_eq!(shown, name != SHIELDS, "{name}");
         }
         // Always in the same order, whatever that of the panel.
         assert_eq!(

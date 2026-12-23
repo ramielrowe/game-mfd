@@ -176,7 +176,7 @@ Four warnings can light up on any of the Star Citizen pages. They show just abov
 - **PROX** means that you are about to crash into something. Yellow means that you have about four seconds. Red means that you have about two.
 - **MISL** is about missiles. Yellow means that a missile is trying to lock on to you. Red means that it has locked on. Flashing red means that it is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red. It can light up even if the shots miss.
-- **SHLD** means that all your shields are down. It flashes red when a shield generator is too hot.
+- **SHLD** is about your shields. Red means that they are all down. Flashing red means that a shield generator is too hot. Flashing yellow means that one is misfiring.
 
 ## Managing power
 

@@ -165,7 +165,7 @@ Four warnings can show just above the bottom row. They work on every page after 
 - **PROX** is yellow when you are about four seconds from a crash. It is red when you have about two seconds.
 - **MISL** is yellow while a missile tries to lock on to you. It is red once the missile has locked on. It flashes red when the missile is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red, and it can light up even if the shots miss.
-- **SHLD** is red when all your shields are down. It flashes red when a shield generator is too hot.
+- **SHLD** is red when all your shields are down. It flashes red when a shield generator is too hot. It flashes yellow when a generator is misfiring.
 
 Here is how they work.
 
@@ -174,7 +174,9 @@ Here is how they work.
 - A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
 - On the price pages, they cover the line with the age and the page number.
 
-**SHLD** does not show here when it is yellow. You can still see that on the [power page](#the-warning-lights). A misfire can keep the light yellow even when your shields are down. The **HULL** page always shows how strong your shields are.
+**SHLD** does not show here when it is a steady yellow. That means that one generator has stopped working, and you can see it on the [power page](#the-warning-lights).
+
+Take flashing yellow seriously. The game shows it when a generator misfires, even if all your shields are down. Open the **HULL** page to see how strong your shields are.
 
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
 
