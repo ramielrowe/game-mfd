@@ -171,10 +171,12 @@ You may want these buttons first.
 
 ### Warnings
 
-Two warnings can light up on any of the Star Citizen pages. They show just above the bottom row.
+Four warnings can light up on any of the Star Citizen pages. They show just above the bottom row.
 
+- **PROX** means that you are about to crash into something. Yellow means that you have about four seconds. Red means that you have about two.
 - **MISL** is about missiles. Yellow means that a missile is trying to lock on to you. Red means that it has locked on. Flashing red means that it is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red. It can light up even if the shots miss.
+- **SHLD** means that all your shields are down. It flashes red when a shield generator is too hot.
 
 ## Managing power
 
@@ -225,8 +227,7 @@ Some lights can flash. Flashing yellow often means that a part is misfiring. Fla
 Four of the lights are not about broken parts.
 
 - **RADR** lights up when someone targets you. Yellow means that they are not hostile. Red means that they are.
-- **PROX** lights up when you are about to crash into something. Yellow means that you have about four seconds. Red means that you have about two.
-- **MISL** and **HIT** are the same warnings that you see on the other pages.
+- **PROX**, **MISL**, and **HIT** are the same warnings that you see on the other pages.
 
 The [advanced guide](advanced-guide.md#the-warning-lights) explains all ten lights.
 

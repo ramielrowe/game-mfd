@@ -177,6 +177,10 @@ impl Warning {
     pub fn is_lit(self) -> bool {
         !matches!(self, Self::Nominal | Self::Off)
     }
+
+    pub fn is_major(self) -> bool {
+        matches!(self, Self::Major | Self::MajorFlashing)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -316,14 +320,16 @@ impl Readouts {
     }
 
     /// The warnings that need an answer at once, whatever page is showing: a
-    /// missile that is locking on or coming, and being fired at.
+    /// crash ahead, a missile that is locking on or coming, being fired at, and
+    /// the loss of the shields. In the order of [`ALERTS`].
     pub fn alerts(&self) -> Vec<(&'static str, Warning)> {
-        let urgent = |name: &str, warning: Warning| matches!(name, MISSILE | HIT) && warning.is_lit();
-        let mut alerts: Vec<_> =
-            self.warnings.iter().copied().filter(|(name, warning)| urgent(name, *warning)).collect();
-        // The missile, last on the panel, goes first.
-        alerts.sort_by_key(|(name, _)| *name != MISSILE);
-        alerts
+        // One generator less can wait.
+        let urgent = |name, warning: Warning| match name {
+            SHIELDS => warning.is_major(),
+            _ => warning.is_lit(),
+        };
+        let light = |name| self.warnings.iter().copied().find(|(light, _)| *light == name);
+        ALERTS.into_iter().filter_map(light).filter(|(name, w)| urgent(*name, *w)).collect()
     }
 }
 
@@ -350,6 +356,11 @@ impl ShipState {
 const WARNING_COUNT: usize = 10;
 const HIT: &str = "HIT";
 const MISSILE: &str = "MISL";
+const PROXIMITY: &str = "PROX";
+const SHIELDS: &str = "SHLD";
+
+/// The lights that can show on every page, in the order of their places there.
+pub const ALERTS: [&str; 4] = [PROXIMITY, MISSILE, HIT, SHIELDS];
 
 fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
     let ShipState { controls, readouts } = state;
@@ -446,11 +457,11 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
             ("PWR", panel.pwr()),
             ("THR", panel.thr()),
             ("WPN", panel.wpn()),
-            ("SHLD", panel.shld()),
+            (SHIELDS, panel.shld()),
             ("COOL", panel.cool()),
             ("QDRV", panel.qdrv()),
             ("RADR", panel.radr()),
-            ("PROX", panel.prox()),
+            (PROXIMITY, panel.prox()),
             (HIT, panel.hit()),
             (MISSILE, panel.misl()),
         ];
@@ -765,7 +776,7 @@ mod tests {
 
     /// Each light of the panel comes from its own field.
     #[test]
-    fn missile_and_hit_are_read_from_their_own_lights() {
+    fn alerts_are_read_from_their_own_lights() {
         use sc_telemetry_proto::v1::VehicleAnnunciator;
         let alerts = |lights| {
             vehicle(VehicleState { annunciators: Some(lights), ..Default::default() })
@@ -777,7 +788,12 @@ mod tests {
         let flashing = Warning::MajorFlashing;
         assert_eq!(alerts(VehicleAnnunciator { misl: lit, ..none }), [(MISSILE, flashing)]);
         assert_eq!(alerts(VehicleAnnunciator { hit: lit, ..none }), [(HIT, flashing)]);
-        assert_eq!(alerts(VehicleAnnunciator { prox: lit, shld: lit, ..none }), []);
+        assert_eq!(alerts(VehicleAnnunciator { prox: lit, ..none }), [(PROXIMITY, flashing)]);
+        assert_eq!(alerts(VehicleAnnunciator { shld: lit, ..none }), [(SHIELDS, flashing)]);
+        let others = VehicleAnnunciator {
+            pwr: lit, thr: lit, wpn: lit, cool: lit, qdrv: lit, radr: lit, ..none
+        };
+        assert_eq!(alerts(others), []);
     }
 
     /// A missile that is locking on, has a lock, and is on its way.
@@ -804,15 +820,29 @@ mod tests {
     }
 
     #[test]
-    fn only_lit_missile_and_hit_warnings_are_alerts() {
+    fn a_light_is_an_alert_only_when_it_is_urgent() {
         let alerts = |warnings: &[(&'static str, Warning)]| {
             Readouts { warnings: warnings.to_vec(), ..Default::default() }.alerts()
         };
         assert_eq!(alerts(&[]), []);
-        assert_eq!(alerts(&[("SHLD", Warning::Major), (HIT, Warning::Nominal), (MISSILE, Warning::Off)]), []);
+        let (minor, major) = (Warning::Minor, Warning::Major);
+        let (minor_flashing, major_flashing) = (Warning::MinorFlashing, Warning::MajorFlashing);
+        for name in ALERTS {
+            for warning in [Warning::Nominal, Warning::Off] {
+                assert_eq!(alerts(&[(name, warning)]), []);
+            }
+            for warning in [major, major_flashing] {
+                assert_eq!(alerts(&[(name, warning)]), [(name, warning)]);
+            }
+            for warning in [minor, minor_flashing] {
+                let shown = !alerts(&[(name, warning)]).is_empty();
+                assert_eq!(shown, name != SHIELDS, "{name}");
+            }
+        }
+        // Always in the same order, whatever that of the panel.
         assert_eq!(
-            alerts(&[(HIT, Warning::MajorFlashing), (MISSILE, Warning::Minor)]),
-            [(MISSILE, Warning::Minor), (HIT, Warning::MajorFlashing)]
+            alerts(&[(SHIELDS, major), (PROXIMITY, minor), ("RADR", major), (HIT, major), (MISSILE, minor)]),
+            [(PROXIMITY, minor), (MISSILE, minor), (HIT, major), (SHIELDS, major)]
         );
     }
 

@@ -56,7 +56,7 @@ When you press **STAR CITIZEN** again later, you go back to the page you had ope
 
 ### The system page
 
-- **BLK** makes the screen black, apart from a thin frame. It has no buttons of its own. The **MISL** and **HIT** warnings still show here.
+- **BLK** makes the screen black, apart from a thin frame. It has no buttons of its own. The [warnings](#warnings) still show here.
 - **TEST** opens a test page. Every button around the screen should react here. The left side and the bottom switch on and off. The right side and the top show a thin box while you hold them.
 - **ROOT** goes back to the first page.
 
@@ -160,14 +160,21 @@ The warning colors are different in the other sets. A serious warning has a fill
 
 ## Warnings
 
-**MISL** and **HIT** show just above the bottom row. They work on every page after the start screen.
+Four warnings can show just above the bottom row. They work on every page after the start screen. Each one has its own place, so it never moves.
 
+- **PROX** is yellow when you are about four seconds from a crash. It is red when you have about two seconds.
 - **MISL** is yellow while a missile tries to lock on to you. It is red once the missile has locked on. It flashes red when the missile is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red, and it can light up even if the shots miss.
+- **SHLD** is red when all your shields are down. It flashes red when a shield generator is too hot.
+
+Here is how they work.
+
 - They appear as soon as the game reports them.
 - **HIT** stays lit for at least one second, so that you do not miss it.
 - A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
 - On the price pages, they cover the line with the age and the page number.
+
+**SHLD** does not show here when it is yellow. You can still see that on the [power page](#the-warning-lights). A misfire can keep the light yellow even when your shields are down. The **HULL** page always shows how strong your shields are.
 
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
 

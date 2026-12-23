@@ -17,7 +17,7 @@ use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, V
 use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::readout::{Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
-use crate::ship::{Controls, Warning};
+use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
 use crate::table::{Row, Sheet};
 use crate::trade::{Shown, Trade, TradeFace, TradeKey};
@@ -633,7 +633,7 @@ fn spawn_lines(
                     parent.spawn(Node { margin: UiRect::vertical(Val::Px(4.0)), ..node }).with_children(
                         |r| {
                             for (name, warning) in pair {
-                                spawn_warning(r, name, *warning, settings, font);
+                                spawn_warning(r, name, *warning, LIGHT_WIDTH, settings, font);
                             }
                         },
                     );
@@ -642,6 +642,9 @@ fn spawn_lines(
         }
     }
 }
+
+/// Width of a warning light on the panel, with room for OFF after its name.
+const LIGHT_WIDTH: f32 = 130.0;
 
 /// How long a flashing light is lit, and then unlit: two flashes a second. More
 /// than three can be harmful to people with photosensitive epilepsy.
@@ -689,6 +692,7 @@ fn spawn_warning(
     parent: &mut ChildSpawnerCommands,
     name: &str,
     warning: Warning,
+    width: f32,
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
@@ -710,7 +714,7 @@ fn spawn_warning(
     let text = if warning == Warning::Off { format!("{name} OFF") } else { name.to_string() };
     let mut light = parent.spawn((
         Node {
-            width: Val::Px(130.0),
+            width: Val::Px(width),
             height: Val::Px(MFD_ROW_HEIGHT + 2.0),
             border: UiRect::all(Val::Px(1.0)),
             justify_content: JustifyContent::Center,
@@ -730,8 +734,13 @@ fn spawn_warning(
 /// Top of the alerts, right above the format row. While there are any they take
 /// the place of a sheet's last line, which tells its age and page.
 const ALERTS_TOP: f32 = 640.0;
+/// Width of one, and the space between two. Together they end before the last
+/// button of the bottom row, whose label can have a second line at their height.
+const ALERT_WIDTH: f32 = 90.0;
+const ALERTS_GAP: f32 = 10.0;
 
-/// The warnings shown on every page, in the same place on each.
+/// The warnings shown on every page, each in a place of its own, so that none
+/// moves when another comes or goes.
 fn spawn_alerts(
     parent: &mut ChildSpawnerCommands,
     alerts: &[(&'static str, Warning)],
@@ -744,12 +753,17 @@ fn spawn_alerts(
             top: Val::Px(ALERTS_TOP),
             width: Val::Percent(100.0),
             justify_content: JustifyContent::Center,
-            column_gap: Val::Px(10.0),
+            column_gap: Val::Px(ALERTS_GAP),
             ..default()
         })
         .with_children(|row| {
-            for (name, warning) in alerts {
-                spawn_warning(row, name, *warning, settings, font);
+            for place in ALERTS {
+                match alerts.iter().find(|(name, _)| *name == place) {
+                    Some((name, warning)) => spawn_warning(row, name, *warning, ALERT_WIDTH, settings, font),
+                    None => {
+                        row.spawn(Node { width: Val::Px(ALERT_WIDTH), ..default() });
+                    }
+                }
             }
         });
 }
@@ -1023,6 +1037,11 @@ mod tests {
         let format_row = slot_position(5).y - LABEL_LINE_HEIGHT - 10.0;
         assert!(ALERTS_TOP >= centre_bottom, "{centre_bottom}");
         assert!(ALERTS_TOP + MFD_ROW_HEIGHT + 2.0 <= format_row, "{format_row}");
+        let places = ALERTS.len() as f32;
+        let right = (UI_AREA + places * ALERT_WIDTH + (places - 1.0) * ALERTS_GAP) / 2.0;
+        // ALL HEADS, with the padding and the border of a button.
+        let last_button = slot_position(9).x - 5.0 * MFD_CHAR_WIDTH / 2.0 - 8.0;
+        assert!(right <= last_button, "{right} {last_button}");
 
         let (mut app, _) = game(PG_NAV_OPS);
         let mut fill = |warning| {
@@ -1122,6 +1141,29 @@ mod tests {
             assert!(!warned(Warning::Nominal), "{page:?}");
             assert!(warned(Warning::Major), "{page:?}");
             assert!(!warned(Warning::Nominal), "{page:?}");
+        }
+    }
+
+    /// A light that comes on next to another doesn't push it aside.
+    #[test]
+    fn every_alert_keeps_its_place() {
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        let (mut app, _) = game(PG_NAV_OPS);
+        let mut place = |name: &str, lit: &[&'static str]| {
+            app.world_mut().resource_mut::<Ship>().0.readouts.warnings =
+                lit.iter().map(|name| (*name, Warning::Major)).collect();
+            app.update();
+            let world = app.world_mut();
+            let mut texts = world.query::<(&Text, &ChildOf)>();
+            let light = texts.iter(world).find(|(text, _)| text.0 == name).unwrap().1.parent();
+            let row = world.get::<ChildOf>(light).unwrap().parent();
+            let places = world.get::<Children>(row).unwrap();
+            assert_eq!(places.len(), ALERTS.len());
+            places.iter().position(|child| child == light)
+        };
+        for (i, name) in ALERTS.into_iter().enumerate() {
+            assert_eq!(place(name, &[name]), Some(i));
+            assert_eq!(place(name, &ALERTS), Some(i));
         }
     }
 
