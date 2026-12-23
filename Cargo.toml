@@ -3,7 +3,7 @@ name = "game-mfd"
 version = "0.1.0"
 edition = "2024"
 description = "Software-defined controller for WinWing MFDs (Star Citizen et al.)"
-license = "MIT OR Apache-2.0"
+license = "MIT"
 publish = false
 
 [dependencies]
