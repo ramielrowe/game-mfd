@@ -308,8 +308,8 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
             | QuantumPhase::Ready,
         ) = ship.controls.quantum {
             lines.push(Line::Gauges(vec![
-                Gauge::new("SPOOL", quantum.spool),
-                Gauge::new("CAL", quantum.calibration),
+                Gauge::filling("SPOOL", quantum.spool),
+                Gauge::filling("CAL", quantum.calibration),
             ]));
         }
     }
@@ -996,7 +996,7 @@ mod tests {
                 gauges(&[Gauge::fuel("H2", 80)]),
                 compass([Some(("SPD", "210 M/S")), None, None, None]),
                 vec![Line::text("TO HURSTON"), Line::pair("ETA", "2:05")],
-                gauges(&[Gauge::new("SPOOL", 100), Gauge::new("CAL", 40)]),
+                gauges(&[Gauge::filling("SPOOL", 100), Gauge::filling("CAL", 40)]),
                 vec![Line::Fill],
             ]
             .concat()

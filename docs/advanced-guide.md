@@ -243,7 +243,7 @@ More figures sit around the compass. Each one has its own corner.
 
 This part changes as you go.
 
-- **SPOOL** and **CAL** are two more gauges. They show while the drive gets ready, and they stay full until you go. **SPOOL** is how warm the drive is. **CAL** is how close it is to a fix on the target.
+- **SPOOL** and **CAL** are two more gauges. They show while the drive gets ready, and they stay full until you go. Each one is yellow until it reaches 100. Then it turns white. **SPOOL** is how warm the drive is. **CAL** is how close it is to a fix on the target.
 - **TO** is where you are going. It shows once your ship starts to line up.
 - **ETA** is how much time is left. It only shows while you are traveling.
 - **DIST** is how far you still have to go. It only shows while you are traveling. **GM** is one million kilometers. **MM** is one thousand kilometers.

@@ -146,7 +146,7 @@ Quantum travel takes you across long distances.
 2. Press **MSTR**, the master mode button, until it says **NAV**. This puts your ship in navigation mode.
 3. Press **QT**. The label is highlighted when quantum mode is on.
 4. Point your ship at the place you picked.
-5. Watch the **QD** label. QD is your quantum drive. Wait until it says **RDY**. Two more gauges, **SPOOL** and **CAL**, fill up while you wait.
+5. Watch the **QD** label. QD is your quantum drive. Wait until it says **RDY**. Two more gauges, **SPOOL** and **CAL**, fill up while you wait. Each one is yellow until it is full.
 6. Press **QD** once.
 
 Your ship lines up, and then it goes. The page shows where you are going. Once you are on your way, it also shows how much time is left.

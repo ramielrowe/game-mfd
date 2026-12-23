@@ -42,7 +42,7 @@ pub struct Gauge {
     pub says_low: bool,
 }
 
-/// Whether what a gauge measures is running out.
+/// Whether what a gauge measures is running out, or not there yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Fine,
@@ -75,6 +75,12 @@ impl Gauge {
 
     pub fn shield(name: &'static str, percent: u8) -> Self {
         Self { says_low: false, ..Self::limited(name, percent, &SHIELD_LIMITS) }
+    }
+
+    /// One that fills up while something gets ready, and isn't fine until it's full.
+    pub fn filling(name: &'static str, percent: u8) -> Self {
+        let level = if percent < 100 { Level::Low } else { Level::Fine };
+        Self { level, says_low: false, ..Self::new(name, percent) }
     }
 
     fn limited(name: &'static str, percent: u8, limits: &'static [(u8, Level)]) -> Self {
@@ -177,6 +183,13 @@ mod tests {
         assert_eq!([100, 51].map(level), [Level::Fine; 2]);
         assert_eq!([50, 26].map(level), [Level::Low; 2]);
         assert_eq!([25, 0].map(level), [Level::Critical; 2]);
+    }
+
+    #[test]
+    fn a_filling_gauge_is_fine_only_when_it_is_full() {
+        let level = |percent| Gauge::filling("SPOOL", percent).level;
+        assert_eq!([0, 99].map(level), [Level::Low; 2]);
+        assert_eq!(level(100), Level::Fine);
     }
 
     #[test]

@@ -127,7 +127,7 @@ A few buttons work the same way everywhere.
 
 - A **highlighted** label means that something is on.
 - A **second line** shows the current setting. For example, **GEAR** with **UP** below it means the landing gear is up.
-- **Yellow** is a small warning. A gauge turns yellow when it gets low. On the price pages, it means that supply or demand is low.
+- **Yellow** is a small warning. A gauge turns yellow when it gets low. The two quantum drive gauges are yellow until they are full. On the price pages, it means that supply or demand is low.
 - **Red** is a serious warning.
 - A **blank** spot means there is nothing to press. Your ship may not have that feature.
 
