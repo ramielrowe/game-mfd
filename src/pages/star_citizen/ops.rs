@@ -475,13 +475,11 @@ pub(super) fn seat_mode_page<A: AboveModes>() -> Page {
         }))
 }
 
-/// `HullOpsPage` — doors, locks, and the last resorts: ejecting
-/// and self-destruct, on the right.
-pub(super) fn hull_page() -> Page {
+/// The state of the ship: doors and power, with the last resorts, ejecting and
+/// self-destruct, in the bottom corners.
+pub(super) fn ship_page() -> Page {
     format_row(Page::new())
-        .with(0, ButtonKind::Live(gear))
-        .with(1, ButtonKind::Live(wings))
-        .with(3, ButtonKind::Live(|c| {
+        .with(0, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_open_all_doors",
                 off: "v_close_all_doors",
@@ -489,7 +487,7 @@ pub(super) fn hull_page() -> Page {
             };
             choice("DOOR", c.doors_open, ["OPEN", "CLSD"], actions)
         }))
-        .with(4, ButtonKind::Live(|c| {
+        .with(1, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_lock_all_doors",
                 off: "v_unlock_all_doors",
@@ -497,16 +495,54 @@ pub(super) fn hull_page() -> Page {
             };
             choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
         }))
-        .with(10, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
-        .with(12, eject())
-        .with(14, ButtonKind::Live(lights))
-        .with(15, action("MAP", "v_starmap"))
-        .with(19, ButtonKind::Live(vtol))
-        .with_readout(hull_readout)
+        .with(4, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
+        .with(9, eject())
+        // 10 is blank, as on WPN. The power switches are where WPN has the MAX
+        // button of the same system.
+        .with(11, ButtonKind::Live(|c| {
+            let (on, off) = ("v_power_set_on", "v_power_set_off");
+            power("ALL", c.all_power, on, off, "ALL POWER OFF", "TURN ALL ON")
+        }))
+        .with(12, ButtonKind::Live(|c| {
+            let (on, off) = ("v_power_set_shields_on", "v_power_set_shields_off");
+            power("SHLD", c.shields, on, off, "SHIELD POWER OFF", "TURN ON")
+        }))
+        .with(13, ButtonKind::Live(|c| {
+            let (on, off) = ("v_power_set_thrusters_on", "v_power_set_thrusters_off");
+            power("ENG", c.engines, on, off, "ENGINE POWER OFF", "TURN ON")
+        }))
+        .with(14, ButtonKind::Live(|c| {
+            let (on, off) = ("v_power_set_weapons_on", "v_power_set_weapons_off");
+            power("WPN", c.weapons, on, off, "WEAPON POWER OFF", "TURN ON")
+        }))
+        .with_readout(ship_readout)
 }
 
-/// The hull with the shields around it, each on its own side.
-fn hull_readout(ship: &ShipState) -> Vec<Line> {
+/// On with a tap, off with a hold, whatever state is shown: a ship that lacks one
+/// of the power groups never reports all of them on, and would otherwise have no
+/// way to turn off. A button meant for WPN then doesn't turn anything off either.
+fn power(
+    label: &str,
+    state: Reading<bool>,
+    on: &'static str,
+    off: &'static str,
+    title: &'static str,
+    let_go: &'static str,
+) -> Option<Face> {
+    let prompt = Prompt { heading: "HOLD", title, let_go };
+    let press = Press::Confirm { hold: Duration::from_secs(1), prompt, tap: Some(on) };
+    let action = Some(GameAction { name: off, press });
+    let highlighted = state == Reading::Is(true);
+    Some(Face { label: format!("{label}\nPWR"), highlighted, action, goes_to: None, caption: None })
+}
+
+/// The lights of the ship's own systems. Of the others, RADR is on WPN, and the
+/// rest come up on every page when they are lit.
+const SYSTEMS: [&str; 6] = ["PWR", "THR", "WPN", "SHLD", "COOL", "QDRV"];
+
+/// The hull with the shields around it, each on its own side, and the lights of
+/// the ship's systems below.
+fn ship_readout(ship: &ShipState) -> Vec<Line> {
     let hull = ship.readouts.hull.map(Gauge::hull);
     let row = |gauges: &[Option<Gauge>]| {
         let gauges: Vec<_> = gauges.iter().copied().flatten().collect();
@@ -528,59 +564,19 @@ fn hull_readout(ship: &ShipState) -> Vec<Line> {
         // No shields, or a layout that the game doesn't have.
         _ => vec![row(&[hull])],
     };
-    let lines: Vec<_> = lines.into_iter().flatten().collect();
-    if lines.is_empty() { no_data() } else { lines }
-}
-
-/// `PowerOpsPage` — engine, shield and weapon power, and the warning lights.
-pub(super) fn power_page() -> Page {
-    format_row(Page::new())
-        .with(0, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_power_set_thrusters_on",
-                off: "v_power_set_thrusters_off",
-                toggle: "v_power_toggle_thrusters",
-            };
-            switch("ENG", c.engines, actions)
-        }))
-        .with(10, action("RDY", "v_flightready"))
-        .with(14, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_power_set_shields_on",
-                off: "v_power_set_shields_off",
-                toggle: "v_power_toggle_shields",
-            };
-            switch("SHLD", c.shields, actions)
-        }))
-        .with(15, ButtonKind::Live(|c| Some(all_power(c))))
-        .with(18, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_power_set_weapons_on",
-                off: "v_power_set_weapons_off",
-                toggle: "v_power_toggle_weapons",
-            };
-            switch("WPN", c.weapons, actions)
-        }))
-        .with_readout(|ship| match &ship.readouts.warnings[..] {
-            [] => no_data(),
-            warnings => vec![Line::Warnings(warnings.to_vec())],
-        })
-}
-
-/// Everything on with a tap, everything off with a hold. The press never depends
-/// on the state shown: a ship that lacks one of the power groups never reports
-/// all of them on, and would otherwise have no way to turn off.
-fn all_power(c: &Controls) -> Face {
-    let on = "v_power_set_on";
-    let prompt = Prompt { heading: "HOLD", title: "ALL POWER OFF", let_go: "TURN ALL ON" };
-    let press = Press::Confirm { hold: Duration::from_secs(1), prompt, tap: Some(on) };
-    Face {
-        label: "ALL\nPWR".into(),
-        highlighted: c.all_power == Reading::Is(true),
-        action: Some(GameAction { name: "v_power_set_off", press }),
-        goes_to: None,
-        caption: None,
+    let mut lines: Vec<_> = lines.into_iter().flatten().collect();
+    let lights: Vec<_> = SYSTEMS.iter().filter_map(|name| ship.readouts.light(name)).collect();
+    if !lights.is_empty() {
+        if !lines.is_empty() {
+            lines.push(Line::Gap);
+        }
+        lines.push(Line::Warnings(lights));
     }
+    if lines.is_empty() {
+        return no_data();
+    }
+    lines.push(Line::Fill);
+    lines
 }
 
 /// How long one press of SCAN holds the game's scan control, which must stay
@@ -911,7 +907,7 @@ mod tests {
 
     #[test]
     fn a_known_state_sends_the_opposite_and_an_unknown_one_toggles() {
-        let page = hull_page();
+        let page = nav_page();
         let show = |gear| live(&page, 0, &Controls { gear, ..Default::default() });
         let is = |label: &str, action| Some((label.to_string(), false, action));
         assert_eq!(show(Reading::Is(Deploy::Deployed)), is("GEAR\nDN", "v_retract_landing_system"));
@@ -923,11 +919,13 @@ mod tests {
 
     #[test]
     fn a_switch_is_highlighted_only_while_known_to_be_on() {
-        let page = power_page();
-        let show = |weapons| live(&page, 18, &Controls { weapons, ..Default::default() }).unwrap();
-        assert_eq!(show(Reading::Is(true)), ("WPN".into(), true, "v_power_set_weapons_off"));
-        assert_eq!(show(Reading::Is(false)), ("WPN".into(), false, "v_power_set_weapons_on"));
-        assert_eq!(show(Reading::Unknown), ("WPN".into(), false, "v_power_toggle_weapons"));
+        let page = weapon_page();
+        let show = |staggered_fire| {
+            live(&page, 18, &Controls { staggered_fire, ..Default::default() }).unwrap()
+        };
+        assert_eq!(show(Reading::Is(true)), ("STGR".into(), true, "v_weapon_staggered_fire_off"));
+        assert_eq!(show(Reading::Is(false)), ("STGR".into(), false, "v_weapon_staggered_fire_on"));
+        assert_eq!(show(Reading::Unknown), ("STGR".into(), false, "v_weapon_staggered_fire_toggle"));
     }
 
     /// The words name the current setting and the action selects the other one,
@@ -945,9 +943,9 @@ mod tests {
             let (label, _, action) = live(page, slot, &controls).unwrap();
             (label.replace('\n', " "), action)
         };
-        let (hull, weapon) = (hull_page(), weapon_page());
-        assert_eq!(shown(&hull, 3), ("DOOR OPEN".into(), "v_close_all_doors"));
-        assert_eq!(shown(&hull, 4), ("LOCKS LKD".into(), "v_unlock_all_doors"));
+        let (ship, weapon) = (ship_page(), weapon_page());
+        assert_eq!(shown(&ship, 0), ("DOOR OPEN".into(), "v_close_all_doors"));
+        assert_eq!(shown(&ship, 1), ("LOCKS LKD".into(), "v_unlock_all_doors"));
         assert_eq!(shown(&weapon, 19), ("GMBL FIX".into(), "v_weapon_gimbals_state_set_unlocked"));
     }
 
@@ -978,15 +976,30 @@ mod tests {
         assert_eq!(show(Reading::Unknown, Reading::Unknown), unknown);
     }
 
+    /// Each switch reads its own system and turns that one on or off, and never
+    /// turns it off with a tap.
     #[test]
-    fn turning_all_power_off_always_takes_a_hold() {
-        for state in [Reading::Unknown, Reading::NotFitted, Reading::Is(true), Reading::Is(false)] {
-            let face = all_power(&Controls { all_power: state, ..Default::default() });
-            let action = face.action.unwrap();
-            assert_eq!(action.name, "v_power_set_off");
-            let Press::Confirm { hold, tap, .. } = action.press else { panic!("no hold") };
-            assert_eq!((hold, tap), (Duration::from_secs(1), Some("v_power_set_on")));
-            assert_eq!(face.highlighted, state == Reading::Is(true));
+    fn turning_power_off_always_takes_a_hold() {
+        let page = ship_page();
+        let states = [Reading::Unknown, Reading::NotFitted, Reading::Is(true), Reading::Is(false)];
+        let base = Controls::default();
+        type With = fn(Controls, Reading<bool>) -> Controls;
+        let table: [(u8, &str, &str, With); 4] = [
+            (11, "ALL\nPWR", "v_power_set", |c, all_power| Controls { all_power, ..c }),
+            (12, "SHLD\nPWR", "v_power_set_shields", |c, shields| Controls { shields, ..c }),
+            (13, "ENG\nPWR", "v_power_set_thrusters", |c, engines| Controls { engines, ..c }),
+            (14, "WPN\nPWR", "v_power_set_weapons", |c, weapons| Controls { weapons, ..c }),
+        ];
+        for (slot, label, name, with) in table {
+            for state in states {
+                let Some(ButtonKind::Live(face)) = page.get(slot) else { panic!("slot {slot}") };
+                let face = face(&with(base, state)).unwrap();
+                assert_eq!((&*face.label, face.highlighted), (label, state == Reading::Is(true)));
+                let action = face.action.unwrap();
+                assert_eq!(action.name, format!("{name}_off"));
+                let Press::Confirm { hold, tap, .. } = action.press else { panic!("no hold") };
+                assert_eq!((hold, tap.unwrap()), (Duration::from_secs(1), &*format!("{name}_on")));
+            }
         }
     }
 
@@ -1005,12 +1018,7 @@ mod tests {
                 (19, "MAP", "v_starmap"),
             ]),
             (weapon_page(), &[(9, "EJECT", "v_eject"), (15, "HAIL", "v_target_hail")]),
-            (hull_page(), &[
-                (10, "SELF DEST", "v_self_destruct"),
-                (12, "EJECT", "v_eject"),
-                (15, "MAP", "v_starmap"),
-            ]),
-            (power_page(), &[(10, "RDY", "v_flightready")]),
+            (ship_page(), &[(4, "SELF DEST", "v_self_destruct"), (9, "EJECT", "v_eject")]),
             (player_page(), &[
                 (0, "HEAD TRACK", "headtrack_enabled"),
                 (1, "HEAD RST", "headtrack_recenter_device"),
@@ -1216,7 +1224,10 @@ mod tests {
         let show = |shield_faces: &[u8], hull| {
             let readouts =
                 Readouts { shield_faces: shield_faces.to_vec(), hull, ..Default::default() };
-            hull_readout(&ShipState { readouts, ..Default::default() })
+            let mut lines = ship_readout(&ShipState { readouts, ..Default::default() });
+            // At the end, to keep the rest at the top.
+            lines.pop_if(|line| *line == Line::Fill);
+            lines
         };
         let row = |gauges: &[(&'static str, u8)]| {
             let gauge = |(name, percent): &(&'static str, u8)| match *name {
@@ -1243,6 +1254,24 @@ mod tests {
         assert_eq!(show(&[], Some(87)), [row(&[("HULL", 87)])]);
         assert_eq!(show(&[1], None), [row(&[("SHIELD", 1)])]);
         assert_eq!(show(&[], None), [Line::text("NO DATA")]);
+    }
+
+    #[test]
+    fn the_ship_page_has_the_lights_of_its_own_systems() {
+        use crate::ship::{Readouts, Warning};
+        let show = |hull, warnings: &[(&'static str, Warning)]| {
+            let readouts = Readouts { hull, warnings: warnings.to_vec(), ..Default::default() };
+            ship_readout(&ShipState { readouts, ..Default::default() })
+        };
+        let (minor, off, major) = (Warning::Minor, Warning::Off, Warning::Major);
+        let lights = [("PWR", minor), ("SHLD", off), ("RADR", major), ("HIT", major)];
+        let own = Line::Warnings(vec![("PWR", minor), ("SHLD", off)]);
+        assert_eq!(
+            show(Some(87), &lights),
+            [Line::Gauges(vec![Gauge::hull(87)]), Line::Gap, own.clone(), Line::Fill]
+        );
+        assert_eq!(show(None, &lights), [own, Line::Fill]);
+        assert_eq!(show(None, &[("RADR", major)]), no_data());
     }
 
     #[test]
@@ -1400,12 +1429,11 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(picks.len(), 8);
+        assert_eq!(picks.len(), 7);
         let all = [
             (PG_NAV_OPS, "NAV"),
             (PG_WEAPON_OPS, "WPN"),
-            (PG_POWER_OPS, "PWR"),
-            (PG_HULL_OPS, "HULL"),
+            (PG_SHIP_OPS, "SHIP"),
             (PG_UTIL_OPS, "UTIL"),
             (PG_PLAYER_OPS, "PLYR"),
             (PG_COMMODITY, "TRDE"),
@@ -1466,9 +1494,6 @@ mod tests {
                 lights: on,
                 doors_open: on,
                 doors_locked: on,
-                engines: on,
-                shields: on,
-                weapons: on,
                 coupled: on,
                 esp: on,
                 gravity_compensation: on,
@@ -1493,16 +1518,9 @@ mod tests {
             (nav_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
             (nav_page, 4, "v_lights", "v_lights_on", "v_lights_off"),
             (nav_page, 2, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
-            (hull_page, 0, "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
-            (hull_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
-            (hull_page, 3, "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
-            (hull_page, 4, "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"),
-            (hull_page, 14, "v_lights", "v_lights_on", "v_lights_off"),
-            (hull_page, 19, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
+            (ship_page, 0, "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
+            (ship_page, 1, "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"),
             (util_page, 4, "v_lights", "v_lights_on", "v_lights_off"),
-            (power_page, 0, "v_power_toggle_thrusters", "v_power_set_thrusters_on", "v_power_set_thrusters_off"),
-            (power_page, 14, "v_power_toggle_shields", "v_power_set_shields_on", "v_power_set_shields_off"),
-            (power_page, 18, "v_power_toggle_weapons", "v_power_set_weapons_on", "v_power_set_weapons_off"),
             (weapon_page, 4, "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_off"),
             (weapon_page, 18, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
             (weapon_page, 19, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
@@ -1539,10 +1557,10 @@ mod tests {
         let base = Controls::default();
         #[rustfmt::skip]
         let table: &[(fn() -> Page, u8, Controls)] = &[
-            (power_page, 0, Controls { engines: on, ..base }),
-            (power_page, 14, Controls { shields: on, ..base }),
-            (power_page, 15, Controls { all_power: on, ..base }),
-            (power_page, 18, Controls { weapons: on, ..base }),
+            (ship_page, 13, Controls { engines: on, ..base }),
+            (ship_page, 12, Controls { shields: on, ..base }),
+            (ship_page, 11, Controls { all_power: on, ..base }),
+            (ship_page, 14, Controls { weapons: on, ..base }),
             (weapon_page, 4, Controls { precision_lines: on, ..base }),
             (weapon_page, 18, Controls { staggered_fire: on, ..base }),
             (flight_controls_page, 0, Controls { cruise: on, ..base }),

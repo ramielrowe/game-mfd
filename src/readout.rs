@@ -15,7 +15,7 @@ pub enum Line {
     /// A name at the left and its value at the right, with a unit that stands
     /// out, if any.
     Pair { name: String, value: String, unit: &'static str, inverse_name: bool },
-    /// Warning lights, two to a row.
+    /// Warning lights, three to a row.
     Warnings(Vec<(&'static str, Warning)>),
     /// A warning light in the middle, with a word or two on either side of it.
     Flanked { left: String, light: Option<(&'static str, Warning)>, right: String },

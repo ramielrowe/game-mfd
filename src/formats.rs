@@ -11,8 +11,8 @@
 use bevy::prelude::*;
 
 use crate::pages::star_citizen::{
-    PG_BINDS, PG_COMMODITY, PG_HULL_OPS, PG_NAV_OPS, PG_PLAYER_OPS, PG_POWER_OPS, PG_ROOT,
-    PG_UTIL_OPS, PG_WEAPON_OPS,
+    PG_BINDS, PG_COMMODITY, PG_NAV_OPS, PG_PLAYER_OPS, PG_ROOT, PG_SHIP_OPS, PG_UTIL_OPS,
+    PG_WEAPON_OPS,
 };
 use crate::pages::{CurrentPage, PageId};
 
@@ -42,7 +42,7 @@ pub struct Formats {
 
 impl Default for Formats {
     fn default() -> Self {
-        Self { pages: [PG_NAV_OPS, PG_WEAPON_OPS, PG_POWER_OPS], active: 0 }
+        Self { pages: [PG_NAV_OPS, PG_WEAPON_OPS, PG_SHIP_OPS], active: 0 }
     }
 }
 
@@ -51,8 +51,7 @@ fn name(page: PageId) -> &'static str {
     match page {
         PG_NAV_OPS => "NAV",
         PG_WEAPON_OPS => "WPN",
-        PG_POWER_OPS => "PWR",
-        PG_HULL_OPS => "HULL",
+        PG_SHIP_OPS => "SHIP",
         PG_UTIL_OPS => "UTIL",
         PG_PLAYER_OPS => "PLYR",
         PG_COMMODITY => "TRDE",
@@ -115,20 +114,20 @@ mod tests {
         assert_eq!(formats.press(FormatKey::Slot(1), on(PG_WEAPON_OPS)), Some(PG_ROOT));
         // Changing your mind: the same button goes back.
         assert_eq!(formats.press(FormatKey::Slot(1), on(PG_ROOT)), Some(PG_WEAPON_OPS));
-        assert_eq!(formats.press(FormatKey::Pick(PG_HULL_OPS), on(PG_ROOT)), Some(PG_HULL_OPS));
-        assert_eq!(formats.pages, [PG_NAV_OPS, PG_HULL_OPS, PG_POWER_OPS]);
-        assert_eq!(formats.face(FormatKey::Slot(1), false), Some(("HULL", true)));
+        assert_eq!(formats.press(FormatKey::Pick(PG_UTIL_OPS), on(PG_ROOT)), Some(PG_UTIL_OPS));
+        assert_eq!(formats.pages, [PG_NAV_OPS, PG_UTIL_OPS, PG_SHIP_OPS]);
+        assert_eq!(formats.face(FormatKey::Slot(1), false), Some(("UTIL", true)));
         assert_eq!(formats.face(FormatKey::Slot(0), false), Some(("NAV", false)));
     }
 
     #[test]
     fn picking_a_page_already_in_the_row_trades_places() {
         let mut formats = Formats::default();
-        assert_eq!(formats.press(FormatKey::Pick(PG_POWER_OPS), on(PG_ROOT)), Some(PG_POWER_OPS));
-        assert_eq!(formats.pages, [PG_POWER_OPS, PG_WEAPON_OPS, PG_NAV_OPS]);
+        assert_eq!(formats.press(FormatKey::Pick(PG_SHIP_OPS), on(PG_ROOT)), Some(PG_SHIP_OPS));
+        assert_eq!(formats.pages, [PG_SHIP_OPS, PG_WEAPON_OPS, PG_NAV_OPS]);
         // Picking the current one changes nothing.
-        assert_eq!(formats.press(FormatKey::Pick(PG_POWER_OPS), on(PG_ROOT)), Some(PG_POWER_OPS));
-        assert_eq!(formats.pages, [PG_POWER_OPS, PG_WEAPON_OPS, PG_NAV_OPS]);
+        assert_eq!(formats.press(FormatKey::Pick(PG_SHIP_OPS), on(PG_ROOT)), Some(PG_SHIP_OPS));
+        assert_eq!(formats.pages, [PG_SHIP_OPS, PG_WEAPON_OPS, PG_NAV_OPS]);
     }
 
     #[test]

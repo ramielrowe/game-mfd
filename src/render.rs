@@ -940,7 +940,7 @@ fn spawn_lines(
             Line::Flanked { left, light, right } => {
                 let node = Node {
                     margin: UiRect::vertical(Val::Px(4.0)),
-                    height: Val::Px(MFD_ROW_HEIGHT + 2.0),
+                    height: Val::Px(LIGHT_HEIGHT),
                     ..row(JustifyContent::SpaceBetween)
                 };
                 parent.spawn(node).with_children(|r| {
@@ -950,26 +950,29 @@ fn spawn_lines(
                     let width = MAX_CHARS as f32 * MFD_CHAR_WIDTH;
                     let middle = Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px((width - NARROW_LIGHT_WIDTH) / 2.0),
+                        left: Val::Px((width - LIGHT_WIDTH) / 2.0),
                         ..default()
                     };
                     if let Some((name, warning)) = light {
                         r.spawn(middle).with_children(|m| {
-                            spawn_warning(m, name, *warning, NARROW_LIGHT_WIDTH, settings, font);
+                            spawn_warning(m, name, *warning, LIGHT_WIDTH, settings, font);
                         });
                     }
                 });
             }
             Line::Warnings(lights) => {
-                for pair in lights.chunks(2) {
-                    let node = Node { column_gap: Val::Px(10.0), ..row(JustifyContent::Center) };
-                    parent.spawn(Node { margin: UiRect::vertical(Val::Px(4.0)), ..node }).with_children(
-                        |r| {
-                            for (name, warning) in pair {
-                                spawn_warning(r, name, *warning, LIGHT_WIDTH, settings, font);
-                            }
-                        },
-                    );
+                for lights in lights.chunks(LIGHTS_IN_ROW) {
+                    let node = Node {
+                        column_gap: Val::Px(10.0),
+                        margin: UiRect::vertical(Val::Px(4.0)),
+                        height: Val::Px(LIGHT_HEIGHT),
+                        ..row(JustifyContent::Center)
+                    };
+                    parent.spawn(node).with_children(|r| {
+                        for (name, warning) in lights {
+                            spawn_warning(r, name, *warning, LIGHT_WIDTH, settings, font);
+                        }
+                    });
                 }
             }
         }
@@ -977,9 +980,9 @@ fn spawn_lines(
 }
 
 /// Width of a warning light on the panel, with room for OFF after its name.
-const LIGHT_WIDTH: f32 = 130.0;
-/// The same with less space on both sides, for a light with others or words next to it.
-const NARROW_LIGHT_WIDTH: f32 = 120.0;
+const LIGHT_WIDTH: f32 = 120.0;
+const LIGHT_HEIGHT: f32 = MFD_ROW_HEIGHT + 2.0;
+const LIGHTS_IN_ROW: usize = 3;
 
 /// How long a flashing light is lit, and then unlit: two flashes a second. More
 /// than three can be harmful to people with photosensitive epilepsy.
@@ -1050,7 +1053,7 @@ fn spawn_warning(
     let mut light = parent.spawn((
         Node {
             width: Val::Px(width),
-            height: Val::Px(MFD_ROW_HEIGHT + 2.0),
+            height: Val::Px(LIGHT_HEIGHT),
             border: UiRect::all(Val::Px(1.0)),
             justify_content: JustifyContent::Center,
             ..default()
@@ -1637,16 +1640,16 @@ mod tests {
     fn the_prompt_says_what_letting_go_does_only_while_it_does() {
         use crate::buttons::GameOutput;
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::PG_HULL_OPS;
+        use crate::pages::star_citizen::PG_SHIP_OPS;
         use crate::telemetry::{ConfirmResult, TelemetryHandle};
         use crate::winwing::SentAction;
 
-        let (mut app, window) = game(PG_HULL_OPS);
+        let (mut app, window) = game(PG_SHIP_OPS);
         let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
         let registry = app.world().resource::<PageRegistry>();
-        let button = registry.get(PG_HULL_OPS).unwrap().get(10).unwrap();
+        let button = registry.get(PG_SHIP_OPS).unwrap().get(4).unwrap();
         let Some(GameOutput::Action(action)) = button.output(&Controls::default()) else {
-            panic!("slot 10 isn't an action")
+            panic!("slot 4 isn't an action")
         };
         let press = TelemetryHandle::recording().0.press(action);
         let at = std::time::Instant::now();
@@ -1660,7 +1663,7 @@ mod tests {
         };
         assert_eq!(centre(&mut app, 0), ["NO DATA"]);
         let sent = Some(SentAction { press, action, at });
-        let input = MfdInput::SlotPressed { gamepad, slot: 10, page: Some(PG_HULL_OPS), sent };
+        let input = MfdInput::SlotPressed { gamepad, slot: 4, page: Some(PG_SHIP_OPS), sent };
         app.world_mut().send_event(input);
         assert_eq!(centre(&mut app, 5000), ["LET GO TO", "CANCEL"]);
         assert_eq!(centre(&mut app, 6600), ["STAND BY"]);

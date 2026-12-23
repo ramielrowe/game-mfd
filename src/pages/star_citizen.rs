@@ -15,8 +15,7 @@ mod ops;
 // Star Citizen page ids — mirrors the `PG_*` strings in `const.py`.
 pub const PG_ROOT: PageId = PageId("star_citizen");
 pub const PG_NAV_OPS: PageId = PageId("star_citizen_nav_ops");
-pub const PG_HULL_OPS: PageId = PageId("star_citizen_hull_ops");
-pub const PG_POWER_OPS: PageId = PageId("star_citizen_power_ops");
+pub const PG_SHIP_OPS: PageId = PageId("star_citizen_ship_ops");
 pub const PG_UTIL_OPS: PageId = PageId("star_citizen_util_ops");
 pub const PG_PLAYER_OPS: PageId = PageId("star_citizen_player_ops");
 pub const PG_WEAPON_OPS: PageId = PageId("star_citizen_weapon_ops");
@@ -45,8 +44,7 @@ pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_SEAT_MODE, ops::seat_mode_page::<ops::Nav>());
     reg.register(PG_WEAPON_SEAT_MODE, ops::seat_mode_page::<ops::Weapons>());
     reg.register(PG_UTIL_SEAT_MODE, ops::seat_mode_page::<ops::Util>());
-    reg.register(PG_HULL_OPS, ops::hull_page());
-    reg.register(PG_POWER_OPS, ops::power_page());
+    reg.register(PG_SHIP_OPS, ops::ship_page());
     reg.register(PG_UTIL_OPS, ops::util_page());
     reg.register(PG_PLAYER_OPS, ops::player_page());
     reg.register(PG_WEAPON_OPS, ops::weapon_page());
@@ -65,9 +63,8 @@ fn root_page() -> Page {
     let pick = |page| ButtonKind::Format(FormatKey::Pick(page));
     format_row(Page::new())
         .with(0, pick(PG_NAV_OPS))
-        .with(1, pick(PG_POWER_OPS))
-        .with(2, pick(PG_HULL_OPS))
-        .with(3, pick(PG_PLAYER_OPS))
+        .with(1, pick(PG_SHIP_OPS))
+        .with(2, pick(PG_PLAYER_OPS))
         .with(4, pick(PG_BINDS))
         .with(10, page_select("GAMES", PageId::GAMES))
         .with(12, pick(PG_COMMODITY))
