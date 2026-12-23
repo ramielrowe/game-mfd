@@ -162,9 +162,11 @@ The warning colors are different in the other sets. A serious warning always has
 
 **MISL** and **HIT** show just above the bottom row. They work on every page after the start screen.
 
+- **MISL** is yellow while a missile tries to lock on to you. It is red once it has locked on, or when it is flying at you.
+- **HIT** means that a ship is firing at you. It is always red, and it can light up even if the shots miss.
 - They appear as soon as the game reports them.
 - **HIT** stays lit for at least one second, so that you do not miss it.
-- A thin box is a small warning. A filled box is a serious one.
+- A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
 - On the price pages, they cover the line with the age and the page number.
 
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
@@ -367,17 +369,52 @@ There are up to ten lights. A light is left out if the game does not report it.
 - **SHLD** is the shields.
 - **COOL** is the cooling.
 - **QDRV** is the quantum drive.
-- **RADR** is the radar.
-- **PROX** means that something is close to your ship.
-- **HIT** means that something hit your ship.
-- **MISL** means that a missile is coming.
+- **RADR** tells you that someone is targeting you.
+- **PROX** tells you that you are about to crash into something.
+- **HIT** tells you that a ship is firing at you.
+- **MISL** tells you about missiles.
 
 Each light has four states.
 
 - A **thin box** in the main color means that all is well.
-- The word **OFF** and no box means that the system has no power.
+- The word **OFF** and no box means that the system is turned off.
 - A **thin yellow box** is a small problem.
 - A **filled red box** is a serious problem.
+
+**What yellow means**
+
+- **PWR** means that your ship does not make enough power, or that a power plant is misfiring.
+- **THR** means that a thruster is not working well, or that it is misfiring.
+- **WPN** means that a weapon is not working well, or that it is misfiring.
+- **SHLD** means that a shield generator has stopped working, or that one is misfiring.
+- **COOL** means that a cooler is not working well.
+- **QDRV** means that a quantum boost has failed.
+- **RADR** means that someone who is not hostile is targeting you.
+- **PROX** means that you will crash in about four seconds if you do not turn or slow down.
+- **MISL** means that a missile is trying to lock on to you.
+
+**HIT** is never yellow.
+
+**What red means**
+
+- **PWR** means that your ship cannot make any power, or that a power plant is too hot.
+- **THR** means that a thruster has stopped working, or that it is too hot.
+- **WPN** means that a weapon has stopped working, or that it is too hot.
+- **SHLD** means that all your shields are down, or that a generator is too hot.
+- **COOL** means that a cooler has stopped working.
+- **QDRV** means that the drive has failed, or that it is falling apart. It can also turn red while the drive hands control back to your ship.
+- **RADR** means that someone hostile is targeting you.
+- **PROX** means that you will crash in about two seconds.
+- **HIT** means that a ship that targets you is firing. It can light up even if the shots miss.
+- **MISL** means that a missile has locked on to you, or that it is already flying at you.
+
+Here are a few more things to know.
+
+- **RADR** does not tell you if your radar is broken.
+- **PROX** depends on your speed. It stays quiet when you move very slowly, so do not use it to park.
+- Do not ignore a yellow light. When a part misfires, the light is yellow even if another part of the same system has stopped working.
+
+These meanings come from the game's own files. We have not tested each one in the live game.
 
 ## HULL, the ship page
 

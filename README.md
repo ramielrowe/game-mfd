@@ -19,7 +19,7 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 
 - **Control your ship.** You can work the landing gear, lights, doors, power, weapons, and more.
 - **Show live status.** You can see your speed, fuel, shields, hull, and route.
-- **Warn you.** If a missile is coming or your ship is hit, a warning lights up on every page.
+- **Warn you.** If a missile locks on to you or a ship fires at you, a warning lights up on every page.
 - **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
 
 ## The pages
