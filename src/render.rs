@@ -1,16 +1,22 @@
 //! UI rendering for MFD windows. Each MFD window has its own 2D camera and UI
 //! root; pages are rebuilt as Bevy UI nodes when `CurrentPage` changes.
 
+use std::time::Duration;
+
 use bevy::prelude::*;
 use bevy::render::camera::RenderTarget;
 use bevy::ui::ComputedNode;
 use bevy::window::WindowRef;
 
 use crate::buttons::ButtonKind;
+use crate::input::{Held, HoldPrompt, HoldStage};
 use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
 use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
+use crate::readout::{Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
+use crate::ship::{Controls, Warning};
 use crate::table::Table;
+use crate::telemetry::Ship;
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -83,23 +89,38 @@ pub fn setup_mfd_ui(
 /// A rebuild is triggered when the window's `CurrentPage` or `MfdSettings`
 /// change, or when the shared `PageRegistry` / per-window `InitPage` change —
 /// the latter two cover in-place button-state edits (e.g. toggling a button),
-/// which mutate the page data without changing which page is shown.
+/// which mutate the page data without changing which page is shown. A press or
+/// release rebuilds its own window, and a change in the ship state rebuilds the
+/// windows whose page shows any of it.
 pub fn rebuild_pages(
     mut commands: Commands,
     registry: Res<PageRegistry>,
+    ship: Res<Ship>,
     font: Res<MfdFont>,
     windows: Query<(
         Entity,
         Ref<CurrentPage>,
         Ref<MfdSettings>,
+        Ref<Held>,
         Option<Ref<InitPage>>,
     )>,
     roots: Query<(Entity, &MfdUiRoot, Option<&Children>)>,
 ) {
     let registry_changed = registry.is_changed();
-    for (window_entity, current, settings, init_page) in windows.iter() {
+    for (window_entity, current, settings, held, init_page) in windows.iter() {
+        let page: Option<&Page> = match *current {
+            CurrentPage::Init => init_page.as_deref().map(|p| &p.0),
+            CurrentPage::Registered(id) => registry.get(id),
+        };
         let init_changed = init_page.as_ref().is_some_and(|p| p.is_changed());
-        if !(registry_changed || current.is_changed() || settings.is_changed() || init_changed) {
+        let ship_changed = ship.is_changed() && page.is_some_and(Page::is_live);
+        if !(registry_changed
+            || current.is_changed()
+            || settings.is_changed()
+            || held.is_changed()
+            || init_changed
+            || ship_changed)
+        {
             continue;
         }
 
@@ -115,12 +136,6 @@ pub fn rebuild_pages(
                 commands.entity(child).despawn();
             }
         }
-
-        // Resolve the page to render.
-        let page: Option<&Page> = match *current {
-            CurrentPage::Init => init_page.as_deref().map(|p| &p.0),
-            CurrentPage::Registered(id) => registry.get(id),
-        };
 
         let Some(page) = page else { continue };
 
@@ -142,10 +157,25 @@ pub fn rebuild_pages(
             ))
             .with_children(|frame| {
                 for (slot, button) in page.buttons.iter() {
-                    spawn_button(frame, *slot, button, &settings, &font);
+                    let is_held = held.is_held(*slot, *current);
+                    if let Some(visual) = button_visual(button, is_held, &ship.0.controls) {
+                        spawn_button(frame, *slot, visual, &settings, &font);
+                    }
+                }
+                if let Some((above, text)) = page.caption {
+                    spawn_caption(frame, above, text, &settings, &font);
+                }
+                // The prompt takes over the centre, as the F-16's jettison page does.
+                if let Some(prompt) = &held.prompt {
+                    spawn_prompt(frame, prompt, &settings, &font);
+                    return;
                 }
                 if let Some(table) = page.table.as_ref() {
                     spawn_table(frame, table, &settings, &font);
+                }
+                if let Some(readout) = page.readout {
+                    let lines = readout(&ship.0);
+                    spawn_centre(frame, |c| spawn_lines(c, &lines, &settings, &font));
                 }
             });
         });
@@ -164,16 +194,38 @@ const CENTER_WRAPPER_H: f32 = 30.0;
 /// already in pixels, so we use 24 here to match the pyglet visual size.
 const MFD_FONT_SIZE: f32 = 24.0;
 
+/// Text on a filled background, whatever the palette.
+const INVERSE_TEXT: Color = Color::BLACK;
+
+/// Vertical pitch of a multi-line label. Bevy's default line height is 1.2 em.
+const LABEL_LINE_HEIGHT: f32 = MFD_FONT_SIZE * 1.2;
+
+fn mfd_text(text: impl Into<String>, color: Color, font: &MfdFont) -> impl Bundle {
+    (
+        Text::new(text),
+        TextFont { font: font.0.clone(), font_size: MFD_FONT_SIZE, ..default() },
+        TextColor(color),
+    )
+}
+
 fn spawn_button(
     parent: &mut ChildSpawnerCommands,
     slot: u8,
-    button: &ButtonKind,
+    v: ButtonVisual,
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
-    let pos = slot_position(slot);
-    let v = button_visual(button);
-    let label_color = settings.color(v.label_color);
+    let mut pos = slot_position(slot);
+    // The label positions are for one line. Beside the screen, let a longer
+    // label grow both ways so it stays level with its bezel button.
+    if !matches!(pos.anchor.horizontal, Horizontal::Center) {
+        pos.y += v.label.matches('\n').count() as f32 * LABEL_LINE_HEIGHT / 2.0;
+    }
+    let (label_color, background) = if v.inverse {
+        (INVERSE_TEXT, settings.color(v.label_color))
+    } else {
+        (settings.color(v.label_color), Color::NONE)
+    };
     let outline_color = settings.color(v.outline_color);
 
     // The border is always 1px so the node's box (border-box sized) is the same
@@ -191,12 +243,15 @@ fn spawn_button(
         ..default()
     };
     let border = BorderColor(if v.outlined { outline_color } else { Color::NONE });
+    let background = BackgroundColor(background);
     let text = (
-        Text::new(v.label.to_string()),
-        TextFont { font: font.0.clone(), font_size: MFD_FONT_SIZE, ..default() },
-        TextColor(label_color),
-        // Center any label that still wraps, rather than left-justifying it.
-        TextLayout::new_with_justify(JustifyText::Center),
+        mfd_text(v.label, label_color, font),
+        // Second lines line up with the edge the label sits on.
+        TextLayout::new_with_justify(match pos.anchor.horizontal {
+            Horizontal::Left => JustifyText::Left,
+            Horizontal::Center => JustifyText::Center,
+            Horizontal::Right => JustifyText::Right,
+        }),
     );
 
     // Populates a bordered button node: the label, plus — for a crossed cycle
@@ -223,7 +278,7 @@ fn spawn_button(
     if needs_wrapper {
         let wrapper = centering_wrapper(pos);
         parent.spawn(wrapper).with_children(|w| {
-            let mut bx = w.spawn((base_node, border, BezelSlot(slot)));
+            let mut bx = w.spawn((base_node, border, background, BezelSlot(slot)));
             if crossed {
                 bx.insert(CrossBox);
             }
@@ -243,7 +298,7 @@ fn spawn_button(
             Vertical::Bottom => node.bottom = Val::Px(UI_AREA - pos.y),
             Vertical::Center => unreachable!(),
         }
-        let mut bx = parent.spawn((node, border, BezelSlot(slot)));
+        let mut bx = parent.spawn((node, border, background, BezelSlot(slot)));
         if crossed {
             bx.insert(CrossBox);
         }
@@ -309,49 +364,270 @@ fn centering_wrapper(pos: SlotPos) -> Node {
 pub struct BezelSlot(pub u8);
 
 /// The render-relevant facts about a button, extracted from its `ButtonKind`.
-struct ButtonVisual<'a> {
-    label: &'a str,
-    /// Colour class of the label text.
+struct ButtonVisual {
+    label: String,
+    /// Colour class of the label text, or of its background when `inverse`.
     label_color: ColorClass,
-    /// Colour class of the outline (and of the cross, when crossed). For every
-    /// button kind except `Cycle` this equals `label_color` — only a cycle
-    /// state can outline in a different colour (e.g. a red "excluded" border).
+    /// Colour class of the outline (and of the cross, when crossed).
     outline_color: ColorClass,
     /// Whether to draw the 1px border.
     outlined: bool,
     /// Whether to draw a diagonal cross over the button.
     crossed: bool,
+    /// Black text on a filled background: on, or selected.
+    inverse: bool,
 }
 
-fn button_visual(button: &ButtonKind) -> ButtonVisual<'_> {
-    /// Most kinds: a label plus an optional selection outline, both in one
-    /// colour and never crossed.
-    fn plain(label: &str, color: ColorClass, outlined: bool) -> ButtonVisual<'_> {
-        ButtonVisual { label, label_color: color, outline_color: color, outlined, crossed: false }
+/// How to draw `button`, or `None` to leave its slot blank.
+fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option<ButtonVisual> {
+    /// Most kinds: a label plus an optional outline, both in one colour and
+    /// never crossed.
+    fn plain(label: &str, color: ColorClass, outlined: bool) -> ButtonVisual {
+        ButtonVisual {
+            label: label.to_string(),
+            label_color: color,
+            outline_color: color,
+            outlined,
+            crossed: false,
+            inverse: false,
+        }
     }
-    match button {
-        ButtonKind::Static { label, color } => plain(label, color.unwrap_or(ColorClass::Primary), false),
-        ButtonKind::Toggle { label, selected } => plain(label, ColorClass::Primary, *selected),
-        ButtonKind::Momentary { label, selected } => plain(label, ColorClass::Primary, *selected),
+    let primary = ColorClass::Primary;
+    Some(match button {
+        ButtonKind::Static { label, color } | ButtonKind::PageSelect { label, color, .. } => {
+            plain(label, color.unwrap_or(primary), false)
+        }
+        ButtonKind::Toggle { label, selected } => plain(label, primary, *selected),
         ButtonKind::Cycle { states, current } => {
             let st = &states[*current];
             ButtonVisual {
-                label: st.label.as_str(),
+                label: st.label.clone(),
                 label_color: st.label_color,
                 outline_color: st.outline_color,
                 outlined: st.outline,
                 crossed: st.cross,
+                inverse: false,
             }
         }
-        ButtonKind::PageSelect { label, color, .. } => plain(label, color.unwrap_or(ColorClass::Primary), false),
-        ButtonKind::MfdConfig { label } => plain(label, ColorClass::Primary, false),
-        ButtonKind::Exit { label } => plain(label, ColorClass::Primary, false),
-        ButtonKind::VJoy { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
-        // Lit (the game reports this state) wins over pressed, in its own colour.
-        ButtonKind::GameAction { label, lit: true, .. } => plain(label, ColorClass::Highlight, true),
-        ButtonKind::GameAction { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
-        ButtonKind::Action { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
+        ButtonKind::MfdConfig { label } | ButtonKind::Exit { label } => plain(label, primary, false),
+        ButtonKind::Momentary { label }
+        | ButtonKind::VJoy { label, .. }
+        | ButtonKind::GameAction { label, .. }
+        | ButtonKind::Action { label, .. } => plain(label, primary, held),
+        ButtonKind::Live(face) => {
+            let face = face(controls)?;
+            ButtonVisual {
+                inverse: face.highlighted,
+                // A primary outline would vanish against the primary fill.
+                outline_color: if face.highlighted { ColorClass::Highlight } else { primary },
+                ..plain(&face.label, primary, held)
+            }
+        }
+    })
+}
+
+/// Draws an increment/decrement pair's caption between two left-side slots.
+fn spawn_caption(
+    parent: &mut ChildSpawnerCommands,
+    above: u8,
+    text: &str,
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let (upper, lower) = (slot_position(above), slot_position(above + 1));
+    parent.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            // Level with the text of the labels above and below, past their padding.
+            left: Val::Px(upper.x + 8.0),
+            bottom: Val::Px(UI_AREA - (upper.y + lower.y) / 2.0 + 5.0),
+            ..default()
+        },
+        mfd_text(text, settings.color(ColorClass::Primary), font),
+    ));
+}
+
+/// Spawns the column that status text goes in: clear of the labels on all four
+/// sides, its contents centred vertically.
+fn spawn_centre(
+    parent: &mut ChildSpawnerCommands,
+    contents: impl FnOnce(&mut ChildSpawnerCommands),
+) {
+    let width = MAX_CHARS as f32 * MFD_CHAR_WIDTH;
+    parent
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px((UI_AREA - width) / 2.0),
+            top: Val::Px(90.0),
+            width: Val::Px(width),
+            height: Val::Px(560.0),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(contents);
+}
+
+/// A filled background sized to the text, for inverse video in the centre.
+fn spawn_inline(
+    parent: &mut ChildSpawnerCommands,
+    text: &str,
+    inverse: bool,
+    color: Color,
+    font: &MfdFont,
+) {
+    let (text_color, background) =
+        if inverse { (INVERSE_TEXT, color) } else { (color, Color::NONE) };
+    parent.spawn((Node::default(), BackgroundColor(background))).with_children(|n| {
+        n.spawn((mfd_text(text, text_color, font), TextLayout::new_with_no_wrap()));
+    });
+}
+
+/// An outlined bar, filled to `percent`.
+fn spawn_bar(parent: &mut ChildSpawnerCommands, percent: f32, color: Color, fill: impl Bundle) {
+    parent
+        .spawn((
+            Node {
+                height: Val::Px(18.0),
+                margin: UiRect::vertical(Val::Px(6.0)),
+                border: UiRect::all(Val::Px(1.0)),
+                ..default()
+            },
+            BorderColor(color),
+        ))
+        .with_children(|bar| {
+            let node = Node {
+                width: Val::Percent(percent),
+                height: Val::Percent(100.0),
+                ..default()
+            };
+            bar.spawn((node, BackgroundColor(color), fill));
+        });
+}
+
+fn spawn_lines(
+    parent: &mut ChildSpawnerCommands,
+    lines: &[Line],
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let primary = settings.color(ColorClass::Primary);
+    let row = |justify_content| Node {
+        height: Val::Px(MFD_ROW_HEIGHT),
+        justify_content,
+        ..default()
+    };
+    for line in lines {
+        match line {
+            Line::Gap => {
+                parent.spawn(Node { height: Val::Px(MFD_ROW_HEIGHT / 2.0), ..default() });
+            }
+            Line::Text { text, inverse } => {
+                parent.spawn(row(JustifyContent::Center)).with_children(|r| {
+                    spawn_inline(r, text, *inverse, primary, font);
+                });
+            }
+            Line::Pair { name, value, inverse_name } => {
+                parent.spawn(row(JustifyContent::SpaceBetween)).with_children(|r| {
+                    spawn_inline(r, name, *inverse_name, primary, font);
+                    spawn_inline(r, value, false, primary, font);
+                });
+            }
+            Line::Bar(percent) => spawn_bar(parent, f32::from(*percent), primary, ()),
+            Line::Warnings(lights) => {
+                for pair in lights.chunks(2) {
+                    let node = Node { column_gap: Val::Px(10.0), ..row(JustifyContent::Center) };
+                    parent.spawn(Node { margin: UiRect::vertical(Val::Px(4.0)), ..node }).with_children(
+                        |r| {
+                            for (name, warning) in pair {
+                                spawn_warning(r, name, *warning, settings, font);
+                            }
+                        },
+                    );
+                }
+            }
+        }
     }
+}
+
+/// One warning light: outlined when normal, coloured by severity, filled when
+/// major, and with OFF after its name when the system has no power.
+fn spawn_warning(
+    parent: &mut ChildSpawnerCommands,
+    name: &str,
+    warning: Warning,
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let (color, outlined, filled) = match warning {
+        Warning::Nominal => (ColorClass::Primary, true, false),
+        Warning::Off => (ColorClass::Primary, false, false),
+        Warning::Minor => (ColorClass::Highlight, true, false),
+        Warning::Major => (ColorClass::Negative, true, true),
+    };
+    let color = settings.color(color);
+    let text = if warning == Warning::Off { format!("{name} OFF") } else { name.to_string() };
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(130.0),
+                height: Val::Px(MFD_ROW_HEIGHT + 2.0),
+                border: UiRect::all(Val::Px(1.0)),
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BorderColor(if outlined { color } else { Color::NONE }),
+            BackgroundColor(if filled { color } else { Color::NONE }),
+        ))
+        .with_children(|light| {
+            let text_color = if filled { INVERSE_TEXT } else { color };
+            light.spawn(mfd_text(text, text_color, font));
+        });
+}
+
+/// Marks the fill of the bar that runs while a button is being held.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct HoldBar {
+    since: Duration,
+    hold: Duration,
+}
+
+/// Fills the hold bar as time passes. It moves every frame, so it is animated in
+/// place instead of rebuilding the page.
+pub fn animate_hold_bars(time: Res<Time<Real>>, mut bars: Query<(&HoldBar, &mut Node)>) {
+    for (bar, mut node) in &mut bars {
+        let held = time.elapsed().saturating_sub(bar.since);
+        let done = held.div_duration_f32(bar.hold).min(1.0);
+        node.width = Val::Percent(done * 100.0);
+    }
+}
+
+fn spawn_prompt(
+    parent: &mut ChildSpawnerCommands,
+    prompt: &HoldPrompt,
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let color = settings.color(ColorClass::Primary);
+    spawn_centre(parent, |c| {
+        let head = [Line::text(prompt.prompt.heading), Line::inverse(prompt.prompt.title), Line::Gap];
+        spawn_lines(c, &head, settings, font);
+        match prompt.stage {
+            HoldStage::Holding => {
+                spawn_bar(c, 0.0, color, HoldBar { since: prompt.since, hold: prompt.hold });
+                let help = [Line::text("LET GO TO"), Line::text(prompt.prompt.let_go)];
+                spawn_lines(c, &help, settings, font);
+            }
+            HoldStage::Released { .. } => {}
+            // REL is the F-16's word for "a release signal was sent".
+            HoldStage::Answered { accepted: true, .. } => {
+                spawn_lines(c, &[Line::text("REL"), Line::text("COMMAND SENT")], settings, font);
+            }
+            HoldStage::Answered { accepted: false, .. } => {
+                spawn_lines(c, &[Line::text("NOT SENT")], settings, font);
+            }
+        }
+    });
 }
 
 /// Thickness, in logical pixels, of the diagonal lines of a crossed-out button.
@@ -482,13 +758,7 @@ fn spawn_table(
                                 width: Val::Px(chars as f32 * MFD_CHAR_WIDTH),
                                 ..default()
                             },
-                            Text::new(cell.content.clone()),
-                            TextFont {
-                                font: font.0.clone(),
-                                font_size: MFD_FONT_SIZE,
-                                ..default()
-                            },
-                            TextColor(settings.color(cell.color)),
+                            mfd_text(cell.content.clone(), settings.color(cell.color), font),
                             TextLayout::new(JustifyText::Left, LineBreak::NoWrap),
                         ));
                     }

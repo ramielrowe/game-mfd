@@ -26,7 +26,7 @@ fn toggle(label: &str) -> ButtonKind {
 }
 
 fn momentary(label: &str) -> ButtonKind {
-    ButtonKind::Momentary { label: label.into(), selected: false }
+    ButtonKind::Momentary { label: label.into() }
 }
 
 fn root_page() -> Page {

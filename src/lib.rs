@@ -5,6 +5,7 @@
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`pages`]: page registry, current-page state, built-in pages.
 //! - [`layout`]: pixel positions for the 20 bezel slots on a 768x768 UI area.
+//! - [`readout`]: the live status text in the centre of a page.
 //! - [`render`]: per-window camera + UI root and page rebuild on changes.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
@@ -21,6 +22,7 @@ pub mod input;
 pub mod layout;
 pub mod mfd_window;
 pub mod pages;
+pub mod readout;
 pub mod render;
 pub mod settings;
 pub mod ship;
@@ -55,7 +57,7 @@ impl Plugin for GameMfdPlugin {
                     pages::star_citizen::populate_ore_table,
                     pages::star_citizen::populate_commodity_table,
                     telemetry::update_ship,
-                    telemetry::update_indicators,
+                    input::update_prompts,
                     render::rebuild_pages,
                     input::log_gamepad_connections,
                     input::translate_gamepad_events,
@@ -69,6 +71,7 @@ impl Plugin for GameMfdPlugin {
             )
             // Cross-out lines need each button's post-layout pixel size, so
             // this runs in PostUpdate once UI layout has settled.
+            .add_systems(Update, render::animate_hold_bars)
             .add_systems(PostUpdate, render::size_cross_lines.after(UiSystem::Layout));
     }
 }

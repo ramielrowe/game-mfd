@@ -263,7 +263,6 @@ fn commodity_page() -> Page {
     Page::new()
         .with(5, ButtonKind::Action {
             label: "RESET".into(),
-            selected: false,
             action: ButtonAction::ResetCommodityFilters,
         })
         .with(6, page_select("CFG", PG_COMMODITY_CONFIG))

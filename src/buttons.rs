@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::pages::PageId;
 use crate::settings::ColorClass;
-use crate::ship::{Controls, Reading};
+use crate::ship::Controls;
 
 /// Number of bezel slots around the screen.
 pub const SLOT_COUNT: usize = 20;
@@ -121,32 +121,36 @@ impl GameAction {
     }
 }
 
-/// Live ship state that lights a [`ButtonKind::GameAction`] button.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Indicator {
-    GimbalsLocked,
-    GimbalsFree,
+/// How a [`ButtonKind::Live`] button looks and what it does, for one state of
+/// the ship. As on the F-16, a state is shown one way only: `highlighted` for on
+/// or selected, or a word on the label's second line for a named setting.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Face {
+    pub label: String,
+    /// Drawn in inverse video: black on a filled background.
+    pub highlighted: bool,
+    pub action: GameAction,
 }
 
-impl Indicator {
-    /// Whether the ship is known to be in this state. Unknown is never lit.
-    pub fn is_lit(self, controls: &Controls) -> bool {
-        match self {
-            Indicator::GimbalsLocked => controls.gimbals_locked == Reading::Is(true),
-            Indicator::GimbalsFree => controls.gimbals_locked == Reading::Is(false),
-        }
-    }
+/// What a bezel press sends to the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GameOutput {
+    VJoy(u32),
+    Action(GameAction),
 }
 
 /// Behaviour of a button at a slot. Pure data — interpreted by render + input systems.
+///
+/// Labels may hold a line break. Whether a button is physically held is not
+/// here but in the window's [`Held`](crate::input::Held).
 #[derive(Debug, Clone)]
 pub enum ButtonKind {
     /// Static label, no behaviour.
     Static { label: String, color: Option<ColorClass> },
     /// Toggles `selected` on each release; renders an outline when selected.
     Toggle { label: String, selected: bool },
-    /// Momentary press — selected while held.
-    Momentary { label: String, selected: bool },
+    /// Outlined while held, and nothing else.
+    Momentary { label: String },
     /// Cycles through a list of states on each release.
     Cycle { states: Vec<CycleState>, current: usize },
     /// Transitions to another page on release.
@@ -157,21 +161,29 @@ pub enum ButtonKind {
     Exit { label: String },
     /// Sends a vJoy button press while held. Used for controls the game's
     /// telemetry API has no action for.
-    VJoy { label: String, vbutton: u32, selected: bool },
-    /// Triggers a named game action on press, through the telemetry API.
-    /// `lit` follows `indicator` and shows what the game is actually set to,
-    /// as opposed to `selected`, which is just the physical press.
-    GameAction {
-        label: String,
-        action: GameAction,
-        selected: bool,
-        indicator: Option<Indicator>,
-        lit: bool,
-    },
-    /// Momentary-style button (selected while held) that fires a page-local
-    /// `ButtonAction` on release. Mirrors a `MomentaryTextButton` built with an
-    /// `on_joybutton_release_callback`.
-    Action { label: String, selected: bool, action: ButtonAction },
+    VJoy { label: String, vbutton: u32 },
+    /// Triggers a named game action on press, through the telemetry API. For
+    /// commands the game reports no state for.
+    GameAction { label: String, action: GameAction },
+    /// A button that follows the ship: its [`Face`] is worked out afresh from
+    /// the live state. `None` leaves the slot blank and dead, for equipment the
+    /// ship doesn't have.
+    Live(fn(&Controls) -> Option<Face>),
+    /// Fires a page-local `ButtonAction` on release. Mirrors a
+    /// `MomentaryTextButton` built with an `on_joybutton_release_callback`.
+    Action { label: String, action: ButtonAction },
+}
+
+impl ButtonKind {
+    /// What pressing this button sends to the game, with the ship as it is now.
+    pub fn output(&self, controls: &Controls) -> Option<GameOutput> {
+        match self {
+            ButtonKind::VJoy { vbutton, .. } => Some(GameOutput::VJoy(*vbutton)),
+            ButtonKind::GameAction { action, .. } => Some(GameOutput::Action(*action)),
+            ButtonKind::Live(face) => face(controls).map(|f| GameOutput::Action(f.action)),
+            _ => None,
+        }
+    }
 }
 
 /// The typed value carried by a [`CycleState`] — read by pages that interpret a

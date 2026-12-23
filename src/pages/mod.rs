@@ -9,6 +9,8 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
 use crate::buttons::{ButtonAction, ButtonKind};
+use crate::readout::Line;
+use crate::ship::ShipState;
 use crate::table::Table;
 
 pub mod builtin;
@@ -50,6 +52,11 @@ pub struct Page {
     /// GAIN up/down) pages it; data-driven pages refill it from their own
     /// systems (e.g. `star_citizen::populate_ore_table`).
     pub table: Option<Table>,
+    /// Builds the status text in the centre from the live ship state.
+    pub readout: Option<fn(&ShipState) -> Vec<Line>>,
+    /// Text on the left edge, halfway between the slot it names and the next
+    /// one down: the value an increment/decrement pair changes.
+    pub caption: Option<(u8, &'static str)>,
 }
 
 impl Page {
@@ -72,6 +79,23 @@ impl Page {
     pub fn with_table(mut self, table: Table) -> Self {
         self.table = Some(table);
         self
+    }
+
+    /// Shows live status text in the centre (see [`Page::readout`]).
+    pub fn with_readout(mut self, readout: fn(&ShipState) -> Vec<Line>) -> Self {
+        self.readout = Some(readout);
+        self
+    }
+
+    /// Labels an increment/decrement pair (see [`Page::caption`]).
+    pub fn with_caption(mut self, above: u8, text: &'static str) -> Self {
+        self.caption = Some((above, text));
+        self
+    }
+
+    /// Whether any of this page is drawn from the live ship state.
+    pub fn is_live(&self) -> bool {
+        self.readout.is_some() || self.buttons.values().any(|b| matches!(b, ButtonKind::Live(_)))
     }
 
     /// Binds page-local actions to the physical GAIN up/down controls — the
@@ -147,7 +171,7 @@ impl PageRegistry {
 /// Marker for which page a window is currently showing. The `init` variant uses
 /// the window's own `InitPage` component rather than the shared registry, since
 /// the init page labels are window-specific (e.g. "MFD1", "MFD2").
-#[derive(Component, Debug, Clone, Copy)]
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CurrentPage {
     Init,
     Registered(PageId),

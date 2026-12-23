@@ -1,7 +1,7 @@
 //! Star Citizen game-telemetry client, built on CIG's official SDK crates.
 //!
 //! The game hosts a local gRPC service (off by default) that accepts named game
-//! actions and streams ship state. [`ButtonKind::GameAction`] buttons go through
+//! actions and streams ship state. Buttons that name one go through
 //! here instead of vJoy, so they need no in-game keybind. The service has no
 //! actions for some controls (targeting, power max, seat exit, ...); those stay
 //! on [`crate::vjoy`].
@@ -31,8 +31,7 @@ use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::{debug, info, warn};
 
-use crate::buttons::{ButtonKind, GameAction, Press};
-use crate::pages::PageRegistry;
+use crate::buttons::{GameAction, Press};
 use crate::ship::ShipState;
 
 /// The game's default telemetry address.
@@ -158,20 +157,6 @@ pub fn update_ship(
     if due || latest.controls != ship.0.controls {
         *last_readout = time.elapsed();
         ship.0 = latest.clone();
-    }
-}
-
-/// Lights every indicator button from the live ship state.
-pub fn update_indicators(ship: Res<Ship>, mut registry: ResMut<PageRegistry>) {
-    if !ship.is_changed() {
-        return;
-    }
-    for page in registry.pages_mut() {
-        for button in page.buttons.values_mut() {
-            if let ButtonKind::GameAction { indicator: Some(indicator), lit, .. } = button {
-                *lit = indicator.is_lit(&ship.0.controls);
-            }
-        }
     }
 }
 

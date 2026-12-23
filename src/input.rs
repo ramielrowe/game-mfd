@@ -5,18 +5,21 @@
 //! after that, only events from the bound device drive that window.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
+use bevy::ecs::query::QueryData;
 use bevy::input::gamepad::{Gamepad, GamepadButton, GamepadButtonChangedEvent, GamepadConnectionEvent};
 use bevy::prelude::*;
 use tracing::{debug, info};
 
 use crate::buttons::{
-    self, ButtonAction, ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
-    NIGHT_BUTTON, ROOT_BUTTON, slot_for_hid,
+    ButtonAction, ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
+    GameOutput, NIGHT_BUTTON, Press, Prompt, ROOT_BUTTON, slot_for_hid,
 };
 use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
+use crate::telemetry::{ConfirmResult, Ship};
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
 /// window can't accidentally claim the same physical device.
@@ -140,11 +143,134 @@ pub fn translate_gamepad_events(
     }
 }
 
+/// The buttons physically held on one MFD, and the prompt of a
+/// [`Press::Confirm`] hold. Lives on the MFD window.
+///
+/// The commands themselves are sent from the HID threads
+/// ([`crate::winwing`]); this only drives what the screen shows.
+#[derive(Component, Debug, Default)]
+pub struct Held {
+    /// Each held slot, with the page it was pressed on.
+    slots: Vec<(u8, CurrentPage)>,
+    pub prompt: Option<HoldPrompt>,
+}
+
+/// The screen shown while a [`Press::Confirm`] button is held, and shortly after.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HoldPrompt {
+    slot: u8,
+    action: &'static str,
+    pub prompt: Prompt,
+    pub hold: Duration,
+    /// When the hold began, on the real-time clock.
+    pub since: Duration,
+    pub stage: HoldStage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldStage {
+    /// The button is down.
+    Holding,
+    /// Let go at the end of the hold, or later. The game's answer is due.
+    Released { at: Duration },
+    /// The game's answer, shown for [`RESULT_SHOWN`].
+    Answered { at: Duration, accepted: bool },
+}
+
+/// How long the outcome of a confirmed hold stays on screen.
+const RESULT_SHOWN: Duration = Duration::from_secs(2);
+
+/// Give up waiting for the game's answer after this. Longer than the SDK's own
+/// call timeout, which produces an answer.
+const RESULT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// The hold is timed on the telemetry thread and shown on this one. A release
+/// this close to the end may still have fired.
+const HOLD_SLACK: Duration = Duration::from_millis(100);
+
+impl Held {
+    /// Whether `slot` has been held since it was pressed on `page`. A button
+    /// that takes the slot when the page changes was not itself pressed.
+    pub fn is_held(&self, slot: u8, page: CurrentPage) -> bool {
+        self.slots.contains(&(slot, page))
+    }
+
+    fn press(&mut self, slot: u8, page: CurrentPage) {
+        self.slots.retain(|(s, _)| *s != slot);
+        self.slots.push((slot, page));
+    }
+
+    /// Clears `slot`. Returns whether the release belongs to the button now
+    /// shown there. A release whose press was never seen is let through: the
+    /// first HID report is only a baseline, so it can swallow a press.
+    fn release(&mut self, slot: u8, page: CurrentPage, now: Duration) -> bool {
+        if let Some(prompt) = self.prompt
+            && prompt.slot == slot
+            && prompt.stage == HoldStage::Holding
+        {
+            if now.saturating_sub(prompt.since) + HOLD_SLACK < prompt.hold {
+                self.prompt = None;
+            } else {
+                self.prompt = Some(HoldPrompt { stage: HoldStage::Released { at: now }, ..prompt });
+            }
+        }
+        match self.slots.iter().position(|(s, _)| *s == slot) {
+            Some(i) => self.slots.swap_remove(i).1 == page,
+            None => true,
+        }
+    }
+}
+
+/// Moves hold prompts on: the game's answer arrives, or their time is up.
+pub fn update_prompts(
+    time: Res<Time<Real>>,
+    mut results: EventReader<ConfirmResult>,
+    mut windows: Query<&mut Held>,
+) {
+    let now = time.elapsed();
+    let results: Vec<ConfirmResult> = results.read().copied().collect();
+    for mut held in &mut windows {
+        let Some(prompt) = held.prompt else { continue };
+        let mut next = Some(prompt);
+        if let HoldStage::Holding | HoldStage::Released { .. } = prompt.stage
+            && let Some(result) = results.iter().find(|r| r.action == prompt.action)
+        {
+            let stage = HoldStage::Answered { at: now, accepted: result.accepted };
+            next = Some(HoldPrompt { stage, ..prompt });
+        }
+        let expired = match prompt.stage {
+            HoldStage::Holding => false,
+            HoldStage::Released { at } => now.saturating_sub(at) > RESULT_TIMEOUT,
+            HoldStage::Answered { at, .. } => now.saturating_sub(at) > RESULT_SHOWN,
+        };
+        if expired {
+            next = None;
+        }
+        if next != Some(prompt) {
+            held.prompt = next;
+        }
+    }
+}
+
+/// Everything about one MFD window that input can read or change.
+#[derive(QueryData)]
+#[query_data(mutable)]
+pub struct Mfd {
+    entity: Entity,
+    page: &'static mut CurrentPage,
+    settings: &'static mut MfdSettings,
+    bound: Option<&'static BoundJoystick>,
+    init: &'static mut InitPage,
+    held: &'static mut Held,
+}
+
 /// Handles translated MFD events: dispatches to the correct window's page,
 /// applies palette cycling, joystick-claim from init page, page transitions,
 /// and exit requests.
 pub fn handle_mfd_input(
     mut events: EventReader<MfdInput>,
+    time: Res<Time<Real>>,
+    ship: Res<Ship>,
     mut claims: ResMut<ClaimedJoysticks>,
     mut registry: ResMut<PageRegistry>,
     mut commands: Commands,
@@ -153,15 +279,9 @@ pub fn handle_mfd_input(
     // entities that have a `Name` but no `Gamepad` component, and we still
     // need their names as stable claim keys.
     gamepads: Query<&Name>,
-    mut windows: Query<(
-        Entity,
-        &MfdWindow,
-        &mut CurrentPage,
-        &mut MfdSettings,
-        Option<&BoundJoystick>,
-        &mut InitPage,
-    )>,
+    mut windows: Query<Mfd, With<MfdWindow>>,
 ) {
+    let now = time.elapsed();
     for ev in events.read() {
         match *ev {
             MfdInput::SlotPressed { gamepad, slot } => {
@@ -169,98 +289,94 @@ pub fn handle_mfd_input(
                     .get(gamepad)
                     .map(|n| claims.0.contains(n.as_str()))
                     .unwrap_or(false);
-                for (_, _, current, _, bound, mut init) in windows.iter_mut() {
-                    if !accepts_from(bound.as_deref(), gamepad, current.is_init(), device_claimed) { continue; }
-                    if let Some(button) = button_at_mut(current.as_ref(), bound.as_deref(), &mut init.0, &mut registry, slot) {
-                        on_press(button);
+                for mut mfd in &mut windows {
+                    if !accepts_from(mfd.bound, gamepad, mfd.page.is_init(), device_claimed) {
+                        continue;
+                    }
+                    let page = *mfd.page;
+                    mfd.held.press(slot, page);
+                    let CurrentPage::Registered(id) = page else { continue };
+                    let Some(button) = registry.get(id).and_then(|p| p.get(slot)) else { continue };
+                    if let Some(GameOutput::Action(action)) = button.output(&ship.0.controls)
+                        && let Press::Confirm { hold, prompt, .. } = action.press
+                    {
+                        mfd.held.prompt = Some(HoldPrompt {
+                            slot,
+                            action: action.name,
+                            prompt,
+                            hold,
+                            since: now,
+                            stage: HoldStage::Holding,
+                        });
                     }
                 }
             }
             MfdInput::SlotReleased { gamepad, slot } => {
                 let gp_name = gamepads.get(gamepad).map(|n| n.as_str().to_string()).unwrap_or_default();
                 let device_claimed = claims.0.contains(&gp_name);
-                let mut transitions: Vec<(Entity, PageId)> = Vec::new();
-                let mut exits = false;
-                let mut claim_for: Option<(Entity, String)> = None;
-                // Page-local actions are collected and applied after the loop:
-                // the `button` borrow holds the page mutably during `on_release`,
-                // so the page can't be re-borrowed to run the action until it ends.
-                let mut actions: Vec<(PageId, ButtonAction)> = Vec::new();
-
-                for (win_entity, _, current, _, bound, mut init) in windows.iter_mut() {
-                    if !accepts_from(bound.as_deref(), gamepad, current.is_init(), device_claimed) { continue; }
-                    let Some(button) = button_at_mut(current.as_ref(), bound.as_deref(), &mut init.0, &mut registry, slot) else { continue };
+                for mut mfd in &mut windows {
+                    if !accepts_from(mfd.bound, gamepad, mfd.page.is_init(), device_claimed) {
+                        continue;
+                    }
+                    let page = *mfd.page;
+                    if !mfd.held.release(slot, page, now) {
+                        continue;
+                    }
+                    let button = match page {
+                        CurrentPage::Init => mfd.init.0.get_mut(slot),
+                        CurrentPage::Registered(id) => {
+                            registry.get_mut(id).and_then(|p| p.get_mut(slot))
+                        }
+                    };
+                    let Some(button) = button else { continue };
                     match on_release(button) {
                         ButtonEvent::None => {}
                         ButtonEvent::PageTransition(dest) => {
-                            if bound.is_some() { transitions.push((win_entity, dest)); }
+                            if mfd.bound.is_some() {
+                                *mfd.page = CurrentPage::Registered(dest);
+                            }
                         }
                         ButtonEvent::JoystickConfig(_) => {
-                            if current.is_init() && !claims.0.contains(&gp_name) {
-                                claim_for = Some((win_entity, gp_name.clone()));
+                            if page.is_init() && claims.0.insert(gp_name.clone()) {
+                                let name = gp_name.clone();
+                                commands.entity(mfd.entity).insert(BoundJoystick { gamepad, name });
+                                *mfd.page = CurrentPage::Registered(PageId::ROOT);
                             }
                         }
-                        ButtonEvent::Exit => { exits = true; }
-                        ButtonEvent::Action(action) => {
-                            // Actions live on registered pages (the per-window
-                            // init page has none); apply to the shared page.
-                            if let CurrentPage::Registered(id) = *current {
-                                actions.push((id, action));
-                            }
+                        ButtonEvent::Exit => {
+                            app_exit.write(AppExit::Success);
                         }
-                    }
-                }
-
-                if exits {
-                    app_exit.write(AppExit::Success);
-                }
-                for (id, action) in actions {
-                    match action {
                         // Cross-page action: resets the commodity filter cycle
                         // buttons on all four commodity pages at once, so it
                         // needs the whole registry rather than a single page.
-                        ButtonAction::ResetCommodityFilters => {
+                        ButtonEvent::Action(ButtonAction::ResetCommodityFilters) => {
                             crate::pages::star_citizen::reset_commodity_filters(&mut registry);
                         }
-                        action => {
-                            if let Some(page) = registry.get_mut(id) {
+                        ButtonEvent::Action(action) => {
+                            // Actions live on registered pages; the per-window
+                            // init page has none.
+                            if let CurrentPage::Registered(id) = page
+                                && let Some(page) = registry.get_mut(id)
+                            {
                                 page.apply_action(&action);
                             }
                         }
                     }
                 }
-                for (win, dest) in transitions {
-                    if let Ok((_, _, mut current, _, _, _)) = windows.get_mut(win) {
-                        *current = CurrentPage::Registered(dest);
-                    }
-                }
-                if let Some((win, name)) = claim_for {
-                    claims.0.insert(name.clone());
-                    commands.entity(win).insert(BoundJoystick { gamepad, name });
-                    if let Ok((_, _, mut current, _, _, _)) = windows.get_mut(win) {
-                        *current = CurrentPage::Registered(PageId::ROOT);
-                    }
-                }
             }
             MfdInput::DayPressed { gamepad } => {
-                for (_, _, _, mut settings, bound, _) in windows.iter_mut() {
-                    if bound.map(|b| b.gamepad) == Some(gamepad) {
-                        settings.next_palette();
-                    }
+                if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
+                    mfd.settings.next_palette();
                 }
             }
             MfdInput::NightPressed { gamepad } => {
-                for (_, _, _, mut settings, bound, _) in windows.iter_mut() {
-                    if bound.map(|b| b.gamepad) == Some(gamepad) {
-                        settings.previous_palette();
-                    }
+                if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
+                    mfd.settings.previous_palette();
                 }
             }
             MfdInput::RootPressed { gamepad } => {
-                for (_, _, mut current, _, bound, _) in windows.iter_mut() {
-                    if bound.map(|b| b.gamepad) == Some(gamepad) {
-                        *current = CurrentPage::Registered(PageId::ROOT);
-                    }
+                if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
+                    *mfd.page = CurrentPage::Registered(PageId::ROOT);
                 }
             }
             MfdInput::GainUpPressed { gamepad } => {
@@ -273,32 +389,29 @@ pub fn handle_mfd_input(
     }
 }
 
+/// The window that `gamepad` drives. A device is claimed by at most one.
+fn bound_to<'a>(
+    windows: &'a mut Query<Mfd, With<MfdWindow>>,
+    gamepad: Entity,
+) -> Option<MfdItem<'a>> {
+    windows.iter_mut().find(|mfd| mfd.bound.is_some_and(|b| b.gamepad == gamepad))
+}
+
 /// Runs the GAIN action bound on the current page of whichever window owns
 /// `gamepad`. `up` selects `Page::gain_up` vs `Page::gain_down`. GAIN bindings
 /// only exist on registered pages (the per-window init page has none).
 fn dispatch_gain(
     gamepad: Entity,
-    windows: &mut Query<(
-        Entity,
-        &MfdWindow,
-        &mut CurrentPage,
-        &mut MfdSettings,
-        Option<&BoundJoystick>,
-        &mut InitPage,
-    )>,
+    windows: &mut Query<Mfd, With<MfdWindow>>,
     registry: &mut PageRegistry,
     up: bool,
 ) {
-    for (_, _, current, _, bound, _) in windows.iter_mut() {
-        if bound.map(|b| b.gamepad) != Some(gamepad) {
-            continue;
-        }
-        let CurrentPage::Registered(id) = *current else { continue };
-        let Some(page) = registry.get_mut(id) else { continue };
-        let action = if up { page.gain_up.clone() } else { page.gain_down.clone() };
-        if let Some(action) = action {
-            page.apply_action(&action);
-        }
+    let Some(mfd) = bound_to(windows, gamepad) else { return };
+    let CurrentPage::Registered(id) = *mfd.page else { return };
+    let Some(page) = registry.get_mut(id) else { return };
+    let action = if up { page.gain_up.clone() } else { page.gain_down.clone() };
+    if let Some(action) = action {
+        page.apply_action(&action);
     }
 }
 
@@ -318,58 +431,156 @@ fn accepts_from(
     bound.map(|b| b.gamepad) == Some(gamepad)
 }
 
-fn button_at_mut<'a>(
-    current: &CurrentPage,
-    _bound: Option<&BoundJoystick>,
-    init: &'a mut crate::pages::Page,
-    registry: &'a mut PageRegistry,
-    slot: u8,
-) -> Option<&'a mut ButtonKind> {
-    match current {
-        CurrentPage::Init => init.get_mut(slot),
-        CurrentPage::Registered(id) => registry.get_mut(*id).and_then(|p| p.get_mut(slot)),
-    }
-}
-
-/// Press-edge state changes. Momentary, vJoy and game-action buttons render as selected
-/// only while physically held, so the press edge sets `selected = true`; the
-/// matching `on_release` clears it.
-///
-/// Note this drives neither vJoy nor the game: `ButtonKind::VJoy` and
-/// `ButtonKind::GameAction` presses are sent on the HID read thread's fast path (`winwing::run_device_thread`), decoupled
-/// from this frame-bound system. Here it only updates the on-screen highlight,
-/// which is allowed to lag. See
-/// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
-fn on_press(button: &mut ButtonKind) {
-    match button {
-        ButtonKind::Momentary { selected, .. } => *selected = true,
-        ButtonKind::Action { selected, .. } => *selected = true,
-        ButtonKind::VJoy { selected, .. } | ButtonKind::GameAction { selected, .. } => *selected = true,
-        _ => {}
-    }
-}
-
+/// Release-edge behaviour. vJoy and game-action buttons do nothing here: both
+/// edges are sent from the HID read thread's fast path
+/// (`winwing::run_device_thread`), decoupled from this frame-bound system.
 fn on_release(button: &mut ButtonKind) -> ButtonEvent {
     match button {
-        ButtonKind::Static { .. } => ButtonEvent::None,
         ButtonKind::Toggle { selected, .. } => { *selected = !*selected; ButtonEvent::None }
-        ButtonKind::Momentary { selected, .. } => { *selected = false; ButtonEvent::None }
         ButtonKind::Cycle { states, current } => { *current = (*current + 1) % states.len(); ButtonEvent::None }
         ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
         ButtonKind::MfdConfig { .. } => ButtonEvent::JoystickConfig(String::new()),
         ButtonKind::Exit { .. } => ButtonEvent::Exit,
-        // The release itself is handled on the HID fast path — see `on_press`.
-        ButtonKind::VJoy { selected, .. } | ButtonKind::GameAction { selected, .. } => {
-            *selected = false;
-            ButtonEvent::None
-        }
-        ButtonKind::Action { selected, action, .. } => {
-            *selected = false;
-            ButtonEvent::Action(action.clone())
-        }
+        ButtonKind::Action { action, .. } => ButtonEvent::Action(action.clone()),
+        ButtonKind::Static { .. }
+        | ButtonKind::Momentary { .. }
+        | ButtonKind::VJoy { .. }
+        | ButtonKind::GameAction { .. }
+        | ButtonKind::Live(_) => ButtonEvent::None,
     }
 }
 
-// Silence unused import if buttons module ever moves constants.
-#[allow(unused_imports)]
-use buttons as _buttons_keepalive;
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buttons::GameAction;
+    use crate::pages::Page;
+
+    const PAGE: PageId = PageId("test_page");
+    const OTHER: PageId = PageId("test_other");
+    const HOLD: Duration = Duration::from_secs(1);
+
+    /// One window bound to one MFD, showing `PAGE`: slot 0 is a hold-to-confirm
+    /// action, slot 1 opens `OTHER`, whose slot 1 goes back.
+    struct Bench {
+        app: App,
+        window: Entity,
+        gamepad: Entity,
+    }
+
+    impl Bench {
+        fn new() -> Self {
+            let prompt = Prompt { heading: "E-J", title: "TEST", let_go: "CANCEL" };
+            let press = Press::Confirm { hold: HOLD, prompt, tap: None };
+            let action = GameAction { name: "v_test", press };
+            let select = |destination| ButtonKind::PageSelect {
+                label: "GO".into(),
+                destination,
+                color: None,
+            };
+            let mut registry = PageRegistry::default();
+            let page = Page::new()
+                .with(0, ButtonKind::GameAction { label: "X".into(), action })
+                .with(1, select(OTHER));
+            registry.register(PAGE, page);
+            registry.register(OTHER, Page::new().with(1, select(PAGE)));
+
+            let mut app = App::new();
+            app.insert_resource(registry)
+                .init_resource::<Ship>()
+                .init_resource::<ClaimedJoysticks>()
+                .init_resource::<Time<Real>>()
+                .add_event::<MfdInput>()
+                .add_event::<ConfirmResult>()
+                .add_event::<AppExit>()
+                .add_systems(Update, (update_prompts, handle_mfd_input).chain());
+            let gamepad = app.world_mut().spawn(Name::new("mfd")).id();
+            let window = app
+                .world_mut()
+                .spawn((
+                    MfdWindow { index: 1 },
+                    MfdSettings::default(),
+                    CurrentPage::Registered(PAGE),
+                    InitPage(Page::new()),
+                    BoundJoystick { gamepad, name: "mfd".into() },
+                    Held::default(),
+                ))
+                .id();
+            Self { app, window, gamepad }
+        }
+
+        fn at(&mut self, millis: u64) -> &mut Self {
+            let mut time = Time::<Real>::default();
+            time.advance_to(Duration::from_millis(millis));
+            self.app.insert_resource(time);
+            self.app.update();
+            self
+        }
+
+        fn press(&mut self, slot: u8) -> &mut Self {
+            let gamepad = self.gamepad;
+            self.app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot });
+            self
+        }
+
+        fn release(&mut self, slot: u8) -> &mut Self {
+            let gamepad = self.gamepad;
+            self.app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
+            self
+        }
+
+        fn answer(&mut self, accepted: bool) -> &mut Self {
+            self.app.world_mut().send_event(ConfirmResult { action: "v_test", accepted });
+            self
+        }
+
+        fn stage(&self) -> Option<HoldStage> {
+            self.app.world().get::<Held>(self.window).unwrap().prompt.map(|p| p.stage)
+        }
+
+        fn page(&self) -> CurrentPage {
+            *self.app.world().get::<CurrentPage>(self.window).unwrap()
+        }
+    }
+
+    #[test]
+    fn letting_go_early_ends_the_prompt() {
+        let mut bench = Bench::new();
+        assert_eq!(bench.press(0).at(100).stage(), Some(HoldStage::Holding));
+        assert_eq!(bench.release(0).at(600).stage(), None);
+    }
+
+    #[test]
+    fn a_full_hold_shows_the_answer_then_clears() {
+        let mut bench = Bench::new();
+        bench.press(0).at(100);
+        // The answer can come while the button is still down.
+        let answered = HoldStage::Answered { at: Duration::from_millis(1200), accepted: true };
+        assert_eq!(bench.answer(true).at(1200).stage(), Some(answered));
+        assert_eq!(bench.release(0).at(1300).stage(), Some(answered));
+        assert_eq!(bench.at(3300).stage(), None);
+    }
+
+    #[test]
+    fn a_release_at_the_end_of_the_hold_waits_for_the_answer() {
+        let mut bench = Bench::new();
+        bench.press(0).at(100);
+        let released = HoldStage::Released { at: Duration::from_millis(1150) };
+        assert_eq!(bench.release(0).at(1150).stage(), Some(released));
+        assert!(matches!(
+            bench.answer(false).at(1200).stage(),
+            Some(HoldStage::Answered { accepted: false, .. })
+        ));
+    }
+
+    #[test]
+    fn a_release_acts_only_on_the_page_it_was_pressed_on() {
+        let mut bench = Bench::new();
+        bench.press(1).at(100);
+        // The page changes under the finger; the new page's button wasn't pressed.
+        *bench.app.world_mut().get_mut::<CurrentPage>(bench.window).unwrap() =
+            CurrentPage::Registered(OTHER);
+        assert_eq!(bench.release(1).at(200).page(), CurrentPage::Registered(OTHER));
+        assert_eq!(bench.press(1).release(1).at(300).page(), CurrentPage::Registered(PAGE));
+    }
+}

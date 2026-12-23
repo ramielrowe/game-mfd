@@ -26,12 +26,12 @@ use hidapi::HidApi;
 use tracing::{debug, info, warn};
 
 use crate::buttons::{
-    ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, NIGHT_BUTTON,
-    ROOT_BUTTON, slot_for_hid,
+    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameOutput, NIGHT_BUTTON, ROOT_BUTTON,
+    slot_for_hid,
 };
 use crate::input::{BoundJoystick, MfdInput};
 use crate::pages::{CurrentPage, PageRegistry};
-use crate::telemetry::{Telemetry, TelemetryHandle};
+use crate::telemetry::{Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
 pub const WINWING_VENDOR_ID: u16 = 0x4098;
@@ -86,13 +86,6 @@ impl WinwingEntities {
     }
 }
 
-/// What a bezel press sends to the game straight from the HID read thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum FastPath {
-    VJoy(u32),
-    Game(GameAction),
-}
-
 /// The two ways out to the game, as held by each HID read thread.
 #[derive(Clone)]
 struct GameOutputs {
@@ -101,26 +94,26 @@ struct GameOutputs {
 }
 
 impl GameOutputs {
-    fn send(&self, output: FastPath, pressed: bool) {
+    fn send(&self, output: GameOutput, pressed: bool) {
         match output {
-            FastPath::VJoy(vbutton) => self.vjoy.set_button(vbutton, pressed),
-            FastPath::Game(action) if pressed => self.telemetry.press(action),
-            FastPath::Game(action) => self.telemetry.release(action),
+            GameOutput::VJoy(vbutton) => self.vjoy.set_button(vbutton, pressed),
+            GameOutput::Action(action) if pressed => self.telemetry.press(action),
+            GameOutput::Action(action) => self.telemetry.release(action),
         }
     }
 }
 
 /// Per-device `slot → output` map: for one WinWing device, what each bezel slot
-/// drives on the page that device's window currently shows. Only
-/// `ButtonKind::VJoy` and `ButtonKind::GameAction` slots appear; a slot absent
-/// from the map is not a fast-path button on the current page.
-type DeviceFastPathMap = HashMap<u8, FastPath>;
+/// drives on the page that device's window currently shows, with the ship as it
+/// is now. A slot absent from the map sends nothing to the game.
+type DeviceFastPathMap = HashMap<u8, GameOutput>;
 
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
 /// drive the game directly, decoupled from the Bevy frame rate.
 ///
-/// Written by [`update_fast_path_snapshots`] only when a window's current page
-/// changes or a device is bound (rare); read by [`run_device_thread`] on every
+/// Written by [`update_fast_path_snapshots`] when a window's current page or the
+/// ship state changes, or a device is bound (a few times a second
+/// at most); read by [`run_device_thread`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
 /// meaningfully blocks the latency-critical HID path. See
 /// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
@@ -390,9 +383,8 @@ pub fn drain_winwing_events(
 
 /// Rebuilds the [`FastPathSnapshots`] map the HID read threads consult on the
 /// fast path. Runs every frame but does real work only when a window's current
-/// page changes or a device is freshly bound — the `slot → output` mapping
-/// depends solely on which page a device's window shows, so in-place button
-/// edits (a `selected` highlight flipping) never need a rebuild.
+/// page or the ship state changes, or a device is freshly bound — the only
+/// things the `slot → output` mapping depends on.
 ///
 /// The whole map is rebuilt on any change: there are only a handful of windows
 /// and ~20 buttons each, so a full walk is cheaper than tracking per-device
@@ -402,27 +394,23 @@ pub fn update_fast_path_snapshots(
     snapshots: Res<FastPathSnapshots>,
     entities: Res<WinwingEntities>,
     registry: Res<PageRegistry>,
+    ship: Res<Ship>,
     windows: Query<(Ref<CurrentPage>, Option<Ref<BoundJoystick>>)>,
 ) {
     // A device is bound the same frame its `CurrentPage` is set to ROOT, but
     // the `BoundJoystick` insert is a deferred command — so it first appears
     // (as `is_added`) a frame later, when `CurrentPage` is no longer changed.
     // Both checks are needed to catch a bind.
-    let dirty = windows.iter().any(|(current, bound)| {
-        current.is_changed() || bound.as_ref().is_some_and(|b| b.is_added())
-    });
+    let dirty = ship.is_changed()
+        || windows.iter().any(|(current, bound)| {
+            current.is_changed() || bound.as_ref().is_some_and(|b| b.is_added())
+        });
     if !dirty {
         return;
     }
 
-    let mut map = match snapshots.map.write() {
-        Ok(map) => map,
-        Err(_) => {
-            warn!("fast-path snapshot lock poisoned — skipping rebuild");
-            return;
-        }
-    };
-    map.clear();
+    // Built before taking the lock, so a press never waits for more than a swap.
+    let mut map = HashMap::new();
     for (current, bound) in windows.iter() {
         let Some(bound) = bound else { continue };
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
@@ -431,12 +419,12 @@ pub fn update_fast_path_snapshots(
         let slots: DeviceFastPathMap = page
             .buttons
             .iter()
-            .filter_map(|(slot, button)| match button {
-                ButtonKind::VJoy { vbutton, .. } => Some((*slot, FastPath::VJoy(*vbutton))),
-                ButtonKind::GameAction { action, .. } => Some((*slot, FastPath::Game(*action))),
-                _ => None,
-            })
+            .filter_map(|(slot, button)| Some((*slot, button.output(&ship.0.controls)?)))
             .collect();
         map.insert(device.clone(), slots);
+    }
+    match snapshots.map.write() {
+        Ok(mut current) => *current = map,
+        Err(_) => warn!("fast-path snapshot lock poisoned — skipping rebuild"),
     }
 }
