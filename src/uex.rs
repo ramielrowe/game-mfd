@@ -13,7 +13,6 @@
 //! It needs an API key in `uexkeys.txt`; without one there is no data and
 //! [`UexStatus::NoKey`] says so.
 
-use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::thread;
 use std::time::SystemTime;
@@ -190,7 +189,7 @@ fn de_flex_string<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::E
 
 /// Parse a UEX price/SCU string to an integer. Empty or malformed values
 /// (an idle terminal often reports `""`) collapse to 0, matching how the
-/// reducers below treat a missing price.
+/// rest of this module treats a missing price.
 fn parse_price(s: &str) -> i64 {
     s.trim().parse::<f64>().map(|v| v as i64).unwrap_or(0)
 }
@@ -274,7 +273,7 @@ fn join(
 }
 
 // ---------------------------------------------------------------------------
-// Filter / group / reduce pipeline.
+// What to look for, and the best places for it.
 // ---------------------------------------------------------------------------
 
 /// Which terminal is the best one for a commodity.
@@ -328,30 +327,58 @@ fn terminal_str_matches(actual: Option<&str>, want: Option<&str>) -> bool {
 }
 
 impl AggMode {
-    /// Reduces one commodity group to its best row, or `None` if no row in the
-    /// group is actually tradeable — the Python `reduce_tc_by_best_*_price`.
-    fn reduce<'a>(&self, group: &[&'a TerminalCommodity]) -> Option<&'a TerminalCommodity> {
+    /// Whether a player can sell, or buy, this here now.
+    fn trades(self, tc: &TerminalCommodity) -> bool {
         match self {
-            AggMode::BestSellPrice => group
-                .iter()
-                .filter(|tc| tc.can_sell())
-                // Of equal prices, where stock is lowest and so demand highest.
-                .min_by_key(|tc| {
-                    let p = &tc.prices;
-                    (Reverse(tc.sell_price()), p.status_sell, Reverse(tc.demand()), &p.terminal_name)
-                })
-                .copied(),
-            AggMode::BestBuyPrice => group
-                .iter()
-                .filter(|tc| tc.can_buy())
-                // Of equal prices, where most is in stock.
-                .min_by_key(|tc| {
-                    let p = &tc.prices;
-                    let stock = (p.status_buy, tc.stock());
-                    (tc.buy_price(), Reverse(stock), &p.terminal_name)
-                })
-                .copied(),
+            AggMode::BestSellPrice => tc.can_sell(),
+            AggMode::BestBuyPrice => tc.can_buy(),
         }
+    }
+
+    /// The price that counts, in aUEC.
+    pub fn price(self, tc: &TerminalCommodity) -> i64 {
+        match self {
+            AggMode::BestSellPrice => tc.sell_price(),
+            AggMode::BestBuyPrice => tc.buy_price(),
+        }
+    }
+
+    /// Sorts the best offer first. Of equal prices that is where stock is lowest,
+    /// and so demand highest, when selling, and where most is in stock when
+    /// buying. The name settles the rest, or the order would change with every
+    /// refresh.
+    fn rank(self, tc: &TerminalCommodity) -> (i64, i64, i64, &str) {
+        let p = &tc.prices;
+        let (price, level, scu) = match self {
+            AggMode::BestSellPrice => (-tc.sell_price(), p.status_sell, -tc.demand()),
+            AggMode::BestBuyPrice => (tc.buy_price(), -p.status_buy, -tc.stock()),
+        };
+        (price, level, scu, &p.terminal_name)
+    }
+}
+
+impl CommodityFilter {
+    /// Whether this kind of commodity is wanted.
+    fn wants(&self, commodity: &Commodity) -> bool {
+        // Where to buy is only ever about what can be bought.
+        let buyable = self.buyable.filter(|_| self.agg == AggMode::BestSellPrice);
+        commodity_flag_matches(commodity.is_mineral, self.mineral)
+            && commodity_flag_matches(commodity.is_harvestable, self.harvestable)
+            && commodity_flag_matches(commodity.is_raw, self.raw)
+            && commodity_flag_matches(commodity.is_refined, self.refined)
+            && commodity_flag_matches(commodity.is_illegal, self.illegal)
+            && commodity_flag_matches(commodity.is_buyable, buyable)
+            && (!self.refined_ore || commodity.is_refined_ore)
+    }
+
+    /// Whether the terminal is where the player wants to trade, in the boxes
+    /// they want to trade in.
+    fn covers(&self, tc: &TerminalCommodity) -> bool {
+        terminal_str_matches(
+            tc.terminal.as_ref().map(|t| t.star_system_name.as_str()),
+            self.star_system,
+        ) && self.container_size.is_none_or(|scu| tc.trades_boxes_of(scu))
+            && in_places(tc, &self.places)
     }
 }
 
@@ -368,30 +395,38 @@ impl UexData {
     /// The best terminal for each commodity among the rows that `filter` lets
     /// through, in no particular order.
     pub fn best_prices(&self, filter: &CommodityFilter) -> Vec<&TerminalCommodity> {
-        // Where to buy is only ever about what can be bought.
-        let buyable = filter.buyable.filter(|_| filter.agg == AggMode::BestSellPrice);
-        let matches = |tc: &TerminalCommodity| -> bool {
-            commodity_flag_matches(tc.commodity.is_mineral, filter.mineral)
-                && commodity_flag_matches(tc.commodity.is_harvestable, filter.harvestable)
-                && commodity_flag_matches(tc.commodity.is_raw, filter.raw)
-                && commodity_flag_matches(tc.commodity.is_refined, filter.refined)
-                && commodity_flag_matches(tc.commodity.is_illegal, filter.illegal)
-                && commodity_flag_matches(tc.commodity.is_buyable, buyable)
-                && terminal_str_matches(
-                    tc.terminal.as_ref().map(|t| t.star_system_name.as_str()),
-                    filter.star_system,
-                )
-                && filter.container_size.is_none_or(|scu| tc.trades_boxes_of(scu))
-                && (!filter.refined_ore || tc.commodity.is_refined_ore)
-                && in_places(tc, &filter.places)
-        };
-
-        let mut groups: HashMap<&str, Vec<&TerminalCommodity>> = HashMap::new();
-        for tc in self.terminal_commodities.iter().filter(|tc| matches(tc)) {
-            groups.entry(tc.commodity.name.as_str()).or_default().push(tc);
+        let mut best: HashMap<&str, &TerminalCommodity> = HashMap::new();
+        for tc in &self.terminal_commodities {
+            // Leaves out what nobody trades right now.
+            if !(filter.agg.trades(tc) && filter.wants(&tc.commodity) && filter.covers(tc)) {
+                continue;
+            }
+            best.entry(&tc.commodity.name)
+                .and_modify(|best| {
+                    if filter.agg.rank(tc) < filter.agg.rank(best) {
+                        *best = tc;
+                    }
+                })
+                .or_insert(tc);
         }
-        // Drops commodities that nobody trades right now.
-        groups.values().filter_map(|group| filter.agg.reduce(group)).collect()
+        best.into_values().collect()
+    }
+
+    /// Everywhere that `filter` covers and that buys or sells `commodity`, as
+    /// `agg` says, best offer first. What kind it is makes no difference.
+    pub fn offers(
+        &self,
+        commodity: &str,
+        filter: &CommodityFilter,
+        agg: AggMode,
+    ) -> Vec<&TerminalCommodity> {
+        let mut offers: Vec<_> = self
+            .terminal_commodities
+            .iter()
+            .filter(|tc| tc.commodity.name == commodity && agg.trades(tc) && filter.covers(tc))
+            .collect();
+        offers.sort_by_key(|tc| agg.rank(tc));
+        offers
     }
 }
 
@@ -517,6 +552,28 @@ mod tests {
             buy.rotate_left(1);
             sell.rotate_left(1);
         }
+    }
+
+    #[test]
+    fn offers_are_one_commoditys_open_ones_best_first_whatever_its_kind() {
+        let mut other = row("other", (1, 7), (99, 1));
+        other.commodity.name = "Silver".into();
+        let rows = vec![
+            row("dear", (30, 7), (10, 1)),
+            row("sold out", (10, 1), (30, 7)),
+            other,
+            row("cheap", (20, 7), (20, 1)),
+        ];
+        let data = UexData { terminal_commodities: rows, ..Default::default() };
+        let names = |filter: &CommodityFilter, agg| -> Vec<_> {
+            let offers = data.offers("Gold", filter, agg);
+            offers.iter().map(|tc| tc.prices.terminal_name.clone()).collect()
+        };
+        let filter = CommodityFilter { illegal: Some(true), ..Default::default() };
+        assert_eq!(names(&filter, AggMode::BestBuyPrice), ["cheap", "dear"]);
+        assert_eq!(names(&filter, AggMode::BestSellPrice), ["cheap", "dear"]);
+        let boxes = CommodityFilter { container_size: Some(8), ..Default::default() };
+        assert!(names(&boxes, AggMode::BestBuyPrice).is_empty());
     }
 
     #[test]
