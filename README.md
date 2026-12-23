@@ -7,11 +7,13 @@ MFD is short for multi-function display. It is a small screen with buttons aroun
 The design is based on the displays in the F-16.
 
 <p align="center">
-  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with the quantum drive ready and a route to Hurston">
+  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with the quantum drive getting ready for a trip">
   <img src="docs/images/prices.png" width="49%" alt="The commodity page, listing the best places to sell">
 </p>
 
 *The screenshots on this page use sample ship data. The prices are real, but they will be out of date by the time you read this.*
+
+This page helps you get set up. After that, the [user manual](docs/README.md) shows you how to use the app. It has one guide for your first few sessions, and another that explains every button.
 
 ## What it can do
 
@@ -119,7 +121,7 @@ If you have two or more MFDs, press **SWAP** to trade pages with the next one.
 A few buttons work the same way everywhere.
 
 - **DAY** and **NIGHT** change the colors. There are six sets to choose from.
-- **GAIN** turns the pages of a long list.
+- **GAIN** turns the pages of a long list. Down goes forward, and up goes back.
 
 ### Reading the labels
 
