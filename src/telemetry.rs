@@ -214,7 +214,7 @@ pub fn update_ship(
     let mut latest = telemetry.ship.borrow().clone();
     latest.controls.remember_tool(&ship.0.controls);
     if let Some(hit) = latest.readouts.hit_mut() {
-        if matches!(hit, Warning::Minor | Warning::Major) {
+        if hit.is_lit() {
             *last_hit = Some((time.elapsed(), *hit));
         } else if let Some((at, warning)) = *last_hit
             && time.elapsed().saturating_sub(at) < HIT_SHOWN
@@ -898,10 +898,11 @@ mod tests {
         let panel = |misl, hit| {
             move |s: &mut ShipState| s.readouts.warnings = vec![("HIT", hit), ("MISL", misl)]
         };
-        let (off, lit) = (Warning::Nominal, Warning::Major);
+        let (off, lit) = (Warning::Nominal, Warning::MajorFlashing);
         step(200, &panel(off, off));
         let mut alerts = |millis, misl, hit| step(millis, &panel(misl, hit)).readouts.alerts();
-        assert_eq!(alerts(20, lit, off), [("MISL", lit)]);
+        assert_eq!(alerts(20, Warning::Major, off), [("MISL", Warning::Major)]);
+        assert_eq!(alerts(20, lit, off), [("MISL", lit)], "launched");
         assert_eq!(alerts(20, off, off), []);
         assert_eq!(alerts(20, off, lit), [("HIT", lit)]);
         assert_eq!(alerts(500, off, off), [("HIT", lit)]);

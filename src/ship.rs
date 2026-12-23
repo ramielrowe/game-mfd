@@ -160,13 +160,23 @@ impl Controls {
     }
 }
 
-/// A warning light's severity. Flashing and steady lights are not told apart.
+/// The state of a warning light. A flashing light has another cause than a steady
+/// one, such as a missile that was launched instead of one that has a lock.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Warning {
     Nominal,
     Off,
     Minor,
+    MinorFlashing,
     Major,
+    MajorFlashing,
+}
+
+impl Warning {
+    /// Whether anything is wrong.
+    pub fn is_lit(self) -> bool {
+        !matches!(self, Self::Nominal | Self::Off)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -305,12 +315,10 @@ impl Readouts {
         self.warnings.iter_mut().find(|(name, _)| *name == HIT).map(|(_, warning)| warning)
     }
 
-    /// The warnings that need an answer at once, whatever page is showing: an
-    /// incoming missile, and being hit.
+    /// The warnings that need an answer at once, whatever page is showing: a
+    /// missile that is locking on or coming, and being fired at.
     pub fn alerts(&self) -> Vec<(&'static str, Warning)> {
-        let urgent = |name: &str, warning| {
-            matches!(name, MISSILE | HIT) && matches!(warning, Warning::Minor | Warning::Major)
-        };
+        let urgent = |name: &str, warning: Warning| matches!(name, MISSILE | HIT) && warning.is_lit();
         let mut alerts: Vec<_> =
             self.warnings.iter().copied().filter(|(name, warning)| urgent(name, *warning)).collect();
         // The missile, last on the panel, goes first.
@@ -453,8 +461,10 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
                     AnnunciatorState::Unspecified => return None,
                     AnnunciatorState::Nominal => Warning::Nominal,
                     AnnunciatorState::Off => Warning::Off,
-                    AnnunciatorState::MinorFlashing | AnnunciatorState::MinorOn => Warning::Minor,
-                    AnnunciatorState::MajorFlashing | AnnunciatorState::MajorOn => Warning::Major,
+                    AnnunciatorState::MinorOn => Warning::Minor,
+                    AnnunciatorState::MinorFlashing => Warning::MinorFlashing,
+                    AnnunciatorState::MajorOn => Warning::Major,
+                    AnnunciatorState::MajorFlashing => Warning::MajorFlashing,
                 };
                 Some((name, warning))
             })
@@ -764,9 +774,33 @@ mod tests {
         };
         let lit = AnnunciatorState::MajorFlashing.into();
         let none = VehicleAnnunciator::default();
-        assert_eq!(alerts(VehicleAnnunciator { misl: lit, ..none }), [(MISSILE, Warning::Major)]);
-        assert_eq!(alerts(VehicleAnnunciator { hit: lit, ..none }), [(HIT, Warning::Major)]);
+        let flashing = Warning::MajorFlashing;
+        assert_eq!(alerts(VehicleAnnunciator { misl: lit, ..none }), [(MISSILE, flashing)]);
+        assert_eq!(alerts(VehicleAnnunciator { hit: lit, ..none }), [(HIT, flashing)]);
         assert_eq!(alerts(VehicleAnnunciator { prox: lit, shld: lit, ..none }), []);
+    }
+
+    /// A missile that is locking on, has a lock, and is on its way.
+    #[test]
+    fn flashing_and_steady_lights_are_told_apart() {
+        use sc_telemetry_proto::v1::VehicleAnnunciator;
+        let missile = |state: AnnunciatorState| {
+            let lights = VehicleAnnunciator { misl: state.into(), ..Default::default() };
+            vehicle(VehicleState { annunciators: Some(lights), ..Default::default() })
+                .readouts
+                .warnings
+        };
+        for (sent, shown) in [
+            (AnnunciatorState::Nominal, Warning::Nominal),
+            (AnnunciatorState::Off, Warning::Off),
+            (AnnunciatorState::MinorOn, Warning::Minor),
+            (AnnunciatorState::MinorFlashing, Warning::MinorFlashing),
+            (AnnunciatorState::MajorOn, Warning::Major),
+            (AnnunciatorState::MajorFlashing, Warning::MajorFlashing),
+        ] {
+            assert_eq!(missile(sent), [(MISSILE, shown)]);
+        }
+        assert_eq!(missile(AnnunciatorState::Unspecified), []);
     }
 
     #[test]
@@ -777,8 +811,8 @@ mod tests {
         assert_eq!(alerts(&[]), []);
         assert_eq!(alerts(&[("SHLD", Warning::Major), (HIT, Warning::Nominal), (MISSILE, Warning::Off)]), []);
         assert_eq!(
-            alerts(&[(HIT, Warning::Minor), (MISSILE, Warning::Major)]),
-            [(MISSILE, Warning::Major), (HIT, Warning::Minor)]
+            alerts(&[(HIT, Warning::MajorFlashing), (MISSILE, Warning::Minor)]),
+            [(MISSILE, Warning::Minor), (HIT, Warning::MajorFlashing)]
         );
     }
 

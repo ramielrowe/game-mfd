@@ -156,14 +156,14 @@ Each set has four colors.
 - The **small warning color** is yellow in the white set.
 - The **serious warning color** is red in the white set.
 
-The warning colors are different in the other sets. A serious warning always has a filled box, so you can tell it apart in any color.
+The warning colors are different in the other sets. A serious warning has a filled box, so you can tell it apart in any color. If the warning flashes, the fill comes and goes.
 
 ## Warnings
 
 **MISL** and **HIT** show just above the bottom row. They work on every page after the start screen.
 
-- **MISL** is yellow while a missile tries to lock on to you. It is red once it has locked on, or when it is flying at you.
-- **HIT** means that a ship is firing at you. It is always red, and it can light up even if the shots miss.
+- **MISL** is yellow while a missile tries to lock on to you. It is red once the missile has locked on. It flashes red when the missile is flying at you.
+- **HIT** means that a ship is firing at you. It always flashes red, and it can light up even if the shots miss.
 - They appear as soon as the game reports them.
 - **HIT** stays lit for at least one second, so that you do not miss it.
 - A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
@@ -381,12 +381,14 @@ Each light has four states.
 - A **thin yellow box** is a small problem.
 - A **filled red box** is a serious problem.
 
+A yellow or red light can also flash. This tells you more about the problem.
+
 **What yellow means**
 
-- **PWR** means that your ship does not make enough power, or that a power plant is misfiring.
-- **THR** means that a thruster is not working well, or that it is misfiring.
-- **WPN** means that a weapon is not working well, or that it is misfiring.
-- **SHLD** means that a shield generator has stopped working, or that one is misfiring.
+- **PWR** means that your ship does not make enough power.
+- **THR** means that a thruster is not working well.
+- **WPN** means that a weapon is not working well.
+- **SHLD** means that a shield generator has stopped working.
 - **COOL** means that a cooler is not working well.
 - **QDRV** means that a quantum boost has failed.
 - **RADR** means that someone who is not hostile is targeting you.
@@ -395,24 +397,36 @@ Each light has four states.
 
 **HIT** is never yellow.
 
+**What flashing yellow means**
+
+A part is misfiring. You can see this on **PWR**, **THR**, **WPN**, and **SHLD**.
+
 **What red means**
 
-- **PWR** means that your ship cannot make any power, or that a power plant is too hot.
-- **THR** means that a thruster has stopped working, or that it is too hot.
-- **WPN** means that a weapon has stopped working, or that it is too hot.
-- **SHLD** means that all your shields are down, or that a generator is too hot.
+- **PWR** means that your ship cannot make any power.
+- **THR** means that a thruster has stopped working.
+- **WPN** means that a weapon has stopped working.
+- **SHLD** means that all your shields are down.
 - **COOL** means that a cooler has stopped working.
-- **QDRV** means that the drive has failed, or that it is falling apart. It can also turn red while the drive hands control back to your ship.
+- **QDRV** means that the drive has failed. It can also turn red while the drive hands control back to your ship.
 - **RADR** means that someone hostile is targeting you.
 - **PROX** means that you will crash in about two seconds.
+- **MISL** means that a missile has locked on to you.
+
+**What flashing red means**
+
+- **PWR**, **THR**, **WPN**, and **SHLD** mean that a part is too hot.
+- **QDRV** means that the drive is falling apart.
 - **HIT** means that a ship that targets you is firing. It can light up even if the shots miss.
-- **MISL** means that a missile has locked on to you, or that it is already flying at you.
+- **MISL** means that a missile is flying at you.
+
+**COOL**, **RADR**, and **PROX** never flash.
 
 Here are a few more things to know.
 
 - **RADR** does not tell you if your radar is broken.
 - **PROX** depends on your speed. It stays quiet when you move very slowly, so do not use it to park.
-- Do not ignore a yellow light. When a part misfires, the light is yellow even if another part of the same system has stopped working.
+- Do not ignore flashing yellow. It can hide a steady red light. This happens when one part misfires while another part of the same system has stopped working.
 
 These meanings come from the game's own files. We have not tested each one in the live game.
 

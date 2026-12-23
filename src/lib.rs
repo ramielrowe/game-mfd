@@ -69,9 +69,7 @@ impl Plugin for GameMfdPlugin {
                     trade::fill_lists,
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
-                    render::rebuild_pages,
-                    // Right after, or a rebuilt bar shows empty for a frame.
-                    render::animate_hold_bars,
+                    render::draw_pages(),
                 )
                     .chain(),
             );

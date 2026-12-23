@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 use bevy::asset::RenderAssetUsages;
+use bevy::ecs::{schedule::ScheduleConfigs, system::ScheduleSystem};
 use bevy::render::camera::RenderTarget;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::WindowRef;
@@ -119,6 +120,12 @@ pub fn setup_mfd_ui(
             UiTargetCamera(camera),
         ));
     }
+}
+
+/// Draws the pages, and then what moves on them. In this order, or a rebuilt hold
+/// bar shows empty for a frame, and a rebuilt light is lit out of step.
+pub fn draw_pages() -> ScheduleConfigs<ScheduleSystem> {
+    (rebuild_pages, (animate_hold_bars, flash_warnings)).chain()
 }
 
 /// Rebuilds button nodes for any window whose page content changed.
@@ -636,8 +643,48 @@ fn spawn_lines(
     }
 }
 
+/// How long a flashing light is lit, and then unlit: two flashes a second. More
+/// than three can be harmful to people with photosensitive epilepsy.
+const FLASH_HALF: Duration = Duration::from_millis(250);
+
+/// The colours of a warning light.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LightLook {
+    fill: Color,
+    border: Color,
+    text: Color,
+}
+
+/// A warning light that flashes between two looks. Its name shows in both.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct Flashing {
+    lit: LightLook,
+    unlit: LightLook,
+}
+
+/// Flashes the warning lights, all in step. Like the hold bar they are animated
+/// in place, and by the clock, so that a rebuilt page doesn't disturb them.
+pub fn flash_warnings(
+    time: Res<Time<Real>>,
+    mut lights: Query<(&Flashing, &mut BackgroundColor, &mut BorderColor, &Children)>,
+    mut texts: Query<&mut TextColor>,
+) {
+    let lit = (time.elapsed().as_millis() / FLASH_HALF.as_millis()).is_multiple_of(2);
+    for (light, mut fill, mut border, children) in &mut lights {
+        let look = if lit { light.lit } else { light.unlit };
+        fill.set_if_neq(BackgroundColor(look.fill));
+        border.set_if_neq(BorderColor(look.border));
+        for child in children {
+            if let Ok(mut text) = texts.get_mut(*child) {
+                text.set_if_neq(TextColor(look.text));
+            }
+        }
+    }
+}
+
 /// One warning light: outlined when normal, coloured by severity, filled when
-/// major, and with OFF after its name when the system has no power.
+/// major, and with OFF after its name when the system has no power. What flashes
+/// is the fill of a major light, and the outline of a minor one.
 fn spawn_warning(
     parent: &mut ChildSpawnerCommands,
     name: &str,
@@ -645,30 +692,39 @@ fn spawn_warning(
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
-    let (color, outlined, filled) = match warning {
-        Warning::Nominal => (ColorClass::Primary, true, false),
-        Warning::Off => (ColorClass::Primary, false, false),
-        Warning::Minor => (ColorClass::Highlight, true, false),
-        Warning::Major => (ColorClass::Negative, true, true),
+    let plain = |class| {
+        let color = settings.color(class);
+        LightLook { fill: Color::NONE, border: Color::NONE, text: color }
     };
-    let color = settings.color(color);
+    let outlined = |class| LightLook { border: settings.color(class), ..plain(class) };
+    let filled = |class| LightLook { fill: settings.color(class), text: INVERSE_TEXT, ..outlined(class) };
+    let (minor, major) = (ColorClass::Highlight, ColorClass::Negative);
+    let (look, unlit) = match warning {
+        Warning::Nominal => (outlined(ColorClass::Primary), None),
+        Warning::Off => (plain(ColorClass::Primary), None),
+        Warning::Minor => (outlined(minor), None),
+        Warning::MinorFlashing => (outlined(minor), Some(plain(minor))),
+        Warning::Major => (filled(major), None),
+        Warning::MajorFlashing => (filled(major), Some(outlined(major))),
+    };
     let text = if warning == Warning::Off { format!("{name} OFF") } else { name.to_string() };
-    parent
-        .spawn((
-            Node {
-                width: Val::Px(130.0),
-                height: Val::Px(MFD_ROW_HEIGHT + 2.0),
-                border: UiRect::all(Val::Px(1.0)),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            BorderColor(if outlined { color } else { Color::NONE }),
-            BackgroundColor(if filled { color } else { Color::NONE }),
-        ))
-        .with_children(|light| {
-            let text_color = if filled { INVERSE_TEXT } else { color };
-            light.spawn(mfd_text(text, text_color, font));
-        });
+    let mut light = parent.spawn((
+        Node {
+            width: Val::Px(130.0),
+            height: Val::Px(MFD_ROW_HEIGHT + 2.0),
+            border: UiRect::all(Val::Px(1.0)),
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        BorderColor(look.border),
+        BackgroundColor(look.fill),
+    ));
+    if let Some(unlit) = unlit {
+        light.insert(Flashing { lit: look, unlit });
+    }
+    light.with_children(|light| {
+        light.spawn(mfd_text(text, look.text, font));
+    });
 }
 
 /// Top of the alerts, right above the format row. While there are any they take
@@ -931,7 +987,7 @@ mod tests {
                     crate::input::update_prompts,
                     crate::input::handle_mfd_input,
                     crate::trade::fill_lists,
-                    rebuild_pages,
+                    draw_pages(),
                 )
                     .chain(),
             );
@@ -983,6 +1039,55 @@ mod tests {
             (settings.color(ColorClass::Negative), settings.color(ColorClass::Highlight));
         assert_eq!(fill(Warning::Major), (red, red));
         assert_eq!(fill(Warning::Minor), (Color::NONE, yellow));
+    }
+
+    /// Only the lights that the game flashes do, and their names stay readable. A
+    /// page that is rebuilt in between doesn't put them out of step.
+    #[test]
+    fn a_launched_missile_flashes_and_a_lock_does_not() {
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        let (mut app, window) = game(PG_NAV_OPS);
+        let mut look = |warning, millis, rebuild| {
+            let mut time = Time::<Real>::default();
+            time.advance_to(Duration::ZERO);
+            time.advance_to(Duration::from_millis(millis));
+            app.insert_resource(time);
+            let light_of = |app: &mut App| {
+                let world = app.world_mut();
+                let mut names = world.query::<(&Text, &TextColor, &ChildOf)>();
+                let light = names.iter(world).find(|(t, ..)| t.0 == "MISL");
+                light.map(|(_, text, light)| (*text, light.parent()))
+            };
+            let before = light_of(&mut app).map(|(_, light)| light);
+            if rebuild {
+                app.world_mut().resource_mut::<Ship>().0.readouts.warnings = vec![("MISL", warning)];
+                app.world_mut().get_mut::<MfdSettings>(window).unwrap().set_changed();
+            }
+            app.update();
+            let (text, light) = light_of(&mut app).unwrap();
+            assert_eq!(before != Some(light), rebuild, "{warning:?} at {millis}");
+            let world = app.world();
+            let fill = world.get::<BackgroundColor>(light).unwrap().0;
+            LightLook { fill, border: world.get::<BorderColor>(light).unwrap().0, text: text.0 }
+        };
+        let settings = MfdSettings::default();
+        let red = settings.color(ColorClass::Negative);
+        let yellow = settings.color(ColorClass::Highlight);
+        let none = Color::NONE;
+        let filled = LightLook { fill: red, border: red, text: INVERSE_TEXT };
+        let outlined = LightLook { fill: none, border: red, text: red };
+        // Drawn once, it flashes by itself; drawn again at any time, it keeps the beat.
+        for again in [false, true] {
+            let mut flash = |at| look(Warning::MajorFlashing, at, again || at == 0);
+            let looks = [0, 240, 260, 490, 510, 760].map(&mut flash);
+            assert_eq!(looks, [filled, filled, outlined, outlined, filled, outlined]);
+        }
+        let mut two = |warning| [0, 260].map(|at| look(warning, at, at == 0));
+        assert_eq!(two(Warning::Major), [filled; 2]);
+        let minor = LightLook { fill: none, border: yellow, text: yellow };
+        let unlit = LightLook { border: none, ..minor };
+        assert_eq!(two(Warning::MinorFlashing), [minor, unlit]);
+        assert_eq!(two(Warning::Minor), [minor; 2]);
     }
 
     #[test]

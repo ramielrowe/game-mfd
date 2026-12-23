@@ -173,8 +173,8 @@ You may want these buttons first.
 
 Two warnings can light up on any of the Star Citizen pages. They show just above the bottom row.
 
-- **MISL** is about missiles. Yellow means that a missile is trying to lock on to you. Red means that it has locked on, or that it is already flying at you.
-- **HIT** means that a ship is firing at you. It is always red. It can light up even if the shots miss.
+- **MISL** is about missiles. Yellow means that a missile is trying to lock on to you. Red means that it has locked on. Flashing red means that it is flying at you.
+- **HIT** means that a ship is firing at you. It always flashes red. It can light up even if the shots miss.
 
 ## Managing power
 
@@ -219,6 +219,8 @@ Here are some examples.
 - **PWR** turns yellow when your ship does not make enough power. It turns red when your ship makes no power at all.
 - **SHLD** turns yellow when one of your shield generators stops working. It turns red when all your shields are down.
 - **COOL** turns yellow when a cooler is not working well. It turns red when a cooler stops working.
+
+Some lights can flash. Flashing yellow often means that a part is misfiring. Flashing red often means that a part is too hot.
 
 Four of the lights are not about broken parts.
 
