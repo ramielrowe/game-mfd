@@ -1459,8 +1459,7 @@ mod tests {
         };
         assert_eq!(captioned(SeatMode::Scan), [true, false]);
         assert_eq!(captioned(SeatMode::Mining), [false, false]);
-        // FOCUS is also the label of a salvage button.
-        assert_eq!(captioned(SeatMode::Salvage), [true, true]);
+        assert_eq!(captioned(SeatMode::Salvage), [false, true]);
     }
 
     /// Pages that show nothing else of the ship get them too.
@@ -1819,9 +1818,9 @@ mod tests {
             (13, [mining; 2], None, 1),
             (13, [mining; 2], None, 2),
             (14, [mining; 2], None, 1),
-            (13, [salvage; 2], Some("v_salvage_focus_fracture"), 1),
-            (14, [salvage; 2], Some("v_salvage_cycle_modifiers_focused"), 1),
-            (13, [salvage, mining], Some("v_salvage_focus_fracture"), 1),
+            (13, [salvage; 2], Some("v_salvage_cycle_modifiers_right"), 1),
+            (14, [salvage; 2], Some("v_salvage_focus_right"), 1),
+            (13, [salvage, mining], Some("v_salvage_cycle_modifiers_right"), 1),
         ] {
             assert_eq!(press(&mut app, slot, modes), sent, "{slot} in {modes:?}");
             assert_eq!(lines(&app), [line, 0], "{slot} in {modes:?}");
@@ -1829,7 +1828,7 @@ mod tests {
         mode(&mut app, mining);
         assert_eq!(shown(&mut app, 14), Some(("▲".into(), false)));
         mode(&mut app, salvage);
-        assert_eq!(shown(&mut app, 14), Some(("FOCUS".into(), false)));
+        assert_eq!(shown(&mut app, 14), Some(("RIGHT".into(), false)));
     }
 
     /// Hidden, the prices take their arrows along, and nothing turns the page.

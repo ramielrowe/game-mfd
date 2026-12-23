@@ -344,14 +344,12 @@ pub(super) fn flight_controls_page() -> Page {
     let faster = GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
     let slower = GameAction { name: "v_ifcs_speed_limiter_down", press: Press::Repeat };
     format_row(Page::new())
-        .with(0, ButtonKind::Live(|c| setting("CRUIS", c.cruise, "v_ifcs_throttle_swap_mode")))
-        .with(1, ButtonKind::Live(|c| {
-            setting("PROX", c.proximity_assist, "v_ifcs_proximity_assist_toggle")
+        // Left: how the ship answers to the stick.
+        .with(0, ButtonKind::Live(|c| {
+            setting("CPLD", c.coupled, "v_ifcs_vector_decoupling_toggle")
         }))
+        .with(1, ButtonKind::Live(|c| setting("STAB", c.stability, "v_ifcs_stability_toggle")))
         .with(2, ButtonKind::Live(|c| {
-            setting("WIND", c.wind_compensation, "v_ifcs_wind_compensation_toggle")
-        }))
-        .with(3, ButtonKind::Live(|c| {
             // The game's own toggle sets this to the opposite of STAB.
             let actions = Actions {
                 on: "v_ifcs_command_on",
@@ -360,6 +358,7 @@ pub(super) fn flight_controls_page() -> Page {
             };
             switch("CMD", c.command_behaviour, actions)
         }))
+        .with(3, ButtonKind::Live(|c| setting("ESP", c.esp, "v_ifcs_toggle_esp")))
         .with(4, ButtonKind::Live(|c| {
             // Not a flight setting, and reported plainly.
             let actions = Actions {
@@ -369,10 +368,11 @@ pub(super) fn flight_controls_page() -> Page {
             };
             switch("LT\nAMP", c.light_amplification, actions)
         }))
-        .with(10, ButtonKind::Live(|c| setting("STAB", c.stability, "v_ifcs_stability_toggle")))
-        .with(11, ButtonKind::Live(|c| {
-            setting("CPLD", c.coupled, "v_ifcs_vector_decoupling_toggle")
+        // Right: how fast it goes.
+        .with(10, ButtonKind::Live(|c| {
+            setting("PROX", c.proximity_assist, "v_ifcs_proximity_assist_toggle")
         }))
+        .with(11, ButtonKind::Live(|c| setting("CRUIS", c.cruise, "v_ifcs_throttle_swap_mode")))
         // Arrowheads, unlike the triangles of a step, are for holding down. The
         // font has no wedge that points down.
         .with(12, ButtonKind::GameAction { label: "V".into(), action: slower })
@@ -381,9 +381,12 @@ pub(super) fn flight_controls_page() -> Page {
             setting("SPD\nLIM", c.speed_limiter, "v_ifcs_speed_limiter_toggle")
         }))
         .with(15, ButtonKind::Live(|_| link("CNTL", true, PG_NAV_OPS)))
+        // Top: what pulls at the ship.
         .with(16, action("G\nRST", "v_ifcs_reset_gmeter_max"))
-        .with(17, ButtonKind::Live(|c| setting("ESP", c.esp, "v_ifcs_toggle_esp")))
-        .with(18, ButtonKind::Live(|c| setting("G\nSAFE", c.g_safe, "v_ifcs_toggle_gforce_safety")))
+        .with(17, ButtonKind::Live(|c| setting("G\nSAFE", c.g_safe, "v_ifcs_toggle_gforce_safety")))
+        .with(18, ButtonKind::Live(|c| {
+            setting("WIND", c.wind_compensation, "v_ifcs_wind_compensation_toggle")
+        }))
         .with(19, ButtonKind::Live(|c| {
             setting("G\nCOMP", c.gravity_compensation, "v_ifcs_gravity_compensation_toggle")
         }))
@@ -605,6 +608,8 @@ pub(super) fn util_page() -> Page {
         face.map(|face| Face { caption: Some(caption), ..face })
     }
     format_row(Page::new())
+        // With salvage heads, what belongs to the left one is on the left and to
+        // the right one on the right, each head above its modules.
         .with(0, ButtonKind::Live(|c| {
             mining(c, "HEAD", "v_toggle_mining_laser_type")
                 .or_else(|| salvage(c, "LEFT", "v_salvage_focus_left"))
@@ -612,7 +617,7 @@ pub(super) fn util_page() -> Page {
         }))
         .with(1, ButtonKind::Live(|c| {
             mining(c, "MOD1", "v_mining_use_consumable1")
-                .or_else(|| salvage(c, "RIGHT", "v_salvage_focus_right"))
+                .or_else(|| salvage(c, "L\nMOD", "v_salvage_cycle_modifiers_left"))
                 .or_else(|| scan(c, "▼", "v_dec_scan_focus_level"))
         }))
         .with(2, ButtonKind::Live(|c| {
@@ -628,7 +633,7 @@ pub(super) fn util_page() -> Page {
             mining(c, "MOD3", "v_mining_use_consumable3")
                 .or_else(|| salvage(c, "▼", "v_salvage_decrease_beam_spacing"))
         }))
-        .with(4, ButtonKind::Live(lights))
+        .with(4, ButtonKind::Live(|c| salvage(c, "AIM", "v_salvage_toggle_gimbal_mode")))
         .with(9, ButtonKind::Live(|c| {
             // Volatile cargo comes from mining, so salvage has the slot, but only
             // for certain: the tools shown can be those of the seat before.
@@ -640,25 +645,27 @@ pub(super) fn util_page() -> Page {
         }))
         .with(10, ButtonKind::Live(|c| {
             mining(c, "PERM\nMOD", "v_mining_use_permanent_modifier")
-                .or_else(|| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right"))
+                .or_else(|| salvage(c, "STRUC\nMOD", "v_salvage_cycle_modifiers_structural"))
         }))
-        .with(11, ButtonKind::Live(|c| salvage(c, "L\nMOD", "v_salvage_cycle_modifiers_left")))
-        .with(12, ButtonKind::Live(|c| salvage(c, "DSNTG", "v_salvage_focus_disintegrate")))
+        .with(11, ButtonKind::Live(|c| salvage(c, "DSNTG", "v_salvage_focus_disintegrate")))
+        .with(12, ButtonKind::Live(|c| salvage(c, "FRACT", "v_salvage_focus_fracture")))
         .with(13, ButtonKind::LiveOrTrade(
-            |c| salvage(c, "FRACT", "v_salvage_focus_fracture"),
+            |c| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right"),
             TradeKey::Down(Panel::Ore),
         ))
         .with(14, ButtonKind::LiveOrTrade(
-            |c| salvage(c, "FOCUS", "v_salvage_cycle_modifiers_focused"),
+            |c| salvage(c, "RIGHT", "v_salvage_focus_right"),
             TradeKey::Up(Panel::Ore),
         ))
-        .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
+        .with(15, ButtonKind::Live(|c| {
+            salvage(c, "HEAD\nMOD", "v_salvage_cycle_modifiers_focused")
+        }))
         .with(16, ButtonKind::LiveOrTrade(
             |c| salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis"),
             TradeKey::Ores,
         ))
         .with(17, mode::<Util>())
-        .with(18, ButtonKind::Live(|c| salvage(c, "AIM", "v_salvage_toggle_gimbal_mode")))
+        .with(18, ButtonKind::Live(lights))
         // The radar works in any mode.
         .with(19, action("PING", "v_invoke_ping"))
         .with_panel(Panel::Ore)
@@ -669,14 +676,14 @@ pub(super) fn util_page() -> Page {
 /// any of these controls, so the buttons are plain.
 pub(super) fn player_page() -> Page {
     format_row(Page::new())
-        .with(0, action("HEAD\nTRACK", "headtrack_enabled"))
-        .with(1, action("HEAD\nRST", "headtrack_recenter_device"))
-        .with(2, action("HELMET", "toggleEquipHelmet"))
-        .with(3, action("LIGHT", "toggle_flashlight"))
-        .with(4, vjoy("GUN\nMODE", VBUTTON_GUN_MODE))
+        .with(0, action("HELMET", "toggleEquipHelmet"))
+        .with(1, action("VISOR\nWIPE", "visor_wipe"))
+        .with(2, vjoy("GUN\nMODE", VBUTTON_GUN_MODE))
+        .with(4, action("LIGHT", "toggle_flashlight"))
         .with(10, vjoy("PLAY\nSEAT", VBUTTON_PLAYER_EXIT_SEAT))
         .with(11, vjoy("PIT", VBUTTON_PIT_MENU))
-        .with(14, action("VISOR\nWIPE", "visor_wipe"))
+        .with(13, action("HEAD\nRST", "headtrack_recenter_device"))
+        .with(14, action("HEAD\nTRACK", "headtrack_enabled"))
         .with(15, vjoy("RESPAWN", VBUTTON_RESPAWN))
         .with(17, action("INV", "pc_pit_inventory"))
         .with(18, action("MOBI\nGLAS", "mobiglas"))
@@ -1020,11 +1027,11 @@ mod tests {
             (weapon_page(), &[(9, "EJECT", "v_eject"), (15, "HAIL", "v_target_hail")]),
             (ship_page(), &[(4, "SELF DEST", "v_self_destruct"), (9, "EJECT", "v_eject")]),
             (player_page(), &[
-                (0, "HEAD TRACK", "headtrack_enabled"),
-                (1, "HEAD RST", "headtrack_recenter_device"),
-                (2, "HELMET", "toggleEquipHelmet"),
-                (3, "LIGHT", "toggle_flashlight"),
-                (14, "VISOR WIPE", "visor_wipe"),
+                (0, "HELMET", "toggleEquipHelmet"),
+                (1, "VISOR WIPE", "visor_wipe"),
+                (4, "LIGHT", "toggle_flashlight"),
+                (13, "HEAD RST", "headtrack_recenter_device"),
+                (14, "HEAD TRACK", "headtrack_enabled"),
                 (17, "INV", "pc_pit_inventory"),
                 (18, "MOBI GLAS", "mobiglas"),
                 (19, "MAP", "v_starmap"),
@@ -1477,6 +1484,57 @@ mod tests {
         }
     }
 
+    /// A hand finds a button without looking, so one that is on several pages is in
+    /// the same place on each.
+    #[test]
+    fn a_button_is_in_the_same_place_on_every_page_that_has_it() {
+        use std::collections::BTreeMap;
+        let pages = [
+            nav_page(),
+            flight_controls_page(),
+            weapon_page(),
+            ship_page(),
+            util_page(),
+            player_page(),
+        ];
+        let mut places: BTreeMap<String, BTreeSet<u8>> = BTreeMap::new();
+        for (slot, button) in pages.iter().flat_map(|page| &page.buttons) {
+            for tool in [Tool::Mining, Tool::Salvage] {
+                let controls = Controls { last_tool: tool, ..Default::default() };
+                let name = match button {
+                    ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) => {
+                        let Some(face) = face(&controls) else { continue };
+                        if !matches!(&*face.label, "▲" | "▼") { face.label } else { continue }
+                    }
+                    ButtonKind::VJoy { vbutton, .. } => format!("vJoy {vbutton}"),
+                    ButtonKind::GameAction { action, .. } => action.name.to_string(),
+                    ButtonKind::PageSelect { label, .. } => label.clone(),
+                    _ => continue,
+                };
+                places.entry(name).or_default().insert(*slot);
+            }
+        }
+        // On UTIL it is next to PING instead.
+        assert_eq!(places.remove("LIGHTS"), Some([4, 18].into()));
+        let several: Vec<_> = places.iter().filter(|(_, slots)| slots.len() > 1).collect();
+        assert!(several.is_empty(), "{several:?}");
+        assert_eq!(places["v_eject"], [9].into());
+        // Where WPN has a MAX button, SHIP has the power switch of the same system.
+        let at = |page: &Page, slot| match page.get(slot) {
+            Some(ButtonKind::VJoy { label, .. }) => label.split('\n').next().unwrap().to_string(),
+            Some(ButtonKind::Live(face)) => {
+                face(&Controls::default()).unwrap().label.split('\n').next().unwrap().to_string()
+            }
+            other => panic!("{other:?}"),
+        };
+        for slot in 12..=14 {
+            assert_eq!(at(&weapon_page(), slot), at(&ship_page(), slot));
+        }
+        for page in [weapon_page(), ship_page()] {
+            assert!(page.get(10).is_none(), "a seat button's place on other pages");
+        }
+    }
+
     /// Every button that shows a setting: what it sends with the setting
     /// unknown, off and on.
     #[test]
@@ -1520,20 +1578,20 @@ mod tests {
             (nav_page, 2, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
             (ship_page, 0, "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
             (ship_page, 1, "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"),
-            (util_page, 4, "v_lights", "v_lights_on", "v_lights_off"),
+            (util_page, 18, "v_lights", "v_lights_on", "v_lights_off"),
             (weapon_page, 4, "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_off"),
             (weapon_page, 18, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
             (weapon_page, 19, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
             (flight_controls_page, 4, "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off"),
-            (flight_controls_page, 0, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
-            (flight_controls_page, 1, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
-            (flight_controls_page, 2, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle"),
-            (flight_controls_page, 3, "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
-            (flight_controls_page, 10, "v_ifcs_stability_toggle", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle"),
-            (flight_controls_page, 11, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle"),
+            (flight_controls_page, 11, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
+            (flight_controls_page, 10, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
+            (flight_controls_page, 18, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle"),
+            (flight_controls_page, 2, "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
+            (flight_controls_page, 1, "v_ifcs_stability_toggle", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle"),
+            (flight_controls_page, 0, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle"),
             (flight_controls_page, 14, "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle"),
-            (flight_controls_page, 17, "v_ifcs_toggle_esp", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp"),
-            (flight_controls_page, 18, "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety"),
+            (flight_controls_page, 3, "v_ifcs_toggle_esp", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp"),
+            (flight_controls_page, 17, "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety"),
             (flight_controls_page, 19, "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle"),
         ];
         for (page, slot, unknown, off, on) in table {
@@ -1563,16 +1621,16 @@ mod tests {
             (ship_page, 14, Controls { weapons: on, ..base }),
             (weapon_page, 4, Controls { precision_lines: on, ..base }),
             (weapon_page, 18, Controls { staggered_fire: on, ..base }),
-            (flight_controls_page, 0, Controls { cruise: on, ..base }),
-            (flight_controls_page, 1, Controls { proximity_assist: on, ..base }),
-            (flight_controls_page, 2, Controls { wind_compensation: on, ..base }),
-            (flight_controls_page, 3, Controls { command_behaviour: on, ..base }),
+            (flight_controls_page, 11, Controls { cruise: on, ..base }),
+            (flight_controls_page, 10, Controls { proximity_assist: on, ..base }),
+            (flight_controls_page, 18, Controls { wind_compensation: on, ..base }),
+            (flight_controls_page, 2, Controls { command_behaviour: on, ..base }),
             (flight_controls_page, 4, Controls { light_amplification: on, ..base }),
-            (flight_controls_page, 10, Controls { stability: on, ..base }),
-            (flight_controls_page, 11, Controls { coupled: on, ..base }),
+            (flight_controls_page, 1, Controls { stability: on, ..base }),
+            (flight_controls_page, 0, Controls { coupled: on, ..base }),
             (flight_controls_page, 14, Controls { speed_limiter: on, ..base }),
-            (flight_controls_page, 17, Controls { esp: on, ..base }),
-            (flight_controls_page, 18, Controls { g_safe: on, ..base }),
+            (flight_controls_page, 3, Controls { esp: on, ..base }),
+            (flight_controls_page, 17, Controls { g_safe: on, ..base }),
             (flight_controls_page, 19, Controls { gravity_compensation: on, ..base }),
         ];
         for (page, slot, controls) in table {
@@ -1619,7 +1677,7 @@ mod tests {
         let page = util_page();
         let shown = |seat_mode, last_tool| {
             let controls = Controls { seat_mode, last_tool, ..Default::default() };
-            let mut labels: Vec<String> = [0, 1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 18]
+            let mut labels: Vec<String> = [0, 1, 2, 3, 4, 9, 10, 11, 12, 13, 14, 15, 16]
                 .into_iter()
                 .filter_map(|slot| live(&page, slot, &controls))
                 .map(|(label, on, action)| {
@@ -1645,18 +1703,18 @@ mod tests {
         ];
         let salvage = [
             "LEFT v_salvage_focus_left",
-            "RIGHT v_salvage_focus_right",
+            "L MOD v_salvage_cycle_modifiers_left",
             "▲ v_salvage_increase_beam_spacing",
             "▼ v_salvage_decrease_beam_spacing",
+            "AIM v_salvage_toggle_gimbal_mode",
             "ALL HEADS v_salvage_focus_all_heads",
-            "R MOD v_salvage_cycle_modifiers_right",
-            "L MOD v_salvage_cycle_modifiers_left",
+            "STRUC MOD v_salvage_cycle_modifiers_structural",
             "DSNTG v_salvage_focus_disintegrate",
             "FRACT v_salvage_focus_fracture",
-            "FOCUS v_salvage_cycle_modifiers_focused",
-            "STRUC v_salvage_cycle_modifiers_structural",
+            "R MOD v_salvage_cycle_modifiers_right",
+            "RIGHT v_salvage_focus_right",
+            "HEAD MOD v_salvage_cycle_modifiers_focused",
             "AXIS v_salvage_toggle_beam_spacing_axis",
-            "AIM v_salvage_toggle_gimbal_mode",
         ];
         let other = ["S-J v_jettison_volatile_cargo"];
         let both = |tools: &[&'static str], ores| [tools, &[ores]].concat();
