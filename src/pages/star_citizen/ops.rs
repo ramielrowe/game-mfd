@@ -28,6 +28,9 @@ pub const VBUTTON_TGT_CYCLE_ALL_FORWARD: u32 = 86;
 pub const VBUTTON_TGT_CYCLE_ALL_BACK: u32 = 87;
 pub const VBUTTON_TGT_CYCLE_ALL_RESET: u32 = 88;
 pub const VBUTTON_GUN_MODE: u32 = 95;
+/// The game's "Jump Drive - Request Jump", for jump points. Quantum travel is
+/// started with QD.
+pub const VBUTTON_JUMP: u32 = 96;
 
 fn vjoy(label: &str, vbutton: u32) -> ButtonKind {
     ButtonKind::VJoy { label: label.into(), vbutton }
@@ -144,6 +147,7 @@ pub(super) fn nav_page() -> Page {
     format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
         .with(1, ButtonKind::Live(wings))
+        .with(2, vjoy("JUMP", VBUTTON_JUMP))
         .with(3, action("HAIL", "v_target_hail"))
         .with(4, action("ATC", "v_atc_request"))
         .with(10, vjoy("SHIP\nSEAT", VBUTTON_EXIT_SEAT))
@@ -618,11 +622,12 @@ pub(super) fn binds_page() -> Page {
         vjoy(&format!("{vbutton} {name}"), vbutton)
     }
     format_row(Page::new())
-        // Left: power.
+        // Left: power, then jump.
         .with(0, bind("ENG MAX", VBUTTON_ENGINE_MAX))
         .with(1, bind("SHLD MAX", VBUTTON_SHIELDS_MAX))
         .with(2, bind("WPN MAX", VBUTTON_WEAPONS_MAX))
         .with(3, bind("PWR RST", VBUTTON_POWER_RESET))
+        .with(4, bind("JUMP", VBUTTON_JUMP))
         // Right, bottom to top: on foot, targeting.
         .with(10, bind("RESPAWN", VBUTTON_RESPAWN))
         .with(11, bind("GUN MODE", VBUTTON_GUN_MODE))
