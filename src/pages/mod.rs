@@ -10,7 +10,7 @@ use bevy::prelude::*;
 
 use crate::buttons::{ButtonAction, ButtonKind};
 use crate::readout::Line;
-use crate::ship::ShipState;
+use crate::ship::{Controls, ShipState};
 use crate::table::Table;
 
 pub mod builtin;
@@ -52,6 +52,8 @@ pub struct Page {
     /// GAIN up/down) pages it; data-driven pages refill it from their own
     /// systems (e.g. `star_citizen::populate_ore_table`).
     pub table: Option<Table>,
+    /// When to show the table. `None` for always.
+    pub table_when: Option<fn(&Controls) -> bool>,
     /// Builds the status text in the centre from the live ship state.
     pub readout: Option<fn(&ShipState) -> Vec<Line>>,
     /// Text on the left edge, halfway between the slot it names and the next
@@ -81,6 +83,12 @@ impl Page {
         self
     }
 
+    /// Shows the table only while `when` holds for the ship.
+    pub fn with_table_when(mut self, when: fn(&Controls) -> bool) -> Self {
+        self.table_when = Some(when);
+        self
+    }
+
     /// Shows live status text in the centre (see [`Page::readout`]).
     pub fn with_readout(mut self, readout: fn(&ShipState) -> Vec<Line>) -> Self {
         self.readout = Some(readout);
@@ -95,7 +103,7 @@ impl Page {
 
     /// Whether any of this page is drawn from the live ship state.
     pub fn is_live(&self) -> bool {
-        self.readout.is_some() || self.buttons.values().any(|b| matches!(b, ButtonKind::Live(_)))
+        self.readout.is_some() || self.table_when.is_some() || self.buttons.values().any(|b| matches!(b, ButtonKind::Live(_)))
     }
 
     /// Binds page-local actions to the physical GAIN up/down controls — the

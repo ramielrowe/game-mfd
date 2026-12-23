@@ -94,6 +94,9 @@ pub struct Controls {
 
     /// `None` when unknown, which includes not being in a seat.
     pub seat_mode: Option<SeatMode>,
+    /// The tool last seen in use. The game doesn't send this: it is carried
+    /// over from one state to the next by [`Controls::remember_tool`].
+    pub last_tool: Tool,
     pub master_mode: Reading<MasterMode>,
     pub quantum: Reading<QuantumPhase>,
 
@@ -114,6 +117,33 @@ pub struct Controls {
     pub single_pips: Reading<bool>,
     pub precision_lines: Reading<bool>,
     pub staggered_fire: Reading<bool>,
+}
+
+/// The seat modes with tools of their own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Tool {
+    #[default]
+    Mining,
+    Salvage,
+}
+
+impl Controls {
+    /// The tool whose controls are of use now, if either's are.
+    pub fn tool(&self) -> Option<Tool> {
+        match self.seat_mode {
+            Some(SeatMode::Mining) => Some(Tool::Mining),
+            Some(SeatMode::Salvage) => Some(Tool::Salvage),
+            // A tool can sit in a turret, which may well be reported as one.
+            None | Some(SeatMode::Turret) => Some(self.last_tool),
+            Some(_) => None,
+        }
+    }
+
+    /// Fills in [`Controls::last_tool`] from the state before this one.
+    pub fn remember_tool(&mut self, before: &Controls) {
+        self.last_tool = before.last_tool;
+        self.last_tool = self.tool().unwrap_or(before.last_tool);
+    }
 }
 
 /// A warning light's severity. Flashing and steady lights are not told apart.
@@ -704,5 +734,22 @@ mod tests {
         assert_eq!(distance(19.24e9), "19.2 GM");
         assert_eq!(distance(42.4e6), "42 MM");
         assert_eq!(distance(1500.0), "2 KM");
+    }
+
+    #[test]
+    fn the_last_tool_is_remembered_through_other_modes() {
+        let mut state = Controls::default();
+        let mut enter = |seat_mode| {
+            let before = state;
+            state = Controls { seat_mode, ..Default::default() };
+            state.remember_tool(&before);
+            state.tool()
+        };
+        assert_eq!(enter(None), Some(Tool::Mining));
+        assert_eq!(enter(Some(SeatMode::Salvage)), Some(Tool::Salvage));
+        assert_eq!(enter(Some(SeatMode::Flight)), None);
+        assert_eq!(enter(None), Some(Tool::Salvage));
+        assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage));
+        assert_eq!(enter(Some(SeatMode::Mining)), Some(Tool::Mining));
     }
 }

@@ -200,14 +200,15 @@ pub fn update_ship(
 ) {
     results.write_batch(telemetry.results.try_iter());
 
-    let latest = telemetry.ship.borrow();
-    if *latest == ship.0 {
+    let mut latest = telemetry.ship.borrow().clone();
+    latest.controls.remember_tool(&ship.0.controls);
+    if latest == ship.0 {
         return;
     }
     let due = time.elapsed().saturating_sub(*last_readout) >= READOUT_INTERVAL;
     if due || latest.controls != ship.0.controls {
         *last_readout = time.elapsed();
-        ship.0 = latest.clone();
+        ship.0 = latest;
     }
 }
 

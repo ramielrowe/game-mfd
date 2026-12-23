@@ -186,7 +186,8 @@ pub fn rebuild_pages(
                     spawn_prompt(frame, prompt, &settings, &font);
                     return;
                 }
-                if let Some(table) = page.table.as_ref() {
+                let show_table = page.table_when.is_none_or(|when| when(&ship.0.controls));
+                if let Some(table) = page.table.as_ref().filter(|_| show_table) {
                     spawn_table(frame, table, &settings, &font);
                 }
                 if let Some(readout) = page.readout {

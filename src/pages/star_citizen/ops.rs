@@ -10,7 +10,7 @@ use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
 use crate::readout::Line;
 use crate::ship::{
-    Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, ShipState,
+    Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, ShipState, Tool,
 };
 
 // vJoy button ids for the controls the telemetry API can't trigger. Numbers
@@ -484,28 +484,43 @@ fn all_power(c: &Controls) -> Face {
     }
 }
 
-/// `UtilOpsPage` — mining / salvage, with the ore-price table down the centre.
-/// GAIN up/down page the table via the pre-bound `ScrollTable` actions.
+/// `UtilOpsPage` — the mining or salvage tools, whichever are in use, and the
+/// ore prices. In neither mode there are no tools to show.
 pub(super) fn util_page() -> Page {
-    Page::new()
-        .with(0, action("HEAD", "v_toggle_mining_laser_type"))
-        .with(1, action("MOD1", "v_mining_use_consumable1"))
-        .with(2, action("MOD2", "v_mining_use_consumable2"))
-        .with(3, action("MOD3", "v_mining_use_consumable3"))
-        .with(5, guarded_action("JETT", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO"))
-        .with(6, action("LIGHTS", "v_lights"))
-        .with(7, page_select("BACK", PG_ROOT))
-        .with(8, action("LEFT", "v_salvage_focus_left"))
-        .with(9, action("RIGHT", "v_salvage_focus_right"))
-        .with(10, action("R MOD", "v_salvage_cycle_modifiers_right"))
-        .with(11, action("L MOD", "v_salvage_cycle_modifiers_left"))
-        .with(12, action("DISINTEGRATE", "v_salvage_focus_disintegrate"))
-        .with(13, action("FRACTURE", "v_salvage_focus_fracture"))
-        .with(14, action("FOCUS", "v_salvage_cycle_modifiers_focused"))
-        .with(15, action("STRUCT", "v_salvage_cycle_modifiers_structural"))
-        .with(16, action("SALVAGE", "v_set_salvage_mode"))
-        .with(19, action("MINING", "v_set_mining_mode"))
+    /// A mode button: on while in that mode, when a press leaves it.
+    fn mode(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
+        let on = c.seat_mode == Some(mode);
+        face(label, on, if on { "v_set_flight_mode" } else { name })
+    }
+    fn mining(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
+        face(label, false, name).filter(|_| c.tool() == Some(Tool::Mining))
+    }
+    fn salvage(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
+        face(label, false, name).filter(|_| c.tool() == Some(Tool::Salvage))
+    }
+    format_row(Page::new())
+        .with(0, ButtonKind::Live(|c| {
+            mining(c, "HEAD", "v_toggle_mining_laser_type")
+                .or_else(|| salvage(c, "LEFT", "v_salvage_focus_left"))
+        }))
+        .with(1, ButtonKind::Live(|c| {
+            mining(c, "MOD1", "v_mining_use_consumable1")
+                .or_else(|| salvage(c, "RIGHT", "v_salvage_focus_right"))
+        }))
+        .with(2, ButtonKind::Live(|c| mining(c, "MOD2", "v_mining_use_consumable2")))
+        .with(3, ButtonKind::Live(|c| mining(c, "MOD3", "v_mining_use_consumable3")))
+        .with(4, ButtonKind::Live(lights))
+        .with(9, guarded_action("S-J", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO"))
+        .with(10, ButtonKind::Live(|c| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right")))
+        .with(11, ButtonKind::Live(|c| salvage(c, "L\nMOD", "v_salvage_cycle_modifiers_left")))
+        .with(12, ButtonKind::Live(|c| salvage(c, "DSNTG", "v_salvage_focus_disintegrate")))
+        .with(13, ButtonKind::Live(|c| salvage(c, "FRACT", "v_salvage_focus_fracture")))
+        .with(14, ButtonKind::Live(|c| salvage(c, "FOCUS", "v_salvage_cycle_modifiers_focused")))
+        .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
+        .with(16, ButtonKind::Live(|c| mode(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
+        .with(19, ButtonKind::Live(|c| mode(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
         .with_table(ore_table())
+        .with_table_when(|c| c.tool() != Some(Tool::Salvage))
         .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1))
 }
 
@@ -656,6 +671,7 @@ pub(super) fn binds_page() -> Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::buttons::GameOutput;
     use std::collections::BTreeSet;
 
     fn vbuttons<'a>(pages: impl Iterator<Item = &'a mut Page>) -> BTreeSet<u32> {
@@ -850,5 +866,174 @@ mod tests {
             );
             assert!(has_row || has_back, "{id:?}");
         }
+    }
+
+    /// Every button that shows a setting: what it sends with the setting
+    /// unknown, off and on.
+    #[test]
+    fn every_setting_sends_the_right_action_in_every_state() {
+        fn all(on: Reading<bool>) -> Controls {
+            let part = match on {
+                Reading::Is(true) => Reading::Is(Deploy::Deployed),
+                Reading::Is(false) => Reading::Is(Deploy::Retracted),
+                _ => Reading::Unknown,
+            };
+            Controls {
+                gear: part,
+                vtol: part,
+                wings: part,
+                lights: on,
+                doors_open: on,
+                doors_locked: on,
+                engines: on,
+                shields: on,
+                weapons: on,
+                coupled: on,
+                esp: on,
+                gravity_compensation: on,
+                g_safe: on,
+                cruise: on,
+                speed_limiter: on,
+                proximity_assist: on,
+                stability: on,
+                wind_compensation: on,
+                command_behaviour: on,
+                light_amplification: on,
+                gimbals_locked: on,
+                lag_pips: on,
+                single_pips: on,
+                precision_lines: on,
+                staggered_fire: on,
+                ..Default::default()
+            }
+        }
+        // page, slot, unknown, off, on
+        #[rustfmt::skip]
+        let table: &[(fn() -> Page, u8, &str, &str, &str)] = &[
+            (nav_page, 0, "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
+            (nav_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
+            (nav_page, 14, "v_lights", "v_lights_on", "v_lights_off"),
+            (nav_page, 19, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
+            (hull_page, 0, "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
+            (hull_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
+            (hull_page, 3, "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
+            (hull_page, 4, "v_toggle_all_doorlocks", "v_lock_all_doors", "v_unlock_all_doors"),
+            (hull_page, 14, "v_lights", "v_lights_on", "v_lights_off"),
+            (hull_page, 19, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
+            (util_page, 4, "v_lights", "v_lights_on", "v_lights_off"),
+            (power_page, 0, "v_power_toggle_thrusters", "v_power_set_thrusters_on", "v_power_set_thrusters_off"),
+            (power_page, 14, "v_power_toggle_shields", "v_power_set_shields_on", "v_power_set_shields_off"),
+            (power_page, 18, "v_power_toggle_weapons", "v_power_set_weapons_on", "v_power_set_weapons_off"),
+            (weapon_page, 3, "v_weapon_pip_combination_type_toggle", "v_weapon_pip_combination_type_set_single", "v_weapon_pip_combination_type_set_combined_weapon_group"),
+            (weapon_page, 4, "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_off"),
+            (weapon_page, 10, "v_weapon_pip_toggle_lead_lag", "v_weapon_pip_set_lag", "v_weapon_pip_set_lead"),
+            (weapon_page, 12, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
+            (weapon_page, 14, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
+            (flight_controls_page, 0, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
+            (flight_controls_page, 1, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_on", "v_ifcs_proximity_assist_off"),
+            (flight_controls_page, 2, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_on", "v_ifcs_wind_compensation_off"),
+            (flight_controls_page, 3, "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
+            (flight_controls_page, 4, "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off"),
+            (flight_controls_page, 10, "v_ifcs_stability_toggle", "v_ifcs_stability_on", "v_ifcs_stability_off"),
+            (flight_controls_page, 11, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_off", "v_ifcs_vector_decoupling_on"),
+            (flight_controls_page, 14, "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_on", "v_ifcs_speed_limiter_off"),
+            (flight_controls_page, 17, "v_ifcs_toggle_esp", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp"),
+            (flight_controls_page, 18, "v_ifcs_toggle_gforce_safety", "v_ifcs_gsafe_on", "v_ifcs_gsafe_off"),
+            (flight_controls_page, 19, "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_on", "v_ifcs_gravity_compensation_off"),
+        ];
+        for (page, slot, unknown, off, on) in table {
+            let page = page();
+            let states = [Reading::Unknown, Reading::Is(false), Reading::Is(true)];
+            let sent = states.map(|state| live(&page, *slot, &all(state)).unwrap());
+            assert_eq!(sent.each_ref().map(|(_, _, action)| *action), [*unknown, *off, *on]);
+            // One state, one way of showing it: a word or a highlight.
+            let [unknown, off, on] = sent;
+            assert!(!unknown.1 && !off.1, "{}", off.0);
+            assert_ne!(on.0 != off.0, on.1, "{} / {}", off.0, on.0);
+            assert_eq!(on.0 == unknown.0, on.1, "{} / {}", unknown.0, on.0);
+        }
+    }
+
+    /// Each setting is read from its own field: with only that one on, only its
+    /// own button lights up.
+    #[test]
+    fn each_highlight_follows_its_own_setting() {
+        let on = Reading::Is(true);
+        let base = Controls::default();
+        #[rustfmt::skip]
+        let table: &[(fn() -> Page, u8, Controls)] = &[
+            (power_page, 0, Controls { engines: on, ..base }),
+            (power_page, 14, Controls { shields: on, ..base }),
+            (power_page, 15, Controls { all_power: on, ..base }),
+            (power_page, 18, Controls { weapons: on, ..base }),
+            (weapon_page, 4, Controls { precision_lines: on, ..base }),
+            (weapon_page, 12, Controls { staggered_fire: on, ..base }),
+            (flight_controls_page, 0, Controls { cruise: on, ..base }),
+            (flight_controls_page, 1, Controls { proximity_assist: on, ..base }),
+            (flight_controls_page, 2, Controls { wind_compensation: on, ..base }),
+            (flight_controls_page, 3, Controls { command_behaviour: on, ..base }),
+            (flight_controls_page, 4, Controls { light_amplification: on, ..base }),
+            (flight_controls_page, 10, Controls { stability: on, ..base }),
+            (flight_controls_page, 11, Controls { coupled: on, ..base }),
+            (flight_controls_page, 14, Controls { speed_limiter: on, ..base }),
+            (flight_controls_page, 17, Controls { esp: on, ..base }),
+            (flight_controls_page, 18, Controls { g_safe: on, ..base }),
+            (flight_controls_page, 19, Controls { gravity_compensation: on, ..base }),
+        ];
+        for (page, slot, controls) in table {
+            let page = page();
+            let lit: Vec<u8> = (0..20)
+                .filter(|slot| match page.get(*slot) {
+                    Some(ButtonKind::Live(face)) => {
+                        face(controls).is_some_and(|f| f.highlighted && f.action.is_some())
+                    }
+                    _ => false,
+                })
+                .collect();
+            assert_eq!(lit, [*slot]);
+        }
+    }
+
+    #[test]
+    fn actions_that_cant_be_undone_need_a_hold_and_have_no_tap() {
+        let mut registry = PageRegistry::default();
+        register(&mut registry);
+        let mut guarded = Vec::new();
+        for button in registry.pages_mut().flat_map(|page| page.buttons.values()) {
+            let Some(GameOutput::Action(action)) = button.output(&Controls::default()) else {
+                continue;
+            };
+            if matches!(action.name, "v_self_destruct" | "v_jettison_volatile_cargo") {
+                let Press::Confirm { hold, tap, .. } = action.press else {
+                    panic!("{} fires on a tap", action.name)
+                };
+                assert_eq!((hold, tap), (CONFIRM_HOLD, None));
+                guarded.push(action.name);
+            }
+        }
+        guarded.sort();
+        assert_eq!(guarded, ["v_jettison_volatile_cargo", "v_self_destruct"]);
+    }
+
+    #[test]
+    fn util_shows_the_tools_of_the_current_mode() {
+        let page = util_page();
+        let labels = |seat_mode, last_tool| {
+            let controls = Controls { seat_mode, last_tool, ..Default::default() };
+            let mut labels: Vec<String> = [0, 1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 19]
+                .into_iter()
+                .filter_map(|slot| live(&page, slot, &controls))
+                .map(|(label, on, _)| label.replace('\n', " ") + if on { "*" } else { "" })
+                .collect();
+            labels.push(format!("ores {}", page.table_when.unwrap()(&controls)));
+            labels.join(",")
+        };
+        let mining = "HEAD,MOD1,MOD2,MOD3,SALV,MINE*,ores true";
+        let salvage = "LEFT,RIGHT,R MOD,L MOD,DSNTG,FRACT,FOCUS,STRUC,SALV*,MINE,ores false";
+        assert_eq!(labels(Some(SeatMode::Mining), Tool::Salvage), mining);
+        assert_eq!(labels(Some(SeatMode::Salvage), Tool::Mining), salvage);
+        assert_eq!(labels(Some(SeatMode::Flight), Tool::Mining), "SALV,MINE,ores true");
+        assert_eq!(labels(None, Tool::Mining), mining.replace('*', ""));
+        assert_eq!(labels(None, Tool::Salvage), salvage.replace('*', ""));
     }
 }
