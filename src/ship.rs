@@ -44,15 +44,16 @@ pub enum MasterMode {
 }
 
 /// What the quantum drive is doing, as the player thinks of it: the game's own
-/// "idle" covers four of these.
+/// "idle" covers five of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuantumPhase {
     Off,
     /// Idle outside NAV master mode, where quantum travel isn't available.
     Standby,
     Spooling,
-    /// Spooled, but not calibrated to a destination.
+    /// Spooled, and waiting for a destination.
     Spooled,
+    Calibrating,
     /// Spooled and calibrated.
     Ready,
     Aligning,
@@ -318,6 +319,7 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
                     Reading::Is(MasterMode::Nav) | Reading::NotFitted => {
                         Reading::Is(match (drive.spool_ratio, drive.calibration_ratio) {
                             (FULL.., FULL..) => QuantumPhase::Ready,
+                            (FULL.., calibration) if calibration > 0.0 => QuantumPhase::Calibrating,
                             (FULL.., _) => QuantumPhase::Spooled,
                             _ => QuantumPhase::Spooling,
                         })
@@ -331,9 +333,19 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
             readouts.quantum = Some(Quantum {
                 spool: percent(drive.spool_ratio),
                 calibration: percent(drive.calibration_ratio),
-                destination: drive.destination.as_ref().map(|d| d.display_name.clone()),
-                eta_seconds: drive.eta_seconds.map(|s| s.max(0.0).ceil() as u32),
-                distance: drive.remaining_distance_m.map(distance),
+                destination: drive
+                    .destination
+                    .as_ref()
+                    .map(|d| d.display_name.trim().to_string())
+                    .filter(|name| !name.is_empty()),
+                eta_seconds: drive
+                    .eta_seconds
+                    .filter(|s| s.is_finite() && *s >= 0.0)
+                    .map(|s| s.ceil() as u32),
+                distance: drive
+                    .remaining_distance_m
+                    .filter(|m| m.is_finite() && *m >= 0.0)
+                    .map(distance),
             });
         }
     }
@@ -389,16 +401,16 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
         controls.wings = deploy(parts.transformation);
     }
     if let Some(settings) = &flight.settings {
-        controls.coupled = available(&settings.ifcs_coupled);
-        controls.esp = available(&settings.ifcs_esp);
-        controls.gravity_compensation = available(&settings.ifcs_gravity_compensation);
-        controls.g_safe = available(&settings.ifcs_g_safe);
-        controls.cruise = available(&settings.ifcs_cruise_mode);
-        controls.speed_limiter = available(&settings.ifcs_speed_limiter);
-        controls.proximity_assist = available(&settings.ifcs_proximity_assist);
-        controls.stability = available(&settings.ifcs_stability);
-        controls.wind_compensation = available(&settings.ifcs_wind_compensation);
-        controls.command_behaviour = available(&settings.ifcs_command_behaviour);
+        controls.coupled = in_effect(&settings.ifcs_coupled);
+        controls.esp = in_effect(&settings.ifcs_esp);
+        controls.gravity_compensation = in_effect(&settings.ifcs_gravity_compensation);
+        controls.g_safe = in_effect(&settings.ifcs_g_safe);
+        controls.cruise = in_effect(&settings.ifcs_cruise_mode);
+        controls.speed_limiter = in_effect(&settings.ifcs_speed_limiter);
+        controls.proximity_assist = in_effect(&settings.ifcs_proximity_assist);
+        controls.stability = in_effect(&settings.ifcs_stability);
+        controls.wind_compensation = in_effect(&settings.ifcs_wind_compensation);
+        controls.command_behaviour = in_effect(&settings.ifcs_command_behaviour);
         controls.light_amplification = Reading::Is(settings.flight_light_amplification);
     }
     readouts.flight = flight.instruments.as_ref().map(|i| Flight {
@@ -476,13 +488,12 @@ fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
     });
 }
 
-/// A setting that is active is shown even if it can't be changed right now.
-fn available(setting: &Option<Availability>) -> Reading<bool> {
-    match setting {
-        None => Reading::Unknown,
-        Some(Availability { enabled: false, active: false }) => Reading::NotFitted,
-        Some(setting) => Reading::Is(setting.active),
-    }
+/// Whether a flight setting is in effect. That is as much as `active` says by
+/// any reading; CIG's own sources disagree about `enabled`. The API definition
+/// has it as "installed and can be toggled", their Stream Deck plugin as the
+/// pilot's on/off setting. So it isn't used, and nothing is taken to be missing.
+fn in_effect(setting: &Option<Availability>) -> Reading<bool> {
+    setting.map_or(Reading::Unknown, |setting| Reading::Is(setting.active))
 }
 
 /// All nine groups, as CIG's own field catalog defines "all power".
@@ -522,7 +533,7 @@ fn distance(metres: f64) -> String {
     } else if metres >= 1e6 {
         format!("{:.0} MM", metres / 1e6)
     } else {
-        format!("{:.0} KM", metres.max(0.0) / 1e3)
+        format!("{:.0} KM", metres / 1e3)
     }
 }
 
@@ -530,7 +541,7 @@ fn distance(metres: f64) -> String {
 mod tests {
     use super::*;
     use sc_telemetry_proto::v1::{
-        ActorState, ActorVitals, Countermeasures, VehicleDoorState, VehicleFlightInstruments,
+        ActorState, ActorVitals, Countermeasures, LocationName, VehicleDoorState, VehicleFlightInstruments,
         VehicleFlightSettings, VehicleFlightState, VehicleFrame, VehicleMasterModeState,
         VehicleQuantumTravel, VehicleShields,
     };
@@ -574,7 +585,7 @@ mod tests {
         assert_eq!(controls.wings, Reading::Unknown);
         assert_eq!(controls.esp, Reading::Is(false));
         assert_eq!(controls.g_safe, Reading::Is(true));
-        assert_eq!(controls.cruise, Reading::NotFitted);
+        assert_eq!(controls.cruise, Reading::Is(false), "off or not fitted: can't tell");
         assert_eq!(controls.stability, Reading::Unknown);
         assert_eq!(controls.doors_open, Reading::NotFitted);
         assert_eq!(controls.engines, Reading::Unknown, "no power report is not 'off'");
@@ -600,7 +611,8 @@ mod tests {
         assert_eq!(phase(VehicleMasterMode::Stealth, 1.0, 1.0), Reading::Is(QuantumPhase::Standby));
         assert_eq!(phase(VehicleMasterMode::Unspecified, 1.0, 1.0), Reading::Is(QuantumPhase::Standby));
         assert_eq!(phase(VehicleMasterMode::Navigation, 0.4, 0.0), Reading::Is(QuantumPhase::Spooling));
-        assert_eq!(phase(VehicleMasterMode::Navigation, 1.0, 0.4), Reading::Is(QuantumPhase::Spooled));
+        assert_eq!(phase(VehicleMasterMode::Navigation, 1.0, 0.0), Reading::Is(QuantumPhase::Spooled));
+        assert_eq!(phase(VehicleMasterMode::Navigation, 1.0, 0.4), Reading::Is(QuantumPhase::Calibrating));
         assert_eq!(phase(VehicleMasterMode::Navigation, 0.9995, 1.0), Reading::Is(QuantumPhase::Ready));
         assert_eq!(vehicle(VehicleState::default()).controls.quantum, Reading::NotFitted);
     }
@@ -633,6 +645,12 @@ mod tests {
                     ifcs_esp: off,
                     ifcs_gravity_compensation: on,
                     ifcs_g_safe: off,
+                    ifcs_proximity_assist: on,
+                    ifcs_proximity_assist_landing: off,
+                    ifcs_wind_compensation: off,
+                    ifcs_command_behaviour: on,
+                    ifcs_stability: off,
+                    ifcs_speed_limiter: on,
                     ..Default::default()
                 }),
                 instruments: Some(VehicleFlightInstruments {
@@ -641,6 +659,7 @@ mod tests {
                     heading: 359.7,
                     hydrogen_fuel: 0.7,
                     quantum_fuel: Some(0.3),
+                    g_meter: Some(Gauge { current: 1.24, max: 6.4 }),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -655,11 +674,16 @@ mod tests {
         assert_eq!((engines, shields, weapons, all_power), (yes, no, yes, no));
         let Controls { coupled, esp, gravity_compensation, g_safe, .. } = state.controls;
         assert_eq!((coupled, esp, gravity_compensation, g_safe), (yes, no, yes, no));
+        let Controls { proximity_assist, wind_compensation, command_behaviour, .. } =
+            state.controls;
+        assert_eq!((proximity_assist, wind_compensation, command_behaviour), (yes, no, yes));
+        assert_eq!((state.controls.stability, state.controls.speed_limiter), (no, yes));
         assert_eq!(state.readouts.hull, Some(50));
         assert_eq!(state.readouts.shield_faces, [10, 20, 30, 40]);
         let flight = state.readouts.flight.unwrap();
         assert_eq!((flight.speed, flight.radar_altitude, flight.heading), (210, None, 0));
         assert_eq!((flight.hydrogen_fuel, flight.quantum_fuel), (70, Some(30)));
+        assert_eq!(flight.g, Some((12, 64)));
     }
 
     #[test]
@@ -751,5 +775,34 @@ mod tests {
         assert_eq!(enter(None), Some(Tool::Salvage));
         assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage));
         assert_eq!(enter(Some(SeatMode::Mining)), Some(Tool::Mining));
+    }
+
+    #[test]
+    fn quantum_figures_are_real_or_absent() {
+        let read = |name: &str, eta: f32, metres: f64| {
+            let drive = VehicleQuantumTravel {
+                state: QuantumTravelState::Traveling.into(),
+                spool_ratio: 0.8,
+                calibration_ratio: 0.2,
+                destination: Some(LocationName {
+                    display_name: name.into(),
+                    ..Default::default()
+                }),
+                eta_seconds: Some(eta),
+                remaining_distance_m: Some(metres),
+                ..Default::default()
+            };
+            let state = vehicle(VehicleState { quantum_travel: Some(drive), ..Default::default() });
+            assert_eq!(state.controls.quantum, Reading::Is(QuantumPhase::Traveling));
+            state.readouts.quantum.unwrap()
+        };
+        let good = read(" Hurston ", 61.2, 42e6);
+        assert_eq!((good.spool, good.calibration), (80, 20));
+        assert_eq!(good.destination.as_deref(), Some("Hurston"));
+        assert_eq!((good.eta_seconds, good.distance.as_deref()), (Some(62), Some("42 MM")));
+        for (eta, metres) in [(f32::NAN, f64::NAN), (-1.0, -1.0), (f32::INFINITY, f64::INFINITY)] {
+            let bad = read("  ", eta, metres);
+            assert_eq!((bad.destination, bad.eta_seconds, bad.distance), (None, None, None));
+        }
     }
 }

@@ -318,11 +318,9 @@ async fn run(
                             })
                         }
                         Press::Repeat => {
-                            let first = tokio::spawn(trigger(
-                                receivers.clone(),
-                                action.name,
-                                Some(REPEAT_HOLD_MS),
-                            ));
+                            // One step. As a hold it would make the game refuse
+                            // the next of several quick presses.
+                            let first = tokio::spawn(trigger(receivers.clone(), action.name, None));
                             tokio::spawn(repeat(receivers, action.name, first))
                         }
                     };
@@ -348,7 +346,7 @@ async fn run(
 }
 
 /// Keeps `name` held in the game until aborted by the player's release, after
-/// the `first` hold. Every hold is short and starts while the button is down.
+/// the `first` step. Every hold is short and starts while the button is down.
 async fn repeat(
     receivers: Option<stream::Receivers>,
     name: &'static str,
@@ -690,9 +688,10 @@ mod tests {
                 assert!(start.elapsed() > gap * (sent - 1), "{:?}", start.elapsed());
                 handle.release(id);
                 tokio::time::sleep(REPEAT_EVERY * 3).await;
-                assert_eq!(mock.counters().trigger_holds, [Some(REPEAT_HOLD_MS); 4]);
+                let hold = Some(REPEAT_HOLD_MS);
+                assert_eq!(mock.counters().trigger_holds, [None, hold, hold, hold]);
 
-                // Pressed and released before the loop gets to run: still one hold.
+                // Pressed and released before the loop gets to run: still one step.
                 let id = handle.press(FASTER);
                 handle.release(id);
                 tokio::time::sleep(REPEAT_EVERY * 2).await;

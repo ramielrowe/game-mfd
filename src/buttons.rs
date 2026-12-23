@@ -94,7 +94,8 @@ pub enum Press {
         prompt: Prompt,
         tap: Option<&'static str>,
     },
-    /// Kept held in the game for as long as the button is down. Only for the few
+    /// Sent once on press, then kept held in the game for as long as the button
+    /// is down. Only for the few
     /// actions the API lists as holdable.
     Repeat,
 }

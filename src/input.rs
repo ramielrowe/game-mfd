@@ -47,7 +47,8 @@ pub enum MfdInput {
     /// A bezel-slot button was just pressed. (Press-vs-release distinction
     /// matters for momentary buttons and vJoy passthrough.) `sent` is the game
     /// action it has already started, if any.
-    SlotPressed { gamepad: Entity, slot: u8, sent: Option<SentAction> },
+    /// `page` is the one the button worked from, if the sender knows it.
+    SlotPressed { gamepad: Entity, slot: u8, page: Option<PageId>, sent: Option<SentAction> },
     /// Special control buttons.
     DayPressed { gamepad: Entity },
     NightPressed { gamepad: Entity },
@@ -124,7 +125,7 @@ pub fn translate_gamepad_events(
 
         if let Some(slot) = slot_for_hid(raw) {
             if pressed {
-                out.write(MfdInput::SlotPressed { gamepad: entity, slot, sent: None });
+                out.write(MfdInput::SlotPressed { gamepad: entity, slot, page: None, sent: None });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad: entity, slot });
             }
@@ -175,8 +176,8 @@ pub struct HoldPrompt {
 pub enum HoldStage {
     /// The button is down.
     Holding,
-    /// The hold is over, or was let go right at its end. Which it was is known
-    /// when the telemetry thread, which times the hold, reports the outcome.
+    /// The hold is over or the button was let go. Which came first is known when
+    /// the telemetry thread, which times the hold, reports the outcome.
     Due { at: Duration },
     /// The outcome, shown for [`RESULT_SHOWN`].
     Ended { at: Duration, outcome: Outcome },
@@ -189,9 +190,9 @@ const RESULT_SHOWN: Duration = Duration::from_secs(2);
 /// timeout, so this only matters if the telemetry thread is gone.
 const RESULT_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The hold is timed on the telemetry thread and shown on this one, so a release
-/// this close to the end may still have counted as a full hold.
-const HOLD_SLACK: Duration = Duration::from_millis(150);
+/// An outcome can arrive before the press it belongs to has been handled here,
+/// after a stall. It is kept this long for the prompt to turn up.
+const RESULT_KEPT: Duration = Duration::from_secs(1);
 
 impl Held {
     /// Whether `slot` has been held since it was pressed on `page`. A button
@@ -213,11 +214,7 @@ impl Held {
             && prompt.slot == slot
             && prompt.stage == HoldStage::Holding
         {
-            if now.saturating_sub(prompt.since) + HOLD_SLACK < prompt.hold {
-                self.prompt = None;
-            } else {
-                self.prompt = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
-            }
+            self.prompt = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
         }
         match self.slots.iter().position(|(s, _)| *s == slot) {
             Some(i) => self.slots.swap_remove(i).1 == page,
@@ -231,9 +228,11 @@ pub fn update_prompts(
     time: Res<Time<Real>>,
     mut results: EventReader<ConfirmResult>,
     mut windows: Query<&mut Held>,
+    mut recent: Local<Vec<(Duration, ConfirmResult)>>,
 ) {
     let now = time.elapsed();
-    let results: Vec<ConfirmResult> = results.read().copied().collect();
+    recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
+    recent.extend(results.read().map(|result| (now, *result)));
     for mut held in &mut windows {
         let Some(prompt) = held.prompt else { continue };
         let mut next = Some(prompt);
@@ -241,7 +240,7 @@ pub fn update_prompts(
             next = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
         }
         if let HoldStage::Holding | HoldStage::Due { .. } = prompt.stage
-            && let Some(result) = results.iter().find(|r| r.press == prompt.press)
+            && let Some(result) = recent.iter().map(|(_, r)| r).find(|r| r.press == prompt.press)
         {
             let stage = HoldStage::Ended { at: now, outcome: result.outcome };
             next = Some(HoldPrompt { stage, ..prompt })
@@ -295,7 +294,7 @@ pub fn handle_mfd_input(
     let now = time.elapsed();
     for ev in events.read() {
         match *ev {
-            MfdInput::SlotPressed { gamepad, slot, sent } => {
+            MfdInput::SlotPressed { gamepad, slot, page, sent } => {
                 let device_claimed = gamepads
                     .get(gamepad)
                     .map(|n| claims.0.contains(n.as_str()))
@@ -304,9 +303,9 @@ pub fn handle_mfd_input(
                     if !accepts_from(mfd.bound, gamepad, mfd.page.is_init(), device_claimed) {
                         continue;
                     }
-                    let page = *mfd.page;
+                    let page = page.map_or(*mfd.page, CurrentPage::Registered);
                     mfd.held.press(slot, page);
-                    if let Some(SentAction { press, action }) = sent
+                    if let Some(SentAction { press, action, at }) = sent
                         && let Press::Confirm { hold, prompt, .. } = action.press
                     {
                         mfd.held.prompt = Some(HoldPrompt {
@@ -314,7 +313,8 @@ pub fn handle_mfd_input(
                             press,
                             prompt,
                             hold,
-                            since: now,
+                            // The press can be older than this frame.
+                            since: now.saturating_sub(at.elapsed()),
                             stage: HoldStage::Holding,
                         });
                     }
@@ -498,6 +498,8 @@ mod tests {
     use crate::pages::Page;
     use crate::telemetry::TelemetryHandle;
 
+    use std::time::Instant;
+
     const PAGE: PageId = PageId("test_page");
     const OTHER: PageId = PageId("test_other");
     const HOLD: Duration = Duration::from_secs(1);
@@ -566,10 +568,15 @@ mod tests {
                 let prompt = Prompt { heading: "E-J", title: "TEST", let_go: "CANCEL" };
                 let press = Press::Confirm { hold: HOLD, prompt, tap: None };
                 let action = GameAction { name: "v_test", press };
-                SentAction { press: self.telemetry.press(action), action }
+                SentAction { press: self.telemetry.press(action), action, at: Instant::now() }
             });
             self.sent = sent.or(self.sent);
-            self.app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, sent });
+            self.app.world_mut().send_event(MfdInput::SlotPressed {
+                gamepad,
+                slot,
+                page: None,
+                sent,
+            });
             self
         }
 
@@ -599,7 +606,9 @@ mod tests {
     fn letting_go_early_ends_the_prompt() {
         let mut bench = Bench::new();
         assert_eq!(bench.press(0).at(100).stage(), Some(HoldStage::Holding));
-        assert_eq!(bench.release(0).at(600).stage(), None);
+        let due = HoldStage::Due { at: Duration::from_millis(600) };
+        assert_eq!(bench.release(0).at(600).stage(), Some(due));
+        assert_eq!(bench.end(Outcome::Cancelled).at(620).stage(), None);
     }
 
     #[test]
@@ -642,6 +651,39 @@ mod tests {
         bench.press(0).at(100);
         bench.release(0).at(1080);
         assert_eq!(bench.end(Outcome::Cancelled).at(1100).stage(), None);
+    }
+
+    /// After a stall the press, the release and the outcome come in together.
+    #[test]
+    fn an_outcome_that_overtakes_its_press_still_shows() {
+        let mut bench = Bench::new();
+        bench.press(0).end(Outcome::Accepted).release(0).at(3000);
+        assert!(matches!(
+            bench.at(3016).stage(),
+            Some(HoldStage::Ended { outcome: Outcome::Accepted, .. })
+        ));
+    }
+
+    #[test]
+    fn a_press_on_the_page_before_acts_there_and_not_here() {
+        let mut bench = Bench::new();
+        let (gamepad, slot) = (bench.gamepad, 1);
+        let press = MfdInput::SlotPressed { gamepad, slot, page: Some(OTHER), sent: None };
+        bench.app.world_mut().send_event(press);
+        assert_eq!(bench.release(1).at(100).page(), CurrentPage::Registered(PAGE));
+    }
+
+    #[test]
+    fn a_live_button_opens_its_page() {
+        use crate::buttons::Face;
+        let mut bench = Bench::new();
+        let live = ButtonKind::Live(|_| {
+            let goes_to = Some(OTHER);
+            Some(Face { label: "GO".into(), highlighted: false, action: None, goes_to })
+        });
+        bench.app.world_mut().resource_mut::<PageRegistry>().get_mut(PAGE).unwrap().insert(2, live);
+        assert_eq!(bench.press(2).at(100).page(), CurrentPage::Registered(PAGE));
+        assert_eq!(bench.release(2).at(200).page(), CurrentPage::Registered(OTHER));
     }
 
     /// The same action held on another MFD, or an earlier hold's late outcome.

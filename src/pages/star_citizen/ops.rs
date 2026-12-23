@@ -192,7 +192,8 @@ fn quantum_drive(c: &Controls) -> Option<Face> {
             QuantumPhase::Off => "OFF",
             QuantumPhase::Standby => "STBY",
             QuantumPhase::Spooling => "SPOOL",
-            QuantumPhase::Spooled => "CAL",
+            QuantumPhase::Spooled => "SPLD",
+            QuantumPhase::Calibrating => "CAL",
             QuantumPhase::Ready => "RDY",
             QuantumPhase::Aligning => "ALGN",
             QuantumPhase::Traveling => "TRVL",
@@ -229,7 +230,9 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
         if let Some(distance) = &quantum.distance {
             lines.push(Line::pair("DIST", distance));
         }
-        if let Reading::Is(QuantumPhase::Spooling | QuantumPhase::Spooled) = ship.controls.quantum {
+        if let Reading::Is(
+            QuantumPhase::Spooling | QuantumPhase::Spooled | QuantumPhase::Calibrating,
+        ) = ship.controls.quantum {
             lines.push(Line::pair("SPOOL", format!("{}%", quantum.spool)));
             lines.push(Line::pair("CAL", format!("{}%", quantum.calibration)));
         }
@@ -253,40 +256,27 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
 
 /// The flight control settings, reached from NAV and returning there: too many
 /// to share its page, and mostly set once.
+///
+/// Highlighted means in effect right now. The game can hold a setting back, as
+/// boost does with G SAFE, and doesn't say clearly whether it is off or only
+/// held back, so these always send the toggle.
 pub(super) fn flight_controls_page() -> Page {
+    fn setting(label: &str, state: Reading<bool>, toggle: &'static str) -> Option<Face> {
+        switch(label, state, Actions { on: toggle, off: toggle, toggle })
+    }
     let faster = GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
     let slower = GameAction { name: "v_ifcs_speed_limiter_down", press: Press::Repeat };
     format_row(Page::new())
-        .with(0, ButtonKind::Live(|c| {
-            // The API has no on and off for this that CIG documents as such.
-            let swap = "v_ifcs_throttle_swap_mode";
-            switch("CRUIS", c.cruise, Actions { on: swap, off: swap, toggle: swap })
-        }))
+        .with(0, ButtonKind::Live(|c| setting("CRUIS", c.cruise, "v_ifcs_throttle_swap_mode")))
         .with(1, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_proximity_assist_on",
-                off: "v_ifcs_proximity_assist_off",
-                toggle: "v_ifcs_proximity_assist_toggle",
-            };
-            switch("PROX", c.proximity_assist, actions)
+            setting("PROX", c.proximity_assist, "v_ifcs_proximity_assist_toggle")
         }))
         .with(2, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_wind_compensation_on",
-                off: "v_ifcs_wind_compensation_off",
-                toggle: "v_ifcs_wind_compensation_toggle",
-            };
-            switch("WIND", c.wind_compensation, actions)
+            setting("WIND", c.wind_compensation, "v_ifcs_wind_compensation_toggle")
         }))
-        .with(3, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_command_on",
-                off: "v_ifcs_command_off",
-                toggle: "v_ifcs_command_toggle",
-            };
-            switch("CMD", c.command_behaviour, actions)
-        }))
+        .with(3, ButtonKind::Live(|c| setting("CMD", c.command_behaviour, "v_ifcs_command_toggle")))
         .with(4, ButtonKind::Live(|c| {
+            // Not a flight setting, and reported plainly.
             let actions = Actions {
                 on: "v_light_amplification_on",
                 off: "v_light_amplification_off",
@@ -294,57 +284,23 @@ pub(super) fn flight_controls_page() -> Page {
             };
             switch("LT\nAMP", c.light_amplification, actions)
         }))
-        .with(10, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_stability_on",
-                off: "v_ifcs_stability_off",
-                toggle: "v_ifcs_stability_toggle",
-            };
-            switch("STAB", c.stability, actions)
-        }))
+        .with(10, ButtonKind::Live(|c| setting("STAB", c.stability, "v_ifcs_stability_toggle")))
         .with(11, ButtonKind::Live(|c| {
-            // The game's actions are about being decoupled, its state about
-            // being coupled.
-            let actions = Actions {
-                on: "v_ifcs_vector_decoupling_off",
-                off: "v_ifcs_vector_decoupling_on",
-                toggle: "v_ifcs_vector_decoupling_toggle",
-            };
-            switch("CPLD", c.coupled, actions)
+            setting("CPLD", c.coupled, "v_ifcs_vector_decoupling_toggle")
         }))
         // Arrowheads, unlike the triangles of a step, are for holding down. The
         // font has no wedge that points down.
         .with(12, ButtonKind::GameAction { label: "V".into(), action: slower })
         .with(13, ButtonKind::GameAction { label: "Λ".into(), action: faster })
         .with(14, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_speed_limiter_on",
-                off: "v_ifcs_speed_limiter_off",
-                toggle: "v_ifcs_speed_limiter_toggle",
-            };
-            switch("SPD\nLIM", c.speed_limiter, actions)
+            setting("SPD\nLIM", c.speed_limiter, "v_ifcs_speed_limiter_toggle")
         }))
         .with(15, ButtonKind::Live(|_| link("CNTL", true, PG_NAV_OPS)))
         .with(16, action("G\nRST", "v_ifcs_reset_gmeter_max"))
-        .with(17, ButtonKind::Live(|c| {
-            let toggle = "v_ifcs_toggle_esp";
-            switch("ESP", c.esp, Actions { on: toggle, off: toggle, toggle })
-        }))
-        .with(18, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_gsafe_on",
-                off: "v_ifcs_gsafe_off",
-                toggle: "v_ifcs_toggle_gforce_safety",
-            };
-            switch("G\nSAFE", c.g_safe, actions)
-        }))
+        .with(17, ButtonKind::Live(|c| setting("ESP", c.esp, "v_ifcs_toggle_esp")))
+        .with(18, ButtonKind::Live(|c| setting("G\nSAFE", c.g_safe, "v_ifcs_toggle_gforce_safety")))
         .with(19, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_ifcs_gravity_compensation_on",
-                off: "v_ifcs_gravity_compensation_off",
-                toggle: "v_ifcs_gravity_compensation_toggle",
-            };
-            switch("G\nCOMP", c.gravity_compensation, actions)
+            setting("G\nCOMP", c.gravity_compensation, "v_ifcs_gravity_compensation_toggle")
         }))
         .with_readout(|ship| {
             let Some(flight) = &ship.readouts.flight else { return no_data() };
@@ -761,14 +717,6 @@ mod tests {
     }
 
     #[test]
-    fn coupled_is_the_opposite_of_what_its_actions_name() {
-        let page = flight_controls_page();
-        let show = |coupled| live(&page, 11, &Controls { coupled, ..Default::default() }).unwrap();
-        assert_eq!(show(Reading::Is(true)), ("CPLD".into(), true, "v_ifcs_vector_decoupling_on"));
-        assert_eq!(show(Reading::Is(false)), ("CPLD".into(), false, "v_ifcs_vector_decoupling_off"));
-    }
-
-    #[test]
     fn the_mode_menu_highlights_the_current_mode_and_returns_to_nav() {
         let page = seat_mode_page();
         let controls = Controls { seat_mode: Some(SeatMode::Mining), ..Default::default() };
@@ -814,7 +762,7 @@ mod tests {
         let readouts =
             Readouts { flight: Some(flight), quantum: Some(quantum), ..Default::default() };
         let controls =
-            Controls { quantum: Reading::Is(QuantumPhase::Spooled), ..Default::default() };
+            Controls { quantum: Reading::Is(QuantumPhase::Calibrating), ..Default::default() };
         let lines = nav_readout(&ShipState { controls, readouts });
         assert_eq!(
             lines,
@@ -929,17 +877,17 @@ mod tests {
             (weapon_page, 10, "v_weapon_pip_toggle_lead_lag", "v_weapon_pip_set_lag", "v_weapon_pip_set_lead"),
             (weapon_page, 12, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
             (weapon_page, 14, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
-            (flight_controls_page, 0, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
-            (flight_controls_page, 1, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_on", "v_ifcs_proximity_assist_off"),
-            (flight_controls_page, 2, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_on", "v_ifcs_wind_compensation_off"),
-            (flight_controls_page, 3, "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
             (flight_controls_page, 4, "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off"),
-            (flight_controls_page, 10, "v_ifcs_stability_toggle", "v_ifcs_stability_on", "v_ifcs_stability_off"),
-            (flight_controls_page, 11, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_off", "v_ifcs_vector_decoupling_on"),
-            (flight_controls_page, 14, "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_on", "v_ifcs_speed_limiter_off"),
+            (flight_controls_page, 0, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
+            (flight_controls_page, 1, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
+            (flight_controls_page, 2, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle"),
+            (flight_controls_page, 3, "v_ifcs_command_toggle", "v_ifcs_command_toggle", "v_ifcs_command_toggle"),
+            (flight_controls_page, 10, "v_ifcs_stability_toggle", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle"),
+            (flight_controls_page, 11, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle"),
+            (flight_controls_page, 14, "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle"),
             (flight_controls_page, 17, "v_ifcs_toggle_esp", "v_ifcs_toggle_esp", "v_ifcs_toggle_esp"),
-            (flight_controls_page, 18, "v_ifcs_toggle_gforce_safety", "v_ifcs_gsafe_on", "v_ifcs_gsafe_off"),
-            (flight_controls_page, 19, "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_on", "v_ifcs_gravity_compensation_off"),
+            (flight_controls_page, 18, "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety", "v_ifcs_toggle_gforce_safety"),
+            (flight_controls_page, 19, "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle", "v_ifcs_gravity_compensation_toggle"),
         ];
         for (page, slot, unknown, off, on) in table {
             let page = page();
@@ -1035,5 +983,53 @@ mod tests {
         assert_eq!(labels(Some(SeatMode::Flight), Tool::Mining), "SALV,MINE,ores true");
         assert_eq!(labels(None, Tool::Mining), mining.replace('*', ""));
         assert_eq!(labels(None, Tool::Salvage), salvage.replace('*', ""));
+    }
+
+    #[test]
+    fn the_mode_buttons_name_the_mode_and_send_the_next() {
+        let nav = nav_page();
+        let master = |mode| {
+            let (label, on, action) =
+                live(&nav, 12, &Controls { master_mode: mode, ..Default::default() }).unwrap();
+            assert!(!on);
+            (label.replace('\n', " "), action)
+        };
+        let is = |label: &str, action| (label.to_string(), action);
+        assert_eq!(master(Reading::Is(MasterMode::Nav)), is("MSTR NAV", "v_master_mode_set_scm"));
+        assert_eq!(master(Reading::Is(MasterMode::Scm)), is("MSTR SCM", "v_master_mode_set_nav"));
+        assert_eq!(master(Reading::Is(MasterMode::Smp)), is("MSTR SMP", "v_master_mode_cycle"));
+        assert_eq!(master(Reading::Unknown), is("MSTR", "v_master_mode_cycle"));
+
+        let drive = |phase| {
+            let controls = Controls { quantum: phase, ..Default::default() };
+            live(&nav, 18, &controls).map(|(label, _, _)| label.replace('\n', " "))
+        };
+        assert_eq!(drive(Reading::Is(QuantumPhase::Calibrating)).unwrap(), "QD CAL");
+        assert_eq!(drive(Reading::Is(QuantumPhase::Ready)).unwrap(), "QD RDY");
+        assert_eq!(drive(Reading::Is(QuantumPhase::Aligning)).unwrap(), "QD ALGN");
+        assert_eq!(drive(Reading::NotFitted), None);
+
+        let menu = seat_mode_page();
+        let picks = [
+            (0, "v_set_flight_mode"),
+            (1, "v_set_guns_mode"),
+            (2, "v_set_scan_mode"),
+            (3, "v_set_mining_mode"),
+            (4, "v_set_salvage_mode"),
+            (13, "v_set_refuel_mode"),
+            (14, "v_set_quantum_mode"),
+        ];
+        for (slot, action) in picks {
+            assert_eq!(live(&menu, slot, &Controls::default()).unwrap().2, action);
+        }
+    }
+
+    #[test]
+    fn the_speed_limiter_arrows_go_their_own_way_and_repeat() {
+        let page = flight_controls_page();
+        let sends = |slot| page.get(slot).unwrap().output(&Controls::default());
+        let repeat = |name| Some(GameOutput::Action(GameAction { name, press: Press::Repeat }));
+        assert_eq!(sends(13), repeat("v_ifcs_speed_limiter_up"));
+        assert_eq!(sends(12), repeat("v_ifcs_speed_limiter_down"));
     }
 }

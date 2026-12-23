@@ -647,6 +647,8 @@ fn spawn_prompt(
                 let help = [Line::text("LET GO TO"), Line::text(prompt.prompt.let_go)];
                 spawn_lines(c, &help, settings, font);
             }
+            // Let go early: gone again as soon as that is confirmed.
+            HoldStage::Due { at } if at < prompt.since + prompt.hold => {}
             HoldStage::Due { .. } => spawn_lines(c, &[Line::text("STAND BY")], settings, font),
             HoldStage::Ended { outcome, .. } => {
                 // REL is the F-16's word for "a release signal was sent".

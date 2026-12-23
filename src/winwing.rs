@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 use std::thread;
+use std::time::Instant;
 
 use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
@@ -30,7 +31,7 @@ use crate::buttons::{
     ROOT_BUTTON, slot_for_hid,
 };
 use crate::input::{BoundJoystick, MfdInput};
-use crate::pages::{CurrentPage, PageRegistry};
+use crate::pages::{CurrentPage, PageId, PageRegistry};
 use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
@@ -59,6 +60,9 @@ pub struct WinwingButtonEvent {
     /// constants in `crate::buttons` (SIDE_BUTTONS, DAY_BUTTON, ...).
     pub raw_button_id: u8,
     pub pressed: bool,
+    /// The page this MFD's buttons worked from, which can be a frame behind the
+    /// one on screen. `None` before the MFD is in use.
+    pub page: Option<PageId>,
     /// The game action this press started, if any.
     pub sent: Option<SentAction>,
 }
@@ -70,6 +74,7 @@ pub struct WinwingButtonEvent {
 pub struct SentAction {
     pub press: PressId,
     pub action: GameAction,
+    pub at: Instant,
 }
 
 /// Channel filled by background read threads, drained by Bevy each frame.
@@ -119,7 +124,11 @@ impl GameOutputs {
                 Down::VJoy(vbutton)
             }
             GameOutput::Action(action) => {
-                Down::Action(SentAction { press: self.telemetry.press(action), action })
+                Down::Action(SentAction {
+                    press: self.telemetry.press(action),
+                    action,
+                    at: Instant::now(),
+                })
             }
         }
     }
@@ -192,10 +201,13 @@ fn is_confirm(output: GameOutput) -> bool {
     matches!(output, GameOutput::Action(GameAction { press: Press::Confirm { .. }, .. }))
 }
 
-/// Per-device `slot → output` map: for one WinWing device, what each bezel slot
-/// drives on the page that device's window currently shows, with the ship as it
-/// is now. A slot absent from the map sends nothing to the game.
-type DeviceFastPathMap = HashMap<u8, GameOutput>;
+/// For one WinWing device, what each bezel slot sends on the page that device's
+/// window currently shows, with the ship as it is now. A slot that isn't there
+/// sends nothing to the game.
+struct DeviceFastPathMap {
+    page: PageId,
+    outputs: HashMap<u8, GameOutput>,
+}
 
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
 /// drive the game directly, decoupled from the Bevy frame rate.
@@ -381,15 +393,21 @@ fn run_device_thread(
                     // waiting for a Bevy frame to drain the channel below. A
                     // poisoned lock just skips the fast path — input still
                     // flows via `tx`, so a bad lock can't wedge the device.
+                    let mut page = None;
                     let sent = slot_for_hid(raw_button_id).and_then(|slot| {
                         let map = snapshots.map.read().ok();
-                        let output = map.and_then(|m| m.get(&id)?.get(&slot).copied());
+                        let output = map.and_then(|m| {
+                            let device = m.get(&id)?;
+                            page = Some(device.page);
+                            device.outputs.get(&slot).copied()
+                        });
                         down.change(slot, pressed, output, &outputs)
                     });
                     let _ = tx.send(WinwingButtonEvent {
                         device: id.clone(),
                         raw_button_id,
                         pressed,
+                        page,
                         sent,
                     });
                 }
@@ -422,7 +440,7 @@ pub fn drain_winwing_events(
 
         if let Some(slot) = slot_for_hid(ev.raw_button_id) {
             if ev.pressed {
-                out.write(MfdInput::SlotPressed { gamepad, slot, sent: ev.sent });
+                out.write(MfdInput::SlotPressed { gamepad, slot, page: ev.page, sent: ev.sent });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad, slot });
             }
@@ -488,12 +506,12 @@ pub fn update_fast_path_snapshots(
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
         let CurrentPage::Registered(id) = *current else { continue };
         let Some(page) = registry.get(id) else { continue };
-        let slots: DeviceFastPathMap = page
+        let outputs = page
             .buttons
             .iter()
             .filter_map(|(slot, button)| Some((*slot, button.output(&ship.0.controls)?)))
             .collect();
-        map.insert(device.clone(), slots);
+        map.insert(device.clone(), DeviceFastPathMap { page: id, outputs });
     }
     match snapshots.map.write() {
         Ok(mut current) => *current = map,
@@ -505,7 +523,7 @@ pub fn update_fast_path_snapshots(
 mod tests {
     use super::*;
     use crate::buttons::{ButtonKind, Face, Prompt};
-    use crate::pages::{Page, PageId};
+    use crate::pages::Page;
     use crate::ship::Reading;
     use crate::telemetry::Command;
     use std::time::Duration;
@@ -596,7 +614,7 @@ mod tests {
         let sends = |app: &mut App| {
             app.update();
             let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
-            map[&device].get(&3).copied()
+            map[&device].outputs.get(&3).copied()
         };
         let tap = |name| Some(GameOutput::Action(GameAction::tap(name)));
         assert_eq!(sends(&mut app), tap("v_lights_on"));
