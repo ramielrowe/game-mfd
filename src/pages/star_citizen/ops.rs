@@ -286,7 +286,7 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
         if let Some(altitude) = flight.altitude {
             // Climbing means something only where there is an up.
             lines.push(Line::pair("ALT", height(altitude)));
-            lines.push(Line::pair("VS", format!("{:+} M/S", flight.climb)));
+            lines.extend(flight.climb.map(|climb| Line::pair("VS", format!("{climb:+} M/S"))));
         }
         lines.push(Line::pair("HDG", format!("{:03}", flight.heading)));
         lines.push(Line::pair("H2", format!("{}%", flight.hydrogen_fuel)));
@@ -294,8 +294,11 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
             lines.push(Line::pair("QF", format!("{fuel}%")));
         }
         if let Some(boost) = flight.boost {
-            let cut_off = if boost.cut_off { "LOW " } else { "" };
-            lines.push(Line::pair("BOOST", format!("{cut_off}{}%", boost.reserve)));
+            lines.push(if boost.low {
+                Line::trouble("BOOST", format!("LOW {}%", boost.reserve))
+            } else {
+                Line::pair("BOOST", format!("{}%", boost.reserve))
+            });
         }
     }
     if lines.is_empty() { no_data() } else { lines }
@@ -397,7 +400,7 @@ pub(super) fn seat_mode_page() -> Page {
 }
 
 /// `HullOpsPage` — doors, locks, docking, loading, and the ways out: leaving the
-/// seat in an emergency, ejecting, and self-destruct, kept apart from the rest.
+/// seat in an emergency, ejecting, and self-destruct, together on the right.
 pub(super) fn hull_page() -> Page {
     format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
@@ -419,8 +422,8 @@ pub(super) fn hull_page() -> Page {
             choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
         }))
         .with(10, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
-        .with(12, guarded_action("EMER\nEXIT", "v_emergency_exit", "HOLD", "EMERGENCY EXIT"))
-        .with(13, guarded_action("EJECT", "v_eject", "HOLD", "EJECT"))
+        .with(11, guarded_action("EMER\nEXIT", "v_emergency_exit", "HOLD", "EMERGENCY EXIT"))
+        .with(12, guarded_action("EJECT", "v_eject", "HOLD", "EJECT"))
         .with(14, ButtonKind::Live(lights))
         .with(15, action("MAP", "v_starmap"))
         .with(17, action("DOCK\nREQ", "v_toggle_docking_request"))
@@ -564,10 +567,13 @@ pub(super) fn util_page() -> Page {
         }))
         .with(4, ButtonKind::Live(lights))
         .with(9, ButtonKind::Live(|c| {
-            // There is volatile cargo only in mining, so salvage has the slot.
-            salvage(c, "ALL\nHEADS", "v_salvage_focus_all_heads").or_else(|| {
-                guarded("S-J", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO")
-            })
+            // Volatile cargo comes from mining, so salvage has the slot, but only
+            // for certain: the tools shown can be those of the seat before.
+            salvage(c, "ALL\nHEADS", "v_salvage_focus_all_heads")
+                .filter(|_| c.seat_mode == Some(SeatMode::Salvage))
+                .or_else(|| {
+                    guarded("S-J", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO")
+                })
         }))
         .with(10, ButtonKind::Live(|c| {
             mining(c, "PERM\nMOD", "v_mining_use_permanent_modifier")
@@ -634,7 +640,11 @@ fn player_readout(ship: &ShipState) -> Vec<Line> {
         lines.push(Line::pair("CRIME", crime_stat.to_string()));
     }
     if let Some(place) = &player.place {
-        let law = place.law.as_deref().unwrap_or("NONE").to_uppercase();
+        let law = match place.law.as_deref() {
+            None => "NONE".to_string(),
+            Some("") => "UNKNOWN".to_string(),
+            Some(law) => law.to_uppercase(),
+        };
         lines.push(Line::pair_of_words("LAW", &law));
         lines.push(Line::pair("ARMISTICE", if place.armistice { "YES" } else { "NO" }));
     }
@@ -846,6 +856,64 @@ mod tests {
         }
     }
 
+    /// The buttons that always send the same action, by page and slot. A swapped
+    /// or misspelt name shows up nowhere else.
+    #[test]
+    fn every_plain_button_sends_what_it_says() {
+        #[rustfmt::skip]
+        let pages: &[(Page, &[(u8, &str, &str)])] = &[
+            (nav_page(), &[
+                (3, "HAIL", "v_target_hail"),
+                (4, "ATC", "v_atc_request"),
+                (11, "RDY", "v_flightready"),
+                (13, "MAP", "v_starmap"),
+            ]),
+            (hull_page(), &[
+                (10, "SELF DEST", "v_self_destruct"),
+                (11, "EMER EXIT", "v_emergency_exit"),
+                (12, "EJECT", "v_eject"),
+                (15, "MAP", "v_starmap"),
+                (17, "DOCK REQ", "v_toggle_docking_request"),
+                (18, "LOAD AREA", "v_atc_loading_area_request"),
+            ]),
+            (power_page(), &[(10, "RDY", "v_flightready")]),
+            (player_page(), &[
+                (0, "HEAD TRACK", "headtrack_enabled"),
+                (1, "HEAD RST", "headtrack_recenter_device"),
+                (2, "HELMET", "toggleEquipHelmet"),
+                (3, "LIGHT", "toggle_flashlight"),
+                (14, "VISOR WIPE", "visor_wipe"),
+                (17, "INV", "pc_pit_inventory"),
+                (18, "MOBI GLAS", "mobiglas"),
+                (19, "MAP", "v_starmap"),
+            ]),
+            (flight_controls_page(), &[
+                (12, "V", "v_ifcs_speed_limiter_down"),
+                (13, "Λ", "v_ifcs_speed_limiter_up"),
+                (16, "G RST", "v_ifcs_reset_gmeter_max"),
+            ]),
+        ];
+        for (page, wanted) in pages {
+            let mut found: Vec<_> = page
+                .buttons
+                .iter()
+                .filter_map(|(slot, button)| match button {
+                    ButtonKind::GameAction { label, action } => {
+                        // The prompt has room for more, but must name the same thing.
+                        if let Press::Confirm { prompt, .. } = action.press {
+                            assert_eq!(prompt.title[..2], label[..2]);
+                        }
+                        Some((*slot, label.replace('\n', " "), action.name))
+                    }
+                    _ => None,
+                })
+                .collect();
+            found.sort();
+            let found: Vec<_> = found.iter().map(|(at, label, name)| (*at, &**label, *name)).collect();
+            assert_eq!(found, *wanted);
+        }
+    }
+
     #[test]
     fn the_mode_menu_highlights_the_current_mode_and_returns_to_nav() {
         let page = seat_mode_page();
@@ -878,7 +946,7 @@ mod tests {
             speed: 210,
             radar_altitude: None,
             altitude: None,
-            climb: 12,
+            climb: Some(12),
             boost: None,
             heading: 7,
             hydrogen_fuel: 80,
@@ -917,7 +985,7 @@ mod tests {
         let flight = ship.readouts.flight.as_mut().unwrap();
         flight.radar_altitude = Some(900);
         flight.altitude = Some(25_340);
-        flight.boost = Some(Boost { reserve: 9, cut_off: true });
+        flight.boost = Some(Boost { reserve: 9, low: true });
         assert_eq!(
             nav_readout(&ship),
             [
@@ -927,7 +995,7 @@ mod tests {
                 Line::pair("VS", "+12 M/S"),
                 Line::pair("HDG", "007"),
                 Line::pair("H2", "80%"),
-                Line::pair("BOOST", "LOW 9%"),
+                Line::trouble("BOOST", "LOW 9%".into()),
             ]
         );
     }
@@ -956,6 +1024,7 @@ mod tests {
             show(place(None, false), None),
             [Line::pair("LAW", "NONE"), Line::pair("ARMISTICE", "NO")]
         );
+        assert_eq!(show(place(Some(""), false), None)[0], Line::pair("LAW", "UNKNOWN"));
         let title = "Combat Gauntlet - Scenario #3".to_string();
         assert_eq!(
             show(place(Some("UEE"), true), Some(Contract { title, seconds_left: Some(3_725) })),
@@ -1242,6 +1311,10 @@ mod tests {
         }
         for unsure in [None, Some(SeatMode::Turret)] {
             assert_eq!(shown(unsure, Tool::Mining), both(&mining, [salv, mine, ores]));
+            let salvage = salvage.map(|tool| match tool {
+                "ALL HEADS v_salvage_focus_all_heads" => "S-J v_jettison_volatile_cargo",
+                tool => tool,
+            });
             assert_eq!(shown(unsure, Tool::Salvage), both(&salvage, [salv, mine, none]));
         }
     }

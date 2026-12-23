@@ -34,7 +34,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tracing::{debug, info, warn};
 
 use crate::buttons::{GameAction, Press};
-use crate::ship::{Contract, ShipState};
+use crate::ship::{Contract, ShipState, Warning};
 
 /// The game's default telemetry address.
 const GAME_ADDR: &str = "127.0.0.1:2942";
@@ -68,6 +68,9 @@ const STALE_AFTER: Duration = Duration::from_secs(5);
 /// Shortest time between redraws caused only by a changed figure, such as speed.
 /// A changed button state is never delayed.
 const READOUT_INTERVAL: Duration = Duration::from_millis(200);
+
+/// HIT stays lit for at least this long, as a single hit is over in an instant.
+const HIT_SHOWN: Duration = Duration::from_secs(1);
 
 /// How long after a [`Press::Confirm`] hold ends its action is sent. If the
 /// whole machine stalls, the end of the hold and a release from long before it
@@ -196,23 +199,37 @@ impl Plugin for TelemetryPlugin {
 }
 
 /// Brings [`Ship`] up to date and forwards [`ConfirmResult`]s. `Ship` is marked
-/// changed (and so redrawn) only when there is something new to show.
+/// changed (and so redrawn) only when there is something new to show: buttons
+/// and alerts at once, figures every [`READOUT_INTERVAL`].
 pub fn update_ship(
     telemetry: Res<Telemetry>,
     time: Res<Time<Real>>,
     mut ship: ResMut<Ship>,
     mut results: EventWriter<ConfirmResult>,
     mut last_readout: Local<Duration>,
+    mut last_hit: Local<Option<(Duration, Warning)>>,
 ) {
     results.write_batch(telemetry.results.try_iter());
 
     let mut latest = telemetry.ship.borrow().clone();
     latest.controls.remember_tool(&ship.0.controls);
+    if let Some(hit) = latest.readouts.hit_mut() {
+        if matches!(hit, Warning::Minor | Warning::Major) {
+            *last_hit = Some((time.elapsed(), *hit));
+        } else if let Some((at, warning)) = *last_hit
+            && time.elapsed().saturating_sub(at) < HIT_SHOWN
+        {
+            *hit = warning;
+        }
+    }
     if latest == ship.0 {
         return;
     }
     let due = time.elapsed().saturating_sub(*last_readout) >= READOUT_INTERVAL;
-    if due || latest.controls != ship.0.controls {
+    if due
+        || latest.controls != ship.0.controls
+        || latest.readouts.alerts() != ship.0.readouts.alerts()
+    {
         *last_readout = time.elapsed();
         ship.0 = latest;
     }
@@ -454,6 +471,9 @@ async fn watch_ship(
                         state.readouts.contract = contract
                             .borrow()
                             .current()
+                            // Until its details arrive, a new contract would
+                            // go by those of the one before.
+                            .filter(|contract| !contract.pending())
                             .and_then(|contract| contract.details.as_ref())
                             .map(|details| Contract::read(details, now));
                         (frame.header.as_ref().map(|h| h.sequence), state)
@@ -562,9 +582,8 @@ mod tests {
     #[tokio::test]
     async fn a_contract_stays_after_the_frame_that_describes_it() {
         use sc_telemetry_proto::v1::{ActorContract, ActorFrame, ActorState, ContractDetails};
-        let tracked = |sequence, contract: Option<Option<ContractDetails>>| {
-            let tracked_contract =
-                contract.map(|details| ActorContract { revision: 7, details });
+        let tracked = |sequence, revision, details| {
+            let tracked_contract = Some(ActorContract { revision, details });
             let state = Some(ActorState { tracked_contract, ..Default::default() });
             TelemetryStreamResponse {
                 header: Some(FrameHeader { sequence, game_time_unix_ms: sequence as i64 * 1000 }),
@@ -578,7 +597,8 @@ mod tests {
             ..Default::default()
         };
         let mock = MockServer::builder()
-            .frames([tracked(1, Some(Some(details))), tracked(2, Some(None)), tracked(3, None)])
+            // The third is another contract, whose details are still to come.
+            .frames([tracked(1, 7, Some(details)), tracked(2, 7, None), tracked(3, 8, None)])
             .interval(Duration::from_millis(100))
             .start()
             .await;
@@ -874,10 +894,25 @@ mod tests {
         let state = step(20, &|s| s.controls.lights = Reading::Is(true));
         assert_eq!(state.controls.lights, Reading::Is(true));
 
+        // A missile lights up at once, and a hit stays long enough to be seen.
+        let panel = |misl, hit| {
+            move |s: &mut ShipState| s.readouts.warnings = vec![("HIT", hit), ("MISL", misl)]
+        };
+        let (off, lit) = (Warning::Nominal, Warning::Major);
+        step(200, &panel(off, off));
+        let mut alerts = |millis, misl, hit| step(millis, &panel(misl, hit)).readouts.alerts();
+        assert_eq!(alerts(20, lit, off), [("MISL", lit)]);
+        assert_eq!(alerts(20, off, off), []);
+        assert_eq!(alerts(20, off, lit), [("HIT", lit)]);
+        assert_eq!(alerts(500, off, off), [("HIT", lit)]);
+        assert_eq!(alerts(600, off, off), []);
+        assert_eq!(alerts(20, off, lit), [("HIT", lit)]);
+
         use crate::ship::{SeatMode, Tool};
         step(20, &|s| s.controls.seat_mode = Some(SeatMode::Salvage));
         let state = step(20, &|s| *s = ShipState::default());
         assert_eq!(state.controls.last_tool, Tool::Salvage, "kept without a connection");
+        assert_eq!(state.readouts.alerts(), [], "but nothing is claimed");
     }
 
     #[tokio::test(start_paused = true)]

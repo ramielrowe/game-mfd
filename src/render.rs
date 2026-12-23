@@ -18,7 +18,7 @@ use crate::readout::{Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
-use crate::table::Sheet;
+use crate::table::{Row, Sheet};
 use crate::trade::{Shown, Trade, TradeFace, TradeKey};
 
 /// Marker placed on the MFD window entity itself.
@@ -251,7 +251,10 @@ pub fn rebuild_pages(
                 }
                 if let Some(panel) = page.shown_panel(&ship.0.controls) {
                     match trade.show(panel) {
-                        Shown::Sheet(sheet) => spawn_sheet(frame, &sheet, &settings, &font),
+                        Shown::Sheet(sheet) => {
+                            let bottom = if alerts.is_empty() { UI_AREA } else { ALERTS_TOP };
+                            spawn_sheet(frame, &sheet, bottom, &settings, &font);
+                        }
                         Shown::Lines(lines) => {
                             spawn_centre(frame, |c| spawn_lines(c, &lines, &settings, &font));
                         }
@@ -603,11 +606,12 @@ fn spawn_lines(
                     spawn_inline(r, text, *inverse, primary, font);
                 });
             }
-            Line::Pair { name, value, unit, inverse_name } => {
+            Line::Pair { name, value, unit, inverse_name, trouble } => {
                 parent.spawn(row(JustifyContent::SpaceBetween)).with_children(|r| {
                     spawn_inline(r, name, *inverse_name, primary, font);
                     r.spawn(Node::default()).with_children(|r| {
-                        spawn_inline(r, value, false, primary, font);
+                        let class = if *trouble { ColorClass::Highlight } else { ColorClass::Primary };
+                        spawn_inline(r, value, false, settings.color(class), font);
                         if !unit.is_empty() {
                             let color = settings.color(ColorClass::Secondary);
                             spawn_inline(r, unit, false, color, font);
@@ -667,7 +671,8 @@ fn spawn_warning(
         });
 }
 
-/// Top of the alerts: below the prices' last line, above the format row.
+/// Top of the alerts, right above the format row. While there are any they take
+/// the place of a sheet's last line, which tells its age and page.
 const ALERTS_TOP: f32 = 640.0;
 
 /// The warnings shown on every page, in the same place on each.
@@ -760,15 +765,18 @@ const SHEET_TOP: f32 = 84.0;
 const FILL_MARGIN: f32 = 4.0;
 
 /// Draws text in columns straight onto the page. Every cell is placed by its
-/// column, so nothing can push the rest of a line aside.
+/// column, so nothing can push the rest of a line aside. Lines that reach below
+/// `bottom` are left out.
 fn spawn_sheet(
     parent: &mut ChildSpawnerCommands,
     sheet: &Sheet,
+    bottom: f32,
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
     let primary = settings.color(ColorClass::Primary);
-    for row in &sheet.rows {
+    let fits = |row: &&Row| SHEET_TOP + (row.line + 1.0) * MFD_ROW_HEIGHT <= bottom;
+    for row in sheet.rows.iter().filter(fits) {
         let (width, fill) = match row.filled {
             Some(chars) => (chars as f32 * MFD_CHAR_WIDTH + 2.0 * FILL_MARGIN, primary),
             None => (0.0, Color::NONE),
@@ -950,6 +958,49 @@ mod tests {
         window
     }
 
+    /// The alerts lie between the lowest line that can be next to them and the
+    /// format row, and tell their severity by colour.
+    #[test]
+    fn alerts_have_a_place_and_a_colour_of_their_own() {
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        let centre_bottom = SHEET_TOP + (crate::table::LINES as f32 + 2.25) * MFD_ROW_HEIGHT;
+        let format_row = slot_position(5).y - LABEL_LINE_HEIGHT - 10.0;
+        assert!(ALERTS_TOP >= centre_bottom, "{centre_bottom}");
+        assert!(ALERTS_TOP + MFD_ROW_HEIGHT + 2.0 <= format_row, "{format_row}");
+
+        let (mut app, _) = game(PG_NAV_OPS);
+        let mut fill = |warning| {
+            app.world_mut().resource_mut::<Ship>().0.readouts.warnings = vec![("MISL", warning)];
+            app.update();
+            let world = app.world_mut();
+            let mut texts = world.query::<(&Text, &ChildOf)>();
+            let (_, light) = texts.iter(world).find(|(text, _)| text.0 == "MISL").unwrap();
+            let light = light.parent();
+            (world.get::<BackgroundColor>(light).unwrap().0, world.get::<BorderColor>(light).unwrap().0)
+        };
+        let settings = MfdSettings::default();
+        let (red, yellow) =
+            (settings.color(ColorClass::Negative), settings.color(ColorClass::Highlight));
+        assert_eq!(fill(Warning::Major), (red, red));
+        assert_eq!(fill(Warning::Minor), (Color::NONE, yellow));
+    }
+
+    #[test]
+    fn a_pair_that_changes_with_the_mode_is_captioned_only_then() {
+        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::ship::SeatMode;
+        let (mut app, window) = game(PG_UTIL_OPS);
+        let mut captioned = |mode| {
+            app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
+            let shown = texts(&mut app, window);
+            ["FOCUS", "SPACE"].map(|caption| shown.contains(&caption.to_string()))
+        };
+        assert_eq!(captioned(SeatMode::Scan), [true, false]);
+        assert_eq!(captioned(SeatMode::Mining), [false, false]);
+        // FOCUS is also the label of a salvage button.
+        assert_eq!(captioned(SeatMode::Salvage), [true, true]);
+    }
+
     /// Pages that show nothing else of the ship get them too.
     #[test]
     fn a_missile_warning_comes_and_goes_on_every_page() {
@@ -1060,6 +1111,15 @@ mod tests {
         };
         has(&mut app, &["BEST\nSELL", "LINE", "DMND", "GOLD", "PYRO GATEWAY", "N", "40", "31,000"]);
         has(&mut app, &["PG 1/1", "FETCHED 0 MIN AGO"]);
+        // A warning takes the place of that line, and of nothing else.
+        let warn = |app: &mut App, warnings| {
+            app.world_mut().resource_mut::<Ship>().0.readouts.warnings = warnings;
+        };
+        warn(&mut app, vec![("MISL", Warning::Major)]);
+        has(&mut app, &["MISL", "GOLD", "31,000"]);
+        assert!(!texts(&mut app, window).contains(&"PG 1/1".to_string()));
+        warn(&mut app, vec![]);
+        has(&mut app, &["PG 1/1"]);
         press(&mut app, 19);
         has(&mut app, &["BEST\nBUY", "STOCK", "250K", "29,000"]);
         press(&mut app, 17);

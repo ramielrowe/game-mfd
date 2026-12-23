@@ -99,6 +99,8 @@ pub struct Controls {
     /// The mining or salvage tool last seen in use. The game doesn't send this: it is carried
     /// over from one state to the next by [`Controls::remember_tool`].
     pub last_tool: Tool,
+    /// Whether the last known mode was scanning. Carried over the same way.
+    pub was_scanning: bool,
     pub master_mode: Reading<MasterMode>,
     pub quantum: Reading<QuantumPhase>,
 
@@ -137,6 +139,7 @@ impl Controls {
             Some(SeatMode::Mining) => Some(Tool::Mining),
             Some(SeatMode::Salvage) => Some(Tool::Salvage),
             Some(SeatMode::Scan) => Some(Tool::Scan),
+            None if self.was_scanning => Some(Tool::Scan),
             // A tool can sit in a turret, which may well be reported as one.
             None | Some(SeatMode::Turret) => Some(self.last_tool),
             Some(_) => None,
@@ -146,6 +149,10 @@ impl Controls {
     /// Fills in [`Controls::last_tool`] from the state before this one.
     pub fn remember_tool(&mut self, before: &Controls) {
         self.last_tool = before.last_tool;
+        self.was_scanning = match self.seat_mode {
+            None => before.was_scanning,
+            Some(mode) => mode == SeatMode::Scan,
+        };
         // Any seat can scan, so that says nothing about what a turret is for.
         if let Some(tool @ (Tool::Mining | Tool::Salvage)) = self.tool() {
             self.last_tool = tool;
@@ -199,7 +206,7 @@ pub struct Flight {
     /// Metres above sea level. `None` away from a planet.
     pub altitude: Option<i32>,
     /// Metres per second, negative when descending.
-    pub climb: i32,
+    pub climb: Option<i32>,
     pub boost: Option<Boost>,
     /// Degrees, 0 to 359.
     pub heading: u16,
@@ -215,8 +222,8 @@ pub struct Flight {
 pub struct Boost {
     /// Percent.
     pub reserve: u8,
-    /// Run down so far that boost is cut off until it recovers.
-    pub cut_off: bool,
+    /// Boosting on the last of it: soon cut off until it recovers.
+    pub low: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -258,7 +265,8 @@ pub struct Player {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Place {
-    /// Whose law applies. `None` outside any jurisdiction.
+    /// Whose law applies: `None` outside any jurisdiction, and empty when the
+    /// game doesn't name it.
     pub law: Option<String>,
     pub armistice: bool,
 }
@@ -274,7 +282,10 @@ pub struct Contract {
 impl Contract {
     /// `now` is the game's clock, from a frame's header.
     pub fn read(details: &ContractDetails, now: i64) -> Self {
-        let left = |end: i64| u32::try_from(end.saturating_sub(now).max(0) / 1000).unwrap_or(u32::MAX);
+        let left = |end: i64| {
+            let millis = u64::try_from(end.saturating_sub(now)).unwrap_or(0);
+            u32::try_from(millis.div_ceil(1000)).unwrap_or(u32::MAX)
+        };
         Self {
             title: details.title.trim().to_string(),
             seconds_left: details.ends_at_unix_ms.filter(|_| now > 0).map(left),
@@ -289,6 +300,11 @@ pub struct ShipState {
 }
 
 impl Readouts {
+    /// The HIT light, which can be on for less than an eye can catch.
+    pub fn hit_mut(&mut self) -> Option<&mut Warning> {
+        self.warnings.iter_mut().find(|(name, _)| *name == HIT).map(|(_, warning)| warning)
+    }
+
     /// The warnings that need an answer at once, whatever page is showing: an
     /// incoming missile, and being hit.
     pub fn alerts(&self) -> Vec<(&'static str, Warning)> {
@@ -492,12 +508,15 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
         radar_altitude: Some(i.radar_altitude)
             .filter(|metres| metres.abs() < 1e6 && *metres != 0.0)
             .map(|metres| metres.round() as i32),
-        altitude: i.altitude.filter(|m| m.abs() < 1e9).map(|metres| metres.round() as i32),
-        climb: i.vertical_speed_indicator.round() as i32,
-        boost: i
-            .boost
-            .as_ref()
-            .map(|boost| Boost { reserve: percent(boost.reserves), cut_off: boost.critical }),
+        altitude: i.altitude.filter(|m| m.abs() < 1e6).map(|metres| metres.round() as i32),
+        climb: Some(i.vertical_speed_indicator)
+            .filter(|speed| speed.abs() < 1e6)
+            .map(|speed| speed.round() as i32),
+        // CIG's own plugin ignores `critical` at rest too: it outlasts a burn.
+        boost: i.boost.as_ref().map(|boost| Boost {
+            reserve: percent(boost.reserves),
+            low: boost.critical && boost.engaged,
+        }),
         heading: i.heading.round().rem_euclid(360.0) as u16,
         hydrogen_fuel: percent(i.hydrogen_fuel),
         quantum_fuel: i.quantum_fuel.map(percent),
@@ -538,21 +557,22 @@ fn read_weapons(weapons: &WeaponsFrame, state: &mut ShipState) {
 /// A weapon's name for the screen. The game is meant to send its display name
 /// but in 5.0.4 sends an internal one, such as
 /// `KLWE_LaserRepeater_S2_1003628226818`: maker, type, size, and a number of its
-/// own. That becomes `Laser Repeater S2`; anything else is left as it is.
+/// own. That becomes `Laser Repeater S2`. A name without a size, or with spaces,
+/// is taken for a real one and left as it is.
 fn weapon_name(name: &str) -> String {
     let name = name.trim();
-    if !name.contains('_') || name.contains(char::is_whitespace) {
+    let is_number = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_digit());
+    let is_size = |part: &&str| part.strip_prefix('S').is_some_and(is_number);
+    let mut parts: Vec<&str> = name.split('_').filter(|part| !part.is_empty()).collect();
+    if name.contains(char::is_whitespace) || !parts.iter().any(is_size) {
         return name.to_string();
     }
-    let mut parts: Vec<&str> = name.split('_').filter(|part| !part.is_empty()).collect();
-    // Only the number is all digits: a size starts with an S.
-    if parts.len() > 1 && parts.last().is_some_and(|p| p.chars().all(|c| c.is_ascii_digit())) {
+    if parts.last().is_some_and(|part| is_number(part)) {
         parts.pop();
     }
-    let is_maker = |part: &str| {
-        (3..=4).contains(&part.len()) && part.chars().all(|c| c.is_ascii_uppercase())
-    };
-    if parts.len() > 1 && is_maker(parts[0]) {
+    // Makers are always four capitals, as in KLWE, and followed by a type.
+    let is_maker = |part: &str| part.len() == 4 && part.chars().all(|c| c.is_ascii_uppercase());
+    if parts.len() > 2 && is_maker(parts[0]) {
         parts.remove(0);
     }
     let mut words = String::new();
@@ -605,11 +625,7 @@ fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
             .and_then(|s| s.location.as_ref())
             .filter(|location| !location.hierarchy.is_empty())
             .map(|location| Place {
-                law: location
-                    .jurisdiction
-                    .as_ref()
-                    .map(|law| law.display_name.trim().to_string())
-                    .filter(|name| !name.is_empty()),
+                law: location.jurisdiction.as_ref().map(|law| law.display_name.trim().to_string()),
                 armistice: location.armistice_zone,
             }),
     });
@@ -726,12 +742,31 @@ mod tests {
             ("BEHR_LaserCannon_SF7E_S7_42", "Laser Cannon SF7E S7"),
             ("CF-227 Badger Laser Repeater", "CF-227 Badger Laser Repeater"),
             ("M6A_X Cannon", "M6A_X Cannon"),
-            ("BEHR_42", "BEHR"),
-            ("_", ""),
+            ("EMP_Device_S2_123", "EMP Device S2"),
+            ("BEHR_S2", "BEHR S2"),
+            ("CF_227", "CF_227"),
+            ("KLWE_123_456", "KLWE_123_456"),
+            ("_", "_"),
             ("", ""),
         ] {
             assert_eq!(weapon_name(sent), shown, "{sent}");
         }
+    }
+
+    /// Each light of the panel comes from its own field.
+    #[test]
+    fn missile_and_hit_are_read_from_their_own_lights() {
+        use sc_telemetry_proto::v1::VehicleAnnunciator;
+        let alerts = |lights| {
+            vehicle(VehicleState { annunciators: Some(lights), ..Default::default() })
+                .readouts
+                .alerts()
+        };
+        let lit = AnnunciatorState::MajorFlashing.into();
+        let none = VehicleAnnunciator::default();
+        assert_eq!(alerts(VehicleAnnunciator { misl: lit, ..none }), [(MISSILE, Warning::Major)]);
+        assert_eq!(alerts(VehicleAnnunciator { hit: lit, ..none }), [(HIT, Warning::Major)]);
+        assert_eq!(alerts(VehicleAnnunciator { prox: lit, shld: lit, ..none }), []);
     }
 
     #[test]
@@ -940,7 +975,11 @@ mod tests {
         assert_eq!(enter(None), Some(Tool::Salvage));
         assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage));
         assert_eq!(enter(Some(SeatMode::Scan)), Some(Tool::Scan));
-        assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage), "scanning isn't remembered");
+        assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage), "scanning isn't a turret's tool");
+        assert_eq!(enter(Some(SeatMode::Scan)), Some(Tool::Scan));
+        assert_eq!(enter(None), Some(Tool::Scan), "not MOD2 where SCAN was");
+        assert_eq!(enter(Some(SeatMode::Flight)), None);
+        assert_eq!(enter(None), Some(Tool::Salvage));
         assert_eq!(enter(Some(SeatMode::Mining)), Some(Tool::Mining));
     }
 
@@ -954,7 +993,7 @@ mod tests {
         let left = |end, now| Contract::read(&details(end), now).seconds_left;
         assert_eq!(Contract::read(&details(None), 5).title, "Cargo Haul");
         assert_eq!(left(None, 5), None);
-        assert_eq!(left(Some(90_500), 1_000), Some(89));
+        assert_eq!(left(Some(90_500), 1_000), Some(90), "89.5 seconds");
         assert_eq!(left(Some(500), 1_000), Some(0));
         assert_eq!(left(Some(90_000), 0), None, "the game's clock isn't known");
     }
@@ -974,28 +1013,41 @@ mod tests {
         let lawless = ActorLocation { hierarchy: hierarchy.clone(), ..Default::default() };
         assert_eq!(place(lawless), Some(Place { law: None, armistice: false }));
         let uee = ActorLocation { hierarchy, jurisdiction: Some(name("UEE")), armistice_zone: true };
-        assert_eq!(place(uee), Some(Place { law: Some("UEE".into()), armistice: true }));
+        assert_eq!(place(uee.clone()), Some(Place { law: Some("UEE".into()), armistice: true }));
+        let unnamed = ActorLocation { jurisdiction: Some(name(" ")), ..uee };
+        assert_eq!(place(unnamed), Some(Place { law: Some(String::new()), armistice: true }));
     }
 
     #[test]
     fn altitude_and_boost_are_real_or_absent() {
         use sc_telemetry_proto::v1::VehicleThrusterBoost;
-        let read = |altitude, boost| {
+        let read_climbing = |vertical_speed_indicator, altitude, boost| {
             let instruments = Some(VehicleFlightInstruments {
                 altitude,
                 boost,
-                vertical_speed_indicator: -3.6,
+                vertical_speed_indicator,
                 ..Default::default()
             });
             let flight = Some(VehicleFlight { instruments, ..Default::default() });
             let flight = vehicle(VehicleState { flight, ..Default::default() }).readouts.flight;
             flight.map(|f| (f.altitude, f.climb, f.boost)).unwrap()
         };
-        assert_eq!(read(None, None), (None, -4, None));
-        assert_eq!(read(Some(f32::MAX), None).0, None);
-        let boost = VehicleThrusterBoost { reserves: 0.2, critical: true, ..Default::default() };
-        let run_down = Boost { reserve: 20, cut_off: true };
-        assert_eq!(read(Some(1200.4), Some(boost)), (Some(1200), -4, Some(run_down)));
+        let read = |altitude, boost| read_climbing(-3.6, altitude, boost);
+        assert_eq!(read(None, None), (None, Some(-4), None));
+        for nonsense in [f32::MAX, f32::NAN, f32::INFINITY] {
+            assert_eq!(read(Some(nonsense), None).0, None);
+            assert_eq!(read_climbing(nonsense, None, None).1, None);
+        }
+        let mut boost = VehicleThrusterBoost {
+            reserves: 0.2,
+            critical: true,
+            engaged: true,
+            ..Default::default()
+        };
+        let low = Some(Boost { reserve: 20, low: true });
+        assert_eq!(read(Some(1200.4), Some(boost)), (Some(1200), Some(-4), low));
+        boost.engaged = false;
+        assert_eq!(read(None, Some(boost)).2, Some(Boost { reserve: 20, low: false }));
     }
 
     #[test]

@@ -13,8 +13,8 @@ pub enum Line {
     /// Centred text. `inverse` is black on a filled background: selected.
     Text { text: String, inverse: bool },
     /// A name at the left and its value at the right, with a unit that stands
-    /// out, if any.
-    Pair { name: String, value: String, unit: &'static str, inverse_name: bool },
+    /// out, if any. A value that means trouble is in the warning colour.
+    Pair { name: String, value: String, unit: &'static str, inverse_name: bool, trouble: bool },
     /// A bar filled to a percentage.
     Bar(u8),
     /// Warning lights, two to a row.
@@ -39,7 +39,7 @@ impl Line {
     pub fn pair_with_unit(name: impl Into<String>, value: String, unit: &'static str) -> Self {
         let value_chars = value.chars().count() + unit.chars().count();
         let name = cut(name.into(), MAX_CHARS.saturating_sub(value_chars + 1));
-        Self::Pair { name, value, unit, inverse_name: false }
+        Self::Pair { name, value, unit, inverse_name: false, trouble: false }
     }
 
     /// A [`pair`](Self::pair) whose value is cut to fit, for words of any length.
@@ -47,17 +47,21 @@ impl Line {
         Self::pair(name, cut(value.to_string(), MAX_CHARS.saturating_sub(name.chars().count() + 1)))
     }
 
-    /// Centred text over as many as `max` lines, broken between words. What is
-    /// left over is cut.
+    /// Centred text over as many as `max` lines, broken between words, or within
+    /// one that is longer than a line. What is left over is cut.
     pub fn wrapped(text: &str, max: usize) -> Vec<Self> {
         let mut lines: Vec<String> = Vec::new();
-        for word in text.split_whitespace() {
+        let words = text.split_whitespace().flat_map(|word| {
+            let letters: Vec<char> = word.chars().collect();
+            letters.chunks(MAX_CHARS).map(|part| part.iter().collect::<String>()).collect::<Vec<_>>()
+        });
+        for word in words {
             let room = lines.last().is_some_and(|line| {
                 lines.len() == max || line.chars().count() + 1 + word.chars().count() <= MAX_CHARS
             });
             match lines.last_mut().filter(|_| room) {
                 Some(line) => *line += &format!(" {word}"),
-                None => lines.push(word.to_string()),
+                None => lines.push(word),
             }
         }
         lines.into_iter().map(Self::text).collect()
@@ -68,7 +72,18 @@ impl Line {
     pub fn entry(name: impl Into<String>, value: impl Into<String>, selected: bool) -> Self {
         let value = value.into();
         let room = MAX_CHARS.saturating_sub(value.chars().count() + 1);
-        Self::Pair { name: cut(name.into(), room), value, unit: "", inverse_name: selected }
+        let name = cut(name.into(), room);
+        Self::Pair { name, value, unit: "", inverse_name: selected, trouble: false }
+    }
+
+    /// A [`pair`](Self::pair) whose value means trouble.
+    pub fn trouble(name: &str, value: String) -> Self {
+        match Self::pair(name, value) {
+            Self::Pair { name, value, unit, inverse_name, .. } => {
+                Self::Pair { name, value, unit, inverse_name, trouble: true }
+            }
+            line => line,
+        }
     }
 }
 
@@ -102,6 +117,8 @@ mod tests {
         let wrap = |text, max| Line::wrapped(text, max);
         assert_eq!(wrap("", 2), []);
         assert_eq!(wrap("COMBAT GAUNTLET", 2), [Line::text("COMBAT GAUNTLET")]);
+        let long = "ö".repeat(MAX_CHARS + 3);
+        assert_eq!(wrap(&long, 2), [Line::text("ö".repeat(MAX_CHARS)), Line::text("ööö")]);
         assert_eq!(
             wrap("COMBAT GAUNTLET - SCENARIO #3 WITH EVEN MORE WORDS THAN FIT", 2),
             // 28 characters a line, and the rest cut.
