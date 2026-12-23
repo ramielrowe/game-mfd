@@ -7,7 +7,7 @@ MFD is short for multi-function display. It is a small screen with buttons aroun
 The design is based on the displays in the F-16.
 
 <p align="center">
-  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with the quantum drive getting ready for a trip">
+  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with round gauges for fuel, boost, and the quantum drive">
   <img src="docs/images/prices.png" width="49%" alt="The commodity page, listing the best places to sell">
 </p>
 

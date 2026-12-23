@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
-use crate::readout::Line;
+use crate::readout::{Gauge, Line};
 use crate::ship::{
     Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, ShipState, Tool,
 };
@@ -257,7 +257,37 @@ fn countdown(seconds: u32) -> String {
 }
 
 fn nav_readout(ship: &ShipState) -> Vec<Line> {
+    /// The most lines there are on the flight.
+    const FLIGHT_LINES: usize = 5;
+    const SPACE: [Line; 3] = [Line::Gap, Line::Gap, Line::Gap];
+
+    // Fuel, flight and quantum travel, each always in the same place.
     let mut lines = Vec::new();
+    if let Some(flight) = &ship.readouts.flight {
+        let mut gauges = vec![Gauge::new("H2", flight.hydrogen_fuel)];
+        gauges.extend(flight.quantum_fuel.map(|fuel| Gauge::new("QF", fuel)));
+        gauges.extend(flight.boost.map(|boost| Gauge {
+            low: boost.low,
+            ..Gauge::new("BOOST", boost.reserve)
+        }));
+        lines.push(Line::Gauges(gauges));
+        lines.extend(SPACE);
+
+        // The ones that come and go are last.
+        let mut figures = vec![
+            Line::pair("SPD", format!("{} M/S", flight.speed)),
+            Line::pair("HDG", format!("{:03}", flight.heading)),
+        ];
+        if let Some(altitude) = flight.altitude {
+            // Climbing means something only where there is an up.
+            figures.push(Line::pair("ALT", height(altitude)));
+            figures.extend(flight.climb.map(|climb| Line::pair("VS", format!("{climb:+} M/S"))));
+        }
+        figures.extend(flight.radar_altitude.map(|altitude| Line::pair("RALT", height(altitude))));
+        figures.resize(FLIGHT_LINES, Line::text(""));
+        lines.extend(figures);
+        lines.extend(SPACE);
+    }
     if let Some(quantum) = &ship.readouts.quantum {
         if let Some(destination) = &quantum.destination {
             lines.push(Line::text(format!("TO {}", destination.to_uppercase())));
@@ -269,39 +299,22 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
             lines.push(Line::pair("DIST", distance));
         }
         if let Reading::Is(
-            QuantumPhase::Spooling | QuantumPhase::Spooled | QuantumPhase::Calibrating,
+            QuantumPhase::Spooling
+            | QuantumPhase::Spooled
+            | QuantumPhase::Calibrating
+            | QuantumPhase::Ready,
         ) = ship.controls.quantum {
-            lines.push(Line::pair("SPOOL", format!("{}%", quantum.spool)));
-            lines.push(Line::pair("CAL", format!("{}%", quantum.calibration)));
+            lines.push(Line::Gauges(vec![
+                Gauge::new("SPOOL", quantum.spool),
+                Gauge::new("CAL", quantum.calibration),
+            ]));
         }
     }
-    if let Some(flight) = &ship.readouts.flight {
-        if !lines.is_empty() {
-            lines.push(Line::Gap);
-        }
-        lines.push(Line::pair("SPD", format!("{} M/S", flight.speed)));
-        if let Some(altitude) = flight.radar_altitude {
-            lines.push(Line::pair("RALT", height(altitude)));
-        }
-        if let Some(altitude) = flight.altitude {
-            // Climbing means something only where there is an up.
-            lines.push(Line::pair("ALT", height(altitude)));
-            lines.extend(flight.climb.map(|climb| Line::pair("VS", format!("{climb:+} M/S"))));
-        }
-        lines.push(Line::pair("HDG", format!("{:03}", flight.heading)));
-        lines.push(Line::pair("H2", format!("{}%", flight.hydrogen_fuel)));
-        if let Some(fuel) = flight.quantum_fuel {
-            lines.push(Line::pair("QF", format!("{fuel}%")));
-        }
-        if let Some(boost) = flight.boost {
-            lines.push(if boost.low {
-                Line::trouble("BOOST", format!("LOW {}%", boost.reserve))
-            } else {
-                Line::pair("BOOST", format!("{}%", boost.reserve))
-            });
-        }
+    if lines.is_empty() {
+        return no_data();
     }
-    if lines.is_empty() { no_data() } else { lines }
+    lines.push(Line::Fill);
+    lines
 }
 
 /// The flight control settings, reached from NAV and returning there: too many
@@ -965,38 +978,64 @@ mod tests {
         let controls =
             Controls { quantum: Reading::Is(QuantumPhase::Calibrating), ..Default::default() };
         let mut ship = ShipState { controls, readouts };
-        let lines = nav_readout(&ship);
+        let space = || vec![Line::Gap; 3];
+        let blank = |lines| vec![Line::text(""); lines];
+        let gauges = |gauges: &[Gauge]| vec![Line::Gauges(gauges.to_vec())];
+        let figures = |pairs: &[(&str, &str)]| {
+            pairs.iter().map(|(name, value)| Line::pair(*name, *value)).collect::<Vec<_>>()
+        };
         assert_eq!(
-            lines,
+            nav_readout(&ship),
             [
-                Line::text("TO HURSTON"),
-                Line::pair("ETA", "2:05"),
-                Line::pair("SPOOL", "100%"),
-                Line::pair("CAL", "40%"),
-                Line::Gap,
-                Line::pair("SPD", "210 M/S"),
-                Line::pair("HDG", "007"),
-                Line::pair("H2", "80%"),
+                gauges(&[Gauge::new("H2", 80)]),
+                space(),
+                figures(&[("SPD", "210 M/S"), ("HDG", "007")]),
+                blank(3),
+                space(),
+                vec![Line::text("TO HURSTON"), Line::pair("ETA", "2:05")],
+                gauges(&[Gauge::new("SPOOL", 100), Gauge::new("CAL", 40)]),
+                vec![Line::Fill],
             ]
+            .concat()
         );
         assert_eq!(nav_readout(&ShipState::default()), [Line::text("NO DATA")]);
+
+        // Ready to go, both are full; on the way, they say nothing any more.
+        for (phase, shown) in [
+            (QuantumPhase::Standby, false),
+            (QuantumPhase::Spooling, true),
+            (QuantumPhase::Ready, true),
+            (QuantumPhase::Aligning, false),
+            (QuantumPhase::Traveling, false),
+        ] {
+            ship.controls.quantum = Reading::Is(phase);
+            let dials = nav_readout(&ship).iter().filter(|l| matches!(l, Line::Gauges(_))).count();
+            assert_eq!(dials, if shown { 2 } else { 1 }, "{phase:?}");
+        }
 
         ship.readouts.quantum = None;
         let flight = ship.readouts.flight.as_mut().unwrap();
         flight.radar_altitude = Some(900);
         flight.altitude = Some(25_340);
+        flight.quantum_fuel = Some(63);
         flight.boost = Some(Boost { reserve: 9, low: true });
+        let low = Gauge { name: "BOOST", percent: 9, low: true };
         assert_eq!(
             nav_readout(&ship),
             [
-                Line::pair("SPD", "210 M/S"),
-                Line::pair("RALT", "900 M"),
-                Line::pair("ALT", "25.3 KM"),
-                Line::pair("VS", "+12 M/S"),
-                Line::pair("HDG", "007"),
-                Line::pair("H2", "80%"),
-                Line::trouble("BOOST", "LOW 9%".into()),
+                gauges(&[Gauge::new("H2", 80), Gauge::new("QF", 63), low]),
+                space(),
+                figures(&[
+                    ("SPD", "210 M/S"),
+                    ("HDG", "007"),
+                    ("ALT", "25.3 KM"),
+                    ("VS", "+12 M/S"),
+                    ("RALT", "900 M"),
+                ]),
+                space(),
+                vec![Line::Fill],
             ]
+            .concat()
         );
     }
 

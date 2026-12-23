@@ -13,14 +13,34 @@ pub enum Line {
     /// Centred text. `inverse` is black on a filled background: selected.
     Text { text: String, inverse: bool },
     /// A name at the left and its value at the right, with a unit that stands
-    /// out, if any. A value that means trouble is in the warning colour.
-    Pair { name: String, value: String, unit: &'static str, inverse_name: bool, trouble: bool },
+    /// out, if any.
+    Pair { name: String, value: String, unit: &'static str, inverse_name: bool },
     /// A bar filled to a percentage.
     Bar(u8),
     /// Warning lights, two to a row.
     Warnings(Vec<(&'static str, Warning)>),
+    /// Round gauges next to each other.
+    Gauges(Vec<Gauge>),
     /// Half a line of space.
     Gap,
+    /// All the space that is left. At the end, it keeps the other lines at the
+    /// top instead of in the middle, so that they don't move when one is added.
+    Fill,
+}
+
+/// A dial with a needle, its figure in the open quarter and its name below.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Gauge {
+    pub name: &'static str,
+    pub percent: u8,
+    /// Running out: says LOW, in the warning colour.
+    pub low: bool,
+}
+
+impl Gauge {
+    pub fn new(name: &'static str, percent: u8) -> Self {
+        Self { name, percent, low: false }
+    }
 }
 
 impl Line {
@@ -39,7 +59,7 @@ impl Line {
     pub fn pair_with_unit(name: impl Into<String>, value: String, unit: &'static str) -> Self {
         let value_chars = value.chars().count() + unit.chars().count();
         let name = cut(name.into(), MAX_CHARS.saturating_sub(value_chars + 1));
-        Self::Pair { name, value, unit, inverse_name: false, trouble: false }
+        Self::Pair { name, value, unit, inverse_name: false }
     }
 
     /// A [`pair`](Self::pair) whose value is cut to fit, for words of any length.
@@ -73,17 +93,7 @@ impl Line {
         let value = value.into();
         let room = MAX_CHARS.saturating_sub(value.chars().count() + 1);
         let name = cut(name.into(), room);
-        Self::Pair { name, value, unit: "", inverse_name: selected, trouble: false }
-    }
-
-    /// A [`pair`](Self::pair) whose value means trouble.
-    pub fn trouble(name: &str, value: String) -> Self {
-        match Self::pair(name, value) {
-            Self::Pair { name, value, unit, inverse_name, .. } => {
-                Self::Pair { name, value, unit, inverse_name, trouble: true }
-            }
-            line => line,
-        }
+        Self::Pair { name, value, unit: "", inverse_name: selected }
     }
 }
 

@@ -212,25 +212,34 @@ These lights depend on data from the game. If there is no data, there is no warn
 
 ### The middle of the page
 
-The first lines are about quantum travel. They change as you go.
+The page has three parts. Each part always stays in the same place.
 
-- **SPOOL** and **CAL** show while the drive gets ready. **SPOOL** is how warm the drive is. **CAL** is how close it is to a fix on the target.
+**The gauges at the top**
+
+- **H2** is your hydrogen fuel.
+- **QF** is your quantum fuel. It only shows on ships with a quantum fuel tank.
+- **BOOST** is your boost reserve. It turns yellow and says **LOW** when it is about to run out.
+
+The number on a gauge is a percentage. The needle points straight up at zero. It turns clockwise, and it points left at 100. The small marks around the gauge are at 25, 50, 75, and 100.
+
+**The figures in the middle**
+
+- **SPD** is your speed in meters per second.
+- **HDG** is your heading, from 0 to 359 degrees.
+- **ALT** is your height above sea level. It only shows near a planet.
+- **VS** is how fast you climb. A minus sign means that you are going down.
+- **RALT** is your height above the ground. It only shows when the ground is in range.
+
+**Quantum travel at the bottom**
+
+This part changes as you go.
+
+- **SPOOL** and **CAL** are two more gauges. They show while the drive gets ready, and they stay full until you go. **SPOOL** is how warm the drive is. **CAL** is how close it is to a fix on the target.
 - **TO** is where you are going. It shows once your ship starts to line up.
 - **ETA** is how much time is left. It only shows while you are traveling.
 - **DIST** is how far you still have to go. It only shows while you are traveling. **GM** is one million kilometers. **MM** is one thousand kilometers.
 
 **ETA** is in minutes and seconds. On a very long trip, it starts with the hours.
-
-The other lines are about your flight.
-
-- **SPD** is your speed in meters per second.
-- **RALT** is your height above the ground. It only shows when the ground is in range.
-- **ALT** is your height above sea level. It only shows near a planet.
-- **VS** is how fast you climb. A minus sign means that you are going down.
-- **HDG** is your heading, from 0 to 359 degrees.
-- **H2** is your hydrogen fuel.
-- **QF** is your quantum fuel. It only shows on ships with a quantum fuel tank.
-- **BOOST** is your boost reserve. It turns yellow and says **LOW** when it is about to run out.
 
 ### Quantum travel
 

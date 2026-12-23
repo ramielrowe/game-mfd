@@ -108,7 +108,7 @@ Let go before the bar is full, and nothing happens.
 You can do most of this flight from the **NAV** page.
 
 <p align="center">
-  <img src="images/nav.png" width="49%" alt="The navigation page, showing the quantum drive, speed, heading, and fuel">
+  <img src="images/nav.png" width="49%" alt="The navigation page, with round gauges for fuel, boost, and the quantum drive">
 </p>
 
 ### Taking off
@@ -122,11 +122,18 @@ You can do most of this flight from the **NAV** page.
 
 The middle of the page shows how you are flying.
 
-- **SPD** is your speed.
-- **HDG** is your heading.
+Three round gauges are at the top.
+
 - **H2** is your hydrogen fuel.
 - **QF** is your quantum fuel.
 - **BOOST** is how much boost you have left.
+
+The number on each gauge is a percentage. The needle points straight up when the gauge is empty. It turns clockwise as the gauge fills, and it points left when the gauge is full.
+
+Below the gauges, you see two more figures.
+
+- **SPD** is your speed.
+- **HDG** is your heading.
 
 Near a planet, you will also see your height.
 
@@ -138,7 +145,7 @@ Quantum travel takes you across long distances.
 2. Press **MSTR**, the master mode button, until it says **NAV**. This puts your ship in navigation mode.
 3. Press **QT**. The label is highlighted when quantum mode is on.
 4. Point your ship at the place you picked.
-5. Watch the **QD** label. QD is your quantum drive. Wait until it says **RDY**.
+5. Watch the **QD** label. QD is your quantum drive. Wait until it says **RDY**. Two more gauges, **SPOOL** and **CAL**, fill up while you wait.
 6. Press **QD** once.
 
 Your ship lines up, and then it goes. The page shows where you are going. Once you are on your way, it also shows how much time is left.

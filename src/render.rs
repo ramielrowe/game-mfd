@@ -15,7 +15,7 @@ use crate::formats::Formats;
 use crate::input::{BoundJoystick, Held, HoldPrompt, HoldStage};
 use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
 use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
-use crate::readout::{Line, MAX_CHARS};
+use crate::readout::{Gauge, Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
@@ -42,33 +42,83 @@ pub struct MfdFont {
     /// A solid triangle pointing up, in white. It stands in for `▲` and, upside
     /// down, for `▼` on a button, which the font draws too small to stand out.
     pub triangle: Handle<Image>,
+    /// The two parts of a gauge, in white and of the same size.
+    pub dial: Handle<Image>,
+    pub needle: Handle<Image>,
 }
 
 /// The size of the triangle in pixels: equilateral, about as tall as a capital.
 const TRIANGLE: UVec2 = UVec2::new(24, 21);
 
-/// Draws the triangle at the size it is shown, with smooth edges.
-fn triangle_image() -> Image {
+/// The size of a gauge in pixels, without its name.
+const GAUGE: UVec2 = UVec2::splat(96);
+/// Thickness of a gauge's lines.
+const GAUGE_LINE: f32 = 4.0;
+/// Outer radius of the dial, and the length of the marks around it.
+const GAUGE_RADIUS: f32 = 42.0;
+const GAUGE_MARK: f32 = 5.0;
+/// How far the needle turns from empty, at the top, to full, at the left. The
+/// quarter that is left open is for the figure.
+const GAUGE_SWEEP: f32 = 270.0;
+
+/// Space between the figure and the middle, where the needle of an empty gauge is.
+const FIGURE_GAP: f32 = 5.0;
+
+/// Draws a white shape with smooth edges. `inside` tells whether a point is part
+/// of it, in pixels from the top left.
+fn draw_shape(size: UVec2, inside: impl Fn(Vec2) -> bool) -> Image {
     /// Samples per pixel in each direction.
     const SAMPLES: u32 = 8;
-    let (width, height) = (TRIANGLE.x as f32, TRIANGLE.y as f32);
-    let inside = |x: f32, y: f32| (x - width / 2.0).abs() <= y / height * width / 2.0;
     let mut pixels = Vec::new();
-    for y in 0..TRIANGLE.y {
-        for x in 0..TRIANGLE.x {
+    for y in 0..size.y {
+        for x in 0..size.x {
             let at = |pixel: u32, i: u32| pixel as f32 + (i as f32 + 0.5) / SAMPLES as f32;
             let hits = (0..SAMPLES * SAMPLES)
-                .filter(|i| inside(at(x, i % SAMPLES), at(y, i / SAMPLES)))
+                .filter(|i| inside(Vec2::new(at(x, i % SAMPLES), at(y, i / SAMPLES))))
                 .count() as u32;
             pixels.extend([255, 255, 255, (hits * 255 / (SAMPLES * SAMPLES)) as u8]);
         }
     }
-    let size = Extent3d { width: TRIANGLE.x, height: TRIANGLE.y, depth_or_array_layers: 1 };
+    let size = Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 };
     let format = TextureFormat::Rgba8UnormSrgb;
     Image::new(size, TextureDimension::D2, pixels, format, RenderAssetUsages::RENDER_WORLD)
 }
 
-/// Startup system: kicks off loading the MFD font and draws the triangle.
+fn triangle_image() -> Image {
+    let (width, height) = (TRIANGLE.x as f32, TRIANGLE.y as f32);
+    draw_shape(TRIANGLE, |p| (p.x - width / 2.0).abs() <= p.y / height * width / 2.0)
+}
+
+/// Whether `p` is on a line that leaves the middle of a gauge at `degrees`
+/// clockwise from the top, between two distances from the middle.
+fn on_spoke(p: Vec2, degrees: f32, from: f32, to: f32) -> bool {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let p = p - GAUGE.as_vec2() / 2.0;
+    let along = p.dot(Vec2::new(sin, -cos));
+    (from..=to).contains(&along) && p.dot(Vec2::new(cos, sin)).abs() <= GAUGE_LINE / 2.0
+}
+
+/// Three quarters of a ring, with a mark outside it at every quarter of the scale.
+fn dial_image() -> Image {
+    draw_shape(GAUGE, |p| {
+        let from_middle = p - GAUGE.as_vec2() / 2.0;
+        let open_quarter = from_middle.x < 0.0 && from_middle.y < 0.0;
+        let radius = from_middle.length();
+        let ring = (GAUGE_RADIUS - GAUGE_LINE..=GAUGE_RADIUS).contains(&radius) && !open_quarter;
+        let mark = |quarter: u8| {
+            let degrees = GAUGE_SWEEP * f32::from(quarter) / 4.0;
+            on_spoke(p, degrees, GAUGE_RADIUS - GAUGE_LINE, GAUGE_RADIUS + GAUGE_MARK)
+        };
+        ring || (1..=4).any(mark)
+    })
+}
+
+/// The needle of an empty gauge: from the middle straight up to the ring.
+fn needle_image() -> Image {
+    draw_shape(GAUGE, |p| on_spoke(p, 0.0, -GAUGE_LINE / 2.0, GAUGE_RADIUS - GAUGE_LINE / 2.0))
+}
+
+/// Startup system: kicks off loading the MFD font and draws the symbols.
 /// Runs in `Startup`, so `MfdFont` exists before the first `rebuild_pages`.
 pub fn load_mfd_font(
     mut commands: Commands,
@@ -76,7 +126,12 @@ pub fn load_mfd_font(
     mut images: ResMut<Assets<Image>>,
 ) {
     let text = assets.load("fonts/CascadiaMono.ttf");
-    commands.insert_resource(MfdFont { text, triangle: images.add(triangle_image()) });
+    commands.insert_resource(MfdFont {
+        text,
+        triangle: images.add(triangle_image()),
+        dial: images.add(dial_image()),
+        needle: images.add(needle_image()),
+    });
 }
 
 /// UI root node for an MFD window — children are the bezel buttons for the
@@ -533,6 +588,9 @@ fn spawn_caption(
     ));
 }
 
+/// Top of the centre. It is below the labels at the top, and ends at the alerts.
+const CENTRE_TOP: f32 = 100.0;
+
 /// Spawns the column that status text goes in: clear of the labels on all four
 /// sides, its contents centred vertically.
 fn spawn_centre(
@@ -544,9 +602,9 @@ fn spawn_centre(
         .spawn(Node {
             position_type: PositionType::Absolute,
             left: Val::Px((UI_AREA - width) / 2.0),
-            top: Val::Px(90.0),
+            top: Val::Px(CENTRE_TOP),
             width: Val::Px(width),
-            height: Val::Px(560.0),
+            height: Val::Px(ALERTS_TOP - CENTRE_TOP),
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             ..default()
@@ -591,6 +649,59 @@ fn spawn_bar(parent: &mut ChildSpawnerCommands, percent: f32, color: Color, fill
         });
 }
 
+/// Marks the needle of a gauge.
+#[derive(Component, Debug, Clone, Copy)]
+struct Needle;
+
+/// A round gauge like those of the F-22's engine pages: the needle turns
+/// clockwise from the top, and the figure is in the quarter that it never enters.
+fn spawn_gauge(
+    parent: &mut ChildSpawnerCommands,
+    gauge: &Gauge,
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    let class = if gauge.low { ColorClass::Highlight } else { ColorClass::Primary };
+    let color = settings.color(class);
+    let size = GAUGE.as_vec2();
+    let cell = Node {
+        width: Val::Px(size.x),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    parent.spawn(cell).with_children(|cell| {
+        cell.spawn(Node { width: Val::Px(size.x), height: Val::Px(size.y), ..default() })
+            .with_children(|face| {
+                let part = |image: &Handle<Image>| {
+                    let node = Node {
+                        position_type: PositionType::Absolute,
+                        width: Val::Px(size.x),
+                        height: Val::Px(size.y),
+                        ..default()
+                    };
+                    (node, ImageNode { image: image.clone(), color, ..default() })
+                };
+                face.spawn(part(&font.dial));
+                // The screen's Y axis points down, so this turns clockwise.
+                let turn = f32::from(gauge.percent.min(100)) / 100.0 * GAUGE_SWEEP;
+                let turn = Quat::from_rotation_z(turn.to_radians());
+                face.spawn((part(&font.needle), Needle, Transform::from_rotation(turn)));
+                let figure = Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(size.x / 2.0 + FIGURE_GAP),
+                    ..default()
+                };
+                face.spawn(figure).with_children(|figure| {
+                    spawn_inline(figure, &gauge.percent.to_string(), false, color, font);
+                });
+            });
+        let name = if gauge.low { format!("{} LOW", gauge.name) } else { gauge.name.to_string() };
+        cell.spawn(Node { height: Val::Px(MFD_ROW_HEIGHT), flex_shrink: 0.0, ..default() })
+            .with_children(|row| spawn_inline(row, &name, false, color, font));
+    });
+}
+
 fn spawn_lines(
     parent: &mut ChildSpawnerCommands,
     lines: &[Line],
@@ -613,17 +724,27 @@ fn spawn_lines(
                     spawn_inline(r, text, *inverse, primary, font);
                 });
             }
-            Line::Pair { name, value, unit, inverse_name, trouble } => {
+            Line::Pair { name, value, unit, inverse_name } => {
                 parent.spawn(row(JustifyContent::SpaceBetween)).with_children(|r| {
                     spawn_inline(r, name, *inverse_name, primary, font);
                     r.spawn(Node::default()).with_children(|r| {
-                        let class = if *trouble { ColorClass::Highlight } else { ColorClass::Primary };
-                        spawn_inline(r, value, false, settings.color(class), font);
+                        spawn_inline(r, value, false, primary, font);
                         if !unit.is_empty() {
                             let color = settings.color(ColorClass::Secondary);
                             spawn_inline(r, unit, false, color, font);
                         }
                     });
+                });
+            }
+            Line::Fill => {
+                parent.spawn(Node { flex_grow: 1.0, ..default() });
+            }
+            Line::Gauges(gauges) => {
+                let row = Node { justify_content: JustifyContent::SpaceEvenly, ..default() };
+                parent.spawn(row).with_children(|r| {
+                    for gauge in gauges {
+                        spawn_gauge(r, gauge, settings, font);
+                    }
                 });
             }
             Line::Bar(percent) => spawn_bar(parent, f32::from(*percent), primary, ()),
@@ -1165,6 +1286,59 @@ mod tests {
             assert_eq!(place(name, &[name]), Some(i));
             assert_eq!(place(name, &ALERTS), Some(i));
         }
+    }
+
+    /// Empty is at the top, half at the lower right and full at the left.
+    #[test]
+    fn a_needle_turns_clockwise_from_the_top() {
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::ship::Flight;
+        let (mut app, window) = game(PG_NAV_OPS);
+        let mut needle = |percent, figure: &str| {
+            app.world_mut().resource_mut::<Ship>().0.readouts.flight = Some(Flight {
+                speed: 0,
+                radar_altitude: None,
+                altitude: None,
+                climb: None,
+                boost: None,
+                heading: 0,
+                hydrogen_fuel: percent,
+                quantum_fuel: None,
+                g: None,
+            });
+            let shown = texts(&mut app, window);
+            assert!(shown.contains(&figure.to_string()) && shown.contains(&"H2".to_string()));
+            let world = app.world_mut();
+            let turn = world.query_filtered::<&Transform, With<Needle>>().single(world).unwrap();
+            // Where its tip points, with Y down as on the screen.
+            turn.rotation * Vec3::NEG_Y
+        };
+        let diagonal = std::f32::consts::FRAC_1_SQRT_2;
+        assert!(needle(0, "0").abs_diff_eq(Vec3::NEG_Y, 1e-4));
+        assert!(needle(50, "50").abs_diff_eq(Vec3::new(diagonal, diagonal, 0.0), 1e-4));
+        assert!(needle(100, "100").abs_diff_eq(Vec3::NEG_X, 1e-4));
+    }
+
+    /// The needle's image points where the turning starts, and the dial is open
+    /// where the figure is.
+    #[test]
+    fn a_gauge_leaves_its_open_quarter_to_the_figure() {
+        let alpha = |image: &Image, x: u32, y: u32| {
+            image.data.as_ref().unwrap()[((y * GAUGE.x + x) * 4 + 3) as usize]
+        };
+        let (dial, needle) = (dial_image(), needle_image());
+        let (middle, ring) = (GAUGE.x / 2, (GAUGE.x as f32 / 2.0 - GAUGE_RADIUS) as u32 + 2);
+        assert_eq!(alpha(&needle, middle, ring + 10), 255, "up");
+        assert_eq!(alpha(&needle, middle, middle + 10), 0, "not down");
+        assert_eq!(alpha(&dial, middle, GAUGE.y - 1 - ring), 255, "bottom");
+        assert_eq!(alpha(&dial, GAUGE.x - 1 - ring, middle), 255, "right");
+        for y in 0..middle - GAUGE_LINE as u32 {
+            for x in 0..middle {
+                assert_eq!(alpha(&dial, x, y), 0, "{x} {y}");
+            }
+        }
+        let widest = "100".len() as f32 * MFD_CHAR_WIDTH;
+        assert!(widest + FIGURE_GAP <= GAUGE.x as f32 / 2.0, "the figure fits beside the needle");
     }
 
     #[test]
