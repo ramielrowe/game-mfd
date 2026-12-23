@@ -157,29 +157,26 @@ fn no_data() -> Vec<Line> {
     vec![Line::text("NO DATA")]
 }
 
-/// `NavOpsPage` — flight, quantum travel and landing.
+/// `NavOpsPage` — flying, quantum travel, taking off and landing. The parts of the
+/// ship that move are on the left, what is asked of the station on the right.
 pub(super) fn nav_page() -> Page {
     format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
         .with(1, ButtonKind::Live(wings))
-        .with(2, vjoy("JUMP", VBUTTON_JUMP))
-        .with(3, action("HAIL", "v_target_hail"))
-        .with(4, action("ATC", "v_atc_request"))
+        .with(2, ButtonKind::Live(vtol))
+        .with(3, vjoy("JUMP", VBUTTON_JUMP))
+        .with(4, ButtonKind::Live(lights))
         // The game gets you up at once, also in flight, so it takes a hold.
         .with(10, guarded_action("SHIP\nSEAT", "v_emergency_exit", "HOLD", "SHIP SEAT EXIT"))
-        .with(11, action("RDY", "v_flightready"))
-        .with(12, ButtonKind::Live(master_mode))
-        .with(13, action("MAP", "v_starmap"))
-        .with(14, ButtonKind::Live(lights))
+        .with(11, action("LOAD\nAREA", "v_atc_loading_area_request"))
+        .with(12, action("DOCK\nREQ", "v_toggle_docking_request"))
+        .with(13, action("ATC", "v_atc_request"))
+        .with(14, action("RDY", "v_flightready"))
         .with(15, page_select("CNTL", PG_FLIGHT_CONTROLS))
-        .with(16, ButtonKind::Live(|c| {
-            // "Set" actions don't toggle, so leaving takes another mode.
-            let on = c.seat_mode == Some(SeatMode::Quantum);
-            face("QT", on, if on { "v_set_flight_mode" } else { "v_set_quantum_mode" })
-        }))
+        .with(16, ButtonKind::Live(master_mode))
         .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), false, PG_SEAT_MODE)))
         .with(18, ButtonKind::Live(quantum_drive))
-        .with(19, ButtonKind::Live(vtol))
+        .with(19, action("MAP", "v_starmap"))
         .with_readout(nav_readout)
 }
 
@@ -203,25 +200,35 @@ fn master_mode(c: &Controls) -> Option<Face> {
     face(two_lines("MSTR", word), false, name)
 }
 
-/// The drive's status. A press starts the jump when RDY, and aborts it during
-/// ALGN and TRVL, so one press must never send it twice.
+/// The drive's status, and the next step of a quantum trip: NAV, quantum mode,
+/// go, and flight mode again. The steps before and after the trip set a mode, so
+/// that a second press can't undo them. The one that starts the trip aborts it
+/// during ALGN and TRVL, so one press must never send that twice.
 fn quantum_drive(c: &Controls) -> Option<Face> {
-    let word = match c.quantum {
+    use QuantumPhase as Phase;
+    const GO: &str = "v_toggle_qdrive_engagement";
+    let phase = match c.quantum {
         Reading::NotFitted => return None,
-        Reading::Unknown => None,
-        Reading::Is(phase) => Some(match phase {
-            QuantumPhase::Off => "OFF",
-            QuantumPhase::Standby => "STBY",
-            QuantumPhase::Spooling => "SPOOL",
-            QuantumPhase::Spooled => "SPLD",
-            QuantumPhase::Calibrating => "CAL",
-            QuantumPhase::Ready => "RDY",
-            QuantumPhase::Aligning => "ALGN",
-            QuantumPhase::Traveling => "TRVL",
-            QuantumPhase::Cooldown => "COOL",
-        }),
+        Reading::Unknown => return face("QD", false, GO),
+        Reading::Is(phase) => phase,
     };
-    face(two_lines("QD", word), false, "v_toggle_qdrive_engagement")
+    // Setting quantum mode may take the player out of a turret.
+    let sure = !matches!(c.seat_mode, None | Some(SeatMode::Turret));
+    let in_quantum_mode = c.seat_mode == Some(SeatMode::Quantum);
+    let (word, name) = match phase {
+        Phase::Off => ("OFF", GO),
+        Phase::Standby => ("STBY", "v_master_mode_set_nav"),
+        Phase::Spooling | Phase::Spooled => {
+            let word = if phase == Phase::Spooled { "SPLD" } else { "SPOOL" };
+            (word, if sure && !in_quantum_mode { "v_set_quantum_mode" } else { GO })
+        }
+        Phase::Calibrating => ("CAL", GO),
+        Phase::Ready => ("RDY", GO),
+        Phase::Aligning => ("ALGN", GO),
+        Phase::Traveling => ("TRVL", GO),
+        Phase::Cooldown => ("COOL", if in_quantum_mode { "v_set_flight_mode" } else { GO }),
+    };
+    face(two_lines("QD", Some(word)), false, name)
 }
 
 fn seat_mode_word(c: &Controls) -> Option<&'static str> {
@@ -441,7 +448,7 @@ pub(super) fn seat_mode_page<const BELOW_UTIL: bool>() -> Page {
         }))
 }
 
-/// `HullOpsPage` — doors, locks, docking, loading, and the last resorts: ejecting
+/// `HullOpsPage` — doors, locks, and the last resorts: ejecting
 /// and self-destruct, on the right.
 pub(super) fn hull_page() -> Page {
     format_row(Page::new())
@@ -467,8 +474,6 @@ pub(super) fn hull_page() -> Page {
         .with(12, guarded_action("EJECT", "v_eject", "HOLD", "EJECT"))
         .with(14, ButtonKind::Live(lights))
         .with(15, action("MAP", "v_starmap"))
-        .with(17, action("DOCK\nREQ", "v_toggle_docking_request"))
-        .with(18, action("LOAD\nAREA", "v_atc_loading_area_request"))
         .with(19, ButtonKind::Live(vtol))
         .with_readout(hull_readout)
 }
@@ -756,6 +761,8 @@ pub(super) fn weapon_page() -> Page {
             };
             choice("GMBL", c.gimbals_locked, ["FIX", "FREE"], actions)
         }))
+        // It calls the target, which is picked here.
+        .with(15, action("HAIL", "v_target_hail"))
         .with_readout(stores_readout)
 }
 
@@ -912,18 +919,18 @@ mod tests {
         #[rustfmt::skip]
         let pages: &[(Page, &[(u8, &str, &str)])] = &[
             (nav_page(), &[
-                (3, "HAIL", "v_target_hail"),
-                (4, "ATC", "v_atc_request"),
                 (10, "SHIP SEAT", "v_emergency_exit"),
-                (11, "RDY", "v_flightready"),
-                (13, "MAP", "v_starmap"),
+                (11, "LOAD AREA", "v_atc_loading_area_request"),
+                (12, "DOCK REQ", "v_toggle_docking_request"),
+                (13, "ATC", "v_atc_request"),
+                (14, "RDY", "v_flightready"),
+                (19, "MAP", "v_starmap"),
             ]),
+            (weapon_page(), &[(15, "HAIL", "v_target_hail")]),
             (hull_page(), &[
                 (10, "SELF DEST", "v_self_destruct"),
                 (12, "EJECT", "v_eject"),
                 (15, "MAP", "v_starmap"),
-                (17, "DOCK REQ", "v_toggle_docking_request"),
-                (18, "LOAD AREA", "v_atc_loading_area_request"),
             ]),
             (power_page(), &[(10, "RDY", "v_flightready")]),
             (player_page(), &[
@@ -993,13 +1000,39 @@ mod tests {
         }
     }
 
+    /// In every state of the drive: from the seat for flying, in quantum mode, in
+    /// a turret and with the mode not reported.
     #[test]
-    fn leaving_quantum_mode_selects_flight_mode() {
+    fn qd_takes_the_next_step_of_a_quantum_trip() {
+        use QuantumPhase as Phase;
         let page = nav_page();
-        let show = |seat_mode| live(&page, 16, &Controls { seat_mode, ..Default::default() });
-        assert_eq!(show(Some(SeatMode::Quantum)), Some(("QT".into(), true, "v_set_flight_mode")));
-        assert_eq!(show(Some(SeatMode::Flight)), Some(("QT".into(), false, "v_set_quantum_mode")));
-        assert_eq!(show(None), Some(("QT".into(), false, "v_set_quantum_mode")));
+        let (go, quantum) = ("v_toggle_qdrive_engagement", "v_set_quantum_mode");
+        let nav = "v_master_mode_set_nav";
+        for (phase, word, in_flight, in_quantum) in [
+            (Phase::Off, "OFF", go, go),
+            (Phase::Standby, "STBY", nav, nav),
+            (Phase::Spooling, "SPOOL", quantum, go),
+            (Phase::Spooled, "SPLD", quantum, go),
+            (Phase::Calibrating, "CAL", go, go),
+            (Phase::Ready, "RDY", go, go),
+            (Phase::Aligning, "ALGN", go, go),
+            (Phase::Traveling, "TRVL", go, go),
+            (Phase::Cooldown, "COOL", go, "v_set_flight_mode"),
+        ] {
+            let show = |seat_mode| {
+                let quantum = Reading::Is(phase);
+                live(&page, 18, &Controls { quantum, seat_mode, ..Default::default() }).unwrap()
+            };
+            let is = |action| (format!("QD\n{word}"), false, action);
+            assert_eq!(show(Some(SeatMode::Flight)), is(in_flight));
+            assert_eq!(show(Some(SeatMode::Quantum)), is(in_quantum));
+            let unsure = if phase == Phase::Standby { nav } else { go };
+            assert_eq!(show(Some(SeatMode::Turret)), is(unsure));
+            assert_eq!(show(None), is(unsure));
+        }
+        let show = |quantum| live(&page, 18, &Controls { quantum, ..Default::default() });
+        assert_eq!(show(Reading::Unknown), Some(("QD".into(), false, go)));
+        assert_eq!(show(Reading::NotFitted), None);
     }
 
     #[test]
@@ -1307,8 +1340,8 @@ mod tests {
         let table: &[(fn() -> Page, u8, &str, &str, &str)] = &[
             (nav_page, 0, "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
             (nav_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
-            (nav_page, 14, "v_lights", "v_lights_on", "v_lights_off"),
-            (nav_page, 19, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
+            (nav_page, 4, "v_lights", "v_lights_on", "v_lights_off"),
+            (nav_page, 2, "v_vtol_toggle", "v_vtol_on", "v_vtol_off"),
             (hull_page, 0, "v_toggle_landing_system", "v_deploy_landing_system", "v_retract_landing_system"),
             (hull_page, 1, "v_transform_cycle", "v_transform_deploy", "v_transform_retract"),
             (hull_page, 3, "v_toggle_all_doors", "v_open_all_doors", "v_close_all_doors"),
@@ -1497,7 +1530,7 @@ mod tests {
         let nav = nav_page();
         let master = |mode| {
             let (label, on, action) =
-                live(&nav, 12, &Controls { master_mode: mode, ..Default::default() }).unwrap();
+                live(&nav, 16, &Controls { master_mode: mode, ..Default::default() }).unwrap();
             assert!(!on);
             (label.replace('\n', " "), action)
         };
@@ -1506,15 +1539,6 @@ mod tests {
         assert_eq!(master(Reading::Is(MasterMode::Scm)), is("MSTR SCM", "v_master_mode_set_nav"));
         assert_eq!(master(Reading::Is(MasterMode::Smp)), is("MSTR SMP", "v_master_mode_set_scm"));
         assert_eq!(master(Reading::Unknown), is("MSTR", "v_master_mode_cycle"));
-
-        let drive = |phase| {
-            let controls = Controls { quantum: phase, ..Default::default() };
-            live(&nav, 18, &controls).map(|(label, _, _)| label.replace('\n', " "))
-        };
-        assert_eq!(drive(Reading::Is(QuantumPhase::Calibrating)).unwrap(), "QD CAL");
-        assert_eq!(drive(Reading::Is(QuantumPhase::Ready)).unwrap(), "QD RDY");
-        assert_eq!(drive(Reading::Is(QuantumPhase::Aligning)).unwrap(), "QD ALGN");
-        assert_eq!(drive(Reading::NotFitted), None);
 
         let menu = seat_mode_page::<true>();
         let picks = [
