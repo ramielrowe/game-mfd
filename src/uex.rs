@@ -1,62 +1,31 @@
-//! UEX Corp API client — the Rust port of `extdata/uex.py`.
+//! UEX Corp trade data.
 //!
 //! [uexcorp.space](https://uexcorp.space) publishes Star Citizen trade data:
-//! terminals, commodities, planets, and a flat list of every terminal's buy/
-//! sell prices. The commodity pages (todo-10) show a filtered, aggregated view
-//! of that data, so this module owns three things:
+//! terminals, commodities, and every terminal's buy and sell prices. This module
+//! owns:
 //!
-//! 1. the serde data model ([`Terminal`], [`Commodity`], [`Planet`],
-//!    [`CommodityPricesAll`]) and the joined [`TerminalCommodity`];
-//! 2. [`UexClient`] — blocking HTTP against `api.uexcorp.space/2.0`, with an
-//!    offline mode so the app runs with no API key and no network;
-//! 3. [`UexPlugin`] — a 30-minute background refresh whose results land in the
-//!    [`UexData`] resource, plus [`UexData::filter_terminal_commodities`], the
-//!    filter/group/reduce pipeline the pages query.
+//! 1. the serde data model ([`Terminal`], [`Commodity`], [`CommodityPricesAll`])
+//!    and the joined [`TerminalCommodity`];
+//! 2. [`feed`], which keeps the data up to date in the background;
+//! 3. the [`UexData`] resource that the results land in, and
+//!    [`UexData::filter_terminal_commodities`], the filter/group/reduce pipeline
+//!    that the pages query.
 //!
-//! The refresh is driven from the Bevy `Update` schedule (the per-frame tick
-//! established by todo-02); the actual HTTP runs on a one-shot background
-//! thread so a slow request never stalls a frame, mirroring the WinWing HID
-//! read threads in [`crate::winwing`].
-//!
-//! Online mode is selected purely by the presence of `uexkeys.txt` (repo root
-//! or crate dir, first line = bearer token). With no key file the client is
-//! offline and every endpoint returns an empty list — the Rust equivalent of
-//! the Python `NoOpUEXClient`, which is what `main.py` runs by default.
+//! It needs an API key in `uexkeys.txt`; without one there is no data and
+//! [`UexStatus::NoKey`] says so.
 
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::SystemTime;
 
 use bevy::prelude::*;
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, TryRecvError, unbounded};
 use serde::Deserialize;
-use tracing::{info, warn};
 
-/// API base; every endpoint is `{API_BASE}/{name}/`.
-const API_BASE: &str = "https://api.uexcorp.space/2.0";
+pub mod feed;
 
-/// How often the background refresh re-pulls the API. Matches the
-/// `timedelta(minutes=30)` passed to `PriceMonitor` in the Python `main.py`.
-const REFRESH_INTERVAL: Duration = Duration::from_secs(30 * 60);
-
-/// Per-request timeout so a hung connection cannot leak a refresh thread.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-
-/// `api.uexcorp.space` sits behind Cloudflare, which 403s requests that look
-/// like bots. reqwest sends *no* `User-Agent` at all unless one is set, and an
-/// absent UA trips Cloudflare's Browser Integrity Check — so we send a normal
-/// browser string. (The Python client got through only because `requests`
-/// sends `python-requests/x.y` by default.)
-const USER_AGENT: &str =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
-     (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
-
-/// Candidate locations for the bearer-token file, tried in order. The crate
-/// runs from `game-mfd/`, so the repo root (`../`) is checked too — that is
-/// where the Python `main.py` reads `uexkeys.txt` from.
-const KEY_FILE_CANDIDATES: &[&str] = &["uexkeys.txt", "../uexkeys.txt"];
+pub use feed::{Failure, UexStatus};
 
 // ---------------------------------------------------------------------------
 // Data model — serde ports of the TypedDicts in `extdata/uex.py`.
@@ -156,28 +125,13 @@ pub struct Commodity {
     pub is_refined_ore: bool,
 }
 
-/// A planet — used only to attribute a terminal to a place for the planet
-/// filter on the commodity config page.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(default)]
-pub struct Planet {
-    pub id: i64,
-    pub id_star_system: i64,
-    pub name: String,
-    pub code: String,
-    pub is_available: i64,
-    pub is_visible: i64,
-    pub star_system_name: String,
-}
-
-/// A price row joined with its commodity and (when known) terminal + planet —
+/// A price row joined with its commodity and (when known) terminal —
 /// the unit the filter pipeline and the commodity table operate on.
 #[derive(Debug, Clone)]
 pub struct TerminalCommodity {
     pub prices: CommodityPricesAll,
     pub commodity: Commodity,
     pub terminal: Option<Terminal>,
-    pub planet: Option<Planet>,
 }
 
 impl TerminalCommodity {
@@ -238,118 +192,6 @@ fn parse_price(s: &str) -> i64 {
     s.trim().parse::<f64>().map(|v| v as i64).unwrap_or(0)
 }
 
-// ---------------------------------------------------------------------------
-// HTTP client.
-// ---------------------------------------------------------------------------
-
-/// The `{ "data": [ ... ] }` envelope every UEX endpoint wraps its rows in.
-#[derive(Deserialize)]
-struct ApiEnvelope<T> {
-    data: Vec<T>,
-}
-
-/// UEX HTTP client. In offline mode every endpoint returns an empty `Vec` so
-/// the rest of the app — refresh thread, filter pipeline, pages — runs an
-/// identical code path with no API key and no network access.
-pub struct UexClient {
-    /// Bearer token; `None` puts the client in offline mode.
-    api_key: Option<String>,
-    http: reqwest::blocking::Client,
-}
-
-impl UexClient {
-    /// Builds a client, choosing online vs offline by whether a `uexkeys.txt`
-    /// is found (see [`KEY_FILE_CANDIDATES`]). The token is the file's first
-    /// non-empty line, matching the Python `main.py` key load.
-    pub fn from_key_file() -> Self {
-        let api_key = KEY_FILE_CANDIDATES.iter().find_map(|path| {
-            let contents = std::fs::read_to_string(path).ok()?;
-            let key = contents.lines().next()?.trim().to_string();
-            if key.is_empty() {
-                return None;
-            }
-            info!("UEX: API key loaded from {path} — online mode.");
-            Some(key)
-        });
-        if api_key.is_none() {
-            info!("UEX: no uexkeys.txt found — offline mode (empty data).");
-        }
-        Self::with_key(api_key)
-    }
-
-    /// Builds a client with an explicit key (`Some` = online, `None` = offline).
-    pub fn with_key(api_key: Option<String>) -> Self {
-        // A browser-like `User-Agent` plus an explicit `Accept` keep Cloudflare
-        // from 403-ing the request before it ever reaches the UEX API.
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert(
-            reqwest::header::ACCEPT,
-            reqwest::header::HeaderValue::from_static("application/json"),
-        );
-        let http = reqwest::blocking::Client::builder()
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent(USER_AGENT)
-            .default_headers(headers)
-            .build()
-            .unwrap_or_default();
-        Self { api_key, http }
-    }
-
-    /// True when a key is set and requests will actually hit the network.
-    pub fn is_online(&self) -> bool {
-        self.api_key.is_some()
-    }
-
-    /// GETs `{API_BASE}/{endpoint}/` and returns its `data` array. Offline, or
-    /// on any HTTP/parse error, returns `Err` — the caller keeps prior data.
-    fn get<T: serde::de::DeserializeOwned>(&self, endpoint: &str) -> Result<Vec<T>, String> {
-        let Some(key) = &self.api_key else {
-            return Ok(Vec::new());
-        };
-        let url = format!("{API_BASE}/{endpoint}/");
-        let resp = self
-            .http
-            .get(&url)
-            .bearer_auth(key)
-            .send()
-            .map_err(|e| format!("GET {url}: {e}"))?
-            .error_for_status()
-            .map_err(|e| format!("GET {url}: {e}"))?;
-        let envelope: ApiEnvelope<T> = resp
-            .json()
-            .map_err(|e| format!("decode {url}: {e}"))?;
-        Ok(envelope.data)
-    }
-
-    pub fn commodities_prices_all(&self) -> Result<Vec<CommodityPricesAll>, String> {
-        self.get("commodities_prices_all")
-    }
-
-    pub fn terminals(&self) -> Result<Vec<Terminal>, String> {
-        self.get("terminals")
-    }
-
-    pub fn commodities(&self) -> Result<Vec<Commodity>, String> {
-        self.get("commodities")
-    }
-
-    pub fn planets(&self) -> Result<Vec<Planet>, String> {
-        self.get("planets")
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Refresh — fetch all four endpoints and join them.
-// ---------------------------------------------------------------------------
-
-/// The product of one refresh: every price row joined to its commodity and
-/// (when resolvable) terminal + planet, plus the best sell price per
-/// commodity name. This is what gets handed to [`UexData`].
-struct UexSnapshot {
-    terminal_commodities: Vec<TerminalCommodity>,
-    best_prices: HashMap<String, i64>,
-}
-
 /// Corrects the flags that say what is mined.
 ///
 /// UEX sets `is_mineral` on only some of the ores, and `is_refined` not on all
@@ -385,56 +227,33 @@ fn mark_ores(commodities: &mut [Commodity]) {
     }
 }
 
-/// Pulls all four endpoints and performs the join — the Rust equivalent of
-/// `PriceMonitor.update`. Runs on a background thread; never touches Bevy.
-fn refresh(client: &UexClient) -> Result<UexSnapshot, String> {
-    let prices = client.commodities_prices_all()?;
-    let terminals = client.terminals()?;
-    let mut commodities = client.commodities()?;
+/// Puts each price row together with its commodity and terminal. Rows for an
+/// unknown commodity or a closed terminal are left out.
+fn join(
+    prices: &[CommodityPricesAll],
+    terminals: &[Terminal],
+    commodities: &[Commodity],
+) -> Vec<TerminalCommodity> {
+    let mut commodities = commodities.to_vec();
     mark_ores(&mut commodities);
-    let planets = client.planets()?;
-
-    // Index for the join: terminals/planets by id, commodities by name (the
-    // price rows carry `commodity_name`, not `id_commodity`, as the join key).
-    let terminals_by_id: HashMap<i64, &Terminal> =
-        terminals.iter().map(|t| (t.id, t)).collect();
-    let planets_by_id: HashMap<i64, &Planet> =
-        planets.iter().map(|p| (p.id, p)).collect();
-    let commodities_by_name: HashMap<&str, &Commodity> =
+    let terminals: HashMap<i64, &Terminal> = terminals.iter().map(|t| (t.id, t)).collect();
+    let commodities: HashMap<&str, &Commodity> =
         commodities.iter().map(|c| (c.name.as_str(), c)).collect();
-
-    let mut terminal_commodities = Vec::with_capacity(prices.len());
-    let mut best_prices: HashMap<String, i64> = HashMap::new();
-    for price in prices {
-        // The Python join indexes `commodities[commodity_name]` directly and
-        // would `KeyError` on an unknown commodity; we skip the row instead.
-        let Some(commodity) = commodities_by_name.get(price.commodity_name.as_str()) else {
-            continue;
-        };
-        let terminal = terminals_by_id.get(&price.id_terminal).map(|t| (*t).clone());
-        if terminal.as_ref().is_some_and(|t| t.is_available == 0) {
-            continue;
-        }
-        let planet = terminal
-            .as_ref()
-            .and_then(|t| planets_by_id.get(&t.id_planet))
-            .map(|p| (*p).clone());
-
-        let sell = parse_price(&price.price_sell);
-        best_prices
-            .entry(price.commodity_name.clone())
-            .and_modify(|best| *best = (*best).max(sell))
-            .or_insert(sell);
-
-        terminal_commodities.push(TerminalCommodity {
-            prices: price,
-            commodity: (*commodity).clone(),
-            terminal,
-            planet,
-        });
-    }
-
-    Ok(UexSnapshot { terminal_commodities, best_prices })
+    prices
+        .iter()
+        .filter_map(|price| {
+            let commodity = *commodities.get(price.commodity_name.as_str())?;
+            let terminal = terminals.get(&price.id_terminal).copied();
+            if terminal.is_some_and(|t| t.is_available == 0) {
+                return None;
+            }
+            Some(TerminalCommodity {
+                prices: price.clone(),
+                commodity: commodity.clone(),
+                terminal: terminal.cloned(),
+            })
+        })
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -526,26 +345,16 @@ impl AggMode {
     }
 }
 
-/// Bevy resource holding the latest joined UEX data. The commodity pages
-/// (todo-10) read it; until then it is populated but unused. Empty until the
-/// first refresh completes (and stays empty in offline mode).
+/// The latest UEX data, joined. Empty until the first fetch is through.
 #[derive(Resource, Default)]
 pub struct UexData {
     pub terminal_commodities: Vec<TerminalCommodity>,
-    /// Highest sell price seen per commodity name across all terminals.
-    pub best_prices: HashMap<String, i64>,
-    /// Seconds since app start at the last successful refresh; `None` until
-    /// one completes.
-    pub last_refreshed: Option<Duration>,
+    /// When the prices were fetched.
+    pub fetched: Option<SystemTime>,
+    pub status: UexStatus,
 }
 
 impl UexData {
-    /// Highest known sell price for `commodity_name`, or 0 if unseen — the
-    /// Python `PriceMonitor.get_best_price`.
-    pub fn best_price(&self, commodity_name: &str) -> i64 {
-        self.best_prices.get(commodity_name).copied().unwrap_or(0)
-    }
-
     /// Filters (and optionally aggregates) the joined rows — the port of
     /// `PriceMonitor.filter_terminal_commodities`. Returns borrows into
     /// `self`; callers format them into table rows.
@@ -587,111 +396,68 @@ impl UexData {
         }
     }
 
-    /// Port of the Python `planet_filter` include/exclude logic.
+    /// Include mode if any planet is set to include, else exclude mode. Levski's
+    /// Delamar isn't a planet to UEX but an orbit, so that counts as well.
     fn planet_matches(
         &self,
         tc: &TerminalCommodity,
         planet_names: Option<&HashMap<String, bool>>,
     ) -> bool {
         let Some(planet_names) = planet_names else { return true };
-        let planet_name = tc.planet.as_ref().map(|p| p.name.as_str());
-        if planet_names.values().any(|&v| v) {
-            // Include mode: only planets explicitly set true pass.
-            match planet_name {
-                None => false,
-                Some(name) => planet_names.get(name).copied().unwrap_or(false),
-            }
+        let places = tc.terminal.iter().flat_map(|t| [&t.planet_name, &t.orbit_name]).flatten();
+        let mut set = places.filter_map(|place| planet_names.get(place)).copied();
+        if planet_names.values().any(|&include| include) {
+            set.any(|include| include)
         } else {
-            // Exclude mode: planets explicitly set false are dropped.
-            match planet_name {
-                None => true,
-                Some(name) => planet_names.get(name).copied().unwrap_or(true),
-            }
+            set.all(|include| include)
         }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Bevy plugin — timer-driven background refresh.
+// Bevy plugin.
 // ---------------------------------------------------------------------------
 
-/// One refresh outcome travelling from a worker thread back to the main one.
-type RefreshResult = Result<UexSnapshot, String>;
-
-/// Internal resource holding the refresh machinery: the shared client, the
-/// 30-minute timer, and the channel a worker thread reports back through.
 #[derive(Resource)]
-struct UexRefresher {
-    client: Arc<UexClient>,
-    timer: Timer,
-    /// False until the very first refresh has been kicked off — that one
-    /// fires immediately rather than waiting a full interval.
-    started: bool,
-    /// True while a worker thread is running; prevents overlapping refreshes.
-    in_flight: bool,
-    tx: Sender<RefreshResult>,
-    rx: Receiver<RefreshResult>,
-}
+struct UexUpdates(Receiver<feed::Update>);
 
-/// Loads the UEX client and runs the periodic background refresh.
+/// Keeps [`UexData`] up to date in the background.
 pub struct UexPlugin;
 
 impl Plugin for UexPlugin {
     fn build(&self, app: &mut App) {
         let (tx, rx) = unbounded();
+        thread::Builder::new()
+            .name("uex".into())
+            .spawn(move || feed::Feed::new(feed::API_BASE, feed::key_from_file).run(&tx))
+            .expect("spawn uex thread");
         app.init_resource::<UexData>()
-            .insert_resource(UexRefresher {
-                client: Arc::new(UexClient::from_key_file()),
-                timer: Timer::new(REFRESH_INTERVAL, TimerMode::Repeating),
-                started: false,
-                in_flight: false,
-                tx,
-                rx,
-            })
-            .add_systems(Update, tick_uex_refresh);
+            .insert_resource(UexUpdates(rx))
+            .add_systems(Update, receive_updates);
     }
 }
 
-/// Per-frame: apply any finished refresh, then start a new one when due.
-///
-/// The refresh cadence is driven from this `Update` system — the per-frame
-/// tick todo-02 set up — while the HTTP itself runs on a detached worker
-/// thread so a slow API call never blocks rendering.
-fn tick_uex_refresh(
-    time: Res<Time>,
-    mut refresher: ResMut<UexRefresher>,
-    mut data: ResMut<UexData>,
-) {
-    // Drain any completed refresh into the shared data resource.
-    while let Ok(result) = refresher.rx.try_recv() {
-        refresher.in_flight = false;
-        match result {
-            Ok(snapshot) => {
-                let rows = snapshot.terminal_commodities.len();
-                data.terminal_commodities = snapshot.terminal_commodities;
-                data.best_prices = snapshot.best_prices;
-                data.last_refreshed = Some(time.elapsed());
-                info!("UEX: refresh complete — {rows} terminal-commodity rows.");
+/// Takes in what the UEX thread has sent. [`UexData`] counts as changed only if
+/// something did.
+fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
+    loop {
+        let status = match updates.0.try_recv() {
+            Ok(update) => {
+                if let Some((rows, fetched)) = update.data {
+                    data.terminal_commodities = rows;
+                    data.fetched = Some(fetched);
+                }
+                update.status
             }
-            Err(e) => warn!("UEX: refresh failed, keeping previous data — {e}"),
+            Err(TryRecvError::Empty) => return,
+            // The thread only ends by a panic, which has been logged.
+            Err(TryRecvError::Disconnected) => UexStatus::Failed(Failure::UexError),
+        };
+        if data.status != status {
+            data.status = status;
+        } else if updates.0.is_empty() {
+            return;
         }
-    }
-
-    // Kick off the first refresh immediately; later ones when the timer fires.
-    let due = !refresher.started || refresher.timer.tick(time.delta()).just_finished();
-    if due && !refresher.in_flight {
-        refresher.started = true;
-        refresher.in_flight = true;
-        let client = Arc::clone(&refresher.client);
-        let tx = refresher.tx.clone();
-        thread::Builder::new()
-            .name("uex-refresh".into())
-            .spawn(move || {
-                // The receiver lives for the whole app, so a send failure
-                // here is impossible in practice; ignore it regardless.
-                let _ = tx.send(refresh(&client));
-            })
-            .expect("spawn uex-refresh thread");
     }
 }
 
@@ -718,7 +484,6 @@ mod tests {
                 ..Default::default()
             },
             terminal: None,
-            planet: None,
         }
     }
 
