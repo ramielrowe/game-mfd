@@ -198,6 +198,8 @@ pub struct Readouts {
     /// Percent per shield face, in the game's order: front, back, left, right.
     /// One, two or four entries, depending on the ship.
     pub shield_faces: Vec<u8>,
+    /// All shields together, in percent. `None` when the ship has none.
+    pub shield_level: Option<u8>,
     /// Hull health in percent.
     pub hull: Option<u8>,
     pub stores: Option<Stores>,
@@ -248,7 +250,7 @@ pub struct Quantum {
     pub distance: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Stores {
     /// Name of the active weapon group.
     pub group: String,
@@ -310,6 +312,11 @@ pub struct ShipState {
 }
 
 impl Readouts {
+    /// One of the warning lights, if the ship has it.
+    pub fn light(&self, name: &str) -> Option<(&'static str, Warning)> {
+        self.warnings.iter().copied().find(|(light, _)| *light == name)
+    }
+
     /// The HIT light, which can be on for less than an eye can catch.
     pub fn hit_mut(&mut self) -> Option<&mut Warning> {
         self.warnings.iter_mut().find(|(name, _)| *name == HIT).map(|(_, warning)| warning)
@@ -324,8 +331,7 @@ impl Readouts {
         let urgent = |name, warning: Warning| {
             warning.is_lit() && (name, warning) != (SHIELDS, Warning::Minor)
         };
-        let light = |name| self.warnings.iter().copied().find(|(light, _)| *light == name);
-        ALERTS.into_iter().filter_map(light).filter(|(name, w)| urgent(*name, *w)).collect()
+        ALERTS.into_iter().filter_map(|name| self.light(name)).filter(|(name, w)| urgent(*name, *w)).collect()
     }
 }
 
@@ -353,6 +359,8 @@ const WARNING_COUNT: usize = 10;
 const HIT: &str = "HIT";
 const MISSILE: &str = "MISL";
 const PROXIMITY: &str = "PROX";
+/// Someone else's radar: aiming at this ship, or locked on to it.
+pub const RADAR: &str = "RADR";
 const SHIELDS: &str = "SHLD";
 
 /// The lights that can show on every page, in the order of their places there.
@@ -456,7 +464,7 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
             (SHIELDS, panel.shld()),
             ("COOL", panel.cool()),
             ("QDRV", panel.qdrv()),
-            ("RADR", panel.radr()),
+            (RADAR, panel.radr()),
             (PROXIMITY, panel.prox()),
             (HIT, panel.hit()),
             (MISSILE, panel.misl()),
@@ -479,6 +487,7 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
     }
     if let Some(shields) = &vehicle.shields {
         readouts.shield_faces = shields.faces.iter().map(|f| percent(*f)).collect();
+        readouts.shield_level = (!shields.faces.is_empty()).then(|| percent(shields.level));
     }
     readouts.hull = vehicle.health.filter(|h| h.is_finite()).map(percent);
 }
@@ -840,6 +849,14 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_ship_without_shields_has_no_shield_level() {
+        let level = |shields| vehicle(VehicleState { shields, ..Default::default() }).readouts.shield_level;
+        assert_eq!(level(None), None);
+        assert_eq!(level(Some(VehicleShields { level: 0.0, faces: vec![] })), None);
+        assert_eq!(level(Some(VehicleShields { level: 0.0, faces: vec![0.0] })), Some(0));
+    }
+
     /// The game leaves this out even for ships whose wings move.
     #[test]
     fn missing_wings_are_unknown_not_unfitted() {
@@ -938,6 +955,7 @@ mod tests {
         assert_eq!((state.controls.stability, state.controls.speed_limiter), (no, yes));
         assert_eq!(state.readouts.hull, Some(50));
         assert_eq!(state.readouts.shield_faces, [10, 20, 30, 40]);
+        assert_eq!(state.readouts.shield_level, Some(90));
         let flight = state.readouts.flight.unwrap();
         assert_eq!((flight.speed, flight.radar_altitude, flight.heading), (210, None, 0));
         assert_eq!((flight.hydrogen_fuel, flight.quantum_fuel), (70, Some(30)));

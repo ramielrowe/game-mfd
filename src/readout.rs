@@ -17,6 +17,8 @@ pub enum Line {
     Pair { name: String, value: String, unit: &'static str, inverse_name: bool },
     /// Warning lights, two to a row.
     Warnings(Vec<(&'static str, Warning)>),
+    /// A warning light in the middle, with a word or two on either side of it.
+    Flanked { left: String, light: Option<(&'static str, Warning)>, right: String },
     /// Round gauges next to each other.
     Gauges(Vec<Gauge>),
     /// A compass that turns so that the heading, in degrees, is at the top.

@@ -10,7 +10,7 @@ use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
 use crate::readout::{Gauge, Level, Line};
 use crate::ship::{
-    Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, ShipState, Tool,
+    Controls, Deploy, MasterMode, QuantumPhase, RADAR, Reading, SeatMode, ShipState, Tool,
 };
 
 // vJoy button ids for the controls the telemetry API can't trigger. Numbers
@@ -796,32 +796,60 @@ pub(super) fn weapon_page() -> Page {
         .with_readout(stores_readout)
 }
 
-/// Guns that fit in the centre. Ships with more list only how many are left out.
+/// Guns that fit in the centre. A ship with more lists one less, and how many are
+/// left out.
 const GUNS_SHOWN: usize = 10;
 
-/// The guns, those in the active group highlighted, each with its status: RDY,
-/// OFF for no power, or blank. Below them the countermeasures.
+/// How well the ship stands, what is left against missiles and whose radar is on
+/// it, and the guns: those in the active group highlighted, each with its status:
+/// RDY, OFF for no power, or blank.
 fn stores_readout(ship: &ShipState) -> Vec<Line> {
-    let Some(stores) = &ship.readouts.stores else { return no_data() };
-    let mut lines = Vec::new();
-    if !stores.group.is_empty() {
-        lines.push(Line::text(stores.group.to_uppercase()));
+    let readouts = &ship.readouts;
+    let mut parts = Vec::new();
+
+    let shield = readouts.shield_level.map(|level| Gauge::shield("SHLD", level));
+    let gauges: Vec<_> = shield.into_iter().chain(readouts.hull.map(Gauge::hull)).collect();
+    if !gauges.is_empty() {
+        parts.push(vec![Line::Gauges(gauges)]);
     }
-    for gun in stores.guns.iter().take(GUNS_SHOWN) {
-        let status = match (gun.powered, gun.ready) {
-            (false, _) => "OFF",
-            (true, true) => "RDY",
-            (true, false) => "",
-        };
-        lines.push(Line::entry(gun.name.to_uppercase(), status, gun.selected));
+
+    let stores = readouts.stores.as_ref();
+    let charges = |name, left: Option<u32>| left.map_or(String::new(), |left| format!("{name} {left}"));
+    let left = charges("DECOY", stores.and_then(|s| s.decoys));
+    let right = charges("NOISE", stores.and_then(|s| s.noise));
+    let light = readouts.light(RADAR);
+    if light.is_some() || !left.is_empty() || !right.is_empty() {
+        parts.push(vec![Line::Flanked { left, light, right }]);
     }
-    if stores.guns.len() > GUNS_SHOWN {
-        lines.push(Line::text(format!("+{} MORE", stores.guns.len() - GUNS_SHOWN)));
+
+    if let Some(stores) = stores {
+        let mut lines = Vec::new();
+        if !stores.group.is_empty() {
+            lines.push(Line::text(stores.group.to_uppercase()));
+        }
+        let fits = stores.guns.len() <= GUNS_SHOWN;
+        let shown = if fits { GUNS_SHOWN } else { GUNS_SHOWN - 1 };
+        for gun in stores.guns.iter().take(shown) {
+            let status = match (gun.powered, gun.ready) {
+                (false, _) => "OFF",
+                (true, true) => "RDY",
+                (true, false) => "",
+            };
+            lines.push(Line::entry(gun.name.to_uppercase(), status, gun.selected));
+        }
+        if !fits {
+            lines.push(Line::text(format!("+{} MORE", stores.guns.len() - shown)));
+        }
+        if !lines.is_empty() {
+            parts.push(lines);
+        }
     }
-    lines.push(Line::Gap);
-    for (name, left) in [("DECOY", stores.decoys), ("NOISE", stores.noise)] {
-        lines.extend(left.map(|left| Line::pair(name, left.to_string())));
+
+    if parts.is_empty() {
+        return no_data();
     }
+    let mut lines = parts.join(&Line::Gap);
+    lines.push(Line::Fill);
     lines
 }
 
@@ -1215,6 +1243,76 @@ mod tests {
         assert_eq!(show(&[], Some(87)), [row(&[("HULL", 87)])]);
         assert_eq!(show(&[1], None), [row(&[("SHIELD", 1)])]);
         assert_eq!(show(&[], None), [Line::text("NO DATA")]);
+    }
+
+    #[test]
+    fn the_weapon_page_shows_the_ship_the_threats_and_the_guns() {
+        use crate::ship::{Gun, Readouts, Stores, Warning};
+        let gun = |name: &str, powered, ready, selected| Gun {
+            name: name.into(),
+            powered,
+            ready,
+            selected,
+        };
+        let guns = vec![
+            gun("Panther", true, true, true),
+            gun("Panther", true, false, false),
+            gun("Gatling", false, true, false),
+        ];
+        let stores = Stores { group: "Group 1".into(), guns, decoys: Some(24), noise: Some(0) };
+        let mut readouts = Readouts {
+            // Not the average, which is 85.
+            shield_faces: vec![100, 70],
+            shield_level: Some(60),
+            hull: Some(87),
+            stores: Some(stores),
+            warnings: vec![("PWR", Warning::Major), ("RADR", Warning::Minor)],
+            ..Default::default()
+        };
+        let show = |readouts: &Readouts| {
+            stores_readout(&ShipState { readouts: readouts.clone(), ..Default::default() })
+        };
+        let flanked = |left: &str, light, right: &str| Line::Flanked {
+            left: left.into(),
+            light,
+            right: right.into(),
+        };
+        let radar = Some(("RADR", Warning::Minor));
+        assert_eq!(
+            show(&readouts),
+            [
+                Line::Gauges(vec![Gauge::shield("SHLD", 60), Gauge::hull(87)]),
+                Line::Gap,
+                flanked("DECOY 24", radar, "NOISE 0"),
+                Line::Gap,
+                Line::text("GROUP 1"),
+                Line::entry("PANTHER", "RDY", true),
+                Line::entry("PANTHER", "", false),
+                Line::entry("GATLING", "OFF", false),
+                Line::Fill,
+            ]
+        );
+
+        // As many as fit, and then one less to make room for the number left out.
+        let guns_shown = |readouts: &mut Readouts, count| {
+            readouts.stores.as_mut().unwrap().guns = vec![gun("Panther", true, true, true); count];
+            let lines = show(readouts);
+            let more = lines.contains(&Line::text(format!("+{} MORE", count - count.min(9))));
+            (lines.iter().filter(|line| matches!(line, Line::Pair { .. })).count(), more)
+        };
+        assert_eq!(guns_shown(&mut readouts, 10), (10, false));
+        assert_eq!(guns_shown(&mut readouts, 11), (9, true));
+
+        readouts.stores = Some(Stores { decoys: None, noise: None, ..Default::default() });
+        readouts.shield_level = None;
+        let expected = [
+            Line::Gauges(vec![Gauge::hull(87)]),
+            Line::Gap,
+            flanked("", radar, ""),
+            Line::Fill,
+        ];
+        assert_eq!(show(&readouts), expected);
+        assert_eq!(show(&Readouts::default()), no_data());
     }
 
     #[test]

@@ -937,6 +937,29 @@ fn spawn_lines(
             Line::Compass { heading, corners } => {
                 spawn_compass(parent, *heading, corners, primary, font);
             }
+            Line::Flanked { left, light, right } => {
+                let node = Node {
+                    margin: UiRect::vertical(Val::Px(4.0)),
+                    height: Val::Px(MFD_ROW_HEIGHT + 2.0),
+                    ..row(JustifyContent::SpaceBetween)
+                };
+                parent.spawn(node).with_children(|r| {
+                    spawn_inline(r, left, false, primary, font);
+                    spawn_inline(r, right, false, primary, font);
+                    // In the middle, however long the words are.
+                    let width = MAX_CHARS as f32 * MFD_CHAR_WIDTH;
+                    let middle = Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px((width - NARROW_LIGHT_WIDTH) / 2.0),
+                        ..default()
+                    };
+                    if let Some((name, warning)) = light {
+                        r.spawn(middle).with_children(|m| {
+                            spawn_warning(m, name, *warning, NARROW_LIGHT_WIDTH, settings, font);
+                        });
+                    }
+                });
+            }
             Line::Warnings(lights) => {
                 for pair in lights.chunks(2) {
                     let node = Node { column_gap: Val::Px(10.0), ..row(JustifyContent::Center) };
@@ -955,6 +978,8 @@ fn spawn_lines(
 
 /// Width of a warning light on the panel, with room for OFF after its name.
 const LIGHT_WIDTH: f32 = 130.0;
+/// The same with less space on both sides, for a light with others or words next to it.
+const NARROW_LIGHT_WIDTH: f32 = 120.0;
 
 /// How long a flashing light is lit, and then unlit: two flashes a second. More
 /// than three can be harmful to people with photosensitive epilepsy.
