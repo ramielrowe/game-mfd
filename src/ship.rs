@@ -451,7 +451,7 @@ fn read_weapons(weapons: &WeaponsFrame, state: &mut ShipState) {
             .weapons
             .iter()
             .map(|w| Gun {
-                name: w.name.clone(),
+                name: weapon_name(&w.name),
                 powered: w.is_powered,
                 ready: w.ready_to_fire,
                 selected: w.contained_in_preset,
@@ -479,6 +479,41 @@ fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
                     ActorOperatorMode::Mining => SeatMode::Mining,
                     ActorOperatorMode::QuantumNavigation => SeatMode::Quantum,
                     ActorOperatorMode::Refuel => SeatMode::Refuel,
+/// A weapon's name for the screen. The game is meant to send its display name
+/// but in 5.0.4 sends an internal one, such as
+/// `KLWE_LaserRepeater_S2_1003628226818`: maker, type, size, and a number of its
+/// own. That becomes `Laser Repeater S2`; anything else is left as it is.
+fn weapon_name(name: &str) -> String {
+    let name = name.trim();
+    if !name.contains('_') || name.contains(char::is_whitespace) {
+        return name.to_string();
+    }
+    let mut parts: Vec<&str> = name.split('_').filter(|part| !part.is_empty()).collect();
+    // Only the number is all digits: a size starts with an S.
+    if parts.len() > 1 && parts.last().is_some_and(|p| p.chars().all(|c| c.is_ascii_digit())) {
+        parts.pop();
+    }
+    let is_maker = |part: &str| {
+        (3..=4).contains(&part.len()) && part.chars().all(|c| c.is_ascii_uppercase())
+    };
+    if parts.len() > 1 && is_maker(parts[0]) {
+        parts.remove(0);
+    }
+    let mut words = String::new();
+    for part in parts {
+        let mut before = ' ';
+        for c in part.chars() {
+            let starts_word = before == ' ' || (before.is_lowercase() && c.is_uppercase());
+            if starts_word && !words.is_empty() {
+                words.push(' ');
+            }
+            words.push(c);
+            before = c;
+        }
+    }
+    words
+}
+
                     ActorOperatorMode::Salvage => SeatMode::Salvage,
                 })
             });
@@ -614,6 +649,22 @@ mod tests {
                 quantum_travel: Some(VehicleQuantumTravel {
                     state: QuantumTravelState::Idle.into(),
                     spool_ratio,
+    #[test]
+    fn internal_weapon_names_are_made_readable_and_real_ones_kept() {
+        for (sent, shown) in [
+            ("KLWE_LaserRepeater_S2_1003628226818", "Laser Repeater S2"),
+            ("HRST_LaserScatterGun_S1", "Laser Scatter Gun S1"),
+            ("BEHR_LaserCannon_SF7E_S7_42", "Laser Cannon SF7E S7"),
+            ("CF-227 Badger Laser Repeater", "CF-227 Badger Laser Repeater"),
+            ("M6A_X Cannon", "M6A_X Cannon"),
+            ("BEHR_42", "BEHR"),
+            ("_", ""),
+            ("", ""),
+        ] {
+            assert_eq!(weapon_name(sent), shown, "{sent}");
+        }
+    }
+
                     calibration_ratio,
                     ..Default::default()
                 }),
