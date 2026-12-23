@@ -344,13 +344,17 @@ pub(super) fn flight_controls_page() -> Page {
         })
 }
 
-/// The seat modes, laid out like the F-16's master menu. A choice goes back to
-/// NAV, and so does the highlighted MODE.
+/// The seat modes, laid out like the F-16's master menu, and the ship's remote
+/// turrets. A choice goes back to NAV, and so does the highlighted MODE.
 pub(super) fn seat_mode_page() -> Page {
     /// One mode: highlighted while it is the current one.
     fn pick(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
         let face = face(label, c.seat_mode == Some(mode), name)?;
         Some(Face { goes_to: Some(PG_NAV_OPS), ..face })
+    }
+    /// A remote turret. The game doesn't say which one the player is in.
+    fn turret(label: &str, name: &'static str) -> Option<Face> {
+        Some(Face { goes_to: Some(PG_NAV_OPS), ..face(label, false, name)? })
     }
     format_row(Page::new())
         .with(0, ButtonKind::Live(|c| pick(c, "FLT", SeatMode::Flight, "v_set_flight_mode")))
@@ -358,12 +362,16 @@ pub(super) fn seat_mode_page() -> Page {
         .with(2, ButtonKind::Live(|c| pick(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")))
         .with(3, ButtonKind::Live(|c| pick(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
         .with(4, ButtonKind::Live(|c| pick(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
+        .with(10, ButtonKind::Live(|_| turret("TRRT 3", "v_enter_remote_turret_3")))
+        .with(11, ButtonKind::Live(|_| turret("TRRT 2", "v_enter_remote_turret_2")))
+        .with(12, ButtonKind::Live(|_| turret("TRRT 1", "v_enter_remote_turret_1")))
         .with(13, ButtonKind::Live(|c| pick(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")))
         .with(14, ButtonKind::Live(|c| pick(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")))
         .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), true, PG_NAV_OPS)))
 }
 
-/// `HullOpsPage` — doors, locks, self-destruct.
+/// `HullOpsPage` — doors, locks, docking, loading, and the ways out: leaving the
+/// seat in an emergency, ejecting, and self-destruct, kept apart from the rest.
 pub(super) fn hull_page() -> Page {
     format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
@@ -385,8 +393,12 @@ pub(super) fn hull_page() -> Page {
             choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
         }))
         .with(10, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
+        .with(12, guarded_action("EMER\nEXIT", "v_emergency_exit", "HOLD", "EMERGENCY EXIT"))
+        .with(13, guarded_action("EJECT", "v_eject", "HOLD", "EJECT"))
         .with(14, ButtonKind::Live(lights))
         .with(15, action("MAP", "v_starmap"))
+        .with(17, action("DOCK\nREQ", "v_toggle_docking_request"))
+        .with(18, action("LOAD\nAREA", "v_atc_loading_area_request"))
         .with(19, ButtonKind::Live(vtol))
         .with_readout(hull_readout)
 }
@@ -569,8 +581,10 @@ pub(super) fn player_page() -> Page {
         .with(4, vjoy("GUN\nMODE", VBUTTON_GUN_MODE))
         .with(10, vjoy("PLAY\nSEAT", VBUTTON_PLAYER_EXIT_SEAT))
         .with(11, vjoy("PIT", VBUTTON_PIT_MENU))
+        .with(14, action("VISOR\nWIPE", "visor_wipe"))
         .with(15, vjoy("RESPAWN", VBUTTON_RESPAWN))
         .with(17, action("INV", "pc_pit_inventory"))
+        .with(18, action("MOBI\nGLAS", "mobiglas"))
         .with(19, action("MAP", "v_starmap"))
         .with_readout(player_readout)
 }
@@ -1058,7 +1072,9 @@ mod tests {
             let Some(GameOutput::Action(action)) = button.output(&Controls::default()) else {
                 continue;
             };
-            if matches!(action.name, "v_self_destruct" | "v_jettison_volatile_cargo") {
+            let final_ones =
+                ["v_self_destruct", "v_jettison_volatile_cargo", "v_eject", "v_emergency_exit"];
+            if final_ones.contains(&action.name) {
                 let Press::Confirm { hold, tap, .. } = action.press else {
                     panic!("{} fires on a tap", action.name)
                 };
@@ -1067,7 +1083,8 @@ mod tests {
             }
         }
         guarded.sort();
-        assert_eq!(guarded, ["v_jettison_volatile_cargo", "v_self_destruct"]);
+        let all = ["v_eject", "v_emergency_exit", "v_jettison_volatile_cargo", "v_self_destruct"];
+        assert_eq!(guarded, all);
     }
 
     #[test]
@@ -1182,6 +1199,9 @@ mod tests {
             (4, "v_set_salvage_mode"),
             (13, "v_set_refuel_mode"),
             (14, "v_set_quantum_mode"),
+            (12, "v_enter_remote_turret_1"),
+            (11, "v_enter_remote_turret_2"),
+            (10, "v_enter_remote_turret_3"),
         ];
         for (slot, action) in picks {
             assert_eq!(live(&menu, slot, &Controls::default()).unwrap().2, action);
