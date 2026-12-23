@@ -16,9 +16,8 @@ use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::readout::{Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{Controls, Warning};
-use crate::table::Table;
 use crate::telemetry::{Outcome, Ship};
-use crate::trade::{FilterFace, Setting, Trade};
+use crate::trade::{FilterFace, Setting, TableView, Trade};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -175,7 +174,9 @@ pub fn rebuild_pages(
                         ButtonKind::Format(key) => formats
                             .face(*key, can_swap)
                             .map(|(label, on)| ButtonVisual::face(label, on, is_held)),
-                        ButtonKind::Filter(key) => trade.face(*key).map(ButtonVisual::filter),
+                        ButtonKind::Filter(key) => {
+                            trade.face(*key).map(|face| ButtonVisual::filter(face, is_held))
+                        },
                         _ => button_visual(button, is_held, &ship.0.controls),
                     };
                     if let Some(visual) = visual {
@@ -191,7 +192,7 @@ pub fn rebuild_pages(
                     return;
                 }
                 if let Some(table) = page.shown_table(&ship.0.controls) {
-                    spawn_table(frame, trade.table(table), &settings, &font);
+                    spawn_table(frame, &trade.view(table), &settings, &font);
                 }
                 if let Some(readout) = page.readout {
                     let lines = readout(&ship.0);
@@ -412,19 +413,15 @@ impl ButtonVisual {
         }
     }
 
-    /// Outlined for what is included, crossed out for what is excluded.
-    fn filter(face: FilterFace) -> Self {
-        let excluded = face.setting == Setting::Not;
-        Self {
-            label: face.label,
-            label_color: match face.setting {
-                Setting::Named => ColorClass::Secondary,
-                _ => ColorClass::Primary,
-            },
-            outline_color: if excluded { ColorClass::Negative } else { ColorClass::Primary },
-            outlined: excluded || face.setting == Setting::Only,
-            crossed: excluded,
-            inverse: false,
+    /// Highlighted for what is included, crossed out for what is excluded.
+    fn filter(face: FilterFace, held: bool) -> Self {
+        let visual = Self::face(&face.label, face.setting == Setting::Only, held);
+        match face.setting {
+            Setting::Unset | Setting::Only => visual,
+            Setting::Named => Self { label_color: ColorClass::Secondary, ..visual },
+            Setting::Not => {
+                Self { outline_color: ColorClass::Negative, outlined: true, crossed: true, ..visual }
+            }
         }
     }
 }
@@ -743,12 +740,11 @@ pub fn size_cross_lines(
 const MFD_CHAR_WIDTH: f32 = 14.0;
 
 /// Vertical pitch of one table row, in logical pixels. Comfortably larger than
-/// the 24px glyph box; sized so even a full 17-row commodity page (todo-10)
-/// fits inside the 728px content frame.
+/// the 24px glyph box, and small enough for a full page of prices.
 const MFD_ROW_HEIGHT: f32 = 30.0;
 
-/// Spawns a [`Table`]'s outer box and its current page of cells inside the
-/// content frame — the Bevy-UI counterpart of `actors/table.py`'s `draw_at`.
+/// Spawns a table's outer box with its headers and current page of cells inside
+/// the content frame, and the text around it.
 ///
 /// The box is given an explicit width (so it stays put even when the table
 /// holds no rows) and `page_row_count` row slots of fixed height (so its
@@ -757,10 +753,11 @@ const MFD_ROW_HEIGHT: f32 = 30.0;
 /// widths translate to exact pixel widths.
 fn spawn_table(
     parent: &mut ChildSpawnerCommands,
-    table: &Table,
+    view: &TableView,
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
+    let table = view.table;
     let n_cols = table.column_widths.len();
     let char_cells: usize = table.column_widths.iter().sum();
     let gap_chars = n_cols.saturating_sub(1) * table.column_spacing;
@@ -768,11 +765,42 @@ fn spawn_table(
     let column_gap = table.column_spacing as f32 * MFD_CHAR_WIDTH;
     let primary = settings.color(ColorClass::Primary);
 
+    let width = content_width + (table.padding + 1.0) * 2.0;
+    let height = (table.page_row_count() + 1) as f32 * MFD_ROW_HEIGHT + (table.padding + 1.0) * 2.0;
+
+    // The text above and below, in line with the box.
+    let line = |top: f32| Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(table.left),
+        top: Val::Px(top),
+        width: Val::Px(width),
+        height: Val::Px(MFD_ROW_HEIGHT),
+        justify_content: JustifyContent::SpaceBetween,
+        ..default()
+    };
+    let no_wrap = TextLayout::new_with_no_wrap;
+    parent.spawn(line(table.top - MFD_ROW_HEIGHT)).with_children(|l| {
+        l.spawn((mfd_text(view.title.clone(), primary, font), no_wrap()));
+    });
+    parent.spawn(line(table.top + height + 4.0)).with_children(|l| {
+        l.spawn(Node { column_gap: Val::Px(2.0 * MFD_CHAR_WIDTH), ..default() }).with_children(|l| {
+            if let Some(alert) = view.alert {
+                l.spawn((mfd_text(alert, settings.color(ColorClass::Negative), font), no_wrap()));
+            }
+            if let Some(age) = view.age {
+                l.spawn((mfd_text(age, primary, font), no_wrap()));
+            }
+        });
+        if let Some(page) = &view.page {
+            l.spawn((mfd_text(page.clone(), primary, font), no_wrap()));
+        }
+    });
+
     let box_node = Node {
         position_type: PositionType::Absolute,
         left: Val::Px(table.left),
         top: Val::Px(table.top),
-        width: Val::Px(content_width + table.padding * 2.0),
+        width: Val::Px(width),
         flex_direction: FlexDirection::Column,
         padding: UiRect::all(Val::Px(table.padding)),
         border: UiRect::all(Val::Px(1.0)),
@@ -783,28 +811,44 @@ fn spawn_table(
     parent
         .spawn((box_node, BorderColor(primary)))
         .with_children(|bx| {
-            for slot in 0..table.page_row_count() {
-                let mut row = bx.spawn(Node {
+            let headers = table.headers.iter().map(|text| (text, primary)).collect();
+            // Slots past the current page's row count stay empty — blank rows
+            // that hold the box's height steady across pages.
+            let rows = (0..table.page_row_count()).map(|slot| {
+                let cells = visible.get(slot).into_iter().flatten();
+                cells.map(|cell| (&cell.content, settings.color(cell.color))).collect()
+            });
+            for cells in std::iter::once::<Vec<_>>(headers).chain(rows) {
+                bx.spawn(Node {
                     height: Val::Px(MFD_ROW_HEIGHT),
-                    flex_direction: FlexDirection::Row,
                     column_gap: Val::Px(column_gap),
                     ..default()
-                });
-                // Slots past the current page's row count stay empty — blank
-                // rows that hold the box's height steady across pages.
-                let Some(cells) = visible.get(slot) else { continue };
-                row.with_children(|r| {
-                    for (j, cell) in cells.iter().enumerate() {
-                        let chars = table.column_widths.get(j).copied().unwrap_or(0);
+                })
+                .with_children(|r| {
+                    for ((text, color), chars) in cells.into_iter().zip(&table.column_widths) {
+                        // Never wider than its column, or it would push the rest.
+                        let text: String = text.chars().take(*chars).collect();
                         r.spawn((
-                            Node {
-                                width: Val::Px(chars as f32 * MFD_CHAR_WIDTH),
-                                ..default()
-                            },
-                            mfd_text(cell.content.clone(), settings.color(cell.color), font),
+                            Node { width: Val::Px(*chars as f32 * MFD_CHAR_WIDTH), ..default() },
+                            mfd_text(text, color, font),
                             TextLayout::new(JustifyText::Left, LineBreak::NoWrap),
                         ));
                     }
+                });
+            }
+            if let Some(why) = view.empty {
+                bx.spawn(Node {
+                    position_type: PositionType::Absolute,
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|c| {
+                    c.spawn((mfd_text(why, primary, font), no_wrap()));
                 });
             }
         });
@@ -905,6 +949,7 @@ mod tests {
         app.insert_resource(registry)
             .insert_resource(MfdFont(Handle::default()))
             .init_resource::<Ship>()
+            .init_resource::<crate::uex::UexData>()
             .init_resource::<Time<Real>>()
             .init_resource::<crate::input::ClaimedJoysticks>()
             .add_event::<crate::input::MfdInput>()
@@ -912,7 +957,13 @@ mod tests {
             .add_event::<AppExit>()
             .add_systems(
                 Update,
-                (crate::input::update_prompts, crate::input::handle_mfd_input, rebuild_pages).chain(),
+                (
+                    crate::input::update_prompts,
+                    crate::input::handle_mfd_input,
+                    crate::trade::fill_tables,
+                    rebuild_pages,
+                )
+                    .chain(),
             );
         let window = add_mfd(&mut app, page);
         (app, window)
@@ -987,18 +1038,54 @@ mod tests {
     }
 
     #[test]
+    fn the_goods_table_shows_what_the_filters_of_its_mfd_select() {
+        use crate::input::MfdInput;
+        use crate::pages::star_citizen::{PG_COMMODITY, PG_COMMODITY_CONFIG};
+        use crate::uex::{Terminal, TerminalCommodity, UexData, UexStatus};
+        let (mut app, window) = game(PG_COMMODITY);
+        assert!(texts(&mut app, window).contains(&"LOADING".to_string()));
+
+        let row = serde_json::json!({
+            "terminal_name": "Pyro Gateway (Nyx)", "price_sell": 31000, "status_sell": 6, "scu_sell": 40,
+            "price_buy": 29000, "status_buy": 7, "scu_buy": 250000,
+        });
+        let mut tc = TerminalCommodity {
+            prices: serde_json::from_value(row).unwrap(),
+            commodity: Default::default(),
+            terminal: Some(Terminal { star_system_name: "Nyx".into(), ..Default::default() }),
+        };
+        tc.commodity.name = "Ship Ammunition - Size 1".into();
+        (tc.commodity.is_buyable, tc.commodity.is_sellable) = (1, 1);
+        app.insert_resource(UexData {
+            terminal_commodities: vec![tc],
+            fetched: Some(std::time::SystemTime::now()),
+            status: UexStatus::Ready,
+        });
+        let shown = texts(&mut app, window);
+        let sell = ["BEST SELL", "DMND", "Ship Ammo S1", "Pyro Gateway", "N", "   40", " 31,000", "PG 1/1"];
+        for text in sell.iter().chain(&["FETCHED 0 MIN AGO"]) {
+            assert!(shown.iter().any(|s| s.trim() == text.trim()), "{text} not in {shown:?}");
+        }
+
+        *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(PG_COMMODITY_CONFIG);
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot: 4 });
+        app.update();
+        *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(PG_COMMODITY);
+        let shown = texts(&mut app, window);
+        for text in ["BEST BUY", "STOCK", " 250K", " 29,000"] {
+            assert!(shown.contains(&text.to_string()), "{text} not in {shown:?}");
+        }
+    }
+
+    #[test]
     fn the_ore_table_makes_way_for_the_salvage_tools() {
         use crate::pages::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
-        use crate::table::Cell;
-        use crate::trade::TableId;
         let (mut app, window) = game(PG_UTIL_OPS);
-        let ore = vec![Cell::new("QUANTANIUM", ColorClass::Primary)];
-        let mut trade = app.world_mut().get_mut::<Trade>(window).unwrap();
-        trade.table_mut(TableId::Ore).update_rows(vec![ore]);
         let mut has_ore = |mode| {
             app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
-            texts(&mut app, window).contains(&"QUANTANIUM".to_string())
+            texts(&mut app, window).contains(&"REFINED ORE  BEST SELL".to_string())
         };
         assert!(has_ore(SeatMode::Mining));
         assert!(!has_ore(SeatMode::Salvage));

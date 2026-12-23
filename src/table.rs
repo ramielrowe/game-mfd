@@ -33,6 +33,8 @@ impl Cell {
 #[derive(Debug, Clone)]
 pub struct Table {
     rows: Vec<Vec<Cell>>,
+    /// The line above the rows, one per column.
+    pub headers: Vec<String>,
     /// Rows shown per page; `None` shows every row on one page.
     pub rows_per_page: Option<usize>,
     /// Gap between the outer box border and the cell grid, in pixels.
@@ -58,6 +60,7 @@ impl Table {
     ) -> Self {
         Self {
             rows: Vec::new(),
+            headers: Vec::new(),
             rows_per_page,
             padding,
             column_widths,
@@ -95,6 +98,10 @@ impl Table {
     pub fn update_rows(&mut self, rows: Vec<Vec<Cell>>) {
         self.rows = rows;
         self.current_page = self.current_page.min(self.page_count() - 1);
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.rows.is_empty()
     }
 
     /// Goes back to the first page.

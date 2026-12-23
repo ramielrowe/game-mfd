@@ -136,6 +136,16 @@ pub struct TerminalCommodity {
 impl TerminalCommodity {
     /// Sell price in aUEC, parsed from the (string) UEX field; 0 when the
     /// terminal reports no price. See [`parse_price`].
+    /// SCU for sale here, 0 if UEX doesn't know.
+    pub fn stock(&self) -> i64 {
+        parse_price(&self.prices.scu_buy)
+    }
+
+    /// SCU wanted here, 0 if UEX doesn't know.
+    pub fn demand(&self) -> i64 {
+        parse_price(&self.prices.scu_sell)
+    }
+
     pub fn sell_price(&self) -> i64 {
         parse_price(&self.prices.price_sell)
     }
@@ -323,7 +333,7 @@ impl AggMode {
                 // Of equal prices, where stock is lowest and so demand highest.
                 .min_by_key(|tc| {
                     let p = &tc.prices;
-                    (Reverse(tc.sell_price()), p.status_sell, Reverse(parse_price(&p.scu_sell)), &p.terminal_name)
+                    (Reverse(tc.sell_price()), p.status_sell, Reverse(tc.demand()), &p.terminal_name)
                 })
                 .copied(),
             AggMode::BestBuyPrice => group
@@ -332,7 +342,7 @@ impl AggMode {
                 // Of equal prices, where most is in stock.
                 .min_by_key(|tc| {
                     let p = &tc.prices;
-                    let stock = (p.status_buy, parse_price(&p.scu_buy));
+                    let stock = (p.status_buy, tc.stock());
                     (tc.buy_price(), Reverse(stock), &p.terminal_name)
                 })
                 .copied(),
