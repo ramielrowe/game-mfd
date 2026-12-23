@@ -395,7 +395,10 @@ impl Trade {
             Line::Gap,
         ];
         let first = offers.iter().take(6);
-        lines.extend(first.map(|o| Line::pair(o.commodity.as_str(), price_text(o.price))));
+        lines.extend(first.map(|o| {
+            let (number, unit) = price_text(o.price);
+            Line::pair_with_unit(o.commodity.as_str(), number, unit)
+        }));
         if let Some(age) = &self.age {
             lines.extend([Line::Gap, Line::text(age.as_str())]);
         }
@@ -450,10 +453,8 @@ impl Trade {
                 Cell::right(37, 7, "PRICE"),
             ];
             rows = Self::list_rows(list, GOODS_WIDTH, 14, header, |offer| {
-                vec![
-                    Cell::right(31, 5, &offer.scu).alert_if(offer.scarce),
-                    Cell::right(37, 7, &price_text(offer.price)),
-                ]
+                let scu = Cell::right(31, 5, &offer.scu).alert_if(offer.scarce);
+                [vec![scu], price_cells(37, offer.price)].concat()
             });
         }
         let empty = list.is_empty().then(|| self.why_empty());
@@ -484,7 +485,7 @@ impl Trade {
                 Cell::right(30, 7, "PRICE"),
             ];
             rows = Self::list_rows(list, ORE_WIDTH, 13, header, |offer| {
-                vec![Cell::right(30, 7, &price_text(offer.price))]
+                price_cells(30, offer.price)
             });
         }
         // Too narrow for the alert to go beside the age.
@@ -530,12 +531,13 @@ impl Trade {
                 rows.push(Row::new(line + 1.0, vec![Cell::new(0, format!("{none}{limits}"))]));
             }
             rows.extend(offers.iter().take(OFFERS).enumerate().map(|(i, offer)| {
-                Row::new(line + 1.0 + i as f32, vec![
+                let mut cells = vec![
                     Cell::new(0, cut(&offer.terminal, 21)),
                     Cell::new(22, cut(&offer.system, 7)),
                     Cell::right(30, 6, &offer.scu).alert_if(offer.scarce),
-                    Cell::right(37, 7, &price_text(offer.price)),
-                ])
+                ];
+                cells.extend(price_cells(37, offer.price));
+                Row::new(line + 1.0 + i as f32, cells)
             }));
         }
         if let (Some(sell), Some(buy)) = (market.sell.first(), market.buy.first()) {
@@ -694,13 +696,25 @@ fn short_name(commodity: &str) -> String {
     commodity.replace("Ammunition - Size ", "Ammo S").to_uppercase()
 }
 
-/// At most 7 characters.
-fn price_text(price: i64) -> String {
+/// The number and its unit, if any. At most 7 characters together.
+fn price_text(price: i64) -> (String, &'static str) {
     match price {
-        ..1_000_000 => format_thousands(price),
-        ..100_000_000 => format!("{:.2}M", price as f64 / 1e6),
-        _ => format!("{}M", price / 1_000_000),
+        ..1_000_000 => (format_thousands(price), ""),
+        ..100_000_000 => (format!("{:.2}", price as f64 / 1e6), "M"),
+        _ => ((price / 1_000_000).to_string(), "M"),
     }
+}
+
+/// A price against the right edge of the 7 characters from `column`. Millions
+/// must not be mistaken for a small price, so their unit stands out.
+fn price_cells(column: usize, price: i64) -> Vec<Cell> {
+    let (number, unit) = price_text(price);
+    let width = 7 - unit.len();
+    let mut cells = vec![Cell::right(column, width, &number)];
+    if !unit.is_empty() {
+        cells.push(Cell::new(column + width, unit).unit());
+    }
+    cells
 }
 
 /// At most 5 characters. UEX doesn't always know the amount.
@@ -716,6 +730,7 @@ fn scu_text(scu: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::ColorClass;
     use crate::table::tests::offers;
     use crate::uex::{Commodity, Terminal};
 
@@ -850,8 +865,12 @@ mod tests {
 
     #[test]
     fn numbers_fit_their_columns() {
-        for (price, text) in [(999_999, "999,999"), (34_000_000, "34.00M"), (250_000_000, "250M")] {
-            assert_eq!(price_text(price), text);
+        for (price, text) in [(999_999, "999,999"), (34_000_000, "34.00|M"), (250_000_000, "250|M")] {
+            let cells = price_cells(37, price);
+            assert_eq!(cells.iter().map(|c| c.text.trim()).collect::<Vec<_>>().join("|"), text);
+            let end = |cell: &Cell| cell.column + cell.text.len();
+            assert_eq!(end(cells.last().unwrap()), 44);
+            assert!(cells.windows(2).all(|pair| end(&pair[0]) == pair[1].column));
         }
         for (scu, text) in [(0, "-"), (99_999, "99999"), (250_000, "250K"), (1_248_160_000, "1248M")] {
             assert_eq!(scu_text(scu), text);
@@ -1038,6 +1057,8 @@ mod tests {
                 let mut spans: Vec<_> = row
                     .cells
                     .iter()
+                    // A unit belongs right against its number.
+                    .filter(|cell| cell.color != ColorClass::Secondary)
                     .filter(|cell| !cell.text.trim().is_empty())
                     .map(|cell| {
                         let padding = cell.text.len() - cell.text.trim_start().len();

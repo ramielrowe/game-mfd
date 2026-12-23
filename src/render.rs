@@ -587,10 +587,16 @@ fn spawn_lines(
                     spawn_inline(r, text, *inverse, primary, font);
                 });
             }
-            Line::Pair { name, value, inverse_name } => {
+            Line::Pair { name, value, unit, inverse_name } => {
                 parent.spawn(row(JustifyContent::SpaceBetween)).with_children(|r| {
                     spawn_inline(r, name, *inverse_name, primary, font);
-                    spawn_inline(r, value, false, primary, font);
+                    r.spawn(Node::default()).with_children(|r| {
+                        spawn_inline(r, value, false, primary, font);
+                        if !unit.is_empty() {
+                            let color = settings.color(ColorClass::Secondary);
+                            spawn_inline(r, unit, false, color, font);
+                        }
+                    });
                 });
             }
             Line::Bar(percent) => spawn_bar(parent, f32::from(*percent), primary, ()),

@@ -30,6 +30,12 @@ impl Cell {
         Self::new(column, format!("{text:>width$}"))
     }
 
+    /// In the colour that sets a unit apart from its number.
+    pub fn unit(mut self) -> Self {
+        self.color = ColorClass::Secondary;
+        self
+    }
+
     /// In the colour for what needs attention, if `yes`.
     pub fn alert_if(mut self, yes: bool) -> Self {
         if yes {
