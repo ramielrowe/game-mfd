@@ -24,19 +24,18 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 
 ## The pages
 
-There are eight main pages.
+There are seven main pages.
 
 - **NAV** is the navigation page. Use it for flying, landing, and quantum travel. It also shows your fuel.
-- **WPN** is the weapons page. It shows your guns and how many decoys you have left.
-- **PWR** is the power page. You can turn systems on and off, and see if one has a problem.
-- **HULL** is the page for the ship itself. It shows the state of your shields and hull. It also covers the doors, docking, and ejecting.
+- **WPN** is the weapons page. Use it in a fight. It covers your targets, your aim, and your power. It also shows your shields, your guns, and how many decoys you have left.
+- **SHIP** is the page for the ship itself. It shows your shields and hull, and tells you if a system has a problem. You can turn systems on and off, and open the doors.
 - **UTIL** is the utility page. Use it for mining, salvage, and scanning. The buttons change to match what you are doing.
 - **PLYR** is the player page. It shows your health, oxygen, food, water, and current contract.
 - **TRDE** is the commodity page. The name is short for trade. Use it to find the best prices for cargo.
 - **BINDS** helps you set up the last few controls. You should only need it once.
 
 <p align="center">
-  <img src="docs/images/power.png" width="49%" alt="The power page, with a yellow warning for the coolers">
+  <img src="docs/images/ship.png" width="49%" alt="The ship page, with shield gauges around a hull gauge, and a yellow warning for the coolers">
   <img src="docs/images/mining.png" width="49%" alt="The utility page in mining mode, with a list of ore prices">
 </p>
 
@@ -112,7 +111,9 @@ Do this for each label on the page. Every label has a button number and a short 
 
 ## Finding your way around
 
-The bottom row holds three pages. At first, these are **NAV**, **WPN**, and **PWR**. Press one to open it.
+The bottom row holds three pages. Press one to open it.
+
+With one MFD, you start with **NAV**, **WPN**, and **SHIP**. With two MFDs, each one starts with its own three pages. The first has **NAV**, **SHIP**, and **PLYR**. The second has **WPN**, **UTIL**, and **TRDE**.
 
 You can change which pages are in the row. Press the highlighted page name to open the menu. Then pick the page you want in that spot.
 
@@ -134,15 +135,15 @@ A few buttons work the same way everywhere.
 These are the starting colors. Yellow and red change if you pick another set.
 
 <p align="center">
-  <img src="docs/images/menu.png" width="49%" alt="The menu, with all eight pages to choose from">
-  <img src="docs/images/weapons.png" width="49%" alt="The weapons page, with a red missile warning at the bottom">
+  <img src="docs/images/menu.png" width="49%" alt="The menu, with all seven pages to choose from">
+  <img src="docs/images/weapons.png" width="49%" alt="The weapons page, with gauges for shields and hull, three guns, and a red missile warning at the bottom">
 </p>
 
 ### Buttons you need to hold
 
 Some buttons are too risky for a quick press. They are self destruct, eject, leaving your seat, and dropping volatile cargo. Hold the button for a second and a half. A bar fills up while you hold it. If you let go early, nothing happens.
 
-The **ALL PWR** button is similar. Hold it for one second to turn everything off. Press it quickly to turn everything on.
+The power buttons on the **SHIP** page are similar. Press one quickly to turn a system on. Hold it for one second to turn the system off.
 
 <p align="center">
   <img src="docs/images/hold.png" width="49%" alt="A bar filling up while the self destruct button is held">

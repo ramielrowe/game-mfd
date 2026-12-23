@@ -19,8 +19,7 @@ Read the [main guide](main-guide.md) first if you are new. You can use this guid
 - [CNTL, the flight settings](#cntl-the-flight-settings)
 - [MODE, the seat modes](#mode-the-seat-modes)
 - [WPN, the weapons page](#wpn-the-weapons-page)
-- [PWR, the power page](#pwr-the-power-page)
-- [HULL, the ship page](#hull-the-ship-page)
+- [SHIP, the ship page](#ship-the-ship-page)
 - [UTIL, the utility page](#util-the-utility-page)
 - [PLYR, the player page](#plyr-the-player-page)
 - [TRDE, the commodity page](#trde-the-commodity-page)
@@ -74,7 +73,13 @@ A page can only be in the row once. If you pick a page that is already there, th
 
 Some pages have smaller pages below them. The flight settings are one example. To go back up, press the highlighted name in the bottom row.
 
-Each MFD has its own bottom row. All of them start with **NAV**, **WPN**, and **PWR**.
+Each MFD has its own bottom row. What it starts with depends on how many MFDs you have.
+
+- With one MFD, you start with **NAV**, **WPN**, and **SHIP**.
+- With two MFDs, the first starts with **NAV**, **SHIP**, and **PLYR**. The second starts with **WPN**, **UTIL**, and **TRDE**.
+- With three or more, each one starts with **NAV**, **WPN**, and **SHIP**.
+
+The numbers are the ones on the start screen. The first is **MFD1**, and the second is **MFD2**.
 
 ### SWAP
 
@@ -94,20 +99,28 @@ Buttons that control your ship act when you press them. Buttons that change the 
 
 On most buttons, a thin box shows around the label while you press.
 
-**ALL PWR** is a little different. A quick press acts when you let go, because a hold does something else.
+The four power buttons on the **SHIP** page are a little different. A quick press acts when you let go, because a hold does something else.
+
+### The same place on every page
+
+Some buttons are on more than one page. They keep their place, so your hand can learn it. **MODE** and **MSTR** are always at the top. **EJECT** is always at the bottom right.
+
+There is one exception. **LIGHTS** is at the bottom left on the **NAV** page. On the **UTIL** page, it is at the top.
 
 ### Long presses
 
 These buttons need a hold of a second and a half:
 
-- **SELF DEST** on the hull page
-- **EJECT** on the hull page
+- **SELF DEST** on the **SHIP** page
+- **EJECT** on the **SHIP** page and the **WPN** page
 - **SHIP SEAT** on the **NAV** page
-- **S-J** on the utility page
+- **S-J** on the **UTIL** page
 
 The hold is there for your safety. The game acts at once when it gets one of these commands. It does not ask you again.
 
-You can only do one long press at a time on each MFD. If you start a second one, the first one stops. If the MFD is unplugged during a hold, nothing is sent.
+The four power buttons on the **SHIP** page need a hold of one second to turn something off. Let go sooner, and they turn it on.
+
+You can only do one long press at a time on each MFD. If you start a second one, the first one ends, just as if you let go. If the MFD is unplugged during a hold, nothing is sent.
 
 When the hold is over, the screen shows what happened.
 
@@ -176,11 +189,11 @@ Here is how they work.
 - A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
 - On the price pages, they cover the line with the age and the page number.
 
-**SHLD** does not show here when it is a steady yellow. That means that one generator has stopped working, and you can see it on the [power page](#the-warning-lights).
+**SHLD** does not show here when it is a steady yellow. That means that one generator has stopped working, and you can see it on the [SHIP page](#the-warning-lights).
 
-Take flashing yellow seriously. The game shows it when a generator misfires, even if all your shields are down. Open the **HULL** page to see how strong your shields are.
+Take flashing yellow seriously. The game shows it when a generator misfires, even if all your shields are down. Open the **SHIP** page or the **WPN** page to see how strong your shields are.
 
-Low fuel, a damaged hull, and low health do not show here. You only see them on the gauges of the **NAV**, **HULL**, and **PLYR** pages.
+Low fuel, a damaged hull, and low health do not show here. You only see them on the gauges of the **NAV**, **WPN**, **SHIP**, and **PLYR** pages.
 
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
 
@@ -194,24 +207,24 @@ These lights depend on data from the game. If there is no data, there is no warn
 
 - **GEAR** raises or lowers the landing gear. It shows **UP**, **DN**, or **MOVE**.
 - **WING** moves the wings, on ships that can change shape. The game does not report where the wings are, so the label never changes.
+- **VTOL** turns vertical thrust on or off, on ships that have it.
 - **JUMP** asks to enter a jump point. It needs vJoy.
-- **HAIL** calls the ship you have targeted.
-- **ATC** calls air traffic control.
+- **LIGHTS** turns the ship lights on or off.
 
 ### Buttons along the top
 
-- **VTOL** turns vertical thrust on or off, on ships that have it.
-- **QD** starts or stops the quantum drive. See [quantum travel](#quantum-travel) below.
+- **MAP** opens the star map.
+- **QD** is your quantum drive. Each press takes the next step of a trip. See [quantum travel](#quantum-travel) below.
 - **MODE** opens the [seat modes](#mode-the-seat-modes). The second line shows your current mode.
-- **QT** turns quantum mode on. Press it again to go back to flight mode.
+- **MSTR** changes the master mode. **SCM** is for normal flight and fighting. **NAV** is for travel. You may also see **STLTH** for stealth, or **SMP**. From those two, a press takes you to **SCM**.
 - **CNTL** opens the [flight settings](#cntl-the-flight-settings).
 
 ### Buttons on the right
 
-- **LIGHTS** turns the ship lights on or off.
-- **MAP** opens the star map.
-- **MSTR** changes the master mode. **SCM** is for normal flight and fighting. **NAV** is for travel. You may also see **STLTH** for stealth, or **SMP**. From those two, a press takes you to **SCM**.
 - **RDY** gets the ship ready to fly.
+- **ATC** calls air traffic control.
+- **DOCK REQ** asks for permission to dock. Press it again to cancel.
+- **LOAD AREA** asks for a cargo loading area.
 - **SHIP SEAT** gets you out of the seat. It needs a [long press](#long-presses). It works in flight too, so take care.
 
 ### The middle of the page
@@ -254,17 +267,26 @@ This part changes as you go.
 
 ### Quantum travel
 
-The second line of **QD** tells you what the drive is doing.
+The second line of **QD** tells you what the drive is doing. It also decides what a press does.
 
-1. **OFF** means that the drive is off.
-2. **STBY** means that the drive is waiting. Change **MSTR** to **NAV** to use it.
-3. **SPOOL** means that the drive is warming up.
-4. **SPLD** means that the drive is warm. Pick a place to go, and point your ship at it.
-5. **CAL** means that the drive is getting a fix on your target.
+1. **OFF** means that the drive is off. A press sends the command to go, but we do not expect it to help.
+2. **STBY** means that the drive is waiting. A press puts your ship in **NAV** mode.
+3. **SPOOL** means that the drive is warming up. A press turns on quantum mode.
+4. **SPLD** means that the drive is warm. A press turns on quantum mode here too. Then pick a place to go, and point your ship at it.
+5. **CAL** means that the drive is getting a fix on your target. Wait for the next step.
 6. **RDY** means that you can go. Press **QD** once.
 7. **ALGN** means that your ship is lining up. A press now cancels the trip.
 8. **TRVL** means that you are traveling. A press now stops the trip.
-9. **COOL** means that the drive is cooling down. Wait a moment before the next trip.
+9. **COOL** means that the drive is cooling down. A press takes you back to flight mode.
+
+You can also take the steps by hand. **MSTR** changes the master mode, and **MODE** has a button for quantum mode.
+
+Here are a few more things to know.
+
+- One press takes one step. If the label does not change, the game did not do it. You can press again.
+- **COOL** does not last long. If you miss it, press **MODE**, and then press **FLT**.
+- In a turret, **QD** does not turn on quantum mode. It sends the command to go instead. It does the same when the game does not report your mode.
+- We have not tested in the live game if you need quantum mode for every trip. If the drive gets to **RDY** without it, you can just go.
 
 <p align="center">
   <img src="images/nav-aligning.png" width="49%" alt="The navigation page while the ship lines up, with TO HURSTON below the compass">
@@ -286,26 +308,32 @@ Highlighted means that you have turned the setting on. Your ship may still hold 
 
 ### Buttons on the left
 
-- **CRUIS** is cruise mode. It keeps your speed, so you do not have to hold the throttle.
-- **PROX** is proximity assist. It slows your ship down when you are about to hit something.
-- **WIND** uses your thrusters to push back against the wind.
+These change how your ship answers to you.
+
+- **CPLD** is coupled flight. Turn it off to drift.
+- **STAB** is stability assist. It keeps your speeds steady for safer flight. Your ship can do more with it off, but it is less safe.
 - **CMD** is what the game calls command behavior. In the air, it moves the control surfaces for you to keep the ship steady.
+- **ESP** makes it easier to aim at a target.
 - **LT AMP** is light amplification. It helps you see in the dark.
 
 ### Buttons along the top
 
+These are about the forces on your ship.
+
 - **G COMP** uses your thrusters to push back against gravity.
+- **WIND** uses your thrusters to push back against the wind.
 - **G SAFE** limits turns that could make you pass out.
-- **ESP** makes it easier to aim at a target.
 - **G RST** clears the highest G reading.
 
 ### Buttons on the right
 
+These are about your speed.
+
 - **SPD LIM** turns the speed limiter on or off.
 - The **up arrowhead** raises the speed limit while you hold it.
 - The **down arrowhead** lowers the speed limit while you hold it. The game does not tell us what the limit is, so the page cannot show it.
-- **CPLD** is coupled flight. Turn it off to drift.
-- **STAB** is stability assist. It keeps your speeds steady for safer flight. Your ship can do more with it off, but it is less safe.
+- **CRUIS** is cruise mode. It keeps your speed, so you do not have to hold the throttle.
+- **PROX** is proximity assist. It slows your ship down when you are about to hit something.
 
 ### The middle of the page
 
@@ -313,7 +341,7 @@ Highlighted means that you have turned the setting on. Your ship may still hold 
 
 ## MODE, the seat modes
 
-Press **MODE** on the **NAV** page or the **UTIL** page to get here. Press it again to go back.
+Press **MODE** on the **NAV**, **WPN**, or **UTIL** page to get here. Press it again to go back.
 
 <p align="center">
   <img src="images/modes.png" width="49%" alt="The mode page, with FLT highlighted on the left">
@@ -332,30 +360,72 @@ Your current mode is highlighted. When you pick a mode, the app sends it to the 
 
 Your ship only accepts the modes it can use.
 
-The **MODE** label on those two pages has a few more words. **TRRT** is a turret, and **MSL** is missiles. **NONE** means that no mode is on.
+The **MODE** label on those pages has a few more words. **TRRT** is a turret, and **MSL** is missiles. **NONE** means that no mode is on.
 
 There is no button for missile mode, because the game does not let apps turn it on.
 
 ## WPN, the weapons page
 
 <p align="center">
-  <img src="images/weapons.png" width="49%" alt="The weapons page, with two of three guns highlighted">
+  <img src="images/weapons.png" width="49%" alt="The weapons page, with two gauges, a radar light, and two of three guns highlighted">
 </p>
 
 ### Buttons on the left
 
 - The **up and down arrows** next to **TGT ALL** go through all targets, forward or back. They need vJoy.
 - **TGT RST** starts again from the first target. It needs vJoy.
-- **COMBO** sets how many aiming marks you see. **EACH** gives every gun its own mark. **GRP** gives one mark for the whole weapon group.
+- **PIP** changes the aiming marks. See [below](#the-aiming-marks).
 - **PREC** turns the precision lines on or off.
 
-### Buttons on the right
+### Buttons along the top
 
 - **GMBL** is for gimbals. **FREE** lets your guns turn. **FIX** locks them straight ahead.
 - **STGR** is staggered fire. When it is on, your guns take turns.
-- **PIP** changes the kind of aiming mark. **LEAD** shows where to aim. **LAG** shows where your shots will go.
+- **MODE** and **MSTR** work the same as on the [NAV page](#nav-the-navigation-page). Press **MODE**, and then **GUNS**, to get ready for a fight.
+- **HAIL** calls the ship you have targeted.
+
+### Buttons on the right
+
+- **WPN MAX**, **ENG MAX**, and **SHLD MAX** send more power to one system.
+- **PWR RST** goes back to an even split.
+
+All four need vJoy. The game does not tell the app how the power is split. That is why these labels never change.
+
+### The button at the bottom right
+
+**EJECT** throws you out of the ship. It needs a [long press](#long-presses).
+
+### The aiming marks
+
+**PIP** holds two settings at once, so it has four positions. Each press goes to the next one.
+
+1. **LEAD GRP**
+2. **LEAD EACH**
+3. **LAG EACH**
+4. **LAG GRP**
+
+Here is what the words mean.
+
+- **LEAD** shows where to aim. **LAG** shows where your shots will go.
+- **GRP** gives one mark for the whole weapon group. **EACH** gives every gun its own mark.
+
+The game's own notes do not agree about **GRP** and **EACH**. If they look swapped on your screen, please tell us.
 
 ### The middle of the page
+
+**The gauges at the top**
+
+- **SHLD** is the strength of all your shields together. The game works out this number. One weak side can hide behind a good total, so look at the [SHIP page](#ship-the-ship-page) to see each side. This gauge does not show if your ship has no shields.
+- **HULL** is the state of your hull.
+
+They change color in the same way as the gauges on the [SHIP page](#ship-the-ship-page).
+
+**The line below the gauges**
+
+- **DECOY** and **NOISE** are your countermeasures. The number is how many are left. If one is missing, your ship does not carry that kind.
+- **RADR** lights up when someone targets you. Yellow means that they are not hostile. Red means that they are.
+
+**The guns**
 
 The first line is the name of your weapon group. Below it is a list of your guns.
 
@@ -364,33 +434,66 @@ The first line is the name of your weapon group. Below it is a list of your guns
 - **OFF** means that the gun has no power.
 - **No word** means that the gun has power but cannot fire yet.
 
-The list has room for ten guns. If your ship has more, a line tells you how many are left out.
+The list has room for ten guns. If your ship has more, you see nine. The last line then tells you how many are left out.
 
-**DECOY** and **NOISE** are your countermeasures. The number is how many are left. If a line is missing, your ship does not carry that kind.
-
-## PWR, the power page
+## SHIP, the ship page
 
 <p align="center">
-  <img src="images/power.png" width="49%" alt="The power page, with ten warning lights in the middle">
+  <img src="images/ship.png" width="49%" alt="The ship page, with four shield gauges around a hull gauge, and six warning lights below">
 </p>
 
-### Buttons
+### Buttons on the left
 
-- **ENG** on the left turns the engines on or off.
-- **SHLD** on the right turns the shields on or off.
-- **WPN** at the top turns the weapons on or off. The **WPN** in the bottom row opens the weapons page.
-- **ENG MAX**, **SHLD MAX**, and **WPN MAX** send more power to one system. They need vJoy.
-- **RST** goes back to an even split. It needs vJoy.
-- **ALL PWR** turns everything on with a quick press. A hold of one second turns everything off.
-- **RDY** gets the ship ready to fly.
+- **DOOR** opens or closes all the doors. It says **OPEN** if any door is open.
+- **LOCKS** locks or unlocks all the doors. It shows **LKD** or **UNLK**.
+- **SELF DEST** starts the self destruct. It needs a [long press](#long-presses). A second long press may stop the countdown. We have not tested this, so do not count on it.
 
-The game does not tell the app how the power is split. That is why the **MAX** labels never change.
+Some players say that locking does not always work in the game. The label shows what the game reports. If it still says **UNLK**, your doors are not locked.
 
-**ALL PWR** is only highlighted when every power group is on. Some ships do not have all the groups, so it may never light up on them. The button still works.
+### Buttons on the right
+
+- **WPN PWR** is the power for your weapons.
+- **ENG PWR** is the power for your engines.
+- **SHLD PWR** is the power for your shields.
+- **ALL PWR** is the power for the whole ship.
+
+A quick press turns the power on. A hold of one second turns it off.
+
+<p align="center">
+  <img src="images/power-off.png" width="49%" alt="A bar filling up while the shield power button is held, with the words shield power off">
+</p>
+
+There is a reason for the hold. On the **WPN** page, these places have the **MAX** buttons. If you press the wrong page in a fight, you do not turn anything off. But a hold of a full second does turn it off here, so watch for the bar.
+
+A label is highlighted while that system has power. **ALL PWR** is only highlighted when every power group is on. Some ships do not have all the groups, so it may never light up on them. The button still works.
+
+### The button at the bottom right
+
+**EJECT** throws you out of the ship. It needs a [long press](#long-presses).
+
+### The gauges
+
+You see a round gauge for your hull and one for each shield side. They read the same way as the [gauges on the NAV page](#nav-the-navigation-page).
+
+The layout depends on your ship.
+
+- With four shield sides, **FRONT**, **BACK**, **LEFT**, and **RIGHT** sit around the hull.
+- With two sides, **FRONT** is above the hull and **BACK** is below it.
+- With one shield, **SHIELD** is next to the hull.
+- With no shields, you only see the hull.
+
+The colored marks show where a gauge changes color.
+
+- The hull turns yellow at 50 and says **LOW**. At 25 it turns red, and its name has a filled box.
+- A shield turns yellow at 25. At zero it turns red, and its name has a filled box.
+
+The game does not tell us how much is low. We picked these numbers ourselves. The hull warns you early because it stays damaged until you repair it. Shields drop and recharge all through a fight, so they warn you later.
+
+A shield only shows 100 percent when it is really full. It only shows 0 percent when it is really gone.
 
 ### The warning lights
 
-There are up to ten lights. A light is left out if the game does not report it.
+The ship reports up to ten lights. Six of them are on the **SHIP** page, because they are about the ship's own systems. A light is left out if the game does not report it.
 
 - **PWR** is power.
 - **THR** is the thrusters.
@@ -398,10 +501,15 @@ There are up to ten lights. A light is left out if the game does not report it.
 - **SHLD** is the shields.
 - **COOL** is the cooling.
 - **QDRV** is the quantum drive.
-- **RADR** tells you that someone is targeting you.
+
+The other four are about what is around you.
+
+- **RADR** tells you that someone is targeting you. It is on the [WPN page](#wpn-the-weapons-page).
 - **PROX** tells you that you are about to crash into something.
 - **HIT** tells you that a ship is firing at you.
 - **MISL** tells you about missiles.
+
+You only see the last three when they light up. They then show on every page. See [warnings](#warnings).
 
 Each light has four states.
 
@@ -459,55 +567,6 @@ Here are a few more things to know.
 
 These meanings come from the game's own files. We have not tested each one in the live game.
 
-## HULL, the ship page
-
-<p align="center">
-  <img src="images/hull.png" width="49%" alt="The hull page, with a round gauge for the hull and four more around it for the shields">
-</p>
-
-### Buttons on the left
-
-- **GEAR** and **WING** work the same as on the **NAV** page.
-- **DOOR** opens or closes all the doors. It says **OPEN** if any door is open.
-- **LOCKS** locks or unlocks all the doors. It shows **LKD** or **UNLK**.
-
-Some players say that locking does not always work in the game. The label shows what the game reports. If it still says **UNLK**, your doors are not locked.
-
-### Buttons along the top
-
-- **VTOL** works the same as on the **NAV** page.
-- **LOAD AREA** asks for a cargo loading area.
-- **DOCK REQ** asks for permission to dock. Press it again to cancel.
-- **MAP** opens the star map.
-
-### Buttons on the right
-
-- **LIGHTS** turns the ship lights on or off.
-- **EJECT** throws you out of the ship.
-- **SELF DEST** starts the self destruct.
-
-The last two need a [long press](#long-presses). A second long press on **SELF DEST** may stop the countdown. We have not tested this, so do not count on it.
-
-### The middle of the page
-
-You see a round gauge for your hull and one for each shield side. They read the same way as the [gauges on the NAV page](#nav-the-navigation-page).
-
-The layout depends on your ship.
-
-- With four shield sides, **FRONT**, **BACK**, **LEFT**, and **RIGHT** sit around the hull.
-- With two sides, **FRONT** is above the hull and **BACK** is below it.
-- With one shield, **SHIELD** is next to the hull.
-- With no shields, you only see the hull.
-
-The colored marks show where a gauge changes color.
-
-- The hull turns yellow at 50 and says **LOW**. At 25 it turns red, and its name has a filled box.
-- A shield turns yellow at 25. At zero it turns red, and its name has a filled box.
-
-The game does not tell us how much is low. We picked these numbers ourselves. The hull warns you early because it stays damaged until you repair it. Shields drop and recharge all through a fight, so they warn you later.
-
-A shield only shows 100 percent when it is really full. It only shows 0 percent when it is really gone.
-
 ## UTIL, the utility page
 
 This page changes with your [seat mode](#mode-the-seat-modes).
@@ -524,7 +583,7 @@ In a turret, the page keeps the last tools you used. It does the same when it do
 These buttons are almost always there.
 
 - **MODE** opens the [seat modes](#mode-the-seat-modes). The second line shows your current mode.
-- **LIGHTS** turns the ship lights on or off.
+- **LIGHTS** turns the ship lights on or off. It is at the top on this page, next to **PING**.
 - **PING** sends out a radar ping.
 - **S-J** drops your volatile cargo. The name comes from the F-16, where it is short for selective jettison. It needs a [long press](#long-presses). In salvage mode, another button takes its place. The game may only accept it while you are mining.
 
@@ -555,16 +614,31 @@ A scan cannot be stopped early. If you press **SCAN** again before it ends, noth
   <img src="images/salvage.png" width="49%" alt="The utility page in salvage mode, with tools on every side">
 </p>
 
-- **LEFT** and **RIGHT** pick one salvage head.
-- **ALL HEADS** uses all the heads together.
+What belongs to the left head is on the left. What belongs to the right head is on the right.
+
+**Buttons on the left**
+
+- **LEFT** picks the left salvage head.
+- **L MOD** changes the module on the left head.
 - The **arrows** next to **SPACE** change the space between the beams.
-- **AXIS** changes the direction of that space.
 - **AIM** changes how the heads aim.
-- **FOCUS** changes the module on the head you are using.
-- **L MOD** and **R MOD** change the module on the left or right head.
-- **STRUC** changes the module for structural salvage.
+
+**Buttons along the top**
+
+- **AXIS** changes the direction of the space between the beams.
+- **HEAD MOD** changes the module on the head you are using.
+
+**Buttons on the right**
+
+- **RIGHT** picks the right salvage head.
+- **R MOD** changes the module on the right head.
 - **FRACT** picks the tool that breaks up the hull.
 - **DSNTG** picks the tool that takes in the pieces.
+- **STRUC MOD** changes the module for structural salvage.
+
+**The button at the bottom right**
+
+- **ALL HEADS** uses all the heads together.
 
 ### Ore prices
 
@@ -585,11 +659,10 @@ The choices you make on the **TRDE** page do not change this list. It always cov
 
 ### Buttons on the left
 
-- **HEAD TRACK** turns head tracking on or off.
-- **HEAD RST** centers your head tracker.
 - **HELMET** puts your helmet on or takes it off.
-- **LIGHT** turns your flashlight on or off.
+- **VISOR WIPE** wipes your visor clean.
 - **GUN MODE** changes how your gun fires, such as single shots or full auto. It needs vJoy.
+- **LIGHT** turns your flashlight on or off.
 
 ### Buttons along the top
 
@@ -600,7 +673,8 @@ The choices you make on the **TRDE** page do not change this list. It always cov
 
 ### Buttons on the right
 
-- **VISOR WIPE** wipes your visor clean.
+- **HEAD TRACK** turns head tracking on or off.
+- **HEAD RST** centers your head tracker.
 - **PIT** opens the personal inner thought wheel. It needs vJoy.
 - **PLAY SEAT** gets you up from a seat. It needs vJoy.
 
@@ -843,6 +917,7 @@ Some things have not been tested in the live game yet.
 
 - We do not know if five seconds is the right time for **SCAN**.
 - We do not know if a quick press is enough for **PING**.
+- We do not know if you need quantum mode for every quantum trip.
 - We do not know if the speed limiter arrowheads work on every ship.
 
 The app does not save your settings. Your pages, colors, and price choices start fresh each time.

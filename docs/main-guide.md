@@ -10,7 +10,6 @@ You do not have to read it in one go. Set up your screens first. Then keep the g
 - [How the screen works](#how-the-screen-works)
 - [Your first flight](#your-first-flight)
 - [Fighting](#fighting)
-- [Managing power](#managing-power)
 - [Looking after your ship](#looking-after-your-ship)
 - [Mining](#mining)
 - [On foot](#on-foot)
@@ -56,17 +55,22 @@ Labels often tell you about your ship.
 
 ### The bottom row
 
-The bottom row holds three pages. You start with these.
+The bottom row holds three pages. Press one to open it. The page you are on is highlighted.
+
+With one MFD, you start with these.
 
 - **NAV** is the navigation page.
 - **WPN** is the weapons page.
-- **PWR** is the power page.
+- **SHIP** is the page for the ship itself.
 
-Press one to open it. The page you are on is highlighted.
+With two MFDs, each one starts with its own three pages. This way, you can see two of them at the same time.
+
+- The first MFD has **NAV**, **SHIP**, and **PLYR**. **PLYR** is the player page.
+- The second MFD has **WPN**, **UTIL**, and **TRDE**. **UTIL** is for mining and salvage. **TRDE** is for prices.
 
 ### Opening other pages
 
-There are eight pages, but only three fit in the bottom row. Here is how to change one.
+There are seven pages, but only three fit in the bottom row. Here is how to change one.
 
 1. Look at the bottom row. Find the page you want to replace.
 2. If it is not highlighted, press it once. Now it is highlighted.
@@ -98,6 +102,8 @@ Press **DAY** or **NIGHT** on the MFD to change the colors. There are six sets. 
 A few buttons do things you cannot undo. You need to hold these for a second and a half. A bar fills up while you hold.
 
 Let go before the bar is full, and nothing happens.
+
+The power buttons on the **SHIP** page are a little different. You can read about them in [turning systems on and off](#turning-systems-on-and-off).
 
 <p align="center">
   <img src="images/hold.png" width="49%" alt="A bar filling up in the middle of the screen while a button is held">
@@ -142,40 +148,69 @@ Near a planet, you will also see your height.
 
 Quantum travel takes you across long distances.
 
+One button takes you through the whole trip. It is **QD**, which is short for quantum drive. Each press takes the next step.
+
 1. Press **MAP** to open the star map. Pick a place to go, and set a route.
-2. Press **MSTR**, the master mode button, until it says **NAV**. This puts your ship in navigation mode.
-3. Press **QT**. The label is highlighted when quantum mode is on.
+2. Press **QD**. This puts your ship in navigation mode. The **MSTR** label now says **NAV**, and your drive starts to warm up.
+3. Press **QD** again. This turns on quantum mode. The **MODE** label now says **QT**.
 4. Point your ship at the place you picked.
-5. Watch the **QD** label. QD is your quantum drive. Wait until it says **RDY**. Two more gauges, **SPOOL** and **CAL**, fill up while you wait. Each one is yellow until it is full.
+5. Watch the **QD** label. Wait until it says **RDY**. Two more gauges, **SPOOL** and **CAL**, fill up while you wait. Each one is yellow until it is full.
 6. Press **QD** once.
 
 Your ship lines up, and then it goes. The page shows where you are going. Once you are on your way, it also shows how much time is left.
 
-Only press **QD** once. A second press can cancel the trip.
+Take care with that last press. A second press can cancel the trip.
+
+When you arrive, the label says **COOL**. Press **QD** once more to go back to flight mode.
 
 ### Landing
 
 1. Press **ATC** to ask for a place to land.
-2. Press **MSTR** until it says **SCM**. This is the mode for normal flight.
+2. Press **MSTR**, the master mode button, until it says **SCM**. This is the mode for normal flight.
 3. Press **GEAR** to lower the landing gear. Wait until it says **DN**.
 4. Land with your normal flight controls.
 
+Two more buttons on this page help you at a station.
+
+- **DOCK REQ** asks for permission to dock.
+- **LOAD AREA** asks for a place to load cargo.
+
 ## Fighting
 
-Open the **WPN** page.
+Open the **WPN** page. It has everything you need in a fight.
 
 <p align="center">
-  <img src="images/weapons.png" width="49%" alt="The weapons page, listing three guns, with a red missile warning at the bottom">
+  <img src="images/weapons.png" width="49%" alt="The weapons page, with gauges for shields and hull, three guns, and a red missile warning at the bottom">
 </p>
 
-The middle of the page lists your guns. The guns you are using now are highlighted. **RDY** means that a gun is ready to fire. **OFF** means that it has no power.
+### Reading the weapons page
 
-Below the guns, you can see how many decoys and noise charges you have left. These help you escape from missiles.
+Two round gauges are at the top. **SHLD** is how strong your shields are in total. **HULL** is the state of your hull. They read the same way as the ones on the **NAV** page.
 
-You may want these buttons first.
+Below them, you can see how many decoys and noise charges you have left. These help you escape from missiles.
 
-- The **arrows** next to **TGT ALL** move through all your targets. They need [vJoy](../README.md#5-set-up-the-vjoy-buttons).
-- **GMBL** changes how your guns aim. **FREE** lets them turn to follow a target. **FIX** locks them straight ahead.
+**RADR** sits between the two. It lights up when someone targets you. Yellow means that they are not hostile. Red means that they are.
+
+Then comes a list of your guns. The guns you are using now are highlighted. **RDY** means that a gun is ready to fire. **OFF** means that it has no power.
+
+### Choosing a target
+
+The **arrows** next to **TGT ALL** move through all your targets. **TGT RST** goes back to the first one. These three buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons).
+
+**GMBL** changes how your guns aim. **FREE** lets them turn to follow a target. **FIX** locks them straight ahead.
+
+### Sending more power to one system
+
+- **WPN MAX** gives more power to your weapons.
+- **ENG MAX** gives more power to your engines.
+- **SHLD MAX** gives more power to your shields.
+- **PWR RST** goes back to an even split.
+
+These four buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons) too.
+
+### Getting out
+
+**EJECT** throws you out of the ship. It needs a long press.
 
 ### Warnings
 
@@ -186,43 +221,45 @@ Four warnings can light up on any of the Star Citizen pages. They show just abov
 - **HIT** means that a ship is firing at you. It always flashes red. It can light up even if the shots miss.
 - **SHLD** is about your shields. Red means that they are all down. Flashing red means that a shield generator is too hot. Flashing yellow means that one is misfiring.
 
-## Managing power
+## Looking after your ship
 
-Open the **PWR** page.
+Open the **SHIP** page.
 
 <p align="center">
-  <img src="images/power.png" width="49%" alt="The power page, with most systems normal and a yellow warning for the coolers">
+  <img src="images/ship.png" width="49%" alt="The ship page, with four shield gauges around a hull gauge, and six warning lights below">
 </p>
+
+### Shields and hull
+
+The middle of the page has round gauges for your shields and your hull. The **HULL** gauge is in the center. Each shield gauge sits on the side of the ship that it protects.
+
+Some ships have fewer shield sides, so you may see fewer gauges.
+
+The **HULL** gauge turns yellow at 50 and red at 25. The word **LOW** shows next to the name. A shield gauge turns yellow at 25. It turns red when that shield is gone. The gauges on the **WPN** page do the same.
 
 ### Turning systems on and off
 
-You can turn these systems on and off.
+The buttons on the right turn systems on and off. A highlighted label means that the system is on.
 
-- **ENG** is your engines. The button is on the left.
-- **SHLD** is your shields. The button is on the right.
-- **WPN** is your weapons. The button is at the top.
+- **WPN PWR** is for your weapons.
+- **ENG PWR** is for your engines.
+- **SHLD PWR** is for your shields.
+- **ALL PWR** is for the whole ship.
 
-A highlighted label means that the system is on.
+They all work the same way.
 
-The bottom row has a **WPN** button too. That one opens the weapons page.
+- Press one quickly to turn it on.
+- Hold it for one second to turn it off.
 
-**ALL PWR** works for the whole ship.
+A bar fills up while you hold. A quick press never turns anything off.
 
-- Press it quickly to turn everything on.
-- Hold it for one second to turn everything off.
-
-### Sending more power to one system
-
-- **ENG MAX** gives more power to your engines.
-- **SHLD MAX** gives more power to your shields.
-- **WPN MAX** gives more power to your weapons.
-- **RST** goes back to an even split.
-
-These four buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons).
+<p align="center">
+  <img src="images/power-off.png" width="49%" alt="A bar filling up while the shield power button is held, with the words shield power off">
+</p>
 
 ### Checking for problems
 
-The boxes in the middle of the page are warning lights. A thin white box means that all is well. Yellow means a small problem. A filled red box means a serious problem.
+The six boxes below the gauges are warning lights. A thin white box means that all is well. Yellow means a small problem. A filled red box means a serious problem.
 
 Here are some examples.
 
@@ -232,37 +269,20 @@ Here are some examples.
 
 Some lights can flash. Flashing yellow often means that a part is misfiring. Flashing red often means that a part is too hot.
 
-Four of the lights are not about broken parts.
+The [advanced guide](advanced-guide.md#the-warning-lights) explains all the lights.
 
-- **RADR** lights up when someone targets you. Yellow means that they are not hostile. Red means that they are.
-- **PROX**, **MISL**, and **HIT** are the same warnings that you see on the other pages.
-
-The [advanced guide](advanced-guide.md#the-warning-lights) explains all ten lights.
-
-## Looking after your ship
-
-Open the **HULL** page. You need to add it from the menu first.
-
-<p align="center">
-  <img src="images/hull.png" width="49%" alt="The hull page, with a round gauge for the hull and four more around it for the shields">
-</p>
-
-The middle of the page has round gauges for your shields and your hull. They read the same way as the ones on the **NAV** page. The **HULL** gauge is in the center. Each shield gauge sits on the side of the ship that it protects.
-
-Some ships have fewer shield sides, so you may see fewer gauges.
-
-The **HULL** gauge turns yellow at 50 and red at 25. The word **LOW** shows next to the name. A shield gauge turns yellow at 25. It turns red when that shield is gone. You only see these colors on the **HULL** page.
+### Doors and emergencies
 
 - **DOOR** opens or closes all the doors.
 - **LOCKS** locks or unlocks all the doors.
-- **DOCK REQ** asks for permission to dock.
-- **LOAD AREA** asks for a place to load cargo.
+- **EJECT** throws you out of the ship.
+- **SELF DEST** starts the self destruct.
 
-Two buttons on the right are for emergencies. They are **EJECT** and **SELF DEST**. Both need a long press.
+The last two need a long press.
 
 ## Mining
 
-Open the **UTIL** page. You need to add it from the menu first.
+Open the **UTIL** page. With one MFD, you need to add it from the menu first.
 
 <p align="center">
   <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left and ore prices in the middle">
@@ -279,7 +299,7 @@ This page has tools for salvage and scanning too. Pick **SALV** or **SCAN** inst
 
 ## On foot
 
-Open the **PLYR** page. You need to add it from the menu first.
+Open the **PLYR** page. With one MFD, you need to add it from the menu first.
 
 <p align="center">
   <img src="images/player.png" width="49%" alt="The player page, with round gauges for health, oxygen, food, and water, and the current contract below them">
@@ -300,7 +320,7 @@ If you are tracking a contract, its name shows here too. If it has a time limit,
 
 ## Finding prices
 
-Open the **TRDE** page. You need to add it from the menu first. You also need a UEX key.
+Open the **TRDE** page. With one MFD, you need to add it from the menu first. You also need a UEX key.
 
 <p align="center">
   <img src="images/prices.png" width="49%" alt="The commodity page, listing goods with the best place to sell each one">
