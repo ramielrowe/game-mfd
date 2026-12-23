@@ -23,7 +23,8 @@
 //! offline and every endpoint returns an empty list — the Rust equivalent of
 //! the Python `NoOpUEXClient`, which is what `main.py` runs by default.
 
-use std::collections::HashMap;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
@@ -78,8 +79,10 @@ pub struct Terminal {
     pub nickname: String,
     pub code: String,
     pub r#type: String,
-    /// Max container size the terminal accepts, in SCU — the `size` filter.
+    /// Largest container the terminal handles, in SCU. 0 when not known.
     pub max_container_size: i64,
+    /// 0 for a terminal that has closed.
+    #[serde(default = "yes")]
     pub is_available: i64,
     pub is_visible: i64,
     pub star_system_name: String,
@@ -115,8 +118,15 @@ pub struct CommodityPricesAll {
     /// API lists the levels under `commodities_status`.
     pub status_buy: i64,
     pub status_sell: i64,
+    /// The box sizes this commodity is traded in here, in SCU: `1,2,4,8`.
+    pub container_sizes: String,
     pub commodity_name: String,
     pub terminal_name: String,
+}
+
+/// For flags that a missing field must not turn off.
+fn yes() -> i64 {
+    1
 }
 
 /// A tradeable commodity (ore, gas, manufactured good, …).
@@ -133,12 +143,17 @@ pub struct Commodity {
     pub is_visible: i64,
     pub is_raw: i64,
     pub is_refined: i64,
+    pub is_refinable: i64,
     pub is_mineral: i64,
     pub is_harvestable: i64,
     pub is_buyable: i64,
     pub is_sellable: i64,
     pub is_illegal: i64,
     pub is_fuel: i64,
+    /// What an ore is refined into. Worked out from the links between
+    /// commodities, see [`mark_ores`].
+    #[serde(skip)]
+    pub is_refined_ore: bool,
 }
 
 /// A planet — used only to attribute a terminal to a place for the planet
@@ -176,6 +191,15 @@ impl TerminalCommodity {
     /// terminal reports no price. See [`parse_price`].
     pub fn buy_price(&self) -> i64 {
         parse_price(&self.prices.price_buy)
+    }
+
+    /// Whether this is traded here in boxes of `scu`.
+    fn trades_boxes_of(&self, scu: i64) -> bool {
+        let sizes = self.prices.container_sizes.trim();
+        if sizes.is_empty() {
+            return self.terminal.as_ref().is_some_and(|t| t.max_container_size >= scu);
+        }
+        sizes.split(',').any(|size| size.trim().parse() == Ok(scu))
     }
 
     /// Whether a player can buy this here now: priced, and not out of stock (1).
@@ -326,12 +350,48 @@ struct UexSnapshot {
     best_prices: HashMap<String, i64>,
 }
 
+/// Corrects the flags that say what is mined.
+///
+/// UEX sets `is_mineral` on only some of the ores, and `is_refined` not on all
+/// that are refined: Stileron and Riccite are missing from the first, Ouratite
+/// from both. What does hold is that an ore is raw, can be refined and is linked
+/// to what it is refined into, though either of the two can carry the link.
+fn mark_ores(commodities: &mut [Commodity]) {
+    let scrap = |c: &Commodity| c.kind.eq_ignore_ascii_case("scrap");
+    let ores: HashMap<i64, i64> = commodities
+        .iter()
+        .filter(|c| c.is_raw != 0 && c.is_refinable != 0 && !scrap(c))
+        .map(|c| (c.id, c.id_parent))
+        .collect();
+    let refined: HashSet<i64> = commodities
+        .iter()
+        .filter(|c| c.is_raw == 0 && !scrap(c))
+        .filter(|c| ores.contains_key(&c.id_parent) || ores.values().any(|p| *p == c.id))
+        .map(|c| c.id)
+        .collect();
+    let mined: HashSet<i64> = commodities
+        .iter()
+        .filter(|c| refined.contains(&c.id))
+        .map(|c| c.id_parent)
+        .chain(ores.iter().filter(|(_, parent)| refined.contains(parent)).map(|(id, _)| *id))
+        .chain(refined.iter().copied())
+        .filter(|id| ores.contains_key(id) || refined.contains(id))
+        .collect();
+    for c in commodities {
+        c.is_refined_ore = refined.contains(&c.id);
+        if mined.contains(&c.id) {
+            c.is_mineral = 1;
+        }
+    }
+}
+
 /// Pulls all four endpoints and performs the join — the Rust equivalent of
 /// `PriceMonitor.update`. Runs on a background thread; never touches Bevy.
 fn refresh(client: &UexClient) -> Result<UexSnapshot, String> {
     let prices = client.commodities_prices_all()?;
     let terminals = client.terminals()?;
-    let commodities = client.commodities()?;
+    let mut commodities = client.commodities()?;
+    mark_ores(&mut commodities);
     let planets = client.planets()?;
 
     // Index for the join: terminals/planets by id, commodities by name (the
@@ -352,6 +412,9 @@ fn refresh(client: &UexClient) -> Result<UexSnapshot, String> {
             continue;
         };
         let terminal = terminals_by_id.get(&price.id_terminal).map(|t| (*t).clone());
+        if terminal.as_ref().is_some_and(|t| t.is_available == 0) {
+            continue;
+        }
         let planet = terminal
             .as_ref()
             .and_then(|t| planets_by_id.get(&t.id_planet))
@@ -409,7 +472,10 @@ pub struct CommodityFilter {
     /// include mode (only listed-true planets pass); otherwise it is exclude
     /// mode (listed-false planets are dropped, everything else passes).
     pub planet_names: Option<HashMap<String, bool>>,
-    pub min_container_size: Option<i64>,
+    /// Only what is traded in boxes of this many SCU.
+    pub container_size: Option<i64>,
+    /// Only what ores are refined into.
+    pub refined_ore: bool,
     /// Optional post-filter aggregation; `None` returns every matching row.
     pub agg: Option<AggMode>,
 }
@@ -440,12 +506,21 @@ impl AggMode {
             AggMode::BestSellPrice => group
                 .iter()
                 .filter(|tc| tc.can_sell())
-                .max_by_key(|tc| tc.sell_price())
+                // Of equal prices, where stock is lowest and so demand highest.
+                .min_by_key(|tc| {
+                    let p = &tc.prices;
+                    (Reverse(tc.sell_price()), p.status_sell, Reverse(parse_price(&p.scu_sell)), &p.terminal_name)
+                })
                 .copied(),
             AggMode::BestBuyPrice => group
                 .iter()
                 .filter(|tc| tc.can_buy())
-                .min_by_key(|tc| tc.buy_price())
+                // Of equal prices, where most is in stock.
+                .min_by_key(|tc| {
+                    let p = &tc.prices;
+                    let stock = (p.status_buy, parse_price(&p.scu_buy));
+                    (tc.buy_price(), Reverse(stock), &p.terminal_name)
+                })
                 .copied(),
         }
     }
@@ -487,7 +562,8 @@ impl UexData {
                     tc.terminal.as_ref().map(|t| t.star_system_name.as_str()),
                     filter.star_system_name.as_deref(),
                 )
-                && self.min_container_matches(tc, filter.min_container_size)
+                && filter.container_size.is_none_or(|scu| tc.trades_boxes_of(scu))
+                && (!filter.refined_ore || tc.commodity.is_refined_ore)
                 && self.planet_matches(tc, filter.planet_names.as_ref())
         };
 
@@ -508,16 +584,6 @@ impl UexData {
                     .filter_map(|group| agg.reduce(group))
                     .collect()
             }
-        }
-    }
-
-    /// `terminal.max_container_size >= min` — passes when unfiltered or when
-    /// the row has no terminal, matching the Python `terminal_min_container`.
-    fn min_container_matches(&self, tc: &TerminalCommodity, min: Option<i64>) -> bool {
-        let Some(min) = min else { return true };
-        match &tc.terminal {
-            None => true,
-            Some(terminal) => terminal.max_container_size >= min,
         }
     }
 
@@ -686,5 +752,60 @@ mod tests {
         ];
         assert_eq!(best(rows, AggMode::BestSellPrice).as_deref(), Some("nearly full"));
         assert_eq!(best(vec![row("no demand", none, (40, 7))], AggMode::BestSellPrice), None);
+    }
+
+    /// Otherwise the table changes with every refresh for no reason.
+    #[test]
+    fn of_equal_prices_the_better_stocked_or_emptier_terminal_wins_in_any_order() {
+        let none = (0, 0);
+        let mut buy = vec![row("a", (9, 3), none), row("b", (9, 6), none), row("c", (9, 6), none)];
+        let mut sell = vec![row("a", none, (9, 4)), row("c", none, (9, 1)), row("b", none, (9, 1))];
+        for _ in 0..3 {
+            assert_eq!(best(buy.clone(), AggMode::BestBuyPrice).as_deref(), Some("b"));
+            assert_eq!(best(sell.clone(), AggMode::BestSellPrice).as_deref(), Some("b"));
+            buy.rotate_left(1);
+            sell.rotate_left(1);
+        }
+    }
+
+    #[test]
+    fn a_box_size_is_checked_for_the_commodity_not_the_terminal() {
+        let terminal = Terminal { max_container_size: 32, ..Default::default() };
+        let with = |sizes: &str| {
+            let mut tc = row("x", (1, 7), (0, 0));
+            tc.prices.container_sizes = sizes.into();
+            TerminalCommodity { terminal: Some(terminal.clone()), ..tc }
+        };
+        assert!(with("1,2,4,8,16").trades_boxes_of(16));
+        assert!(!with("1,2,4,8,16").trades_boxes_of(32));
+        assert!(!with("8,16").trades_boxes_of(1), "1 isn't part of 16");
+        assert!(with("").trades_boxes_of(32), "not listed: go by the terminal");
+    }
+
+    #[test]
+    fn ores_are_known_by_their_links_whichever_end_has_them() {
+        let commodity = |id, id_parent, raw: bool, kind: &str| Commodity {
+            id,
+            id_parent,
+            is_raw: raw.into(),
+            is_refinable: raw.into(),
+            kind: kind.into(),
+            ..Default::default()
+        };
+        let mut all = [
+            commodity(1, 0, false, "Mineral"),
+            commodity(2, 1, true, "Man-made"),
+            commodity(3, 4, false, "Metal"),
+            commodity(4, 0, true, "Metal"),
+            commodity(5, 0, false, "Scrap"),
+            commodity(6, 5, true, "Scrap"),
+            commodity(7, 0, false, "Food"),
+        ];
+        mark_ores(&mut all);
+        let ids = |test: fn(&Commodity) -> bool| -> Vec<i64> {
+            all.iter().filter(|c| test(c)).map(|c| c.id).collect()
+        };
+        assert_eq!(ids(|c| c.is_refined_ore), [1, 3]);
+        assert_eq!(ids(|c| c.is_mineral == 1), [1, 2, 3, 4]);
     }
 }

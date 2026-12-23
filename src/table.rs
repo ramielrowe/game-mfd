@@ -100,6 +100,11 @@ impl Table {
         self.current_page = self.current_page.min(self.page_count() - 1);
     }
 
+    /// Goes back to the first page.
+    pub fn rewind(&mut self) {
+        self.current_page = 0;
+    }
+
     /// Scrolls by `delta` pages (negative scrolls back), clamped to the valid
     /// range — the combined Python `next_page` / `previous_page`.
     pub fn scroll(&mut self, delta: i32) {

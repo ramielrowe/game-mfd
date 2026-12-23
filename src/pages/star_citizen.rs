@@ -128,14 +128,11 @@ fn format_thousands(n: i64) -> String {
     if n < 0 { format!("-{out}") } else { out }
 }
 
-/// Builds the UTIL page's ore-price rows from the latest UEX data — the port
-/// of `UtilOpsPage.get_ore_rows`. Filters to raw minerals, keeps each ore's
-/// best sell price, and sorts the rows by price, descending.
+/// Builds the UTIL page's ore-price rows from the latest UEX data: what each ore
+/// sells for once refined, at its best, dearest first.
 fn ore_rows(uex: &UexData) -> Vec<Vec<Cell>> {
     let filter = CommodityFilter {
-        mineral: Some(true),
-        raw: Some(false),
-        harvestable: Some(false),
+        refined_ore: true,
         agg: Some(AggMode::BestSellPrice),
         ..Default::default()
     };
@@ -145,7 +142,7 @@ fn ore_rows(uex: &UexData) -> Vec<Vec<Cell>> {
         .into_iter()
         .map(|tc| (tc.commodity.name.clone(), tc.sell_price()))
         .collect();
-    ores.sort_by(|a, b| b.1.cmp(&a.1));
+    ores.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
 
     ores
         .into_iter()
@@ -227,16 +224,15 @@ fn tristate(label: &str) -> Vec<CycleState> {
     ]
 }
 
-/// States for the minimum-container-size cycle button — 32 SCU down to 0 SCU.
+/// States for the box-size cycle button: any, then 32 SCU down to 1.
 fn size_states() -> Vec<CycleState> {
-    [32, 24, 16, 8, 4, 2, 1, 0]
-        .into_iter()
-        .map(|scu| {
-            CycleState::simple(format!("{scu} SCU"))
-                .with_label_color(ColorClass::Secondary)
-                .with_value(CycleValue::Int(scu))
-        })
-        .collect()
+    let any = CycleState::simple("ANY SCU").with_label_color(ColorClass::Secondary);
+    let sizes = [32, 24, 16, 8, 4, 2, 1].map(|scu| {
+        CycleState::simple(format!("{scu} SCU"))
+            .with_label_color(ColorClass::Secondary)
+            .with_value(CycleValue::Int(scu))
+    });
+    std::iter::once(any).chain(sizes).collect()
 }
 
 /// States for the star-system cycle button. `None` selects every system; the
@@ -424,7 +420,7 @@ fn read_commodity_filter(reg: &PageRegistry) -> CommodityFilter {
         CycleValue::Text(s) => Some(s.to_string()),
         _ => None,
     };
-    let min_container_size = match cycle_value(reg, PG_COMMODITY_CONFIG, 0) {
+    let container_size = match cycle_value(reg, PG_COMMODITY_CONFIG, 0) {
         CycleValue::Int(scu) => Some(scu),
         _ => None,
     };
@@ -439,7 +435,8 @@ fn read_commodity_filter(reg: &PageRegistry) -> CommodityFilter {
         sellable: flag(PG_COMMODITY_CONFIG, 19),
         star_system_name,
         planet_names: if planet_names.is_empty() { None } else { Some(planet_names) },
-        min_container_size,
+        container_size,
+        refined_ore: false,
         agg: Some(commodity_agg_mode(reg)),
     }
 }
@@ -470,11 +467,14 @@ fn commodity_cells(tc: &TerminalCommodity, agg: AggMode) -> Vec<Cell> {
 fn commodity_rows(uex: &UexData, filter: &CommodityFilter) -> Vec<Vec<Cell>> {
     let agg = filter.agg.unwrap_or(AggMode::BestSellPrice);
     let mut tcs = uex.filter_terminal_commodities(filter);
-    // Sort by the active price, descending (`Reverse`).
-    match agg {
-        AggMode::BestSellPrice => tcs.sort_by_key(|tc| Reverse(tc.sell_price())),
-        AggMode::BestBuyPrice => tcs.sort_by_key(|tc| Reverse(tc.buy_price())),
-    }
+    // Dearest first, then by name, so that equal prices keep their order.
+    tcs.sort_by_key(|tc| {
+        let price = match agg {
+            AggMode::BestSellPrice => tc.sell_price(),
+            AggMode::BestBuyPrice => tc.buy_price(),
+        };
+        (Reverse(price), &tc.commodity.name)
+    });
     tcs.iter().map(|tc| commodity_cells(tc, agg)).collect()
 }
 
@@ -498,11 +498,15 @@ pub fn populate_commodity_table(
         return;
     }
     let rows = commodity_rows(&uex, &filter);
-    *last_filter = Some(filter);
+    let new_filter = last_filter.replace(filter.clone()) != Some(filter);
 
     let Some(page) = registry.get_mut(PG_COMMODITY) else { return };
     let Some(table) = page.table.as_mut() else { return };
     table.update_rows(rows);
+    // Another selection starts at its best; new prices keep the pilot's place.
+    if new_filter {
+        table.rewind();
+    }
 }
 
 /// Resets every commodity filter cycle button — across all four commodity
