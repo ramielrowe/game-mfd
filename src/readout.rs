@@ -42,6 +42,27 @@ impl Line {
         Self::Pair { name, value, unit, inverse_name: false }
     }
 
+    /// A [`pair`](Self::pair) whose value is cut to fit, for words of any length.
+    pub fn pair_of_words(name: &str, value: &str) -> Self {
+        Self::pair(name, cut(value.to_string(), MAX_CHARS.saturating_sub(name.chars().count() + 1)))
+    }
+
+    /// Centred text over as many as `max` lines, broken between words. What is
+    /// left over is cut.
+    pub fn wrapped(text: &str, max: usize) -> Vec<Self> {
+        let mut lines: Vec<String> = Vec::new();
+        for word in text.split_whitespace() {
+            let room = lines.last().is_some_and(|line| {
+                lines.len() == max || line.chars().count() + 1 + word.chars().count() <= MAX_CHARS
+            });
+            match lines.last_mut().filter(|_| room) {
+                Some(line) => *line += &format!(" {word}"),
+                None => lines.push(word.to_string()),
+            }
+        }
+        lines.into_iter().map(Self::text).collect()
+    }
+
     /// A [`pair`](Self::pair) in a list, its name highlighted if `selected`. A
     /// name too long for the line is cut; the value never is.
     pub fn entry(name: impl Into<String>, value: impl Into<String>, selected: bool) -> Self {
@@ -72,5 +93,19 @@ mod tests {
         assert_eq!(value, "RDY");
         assert_eq!(name, "CF-227 Badger Laser Repe");
         assert_eq!(cut("Ördög".into(), 2), "Ör");
+        let law = Line::pair_of_words("LAW", "THE UNITED EMPIRE OF EARTH AND FRIENDS");
+        assert_eq!(law, Line::pair("LAW", "THE UNITED EMPIRE OF EAR"));
+    }
+
+    #[test]
+    fn long_text_breaks_between_words() {
+        let wrap = |text, max| Line::wrapped(text, max);
+        assert_eq!(wrap("", 2), []);
+        assert_eq!(wrap("COMBAT GAUNTLET", 2), [Line::text("COMBAT GAUNTLET")]);
+        assert_eq!(
+            wrap("COMBAT GAUNTLET - SCENARIO #3 WITH EVEN MORE WORDS THAN FIT", 2),
+            // 28 characters a line, and the rest cut.
+            [Line::text("COMBAT GAUNTLET - SCENARIO"), Line::text("#3 WITH EVEN MORE WORDS THAN")]
+        );
     }
 }

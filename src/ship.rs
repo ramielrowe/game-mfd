@@ -9,7 +9,8 @@
 //! game that reports nothing for the current seat.
 
 use sc_telemetry_proto::v1::{
-    ActorFrame, ActorLocomotionState, ActorOperatorMode, Availability, Gauge, QuantumTravelState,
+    ActorFrame, ActorLocomotionState, ActorOperatorMode, Availability, ContractDetails, Gauge,
+    QuantumTravelState,
     TelemetryStreamResponse, VehicleComponentDeploymentState, VehicleFlight, VehicleMasterMode,
     VehiclePowerState, VehicleState, WeaponsFrame, countermeasures::CountermeasureType,
     vehicle_annunciator::AnnunciatorState, vehicle_door_state::{DoorLockState, DoorOpenState},
@@ -184,6 +185,9 @@ pub struct Readouts {
     pub hull: Option<u8>,
     pub stores: Option<Stores>,
     pub player: Option<Player>,
+    /// Not read by [`ShipState::from_frame`]: only one frame carries the details,
+    /// so they are kept by the connection.
+    pub contract: Option<Contract>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -192,6 +196,11 @@ pub struct Flight {
     pub speed: i32,
     /// Metres above the ground. `None` out of radar range, as in space.
     pub radar_altitude: Option<i32>,
+    /// Metres above sea level. `None` away from a planet.
+    pub altitude: Option<i32>,
+    /// Metres per second, negative when descending.
+    pub climb: i32,
+    pub boost: Option<Boost>,
     /// Degrees, 0 to 359.
     pub heading: u16,
     /// Percent.
@@ -200,6 +209,14 @@ pub struct Flight {
     pub quantum_fuel: Option<u8>,
     /// Current and peak G, in tenths.
     pub g: Option<(i32, i32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Boost {
+    /// Percent.
+    pub reserve: u8,
+    /// Run down so far that boost is cut off until it recovers.
+    pub cut_off: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -235,6 +252,34 @@ pub struct Player {
     pub breathable: Option<bool>,
     /// `None` when the player's own state isn't reported.
     pub crime_stat: Option<u32>,
+    /// `None` while the game doesn't know where the player is.
+    pub place: Option<Place>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    /// Whose law applies. `None` outside any jurisdiction.
+    pub law: Option<String>,
+    pub armistice: bool,
+}
+
+/// The contract the player tracks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Contract {
+    pub title: String,
+    /// `None` when it has no time limit.
+    pub seconds_left: Option<u32>,
+}
+
+impl Contract {
+    /// `now` is the game's clock, from a frame's header.
+    pub fn read(details: &ContractDetails, now: i64) -> Self {
+        let left = |end: i64| u32::try_from(end.saturating_sub(now).max(0) / 1000).unwrap_or(u32::MAX);
+        Self {
+            title: details.title.trim().to_string(),
+            seconds_left: details.ends_at_unix_ms.filter(|_| now > 0).map(left),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -447,6 +492,12 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
         radar_altitude: Some(i.radar_altitude)
             .filter(|metres| metres.abs() < 1e6 && *metres != 0.0)
             .map(|metres| metres.round() as i32),
+        altitude: i.altitude.filter(|m| m.abs() < 1e9).map(|metres| metres.round() as i32),
+        climb: i.vertical_speed_indicator.round() as i32,
+        boost: i
+            .boost
+            .as_ref()
+            .map(|boost| Boost { reserve: percent(boost.reserves), cut_off: boost.critical }),
         heading: i.heading.round().rem_euclid(360.0) as u16,
         hydrogen_fuel: percent(i.hydrogen_fuel),
         quantum_fuel: i.quantum_fuel.map(percent),
@@ -548,6 +599,19 @@ fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
         water: vitals.and_then(|v| gauge(&v.thirst)),
         breathable: actor.environment.as_ref().map(|e| e.breathable_atmosphere),
         crime_stat: actor.state.as_ref().map(|s| s.crime_stat),
+        place: actor
+            .state
+            .as_ref()
+            .and_then(|s| s.location.as_ref())
+            .filter(|location| !location.hierarchy.is_empty())
+            .map(|location| Place {
+                law: location
+                    .jurisdiction
+                    .as_ref()
+                    .map(|law| law.display_name.trim().to_string())
+                    .filter(|name| !name.is_empty()),
+                armistice: location.armistice_zone,
+            }),
     });
 }
 
@@ -878,6 +942,60 @@ mod tests {
         assert_eq!(enter(Some(SeatMode::Scan)), Some(Tool::Scan));
         assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage), "scanning isn't remembered");
         assert_eq!(enter(Some(SeatMode::Mining)), Some(Tool::Mining));
+    }
+
+    #[test]
+    fn a_contract_counts_down_to_nothing() {
+        let details = |ends_at_unix_ms| ContractDetails {
+            title: " Cargo Haul ".into(),
+            ends_at_unix_ms,
+            ..Default::default()
+        };
+        let left = |end, now| Contract::read(&details(end), now).seconds_left;
+        assert_eq!(Contract::read(&details(None), 5).title, "Cargo Haul");
+        assert_eq!(left(None, 5), None);
+        assert_eq!(left(Some(90_500), 1_000), Some(89));
+        assert_eq!(left(Some(500), 1_000), Some(0));
+        assert_eq!(left(Some(90_000), 0), None, "the game's clock isn't known");
+    }
+
+    #[test]
+    fn the_place_is_unknown_lawless_or_somebodys() {
+        use sc_telemetry_proto::v1::ActorLocation;
+        let name = |name: &str| LocationName { display_name: name.into(), ..Default::default() };
+        let place = |location| {
+            let state = Some(ActorState { location: Some(location), ..Default::default() });
+            let actor = Some(ActorFrame { state, ..Default::default() });
+            let frame = TelemetryStreamResponse { actor, ..Default::default() };
+            ShipState::from_frame(&frame).readouts.player.unwrap().place
+        };
+        assert_eq!(place(ActorLocation::default()), None);
+        let hierarchy = vec![name("Pyro")];
+        let lawless = ActorLocation { hierarchy: hierarchy.clone(), ..Default::default() };
+        assert_eq!(place(lawless), Some(Place { law: None, armistice: false }));
+        let uee = ActorLocation { hierarchy, jurisdiction: Some(name("UEE")), armistice_zone: true };
+        assert_eq!(place(uee), Some(Place { law: Some("UEE".into()), armistice: true }));
+    }
+
+    #[test]
+    fn altitude_and_boost_are_real_or_absent() {
+        use sc_telemetry_proto::v1::VehicleThrusterBoost;
+        let read = |altitude, boost| {
+            let instruments = Some(VehicleFlightInstruments {
+                altitude,
+                boost,
+                vertical_speed_indicator: -3.6,
+                ..Default::default()
+            });
+            let flight = Some(VehicleFlight { instruments, ..Default::default() });
+            let flight = vehicle(VehicleState { flight, ..Default::default() }).readouts.flight;
+            flight.map(|f| (f.altitude, f.climb, f.boost)).unwrap()
+        };
+        assert_eq!(read(None, None), (None, -4, None));
+        assert_eq!(read(Some(f32::MAX), None).0, None);
+        let boost = VehicleThrusterBoost { reserves: 0.2, critical: true, ..Default::default() };
+        let run_down = Boost { reserve: 20, cut_off: true };
+        assert_eq!(read(Some(1200.4), Some(boost)), (Some(1200), -4, Some(run_down)));
     }
 
     #[test]

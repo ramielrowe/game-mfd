@@ -239,6 +239,23 @@ fn seat_mode_word(c: &Controls) -> Option<&'static str> {
     })
 }
 
+/// A height, in kilometres where the metres no longer matter.
+fn height(metres: i32) -> String {
+    match metres {
+        -9_999..=9_999 => format!("{metres} M"),
+        _ => format!("{:.1} KM", f64::from(metres) / 1000.0),
+    }
+}
+
+/// Minutes and seconds, or hours, minutes and seconds.
+fn countdown(seconds: u32) -> String {
+    let (minutes, seconds) = (seconds / 60, seconds % 60);
+    match minutes / 60 {
+        0 => format!("{minutes}:{seconds:02}"),
+        hours => format!("{hours}:{:02}:{seconds:02}", minutes % 60),
+    }
+}
+
 fn nav_readout(ship: &ShipState) -> Vec<Line> {
     let mut lines = Vec::new();
     if let Some(quantum) = &ship.readouts.quantum {
@@ -246,7 +263,7 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
             lines.push(Line::text(format!("TO {}", destination.to_uppercase())));
         }
         if let Some(eta) = quantum.eta_seconds {
-            lines.push(Line::pair("ETA", format!("{}:{:02}", eta / 60, eta % 60)));
+            lines.push(Line::pair("ETA", countdown(eta)));
         }
         if let Some(distance) = &quantum.distance {
             lines.push(Line::pair("DIST", distance));
@@ -264,12 +281,21 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
         }
         lines.push(Line::pair("SPD", format!("{} M/S", flight.speed)));
         if let Some(altitude) = flight.radar_altitude {
-            lines.push(Line::pair("RALT", format!("{altitude} M")));
+            lines.push(Line::pair("RALT", height(altitude)));
+        }
+        if let Some(altitude) = flight.altitude {
+            // Climbing means something only where there is an up.
+            lines.push(Line::pair("ALT", height(altitude)));
+            lines.push(Line::pair("VS", format!("{:+} M/S", flight.climb)));
         }
         lines.push(Line::pair("HDG", format!("{:03}", flight.heading)));
         lines.push(Line::pair("H2", format!("{}%", flight.hydrogen_fuel)));
         if let Some(fuel) = flight.quantum_fuel {
             lines.push(Line::pair("QF", format!("{fuel}%")));
+        }
+        if let Some(boost) = flight.boost {
+            let cut_off = if boost.cut_off { "LOW " } else { "" };
+            lines.push(Line::pair("BOOST", format!("{cut_off}{}%", boost.reserve)));
         }
     }
     if lines.is_empty() { no_data() } else { lines }
@@ -607,6 +633,16 @@ fn player_readout(ship: &ShipState) -> Vec<Line> {
     if let Some(crime_stat) = player.crime_stat {
         lines.push(Line::pair("CRIME", crime_stat.to_string()));
     }
+    if let Some(place) = &player.place {
+        let law = place.law.as_deref().unwrap_or("NONE").to_uppercase();
+        lines.push(Line::pair_of_words("LAW", &law));
+        lines.push(Line::pair("ARMISTICE", if place.armistice { "YES" } else { "NO" }));
+    }
+    if let Some(contract) = &ship.readouts.contract {
+        lines.push(Line::Gap);
+        lines.extend(Line::wrapped(&contract.title.to_uppercase(), 2));
+        lines.extend(contract.seconds_left.map(|left| Line::pair("TIME", countdown(left))));
+    }
     if lines.is_empty() { no_data() } else { lines }
 }
 
@@ -837,10 +873,13 @@ mod tests {
 
     #[test]
     fn nav_shows_the_flight_and_only_what_the_game_reports() {
-        use crate::ship::{Flight, Quantum, Readouts};
+        use crate::ship::{Boost, Flight, Quantum, Readouts};
         let flight = Flight {
             speed: 210,
             radar_altitude: None,
+            altitude: None,
+            climb: 12,
+            boost: None,
             heading: 7,
             hydrogen_fuel: 80,
             quantum_fuel: None,
@@ -857,7 +896,8 @@ mod tests {
             Readouts { flight: Some(flight), quantum: Some(quantum), ..Default::default() };
         let controls =
             Controls { quantum: Reading::Is(QuantumPhase::Calibrating), ..Default::default() };
-        let lines = nav_readout(&ShipState { controls, readouts });
+        let mut ship = ShipState { controls, readouts };
+        let lines = nav_readout(&ship);
         assert_eq!(
             lines,
             [
@@ -872,6 +912,62 @@ mod tests {
             ]
         );
         assert_eq!(nav_readout(&ShipState::default()), [Line::text("NO DATA")]);
+
+        ship.readouts.quantum = None;
+        let flight = ship.readouts.flight.as_mut().unwrap();
+        flight.radar_altitude = Some(900);
+        flight.altitude = Some(25_340);
+        flight.boost = Some(Boost { reserve: 9, cut_off: true });
+        assert_eq!(
+            nav_readout(&ship),
+            [
+                Line::pair("SPD", "210 M/S"),
+                Line::pair("RALT", "900 M"),
+                Line::pair("ALT", "25.3 KM"),
+                Line::pair("VS", "+12 M/S"),
+                Line::pair("HDG", "007"),
+                Line::pair("H2", "80%"),
+                Line::pair("BOOST", "LOW 9%"),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_player_page_shows_the_law_and_the_contract() {
+        use crate::ship::{Contract, Place, Player, Readouts};
+        let place = |law: Option<&str>, armistice| {
+            Some(Place { law: law.map(str::to_string), armistice })
+        };
+        let show = |place, contract| {
+            let player = Some(Player {
+                health: Some(90),
+                oxygen: None,
+                food: None,
+                water: None,
+                breathable: None,
+                crime_stat: None,
+                place,
+            });
+            let readouts = Readouts { player, contract, ..Default::default() };
+            player_readout(&ShipState { readouts, ..Default::default() })[1..].to_vec()
+        };
+        assert_eq!(show(None, None), []);
+        assert_eq!(
+            show(place(None, false), None),
+            [Line::pair("LAW", "NONE"), Line::pair("ARMISTICE", "NO")]
+        );
+        let title = "Combat Gauntlet - Scenario #3".to_string();
+        assert_eq!(
+            show(place(Some("UEE"), true), Some(Contract { title, seconds_left: Some(3_725) })),
+            [
+                Line::pair("LAW", "UEE"),
+                Line::pair("ARMISTICE", "YES"),
+                Line::Gap,
+                Line::text("COMBAT GAUNTLET - SCENARIO"),
+                Line::text("#3"),
+                Line::pair("TIME", "1:02:05"),
+            ]
+        );
     }
 
     /// The row's own slots must be free on every page that has it, and every

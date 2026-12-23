@@ -34,7 +34,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tracing::{debug, info, warn};
 
 use crate::buttons::{GameAction, Press};
-use crate::ship::ShipState;
+use crate::ship::{Contract, ShipState};
 
 /// The game's default telemetry address.
 const GAME_ADDR: &str = "127.0.0.1:2942";
@@ -255,7 +255,7 @@ impl Session {
             fast_until: None,
         };
         let task = stream::spawn(dial, senders);
-        tokio::spawn(watch_ship(receivers.frames.clone(), ship.clone()));
+        tokio::spawn(watch_ship(receivers.frames.clone(), receivers.contract.clone(), ship.clone()));
         Some(Self { task, receivers })
     }
 }
@@ -426,7 +426,11 @@ async fn trigger(
 ///
 /// The server re-sends its newest frame when the game stops producing them, so
 /// freshness is judged by the frame's sequence number, not by arrival.
-async fn watch_ship(mut frames: stream::FrameReceiver, ship: watch::Sender<ShipState>) {
+async fn watch_ship(
+    mut frames: stream::FrameReceiver,
+    contract: stream::ContractReceiver,
+    ship: watch::Sender<ShipState>,
+) {
     let publish = |next: ShipState| {
         ship.send_if_modified(|current| {
             let changed = *current != next;
@@ -445,7 +449,14 @@ async fn watch_ship(mut frames: stream::FrameReceiver, ship: watch::Sender<ShipS
             Ok(Ok(())) => {
                 let (latest, state) = match frames.borrow_and_update().as_ref() {
                     Some(frame) => {
-                        (frame.header.as_ref().map(|h| h.sequence), ShipState::from_frame(frame))
+                        let mut state = ShipState::from_frame(frame);
+                        let now = frame.header.as_ref().map_or(0, |h| h.game_time_unix_ms);
+                        state.readouts.contract = contract
+                            .borrow()
+                            .current()
+                            .and_then(|contract| contract.details.as_ref())
+                            .map(|details| Contract::read(details, now));
+                        (frame.header.as_ref().map(|h| h.sequence), state)
                     }
                     None => (None, ShipState::default()),
                 };
@@ -543,6 +554,45 @@ mod tests {
                 let id = handle.press(LIGHTS);
                 handle.release(id);
                 assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_lights"]);
+            })
+            .await;
+    }
+
+    /// The game sends a contract's details in one frame only.
+    #[tokio::test]
+    async fn a_contract_stays_after_the_frame_that_describes_it() {
+        use sc_telemetry_proto::v1::{ActorContract, ActorFrame, ActorState, ContractDetails};
+        let tracked = |sequence, contract: Option<Option<ContractDetails>>| {
+            let tracked_contract =
+                contract.map(|details| ActorContract { revision: 7, details });
+            let state = Some(ActorState { tracked_contract, ..Default::default() });
+            TelemetryStreamResponse {
+                header: Some(FrameHeader { sequence, game_time_unix_ms: sequence as i64 * 1000 }),
+                actor: Some(ActorFrame { state, ..Default::default() }),
+                ..Default::default()
+            }
+        };
+        let details = ContractDetails {
+            title: "Cargo Haul".into(),
+            ends_at_unix_ms: Some(100_000),
+            ..Default::default()
+        };
+        let mock = MockServer::builder()
+            .frames([tracked(1, Some(Some(details))), tracked(2, Some(None)), tracked(3, None)])
+            .interval(Duration::from_millis(100))
+            .start()
+            .await;
+        // The loop ends once nothing can send it a press.
+        let Loop { handle: _handle, mut ship, local, .. } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                for seconds_left in [Some(98), None] {
+                    let title = "Cargo Haul".to_string();
+                    let wanted = seconds_left.map(|_| Contract { title, seconds_left });
+                    let seen = ship.wait_for(|s| s.readouts.contract == wanted);
+                    tokio::time::timeout(WAIT, seen).await.expect("in time").unwrap();
+                }
             })
             .await;
     }
@@ -834,7 +884,8 @@ mod tests {
     async fn resent_or_missing_frames_go_stale() {
         let (frame_tx, frame_rx) = watch::channel(None);
         let (ship_tx, mut ship) = watch::channel(ShipState::default());
-        tokio::spawn(watch_ship(frame_rx, ship_tx));
+        let (_, contract) = watch::channel(Default::default());
+        tokio::spawn(watch_ship(frame_rx, contract, ship_tx));
 
         frame_tx.send_replace(Some(frame(1, Some(true))));
         wait_for(&mut ship, Reading::Is(true)).await;
