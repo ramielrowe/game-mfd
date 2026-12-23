@@ -87,7 +87,9 @@ pub enum Press {
     /// Sent once, on press.
     Tap,
     /// Sent only after the button has been held for `hold`, for actions a stray
-    /// press must not start. Letting go sooner sends `tap` instead, if set.
+    /// press must not start. Letting go sooner sends `tap` instead, if set. A
+    /// hold that is cancelled, by unplugging the MFD or starting another one on
+    /// it, sends nothing.
     Confirm {
         hold: Duration,
         /// Shown on the MFD while the button is held.
@@ -95,8 +97,7 @@ pub enum Press {
         tap: Option<&'static str>,
     },
     /// Sent once on press, then kept held in the game for as long as the button
-    /// is down. Only for the few
-    /// actions the API lists as holdable.
+    /// is down. Only for the few actions the API lists as holdable.
     Repeat,
 }
 

@@ -103,7 +103,14 @@ impl Page {
 
     /// Whether any of this page is drawn from the live ship state.
     pub fn is_live(&self) -> bool {
-        self.readout.is_some() || self.table_when.is_some() || self.buttons.values().any(|b| matches!(b, ButtonKind::Live(_)))
+        self.readout.is_some()
+            || self.table_when.is_some()
+            || self.buttons.values().any(|b| matches!(b, ButtonKind::Live(_)))
+    }
+
+    /// The table, if the page shows one with the ship as it is.
+    pub fn shown_table(&self, controls: &Controls) -> Option<&Table> {
+        self.table.as_ref().filter(|_| self.table_when.is_none_or(|when| when(controls)))
     }
 
     /// Binds page-local actions to the physical GAIN up/down controls — the

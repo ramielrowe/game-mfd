@@ -67,7 +67,7 @@ const READOUT_INTERVAL: Duration = Duration::from_millis(200);
 /// How long after a [`Press::Confirm`] hold ends its action is sent. If the
 /// whole machine stalls, the end of the hold and a release from long before it
 /// come up together; this lets the release arrive first.
-const CONFIRM_SETTLE: Duration = Duration::from_millis(50);
+pub const CONFIRM_SETTLE: Duration = Duration::from_millis(50);
 
 /// Identifies one physical press, so that two MFDs holding the same action
 /// don't end each other's.
@@ -115,8 +115,9 @@ impl TelemetryHandle {
         let _ = self.commands.send(Command::Release { id, tap: true });
     }
 
-    /// Ends a press that the player didn't: the MFD was unplugged. Unlike a
-    /// release, this never sends anything.
+    /// Ends a press that the player didn't let go of: the MFD was unplugged, or a
+    /// second hold took over its screen. Unlike a release, this never sends
+    /// anything.
     pub fn cancel(&self, id: PressId) {
         let _ = self.commands.send(Command::Release { id, tap: false });
     }
@@ -795,6 +796,11 @@ mod tests {
         assert_eq!(step(200, &|_| ()).readouts.hull, Some(80), "the last figure isn't lost");
         let state = step(20, &|s| s.controls.lights = Reading::Is(true));
         assert_eq!(state.controls.lights, Reading::Is(true));
+
+        use crate::ship::{SeatMode, Tool};
+        step(20, &|s| s.controls.seat_mode = Some(SeatMode::Salvage));
+        let state = step(20, &|s| *s = ShipState::default());
+        assert_eq!(state.controls.last_tool, Tool::Salvage, "kept without a connection");
     }
 
     #[tokio::test(start_paused = true)]

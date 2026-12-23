@@ -2,10 +2,8 @@
 //! that control the game are in [`ops`]; the page ids, the root page and the
 //! data-driven tables are here.
 //!
-//! The ore-price table on the UTIL page is deferred to todo-09; the commodity
-//! pages are todo-10. The UTIL page's GAIN up/down are already bound to the
-//! (todo-09) table scroll actions here, so they light up for free once the
-//! table lands.
+//! The ore-price table on the UTIL page and the commodity pages are filled from
+//! UEX data, and paged with GAIN up/down.
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
@@ -86,10 +84,17 @@ fn root_page() -> Page {
         .with(14, pick(PG_WEAPON_OPS))
 }
 
-/// Adds the row that all of the game's own pages share: SWAP at the bottom left
-/// and the three formats in the middle, as on the F-16.
-fn format_row(page: Page) -> Page {
+/// SWAP, on every game page in the same place: pressing it twice must swap back,
+/// not press something else on the page that has just arrived.
+fn swap(page: Page) -> Page {
     page.with(5, ButtonKind::Format(FormatKey::Swap))
+}
+
+/// Adds the row shared by the menu and every page that controls the game: SWAP
+/// at the bottom left and the three formats in the middle, as on the F-16. The
+/// commodity pages need the room, so they have BACK instead of the formats.
+fn format_row(page: Page) -> Page {
+    swap(page)
         .with(6, ButtonKind::Format(FormatKey::Slot(0)))
         .with(7, ButtonKind::Format(FormatKey::Slot(1)))
         .with(8, ButtonKind::Format(FormatKey::Slot(2)))
@@ -277,13 +282,13 @@ fn commodity_table() -> Table {
 /// `CommodityPage` — the filtered price table plus the five commodity-type
 /// filter buttons, RESET, and navigation. GAIN up/down page the table.
 fn commodity_page() -> Page {
-    Page::new()
-        .with(5, ButtonKind::Action {
+    swap(Page::new())
+        .with(6, page_select("CFG", PG_COMMODITY_CONFIG))
+        .with(7, page_select("BACK", PG_ROOT))
+        .with(9, ButtonKind::Action {
             label: "RESET".into(),
             action: ButtonAction::ResetCommodityFilters,
         })
-        .with(6, page_select("CFG", PG_COMMODITY_CONFIG))
-        .with(7, page_select("BACK", PG_ROOT))
         .with(15, cycle(tristate("ILLEGAL")))
         .with(16, cycle(tristate("HARVEST")))
         .with(17, cycle(tristate("RAW")))
@@ -296,7 +301,7 @@ fn commodity_page() -> Page {
 /// `CommodityConfigPage` — container size, star system, aggregation mode, the
 /// buy/sell filters, and a link into the per-system planet filter pages.
 fn commodity_config_page() -> Page {
-    Page::new()
+    swap(Page::new())
         .with(0, cycle(size_states()))
         .with(2, page_select_c("PLANETS", PG_COMMODITY_CONFIG_PLANET_STANTON, ColorClass::Secondary))
         .with(3, cycle(system_states()))
@@ -308,14 +313,14 @@ fn commodity_config_page() -> Page {
 
 /// `CommodityConfigPlanetStantonPage` — the four Stanton planet filters.
 fn commodity_config_planet_stanton_page() -> Page {
-    Page::new()
+    swap(Page::new())
         .with(0, cycle(tristate("ARC CORP")))
         .with(1, cycle(tristate("CRUSADER")))
         // The Python source labels this "HURSON"; fixed to the real planet name.
         .with(2, cycle(tristate("HURSTON")))
         .with(3, cycle(tristate("MICROTECH")))
-        .with(5, page_select("COMMODITY", PG_COMMODITY))
         .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
+        .with(9, page_select("COMMODITY", PG_COMMODITY))
         // Slot 17 cycles the planet pages Stanton → Pyro → Nyx → Stanton. The
         // Python source labels each switch button with the page it leaves
         // rather than the one it opens; kept verbatim.
@@ -324,13 +329,13 @@ fn commodity_config_planet_stanton_page() -> Page {
 
 /// `CommodityConfigPlanetPyroPage` — the six Pyro planet filters.
 fn commodity_config_planet_pyro_page() -> Page {
-    Page::new()
+    swap(Page::new())
         .with(0, cycle(tristate("PYRO I")))
         .with(1, cycle(tristate("MONOX")))
         .with(2, cycle(tristate("BLOOM")))
         .with(3, cycle(tristate("PYRO IV")))
-        .with(5, page_select("COMMODITY", PG_COMMODITY))
         .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
+        .with(9, page_select("COMMODITY", PG_COMMODITY))
         .with(13, cycle(tristate("PYRO V")))
         .with(14, cycle(tristate("TERMINUS")))
         // See the note on the Stanton page — label is the page being left.
@@ -347,13 +352,13 @@ fn commodity_config_planet_pyro_page() -> Page {
 /// populating `id_planet`; the working Nyx filter today is the NYX entry on
 /// the config page's star-system cycle button.
 fn commodity_config_planet_nyx_page() -> Page {
-    Page::new()
+    swap(Page::new())
         .with(0, cycle(tristate("NYX I")))
         .with(1, cycle(tristate("NYX II")))
         .with(2, cycle(tristate("NYX III")))
         .with(3, cycle(tristate("DELAMAR")))
-        .with(5, page_select("COMMODITY", PG_COMMODITY))
         .with(7, page_select("BACK", PG_COMMODITY_CONFIG))
+        .with(9, page_select("COMMODITY", PG_COMMODITY))
         // See the note on the Stanton page — label is the page being left.
         .with(17, page_select_c("NYX", PG_COMMODITY_CONFIG_PLANET_STANTON, ColorClass::Secondary))
 }

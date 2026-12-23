@@ -21,7 +21,7 @@ use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
 use crate::ship::Controls;
-use crate::telemetry::{ConfirmResult, Outcome, PressId, Ship};
+use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
@@ -46,8 +46,8 @@ pub enum MfdInput {
     SlotReleased { gamepad: Entity, slot: u8 },
     /// A bezel-slot button was just pressed. (Press-vs-release distinction
     /// matters for momentary buttons and vJoy passthrough.) `sent` is the game
-    /// action it has already started, if any.
-    /// `page` is the one the button worked from, if the sender knows it.
+    /// action it has already started, if any. `page` is the one the button
+    /// worked from, if the sender knows it.
     SlotPressed { gamepad: Entity, slot: u8, page: Option<PageId>, sent: Option<SentAction> },
     /// Special control buttons.
     DayPressed { gamepad: Entity },
@@ -58,6 +58,8 @@ pub enum MfdInput {
     /// current page. Used in Python for table pagination.
     GainUpPressed { gamepad: Entity },
     GainDownPressed { gamepad: Entity },
+    /// The device is gone. Picking it up again takes a restart.
+    Unplugged { gamepad: Entity },
 }
 
 /// Returns true if a gamepad name looks like a WinWing MFD. Matches loosely so
@@ -155,8 +157,9 @@ pub fn translate_gamepad_events(
 /// ([`crate::winwing`]); this only drives what the screen shows.
 #[derive(Component, Debug, Default)]
 pub struct Held {
-    /// Each held slot, with the page it was pressed on.
-    slots: Vec<(u8, CurrentPage)>,
+    /// Each held slot, with the page it was pressed on, or `None` if that press
+    /// no longer belongs to any button.
+    slots: Vec<(u8, Option<CurrentPage>)>,
     pub prompt: Option<HoldPrompt>,
 }
 
@@ -166,6 +169,7 @@ pub struct HoldPrompt {
     slot: u8,
     press: PressId,
     pub prompt: Prompt,
+    /// How long until letting go no longer cancels.
     pub hold: Duration,
     /// When the hold began, on the real-time clock.
     pub since: Duration,
@@ -198,12 +202,12 @@ impl Held {
     /// Whether `slot` has been held since it was pressed on `page`. A button
     /// that takes the slot when the page changes was not itself pressed.
     pub fn is_held(&self, slot: u8, page: CurrentPage) -> bool {
-        self.slots.contains(&(slot, page))
+        self.slots.contains(&(slot, Some(page)))
     }
 
     fn press(&mut self, slot: u8, page: CurrentPage) {
         self.slots.retain(|(s, _)| *s != slot);
-        self.slots.push((slot, page));
+        self.slots.push((slot, Some(page)));
     }
 
     /// Clears `slot`. Returns whether the release belongs to the button now
@@ -217,8 +221,16 @@ impl Held {
             self.prompt = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
         }
         match self.slots.iter().position(|(s, _)| *s == slot) {
-            Some(i) => self.slots.swap_remove(i).1 == page,
+            Some(i) => self.slots.swap_remove(i).1 == Some(page),
             None => true,
+        }
+    }
+
+    /// Makes the buttons that are down do nothing on release: the screen now
+    /// shows another MFD's, which can differ even if the page is the same.
+    fn disown(&mut self) {
+        for (_, page) in &mut self.slots {
+            *page = None;
         }
     }
 }
@@ -312,7 +324,7 @@ pub fn handle_mfd_input(
                             slot,
                             press,
                             prompt,
-                            hold,
+                            hold: hold + CONFIRM_SETTLE,
                             // The press can be older than this frame.
                             since: now.saturating_sub(at.elapsed()),
                             stage: HoldStage::Holding,
@@ -399,10 +411,18 @@ pub fn handle_mfd_input(
                 }
             }
             MfdInput::GainUpPressed { gamepad } => {
-                dispatch_gain(gamepad, &mut windows, &mut registry, true);
+                dispatch_gain(gamepad, &mut windows, &mut registry, &ship.0.controls, true);
             }
             MfdInput::GainDownPressed { gamepad } => {
-                dispatch_gain(gamepad, &mut windows, &mut registry, false);
+                dispatch_gain(gamepad, &mut windows, &mut registry, &ship.0.controls, false);
+            }
+            MfdInput::Unplugged { gamepad } => {
+                if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
+                    // No longer an MFD to swap with. A hold's prompt ends by
+                    // itself, as the read thread has cancelled the hold.
+                    mfd.held.slots.clear();
+                    commands.entity(mfd.entity).remove::<BoundJoystick>();
+                }
             }
         }
     }
@@ -431,6 +451,8 @@ fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
     if let Ok([mut a, mut b]) = windows.get_many_mut([window, next]) {
         std::mem::swap(&mut *a.page, &mut *b.page);
         std::mem::swap(&mut *a.formats, &mut *b.formats);
+        a.held.disown();
+        b.held.disown();
     }
 }
 
@@ -441,13 +463,16 @@ fn dispatch_gain(
     gamepad: Entity,
     windows: &mut Query<Mfd>,
     registry: &mut PageRegistry,
+    controls: &Controls,
     up: bool,
 ) {
     let Some(mfd) = bound_to(windows, gamepad) else { return };
     let CurrentPage::Registered(id) = *mfd.page else { return };
     let Some(page) = registry.get_mut(id) else { return };
     let action = if up { page.gain_up.clone() } else { page.gain_down.clone() };
-    if let Some(action) = action {
+    // A table that isn't on screen stays where it is.
+    let hidden = page.table.is_some() && page.shown_table(controls).is_none();
+    if let Some(action) = action.filter(|a| !(hidden && matches!(a, ButtonAction::ScrollTable(_)))) {
         page.apply_action(&action);
     }
 }
@@ -639,9 +664,9 @@ mod tests {
     fn a_finished_hold_stops_offering_to_cancel() {
         let mut bench = Bench::new();
         bench.press(0).at(100);
-        assert_eq!(bench.at(1050).stage(), Some(HoldStage::Holding));
-        let due = HoldStage::Due { at: Duration::from_millis(1100) };
-        assert_eq!(bench.at(1100).stage(), Some(due));
+        assert_eq!(bench.at(1100).stage(), Some(HoldStage::Holding));
+        let due = HoldStage::Due { at: Duration::from_millis(1150) };
+        assert_eq!(bench.at(1150).stage(), Some(due));
         assert_eq!(bench.release(0).at(1500).stage(), Some(due));
     }
 
@@ -725,11 +750,66 @@ mod tests {
         assert_eq!(get(&bench, first), before);
 
         let (second, _) = add_mfd(&mut bench.app, 2, OTHER);
+        // Neither the one after that nor one not in use yet takes part.
+        let (third, _) = add_mfd(&mut bench.app, 4, PageId::SYS);
+        let (idle, _) = add_mfd(&mut bench.app, 0, PageId::SYS);
+        bench.app.world_mut().entity_mut(idle).remove::<BoundJoystick>();
         let mut formats = Formats::default();
         formats.press(FormatKey::Slot(2), CurrentPage::Registered(OTHER));
         *bench.app.world_mut().get_mut::<Formats>(second).unwrap() = formats;
         bench.press(5).release(5).at(200);
         assert_eq!(get(&bench, first), (CurrentPage::Registered(OTHER), formats));
         assert_eq!(get(&bench, second), before);
+        for other in [third, idle] {
+            assert_eq!(get(&bench, other).0, CurrentPage::Registered(PageId::SYS));
+        }
+    }
+
+    #[test]
+    fn swap_skips_an_unplugged_mfd() {
+        let mut bench = Bench::new();
+        let (second, gamepad) = add_mfd(&mut bench.app, 2, OTHER);
+        let (third, _) = add_mfd(&mut bench.app, 3, PageId::SYS);
+        bench.app.world_mut().send_event(MfdInput::Unplugged { gamepad });
+        bench.press(5).at(100).release(5).at(200);
+        assert_eq!(bench.page(), CurrentPage::Registered(PageId::SYS));
+        let page = |window| *bench.app.world().get::<CurrentPage>(window).unwrap();
+        assert_eq!(page(second), CurrentPage::Registered(OTHER));
+        assert_eq!(page(third), CurrentPage::Registered(PAGE));
+    }
+
+    /// Both show the same page, but a format button there can be another one.
+    #[test]
+    fn a_button_held_while_the_mfds_swap_does_nothing() {
+        let mut bench = Bench::new();
+        let (_, other) = add_mfd(&mut bench.app, 2, PAGE);
+        bench.press(1).at(100);
+        let swap = MfdInput::SlotReleased { gamepad: other, slot: 5 };
+        bench.app.world_mut().send_event(swap);
+        assert_eq!(bench.at(200).release(1).at(300).page(), CurrentPage::Registered(PAGE));
+        assert_eq!(bench.press(1).release(1).at(400).page(), CurrentPage::Registered(OTHER));
+    }
+
+    #[test]
+    fn gain_leaves_a_hidden_table_alone() {
+        use crate::ship::Reading;
+        use crate::table::Table;
+        let mut bench = Bench::new();
+        let mut table = Table::new(0.0, vec![1], 0, Some(1));
+        table.update_rows(vec![vec![], vec![], vec![]]);
+        let page = Page::new()
+            .with_table(table)
+            .with_table_when(|c| c.lights == Reading::Is(true))
+            .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1));
+        bench.app.world_mut().resource_mut::<PageRegistry>().register(PAGE, page);
+        let gamepad = bench.gamepad;
+        let mut after_gain = |on| {
+            bench.app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(on);
+            bench.app.world_mut().send_event(MfdInput::GainDownPressed { gamepad });
+            bench.app.update();
+            let registry = bench.app.world().resource::<PageRegistry>();
+            registry.get(PAGE).unwrap().table.as_ref().unwrap().current_page()
+        };
+        assert_eq!([after_gain(false), after_gain(true)], [0, 1]);
     }
 }

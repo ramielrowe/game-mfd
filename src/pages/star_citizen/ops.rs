@@ -441,7 +441,8 @@ fn all_power(c: &Controls) -> Face {
 }
 
 /// `UtilOpsPage` — the mining or salvage tools, whichever are in use, and the
-/// ore prices. In neither mode there are no tools to show.
+/// ore prices. In any other mode there are no tools to show; while the mode is
+/// unknown, or a turret, which may be a mining one, the last tools stay.
 pub(super) fn util_page() -> Page {
     /// A mode button: on while in that mode, when a press leaves it.
     fn mode(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
@@ -797,6 +798,21 @@ mod tests {
             })
             .collect();
         assert_eq!(picks.len(), 8);
+        let all = [
+            (PG_NAV_OPS, "NAV"),
+            (PG_WEAPON_OPS, "WPN"),
+            (PG_POWER_OPS, "PWR"),
+            (PG_HULL_OPS, "HULL"),
+            (PG_UTIL_OPS, "UTIL"),
+            (PG_PLAYER_OPS, "PLYR"),
+            (PG_COMMODITY, "COMM"),
+            (PG_BINDS, "BINDS"),
+        ];
+        for (page, name) in all {
+            assert!(picks.contains(&page), "{name} isn't in the menu");
+            let face = crate::formats::Formats::default().face(FormatKey::Pick(page), false);
+            assert_eq!(face.unwrap().0, name);
+        }
         for id in picks.into_iter().chain([PG_FLIGHT_CONTROLS, PG_SEAT_MODE]) {
             let page = registry.get(id).unwrap();
             let row = [
@@ -813,6 +829,17 @@ mod tests {
                 Some(ButtonKind::PageSelect { destination: PG_ROOT, .. })
             );
             assert!(has_row || has_back, "{id:?}");
+        }
+    }
+
+    /// A second press of SWAP must swap back, whatever page came over.
+    #[test]
+    fn swap_is_in_the_same_place_on_every_game_page() {
+        let mut registry = PageRegistry::default();
+        register(&mut registry);
+        for page in registry.pages_mut() {
+            let is_swap = matches!(page.get(5), Some(ButtonKind::Format(FormatKey::Swap)));
+            assert!(is_swap, "slot 5 is {:?}", page.get(5));
         }
     }
 
@@ -966,23 +993,45 @@ mod tests {
     #[test]
     fn util_shows_the_tools_of_the_current_mode() {
         let page = util_page();
-        let labels = |seat_mode, last_tool| {
+        let shown = |seat_mode, last_tool| {
             let controls = Controls { seat_mode, last_tool, ..Default::default() };
             let mut labels: Vec<String> = [0, 1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 19]
                 .into_iter()
                 .filter_map(|slot| live(&page, slot, &controls))
-                .map(|(label, on, _)| label.replace('\n', " ") + if on { "*" } else { "" })
+                .map(|(label, on, action)| {
+                    format!("{}{} {action}", label.replace('\n', " "), if on { "*" } else { "" })
+                })
                 .collect();
-            labels.push(format!("ores {}", page.table_when.unwrap()(&controls)));
-            labels.join(",")
+            labels.push(format!("ores {}", page.shown_table(&controls).is_some()));
+            labels
         };
-        let mining = "HEAD,MOD1,MOD2,MOD3,SALV,MINE*,ores true";
-        let salvage = "LEFT,RIGHT,R MOD,L MOD,DSNTG,FRACT,FOCUS,STRUC,SALV*,MINE,ores false";
-        assert_eq!(labels(Some(SeatMode::Mining), Tool::Salvage), mining);
-        assert_eq!(labels(Some(SeatMode::Salvage), Tool::Mining), salvage);
-        assert_eq!(labels(Some(SeatMode::Flight), Tool::Mining), "SALV,MINE,ores true");
-        assert_eq!(labels(None, Tool::Mining), mining.replace('*', ""));
-        assert_eq!(labels(None, Tool::Salvage), salvage.replace('*', ""));
+        let mining = [
+            "HEAD v_toggle_mining_laser_type",
+            "MOD1 v_mining_use_consumable1",
+            "MOD2 v_mining_use_consumable2",
+            "MOD3 v_mining_use_consumable3",
+        ];
+        let salvage = [
+            "LEFT v_salvage_focus_left",
+            "RIGHT v_salvage_focus_right",
+            "R MOD v_salvage_cycle_modifiers_right",
+            "L MOD v_salvage_cycle_modifiers_left",
+            "DSNTG v_salvage_focus_disintegrate",
+            "FRACT v_salvage_focus_fracture",
+            "FOCUS v_salvage_cycle_modifiers_focused",
+            "STRUC v_salvage_cycle_modifiers_structural",
+        ];
+        let (salv, mine) = ("SALV v_set_salvage_mode", "MINE v_set_mining_mode");
+        let (in_salv, in_mine) = ("SALV* v_set_flight_mode", "MINE* v_set_flight_mode");
+        let both = |tools: &[&'static str], rest: [&'static str; 3]| [tools, &rest].concat();
+        let (ores, none) = ("ores true", "ores false");
+        assert_eq!(shown(Some(SeatMode::Mining), Tool::Salvage), both(&mining, [salv, in_mine, ores]));
+        assert_eq!(shown(Some(SeatMode::Salvage), Tool::Mining), both(&salvage, [in_salv, mine, none]));
+        assert_eq!(shown(Some(SeatMode::Flight), Tool::Mining), [salv, mine, ores]);
+        for unsure in [None, Some(SeatMode::Turret)] {
+            assert_eq!(shown(unsure, Tool::Mining), both(&mining, [salv, mine, ores]));
+            assert_eq!(shown(unsure, Tool::Salvage), both(&salvage, [salv, mine, none]));
+        }
     }
 
     #[test]

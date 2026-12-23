@@ -77,9 +77,17 @@ pub struct SentAction {
     pub at: Instant,
 }
 
+/// What a read thread reports.
+#[derive(Debug, Clone)]
+pub enum WinwingEvent {
+    Button(WinwingButtonEvent),
+    /// The device can't be read any more, and its thread has ended.
+    Gone(WinwingDeviceId),
+}
+
 /// Channel filled by background read threads, drained by Bevy each frame.
 #[derive(Resource)]
-pub struct WinwingChannel(pub Receiver<WinwingButtonEvent>);
+pub struct WinwingChannel(pub Receiver<WinwingEvent>);
 
 /// Bevy-side mapping from WinWing device → Bevy entity. The entity stands in
 /// for a "gamepad" in `MfdInput` events so the existing input dispatch in
@@ -140,7 +148,8 @@ impl GameOutputs {
         }
     }
 
-    /// Ends a hold because the MFD is gone, not because the player let go.
+    /// Ends a hold because the MFD is gone or another hold took over, not because
+    /// the player let go.
     fn cancel(&self, down: Down) {
         match down {
             Down::VJoy(_) => self.release(down),
@@ -227,7 +236,7 @@ pub struct WinwingPlugin;
 
 impl Plugin for WinwingPlugin {
     fn build(&self, app: &mut App) {
-        let (tx, rx) = unbounded::<WinwingButtonEvent>();
+        let (tx, rx) = unbounded::<WinwingEvent>();
         app.insert_resource(WinwingChannel(rx));
         app.init_resource::<WinwingEntities>();
         app.init_resource::<FastPathSnapshots>();
@@ -240,7 +249,7 @@ impl Plugin for WinwingPlugin {
 /// device (so each one acts as a "gamepad" for the init-page claim flow), and
 /// spawn a background read thread per device.
 fn start_winwing_threads(
-    tx: Sender<WinwingButtonEvent>,
+    tx: Sender<WinwingEvent>,
 ) -> impl FnMut(
     Commands,
     ResMut<WinwingEntities>,
@@ -323,7 +332,7 @@ fn start_winwing_threads(
 fn run_device_thread(
     path: std::ffi::CString,
     id: WinwingDeviceId,
-    tx: Sender<WinwingButtonEvent>,
+    tx: Sender<WinwingEvent>,
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
 ) {
@@ -353,6 +362,7 @@ fn run_device_thread(
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
                 down.cancel_all(&outputs);
+                let _ = tx.send(WinwingEvent::Gone(id));
                 return;
             }
         };
@@ -403,13 +413,13 @@ fn run_device_thread(
                         });
                         down.change(slot, pressed, output, &outputs)
                     });
-                    let _ = tx.send(WinwingButtonEvent {
+                    let _ = tx.send(WinwingEvent::Button(WinwingButtonEvent {
                         device: id.clone(),
                         raw_button_id,
                         pressed,
                         page,
                         sent,
-                    });
+                    }));
                 }
             }
         }
@@ -427,7 +437,13 @@ pub fn drain_winwing_events(
 ) {
     loop {
         let ev = match channel.0.try_recv() {
-            Ok(ev) => ev,
+            Ok(WinwingEvent::Button(ev)) => ev,
+            Ok(WinwingEvent::Gone(device)) => {
+                if let Some(gamepad) = entities.entity_for(&device) {
+                    out.write(MfdInput::Unplugged { gamepad });
+                }
+                continue;
+            }
             Err(TryRecvError::Empty) => break,
             Err(TryRecvError::Disconnected) => {
                 warn!("WinWing event channel disconnected — HID threads died.");
@@ -617,6 +633,12 @@ mod tests {
             map[&device].outputs.get(&3).copied()
         };
         let tap = |name| Some(GameOutput::Action(GameAction::tap(name)));
+        assert_eq!(sends(&mut app), tap("v_lights_on"));
+        // Binding again starts it off without any other change.
+        app.world().resource::<FastPathSnapshots>().map.write().unwrap().clear();
+        app.world_mut().entity_mut(window).remove::<BoundJoystick>();
+        app.update();
+        app.world_mut().entity_mut(window).insert(BoundJoystick { gamepad, name: "x".into() });
         assert_eq!(sends(&mut app), tap("v_lights_on"));
         app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
         assert_eq!(sends(&mut app), tap("v_lights_off"));

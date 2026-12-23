@@ -87,8 +87,8 @@ pub fn setup_mfd_ui(
 
 /// Rebuilds button nodes for any window whose page content changed.
 ///
-/// A rebuild is triggered when the window's `CurrentPage` or `MfdSettings`
-/// change, or when the shared `PageRegistry` / per-window `InitPage` change —
+/// A rebuild is triggered when the window's `CurrentPage`, `Formats` or
+/// `MfdSettings` change, when SWAP comes or goes because an MFD did, or when the shared `PageRegistry` / per-window `InitPage` change —
 /// the latter two cover in-place button-state edits (e.g. toggling a button),
 /// which mutate the page data without changing which page is shown. A press or
 /// release rebuilds its own window, and a change in the ship state rebuilds the
@@ -105,15 +105,15 @@ pub fn rebuild_pages(
         Ref<Held>,
         Ref<Formats>,
         Option<Ref<InitPage>>,
-        Option<Ref<BoundJoystick>>,
+        Has<BoundJoystick>,
     )>,
     roots: Query<(Entity, &MfdUiRoot, Option<&Children>)>,
+    mut could_swap: Local<bool>,
 ) {
     let registry_changed = registry.is_changed();
     // SWAP shows only while there are two MFDs to swap, on every page that has it.
-    let bound = || windows.iter().filter_map(|w| w.6);
-    let can_swap = bound().count() > 1;
-    let bound_changed = bound().any(|b| b.is_added());
+    let can_swap = windows.iter().filter(|w| w.6).count() > 1;
+    let can_swap_changed = std::mem::replace(&mut *could_swap, can_swap) != can_swap;
 
     for (window_entity, current, settings, held, formats, init_page, _) in windows.iter() {
         let page: Option<&Page> = match *current {
@@ -127,7 +127,7 @@ pub fn rebuild_pages(
             || settings.is_changed()
             || held.is_changed()
             || formats.is_changed()
-            || bound_changed
+            || can_swap_changed
             || init_changed
             || ship_changed)
         {
@@ -186,8 +186,7 @@ pub fn rebuild_pages(
                     spawn_prompt(frame, prompt, &settings, &font);
                     return;
                 }
-                let show_table = page.table_when.is_none_or(|when| when(&ship.0.controls));
-                if let Some(table) = page.table.as_ref().filter(|_| show_table) {
+                if let Some(table) = page.shown_table(&ship.0.controls) {
                     spawn_table(frame, table, &settings, &font);
                 }
                 if let Some(readout) = page.readout {
@@ -868,6 +867,169 @@ mod tests {
         let formats = &mut *app.world_mut().get_mut::<Formats>(window).unwrap();
         formats.press(crate::formats::FormatKey::Slot(1), CurrentPage::Registered(PAGE));
         assert_eq!(shown(&mut app, 7), Some(("WPN".into(), true)));
+    }
+
+    /// Everything written on the screen of one window.
+    fn texts(app: &mut App, window: Entity) -> Vec<String> {
+        app.update();
+        let world = app.world_mut();
+        let root = world
+            .query::<(Entity, &MfdUiRoot)>()
+            .iter(world)
+            .find(|(_, root)| root.window == window)
+            .unwrap()
+            .0;
+        let mut found = Vec::new();
+        let mut nodes = vec![root];
+        while let Some(node) = nodes.pop() {
+            found.extend(world.get::<Text>(node).map(|text| text.0.clone()));
+            nodes.extend(world.get::<Children>(node).into_iter().flatten().rev());
+        }
+        found
+    }
+
+    /// The real pages on one window, and the MFD that drives it.
+    fn game(page: PageId) -> (App, Entity) {
+        let mut registry = PageRegistry::default();
+        crate::pages::builtin::register_all(&mut registry);
+        let mut app = App::new();
+        app.insert_resource(registry)
+            .insert_resource(MfdFont(Handle::default()))
+            .init_resource::<Ship>()
+            .init_resource::<Time<Real>>()
+            .init_resource::<crate::input::ClaimedJoysticks>()
+            .add_event::<crate::input::MfdInput>()
+            .add_event::<crate::telemetry::ConfirmResult>()
+            .add_event::<AppExit>()
+            .add_systems(
+                Update,
+                (crate::input::update_prompts, crate::input::handle_mfd_input, rebuild_pages).chain(),
+            );
+        let window = add_mfd(&mut app, page);
+        (app, window)
+    }
+
+    fn add_mfd(app: &mut App, page: PageId) -> Entity {
+        let gamepad = app.world_mut().spawn(Name::new("mfd")).id();
+        let window = app
+            .world_mut()
+            .spawn((
+                MfdWindow { index: 1 },
+                CurrentPage::Registered(page),
+                InitPage(Page::new()),
+                MfdSettings::default(),
+                Held::default(),
+                Formats::default(),
+                BoundJoystick { gamepad, name: "mfd".into() },
+            ))
+            .id();
+        app.world_mut().spawn((MfdUiRoot { window }, Node::default()));
+        window
+    }
+
+    #[test]
+    fn swap_shows_on_every_mfd_while_there_are_two() {
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        let (mut app, first) = game(PG_NAV_OPS);
+        let has_swap = |app: &mut App, window| texts(app, window).contains(&"SWAP".to_string());
+        assert!(!has_swap(&mut app, first));
+        let second = add_mfd(&mut app, PG_NAV_OPS);
+        assert!(has_swap(&mut app, first) && has_swap(&mut app, second));
+        let gamepad = app.world().get::<BoundJoystick>(second).unwrap().gamepad;
+        app.world_mut().send_event(crate::input::MfdInput::Unplugged { gamepad });
+        assert!(!has_swap(&mut app, first));
+    }
+
+    #[test]
+    fn the_prompt_says_what_letting_go_does_only_while_it_does() {
+        use crate::buttons::GameOutput;
+        use crate::input::MfdInput;
+        use crate::pages::star_citizen::PG_HULL_OPS;
+        use crate::telemetry::{ConfirmResult, TelemetryHandle};
+        use crate::winwing::SentAction;
+
+        let (mut app, window) = game(PG_HULL_OPS);
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        let registry = app.world().resource::<PageRegistry>();
+        let button = registry.get(PG_HULL_OPS).unwrap().get(10).unwrap();
+        let Some(GameOutput::Action(action)) = button.output(&Controls::default()) else {
+            panic!("slot 10 isn't an action")
+        };
+        let press = TelemetryHandle::recording().0.press(action);
+        let at = std::time::Instant::now();
+        let centre = |app: &mut App, millis| {
+            let mut time = Time::<Real>::default();
+            time.advance_to(Duration::from_millis(millis));
+            app.insert_resource(time);
+            let all = texts(app, window);
+            let lines = ["LET GO TO", "CANCEL", "STAND BY", "REL", "COMMAND SENT", "NO DATA"];
+            all.into_iter().filter(|t| lines.contains(&t.as_str())).collect::<Vec<_>>()
+        };
+        assert_eq!(centre(&mut app, 0), ["NO DATA"]);
+        let sent = Some(SentAction { press, action, at });
+        let input = MfdInput::SlotPressed { gamepad, slot: 10, page: Some(PG_HULL_OPS), sent };
+        app.world_mut().send_event(input);
+        assert_eq!(centre(&mut app, 5000), ["LET GO TO", "CANCEL"]);
+        assert_eq!(centre(&mut app, 6600), ["STAND BY"]);
+        app.world_mut().send_event(ConfirmResult { press, outcome: Outcome::Accepted });
+        assert_eq!(centre(&mut app, 6700), ["REL", "COMMAND SENT"]);
+        assert_eq!(centre(&mut app, 8800), ["NO DATA"]);
+    }
+
+    #[test]
+    fn the_ore_table_makes_way_for_the_salvage_tools() {
+        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::ship::SeatMode;
+        use crate::table::Cell;
+        let (mut app, window) = game(PG_UTIL_OPS);
+        let ore = vec![Cell::new("QUANTANIUM", ColorClass::Primary)];
+        let mut registry = app.world_mut().resource_mut::<PageRegistry>();
+        registry.get_mut(PG_UTIL_OPS).unwrap().table.as_mut().unwrap().update_rows(vec![ore]);
+        let mut has_ore = |mode| {
+            app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
+            texts(&mut app, window).contains(&"QUANTANIUM".to_string())
+        };
+        assert!(has_ore(SeatMode::Mining));
+        assert!(!has_ore(SeatMode::Salvage));
+    }
+
+    #[test]
+    fn a_button_is_outlined_while_it_is_held() {
+        use crate::input::MfdInput;
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        let (mut app, window) = game(PG_NAV_OPS);
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        let outlined = |app: &mut App| {
+            app.update();
+            let world = app.world_mut();
+            let mut slots: Vec<u8> = world
+                .query::<(&BezelSlot, &BorderColor)>()
+                .iter(world)
+                .filter(|(_, border)| border.0 != Color::NONE)
+                .map(|(slot, _)| slot.0)
+                .collect();
+            slots.sort();
+            slots
+        };
+        assert_eq!(outlined(&mut app), [0; 0]);
+        for slot in [7, 12] {
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page: None, sent: None });
+        }
+        assert_eq!(outlined(&mut app), [7, 12]);
+        app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot: 12 });
+        assert_eq!(outlined(&mut app), [7]);
+    }
+
+    #[test]
+    fn star_citizen_on_the_games_page_goes_back_to_the_last_format() {
+        use crate::input::MfdInput;
+        let (mut app, window) = game(PageId::GAMES);
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot: 0, page: None, sent: None });
+        app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot: 0 });
+        app.update();
+        let last = app.world().get::<Formats>(window).unwrap().current();
+        assert_eq!(*app.world().get::<CurrentPage>(window).unwrap(), CurrentPage::Registered(last));
     }
 
     fn live_format(slot: usize) -> ButtonKind {

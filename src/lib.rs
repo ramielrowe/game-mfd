@@ -60,9 +60,6 @@ impl Plugin for GameMfdPlugin {
                     pages::star_citizen::populate_commodity_table,
                     telemetry::update_ship,
                     input::update_prompts,
-                    render::rebuild_pages,
-                    // Right after, or a rebuilt bar shows empty for a frame.
-                    render::animate_hold_bars,
                     input::log_gamepad_connections,
                     input::translate_gamepad_events,
                     input::handle_mfd_input,
@@ -70,6 +67,11 @@ impl Plugin for GameMfdPlugin {
                     // and refreshes the fast-path snapshot the HID read
                     // threads consult (todo-11).
                     winwing::update_fast_path_snapshots,
+                    // Also after input, so the screen never lags behind what
+                    // the buttons already do.
+                    render::rebuild_pages,
+                    // Right after, or a rebuilt bar shows empty for a frame.
+                    render::animate_hold_bars,
                 )
                     .chain(),
             )
