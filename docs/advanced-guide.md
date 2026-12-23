@@ -453,7 +453,7 @@ These meanings come from the game's own files. We have not tested each one in th
 ## HULL, the ship page
 
 <p align="center">
-  <img src="images/hull.png" width="49%" alt="The hull page, with shield strength around the word SHIELDS and a bar for the hull">
+  <img src="images/hull.png" width="49%" alt="The hull page, with a round gauge for the hull and four more around it for the shields">
 </p>
 
 ### Buttons on the left
@@ -482,7 +482,14 @@ The last three need a [long press](#long-presses). A second long press on **SELF
 
 ### The middle of the page
 
-You see the strength of each shield. Ships can have one, two, or four shield sides. Below that is the health of your hull.
+You see a round gauge for your hull and one for each shield side. They read the same way as the [gauges on the NAV page](#nav-the-navigation-page). They stay white at every level.
+
+The layout depends on your ship.
+
+- With four shield sides, **FRONT**, **BACK**, **LEFT**, and **RIGHT** sit around the hull.
+- With two sides, **FRONT** is above the hull and **BACK** is below it.
+- With one shield, **SHIELD** is next to the hull.
+- With no shields, you only see the hull.
 
 A shield only shows 100 percent when it is really full. It only shows 0 percent when it is really gone.
 

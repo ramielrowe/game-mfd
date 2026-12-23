@@ -245,10 +245,12 @@ The [advanced guide](advanced-guide.md#the-warning-lights) explains all ten ligh
 Open the **HULL** page. You need to add it from the menu first.
 
 <p align="center">
-  <img src="images/hull.png" width="49%" alt="The hull page, showing shields on four sides and hull health at 87 percent">
+  <img src="images/hull.png" width="49%" alt="The hull page, with a round gauge for the hull and four more around it for the shields">
 </p>
 
-The middle of the page shows your shields and your hull. The letters **F**, **B**, **L**, and **R** stand for front, back, left, and right.
+The middle of the page has round gauges for your shields and your hull. They read the same way as the ones on the **NAV** page. The **HULL** gauge is in the center. Each shield gauge sits on the side of the ship that it protects.
+
+Some ships have fewer shield sides, so you may see fewer gauges.
 
 - **DOOR** opens or closes all the doors.
 - **LOCKS** locks or unlocks all the doors.

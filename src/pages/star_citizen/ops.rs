@@ -445,26 +445,30 @@ pub(super) fn hull_page() -> Page {
         .with_readout(hull_readout)
 }
 
+/// The hull with the shields around it, each on its own side.
 fn hull_readout(ship: &ShipState) -> Vec<Line> {
-    let mut lines = Vec::new();
-    let faces = &ship.readouts.shield_faces;
-    if !faces.is_empty() {
-        lines.push(Line::text("SHIELDS"));
-    }
-    match faces[..] {
-        [front, back, left, right] => lines.extend([
-            Line::text(format!("F {front}%")),
-            Line::pair(format!("L {left}%"), format!("R {right}%")),
-            Line::text(format!("B {back}%")),
-        ]),
+    let hull = ship.readouts.hull.map(|hull| Gauge::new("HULL", hull));
+    let row = |gauges: &[Option<Gauge>]| {
+        let gauges: Vec<_> = gauges.iter().copied().flatten().collect();
+        (!gauges.is_empty()).then_some(Line::Gauges(gauges))
+    };
+    let side = |name, percent| Some(Gauge::new(name, percent));
+    let title = Some(Line::text("SHIELDS"));
+    let lines = match ship.readouts.shield_faces[..] {
+        [front, back, left, right] => vec![
+            title,
+            row(&[side("FRONT", front)]),
+            row(&[side("LEFT", left), hull, side("RIGHT", right)]),
+            row(&[side("BACK", back)]),
+        ],
         [front, back] => {
-            lines.extend([Line::text(format!("F {front}%")), Line::text(format!("B {back}%"))]);
+            vec![title, row(&[side("FRONT", front)]), row(&[hull]), row(&[side("BACK", back)])]
         }
-        _ => lines.extend(faces.iter().map(|face| Line::text(format!("{face}%")))),
-    }
-    if let Some(hull) = ship.readouts.hull {
-        lines.extend([Line::Gap, Line::pair("HULL", format!("{hull}%")), Line::Bar(hull)]);
-    }
+        [all] => vec![row(&[side("SHIELD", all), hull])],
+        // No shields, or a layout that the game doesn't have.
+        _ => vec![row(&[hull])],
+    };
+    let lines: Vec<_> = lines.into_iter().flatten().collect();
     if lines.is_empty() { no_data() } else { lines }
 }
 
@@ -1037,6 +1041,37 @@ mod tests {
             ]
             .concat()
         );
+    }
+
+    #[test]
+    fn the_shields_are_around_the_hull_as_on_the_ship() {
+        use crate::ship::Readouts;
+        let show = |shield_faces: &[u8], hull| {
+            let readouts =
+                Readouts { shield_faces: shield_faces.to_vec(), hull, ..Default::default() };
+            hull_readout(&ShipState { readouts, ..Default::default() })
+        };
+        let row = |gauges: &[(&'static str, u8)]| {
+            Line::Gauges(gauges.iter().map(|(name, percent)| Gauge::new(name, *percent)).collect())
+        };
+        // The game's order is front, back, left, right.
+        assert_eq!(
+            show(&[1, 2, 3, 4], Some(87)),
+            [
+                Line::text("SHIELDS"),
+                row(&[("FRONT", 1)]),
+                row(&[("LEFT", 3), ("HULL", 87), ("RIGHT", 4)]),
+                row(&[("BACK", 2)]),
+            ]
+        );
+        assert_eq!(
+            show(&[1, 2], Some(87)),
+            [Line::text("SHIELDS"), row(&[("FRONT", 1)]), row(&[("HULL", 87)]), row(&[("BACK", 2)])]
+        );
+        assert_eq!(show(&[1], Some(87)), [row(&[("SHIELD", 1), ("HULL", 87)])]);
+        assert_eq!(show(&[], Some(87)), [row(&[("HULL", 87)])]);
+        assert_eq!(show(&[1], None), [row(&[("SHIELD", 1)])]);
+        assert_eq!(show(&[], None), [Line::text("NO DATA")]);
     }
 
     #[test]

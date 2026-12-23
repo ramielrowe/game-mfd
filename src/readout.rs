@@ -15,8 +15,6 @@ pub enum Line {
     /// A name at the left and its value at the right, with a unit that stands
     /// out, if any.
     Pair { name: String, value: String, unit: &'static str, inverse_name: bool },
-    /// A bar filled to a percentage.
-    Bar(u8),
     /// Warning lights, two to a row.
     Warnings(Vec<(&'static str, Warning)>),
     /// Round gauges next to each other.

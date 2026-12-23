@@ -640,8 +640,8 @@ fn spawn_inline(
     });
 }
 
-/// An outlined bar, filled to `percent`.
-fn spawn_bar(parent: &mut ChildSpawnerCommands, percent: f32, color: Color, fill: impl Bundle) {
+/// An outlined bar that [`animate_hold_bars`] fills.
+fn spawn_bar(parent: &mut ChildSpawnerCommands, color: Color, fill: HoldBar) {
     parent
         .spawn((
             Node {
@@ -654,7 +654,7 @@ fn spawn_bar(parent: &mut ChildSpawnerCommands, percent: f32, color: Color, fill
         ))
         .with_children(|bar| {
             let node = Node {
-                width: Val::Percent(percent),
+                width: Val::Percent(0.0),
                 height: Val::Percent(100.0),
                 ..default()
             };
@@ -777,7 +777,6 @@ fn spawn_lines(
                     }
                 });
             }
-            Line::Bar(percent) => spawn_bar(parent, f32::from(*percent), primary, ()),
             Line::Warnings(lights) => {
                 for pair in lights.chunks(2) {
                     let node = Node { column_gap: Val::Px(10.0), ..row(JustifyContent::Center) };
@@ -948,7 +947,7 @@ fn spawn_prompt(
         spawn_lines(c, &head, settings, font);
         match prompt.stage {
             HoldStage::Holding => {
-                spawn_bar(c, 0.0, color, HoldBar { since: prompt.since, hold: prompt.hold });
+                spawn_bar(c, color, HoldBar { since: prompt.since, hold: prompt.hold });
                 let help = [Line::text("LET GO TO"), Line::text(prompt.prompt.let_go)];
                 spawn_lines(c, &help, settings, font);
             }
