@@ -313,13 +313,13 @@ Highlighted means that you have turned the setting on. Your ship may still hold 
 
 ## MODE, the seat modes
 
-Press **MODE** on the **NAV** page to get here. Press it again to go back.
+Press **MODE** on the **NAV** page or the **UTIL** page to get here. Press it again to go back.
 
 <p align="center">
   <img src="images/modes.png" width="49%" alt="The mode page, with FLT highlighted on the left">
 </p>
 
-Your current mode is highlighted. When you pick a mode, the app sends it to the game and goes back to **NAV**.
+Your current mode is highlighted. When you pick a mode, the app sends it to the game. Then it goes back to the page you came from.
 
 - **FLT** is normal flight.
 - **GUNS** is for fighting.
@@ -332,7 +332,7 @@ Your current mode is highlighted. When you pick a mode, the app sends it to the 
 
 Your ship only accepts the modes it can use.
 
-The **MODE** label on the **NAV** page has a few more words. **TRRT** is a turret, and **MSL** is missiles. **NONE** means that no mode is on.
+The **MODE** label on those two pages has a few more words. **TRRT** is a turret, and **MSL** is missiles. **NONE** means that no mode is on.
 
 There is no button for missile mode, because the game does not let apps turn it on.
 
@@ -518,14 +518,15 @@ This page changes with your [seat mode](#mode-the-seat-modes).
 - In **scanning** mode, it shows scanning tools.
 - In other modes, it shows no tools.
 
+To change the mode, press **MODE** and pick one. You come back to this page when you do. To put the tools away, press **MODE** and pick **FLT**.
+
 In a turret, the page keeps the last tools you used. It does the same when it does not know your mode.
 
 These buttons are almost always there.
 
-- **MINE** turns mining mode on or off.
-- **SALV** turns salvage mode on or off.
+- **MODE** opens the [seat modes](#mode-the-seat-modes). The second line shows your current mode.
 - **LIGHTS** turns the ship lights on or off.
-- **PING** sends out a radar ping. In salvage mode, another button takes its place.
+- **PING** sends out a radar ping.
 - **S-J** drops your volatile cargo. The name comes from the F-16, where it is short for selective jettison. It needs a [long press](#long-presses). In salvage mode, another button takes its place. The game may only accept it while you are mining.
 
 ### Mining tools
@@ -543,16 +544,6 @@ These buttons are almost always there.
 <p align="center">
   <img src="images/scanning.png" width="49%" alt="The utility page in scanning mode, with FOCUS and SCAN on the left">
 </p>
-
-This page has no button to start scanning mode. Here is how to turn it on.
-
-1. Open the **NAV** page, and press **MODE**.
-2. Press **SCAN**.
-3. Open the **UTIL** page.
-
-To stop, press **MODE** on the **NAV** page again. Then pick **FLT**.
-
-These are the tools.
 
 - The **arrows** next to **FOCUS** make the scan wider or narrower.
 - **SCAN** scans what you are looking at. One press holds the scan for five seconds. You do not need to keep the button down.

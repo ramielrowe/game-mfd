@@ -268,14 +268,14 @@ Open the **UTIL** page. You need to add it from the menu first.
   <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left and ore prices in the middle">
 </p>
 
-1. Press **MINE** to turn on mining mode. The mining buttons appear.
+1. Press **MODE**, and then press **MINE**. You go back to the **UTIL** page, and the mining buttons appear.
 2. Press **HEAD** to switch your laser type.
 3. Press **MOD1**, **MOD2**, or **MOD3** to use a mining module.
-4. Press **MINE** again when you are done. This takes you back to flight mode.
+4. When you are done, press **MODE**, and then press **FLT**. This takes you back to flight mode.
 
 The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it.
 
-This page has tools for salvage and scanning too. You can read about both in the [advanced guide](advanced-guide.md#util-the-utility-page).
+This page has tools for salvage and scanning too. Pick **SALV** or **SCAN** instead of **MINE** to see them. You can read about both in the [advanced guide](advanced-guide.md#util-the-utility-page).
 
 ## On foot
 

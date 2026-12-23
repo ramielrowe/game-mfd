@@ -390,29 +390,55 @@ pub(super) fn flight_controls_page() -> Page {
 }
 
 /// The seat modes, laid out like the F-16's master menu, and the ship's remote
-/// turrets. A choice goes back to NAV, and so does the highlighted MODE.
-pub(super) fn seat_mode_page() -> Page {
+/// turrets. There is one below NAV and one below UTIL. A choice goes back up to
+/// that page, and so does the highlighted MODE, which is in the same place there.
+pub(super) fn seat_mode_page<const BELOW_UTIL: bool>() -> Page {
+    // A const parameter, as the faces are plain functions and can't capture it.
+    const fn back(below_util: bool) -> PageId {
+        if below_util { PG_UTIL_OPS } else { PG_NAV_OPS }
+    }
     /// One mode: highlighted while it is the current one.
-    fn pick(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
+    fn pick<const BELOW_UTIL: bool>(
+        c: &Controls,
+        label: &str,
+        mode: SeatMode,
+        name: &'static str,
+    ) -> Option<Face> {
         let face = face(label, c.seat_mode == Some(mode), name)?;
-        Some(Face { goes_to: Some(PG_NAV_OPS), ..face })
+        Some(Face { goes_to: Some(back(BELOW_UTIL)), ..face })
     }
     /// A remote turret. The game doesn't say which one the player is in.
-    fn turret(label: &str, name: &'static str) -> Option<Face> {
-        Some(Face { goes_to: Some(PG_NAV_OPS), ..face(label, false, name)? })
+    fn turret<const BELOW_UTIL: bool>(label: &str, name: &'static str) -> Option<Face> {
+        Some(Face { goes_to: Some(back(BELOW_UTIL)), ..face(label, false, name)? })
     }
     format_row(Page::new())
-        .with(0, ButtonKind::Live(|c| pick(c, "FLT", SeatMode::Flight, "v_set_flight_mode")))
-        .with(1, ButtonKind::Live(|c| pick(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")))
-        .with(2, ButtonKind::Live(|c| pick(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")))
-        .with(3, ButtonKind::Live(|c| pick(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
-        .with(4, ButtonKind::Live(|c| pick(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
-        .with(10, ButtonKind::Live(|_| turret("TRRT 3", "v_enter_remote_turret_3")))
-        .with(11, ButtonKind::Live(|_| turret("TRRT 2", "v_enter_remote_turret_2")))
-        .with(12, ButtonKind::Live(|_| turret("TRRT 1", "v_enter_remote_turret_1")))
-        .with(13, ButtonKind::Live(|c| pick(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")))
-        .with(14, ButtonKind::Live(|c| pick(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")))
-        .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), true, PG_NAV_OPS)))
+        .with(0, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "FLT", SeatMode::Flight, "v_set_flight_mode")
+        }))
+        .with(1, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")
+        }))
+        .with(2, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")
+        }))
+        .with(3, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "MINE", SeatMode::Mining, "v_set_mining_mode")
+        }))
+        .with(4, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")
+        }))
+        .with(10, ButtonKind::Live(|_| turret::<BELOW_UTIL>("TRRT 3", "v_enter_remote_turret_3")))
+        .with(11, ButtonKind::Live(|_| turret::<BELOW_UTIL>("TRRT 2", "v_enter_remote_turret_2")))
+        .with(12, ButtonKind::Live(|_| turret::<BELOW_UTIL>("TRRT 1", "v_enter_remote_turret_1")))
+        .with(13, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")
+        }))
+        .with(14, ButtonKind::Live(|c| {
+            pick::<BELOW_UTIL>(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")
+        }))
+        .with(17, ButtonKind::Live(|c| {
+            link(two_lines("MODE", seat_mode_word(c)), true, back(BELOW_UTIL))
+        }))
 }
 
 /// `HullOpsPage` — doors, locks, docking, loading, and the ways out: leaving the
@@ -540,11 +566,6 @@ const SCAN_HOLD: Duration = Duration::from_secs(5);
 /// and the ore prices. In any other mode there are no tools to show; while the
 /// mode is unknown, or a turret, which may be a mining one, the last tools stay.
 pub(super) fn util_page() -> Page {
-    /// A mode button: on while in that mode, when a press leaves it.
-    fn mode(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
-        let on = c.seat_mode == Some(mode);
-        face(label, on, if on { "v_set_flight_mode" } else { name })
-    }
     fn tool(c: &Controls, tool: Tool, label: &str, name: &'static str) -> Option<Face> {
         face(label, false, name).filter(|_| c.tool() == Some(tool))
     }
@@ -610,14 +631,13 @@ pub(super) fn util_page() -> Page {
             TradeKey::Up(Panel::Ore),
         ))
         .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
-        .with(16, ButtonKind::Live(|c| mode(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
+        .with(16, ButtonKind::Live(|c| salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis")))
         .with(17, ButtonKind::Live(|c| {
-            // The radar works in any mode, but salvage needs the room.
-            salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis")
-                .or_else(|| face("PING", false, "v_invoke_ping"))
+            link(two_lines("MODE", seat_mode_word(c)), false, PG_UTIL_SEAT_MODE)
         }))
         .with(18, ButtonKind::Live(|c| salvage(c, "AIM", "v_salvage_toggle_gimbal_mode")))
-        .with(19, ButtonKind::Live(|c| mode(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
+        // The radar works in any mode.
+        .with(19, action("PING", "v_invoke_ping"))
         .with_panel(Panel::Ore)
         .with_panel_when(|c| c.tool() != Some(Tool::Salvage))
 }
@@ -935,19 +955,33 @@ mod tests {
     }
 
     #[test]
-    fn the_mode_menu_highlights_the_current_mode_and_returns_to_nav() {
-        let page = seat_mode_page();
+    fn the_mode_menu_highlights_the_current_mode_and_returns_to_its_page() {
+        let mut registry = PageRegistry::default();
+        register(&mut registry);
         let controls = Controls { seat_mode: Some(SeatMode::Mining), ..Default::default() };
-        let faces: Vec<Face> = page
-            .buttons
-            .values()
-            .filter_map(|b| if let ButtonKind::Live(face) = b { face(&controls) } else { None })
-            .collect();
-        assert!(faces.iter().all(|f| f.goes_to == Some(PG_NAV_OPS)));
-        let mut lit: Vec<_> =
-            faces.iter().filter(|f| f.highlighted).map(|f| f.label.as_str()).collect();
-        lit.sort();
-        assert_eq!(lit, ["MINE", "MODE\nMINE"]);
+        for (above, menu) in [(PG_NAV_OPS, PG_SEAT_MODE), (PG_UTIL_OPS, PG_UTIL_SEAT_MODE)] {
+            // MODE is in the same place on both, so that a second press goes back.
+            let Some(ButtonKind::Live(mode)) = registry.get(above).unwrap().get(17) else {
+                panic!("{above:?} has no MODE")
+            };
+            let mode = mode(&controls).unwrap();
+            assert_eq!((mode.label.as_str(), mode.goes_to), ("MODE\nMINE", Some(menu)));
+            assert_eq!((mode.highlighted, mode.action), (false, None));
+
+            let page = registry.get(menu).unwrap();
+            let faces: Vec<Face> = page
+                .buttons
+                .values()
+                .filter_map(|b| if let ButtonKind::Live(face) = b { face(&controls) } else { None })
+                .collect();
+            assert_eq!(faces.len(), 11);
+            assert!(faces.iter().all(|f| f.goes_to == Some(above)));
+            let mut lit: Vec<_> =
+                faces.iter().filter(|f| f.highlighted).map(|f| f.label.as_str()).collect();
+            lit.sort();
+            assert_eq!(lit, ["MINE", "MODE\nMINE"]);
+            assert!(live(page, 17, &controls).unwrap().1, "MODE is lit on the menu");
+        }
     }
 
     #[test]
@@ -1161,6 +1195,7 @@ mod tests {
         for id in picks.into_iter().chain([
             PG_FLIGHT_CONTROLS,
             PG_SEAT_MODE,
+            PG_UTIL_SEAT_MODE,
             PG_COMMODITY_CONTROL,
             PG_COMMODITY_PLANETS,
         ]) {
@@ -1344,7 +1379,7 @@ mod tests {
         let page = util_page();
         let shown = |seat_mode, last_tool| {
             let controls = Controls { seat_mode, last_tool, ..Default::default() };
-            let mut labels: Vec<String> = [0, 1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 17, 18, 16, 19]
+            let mut labels: Vec<String> = [0, 1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 16, 18]
                 .into_iter()
                 .filter_map(|slot| live(&page, slot, &controls))
                 .map(|(label, on, action)| {
@@ -1361,14 +1396,12 @@ mod tests {
             "MOD3 v_mining_use_consumable3",
             "S-J v_jettison_volatile_cargo",
             "PERM MOD v_mining_use_permanent_modifier",
-            "PING v_invoke_ping",
         ];
         let scan = [
             "▲ v_inc_scan_focus_level",
             "▼ v_dec_scan_focus_level",
             "SCAN v_scanning_trigger_scan",
             "S-J v_jettison_volatile_cargo",
-            "PING v_invoke_ping",
         ];
         let salvage = [
             "LEFT v_salvage_focus_left",
@@ -1385,24 +1418,22 @@ mod tests {
             "AXIS v_salvage_toggle_beam_spacing_axis",
             "AIM v_salvage_toggle_gimbal_mode",
         ];
-        let other = ["S-J v_jettison_volatile_cargo", "PING v_invoke_ping"];
-        let (salv, mine) = ("SALV v_set_salvage_mode", "MINE v_set_mining_mode");
-        let (in_salv, in_mine) = ("SALV* v_set_flight_mode", "MINE* v_set_flight_mode");
-        let both = |tools: &[&'static str], rest: [&'static str; 3]| [tools, &rest].concat();
+        let other = ["S-J v_jettison_volatile_cargo"];
+        let both = |tools: &[&'static str], ores| [tools, &[ores]].concat();
         let (ores, none) = ("ores true", "ores false");
-        assert_eq!(shown(Some(SeatMode::Mining), Tool::Salvage), both(&mining, [salv, in_mine, ores]));
-        assert_eq!(shown(Some(SeatMode::Salvage), Tool::Mining), both(&salvage, [in_salv, mine, none]));
+        assert_eq!(shown(Some(SeatMode::Mining), Tool::Salvage), both(&mining, ores));
+        assert_eq!(shown(Some(SeatMode::Salvage), Tool::Mining), both(&salvage, none));
         for last in [Tool::Mining, Tool::Salvage] {
-            assert_eq!(shown(Some(SeatMode::Flight), last), both(&other, [salv, mine, ores]));
-            assert_eq!(shown(Some(SeatMode::Scan), last), both(&scan, [salv, mine, ores]));
+            assert_eq!(shown(Some(SeatMode::Flight), last), both(&other, ores));
+            assert_eq!(shown(Some(SeatMode::Scan), last), both(&scan, ores));
         }
         for unsure in [None, Some(SeatMode::Turret)] {
-            assert_eq!(shown(unsure, Tool::Mining), both(&mining, [salv, mine, ores]));
+            assert_eq!(shown(unsure, Tool::Mining), both(&mining, ores));
             let salvage = salvage.map(|tool| match tool {
                 "ALL HEADS v_salvage_focus_all_heads" => "S-J v_jettison_volatile_cargo",
                 tool => tool,
             });
-            assert_eq!(shown(unsure, Tool::Salvage), both(&salvage, [salv, mine, none]));
+            assert_eq!(shown(unsure, Tool::Salvage), both(&salvage, none));
         }
     }
 
@@ -1446,7 +1477,7 @@ mod tests {
         assert_eq!(drive(Reading::Is(QuantumPhase::Aligning)).unwrap(), "QD ALGN");
         assert_eq!(drive(Reading::NotFitted), None);
 
-        let menu = seat_mode_page();
+        let menu = seat_mode_page::<true>();
         let picks = [
             (0, "v_set_flight_mode"),
             (1, "v_set_guns_mode"),
