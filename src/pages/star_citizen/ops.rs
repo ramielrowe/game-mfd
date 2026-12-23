@@ -1223,7 +1223,7 @@ mod tests {
             (PG_HULL_OPS, "HULL"),
             (PG_UTIL_OPS, "UTIL"),
             (PG_PLAYER_OPS, "PLYR"),
-            (PG_COMMODITY, "COMM"),
+            (PG_COMMODITY, "TRDE"),
             (PG_BINDS, "BINDS"),
         ];
         for (page, name) in all {

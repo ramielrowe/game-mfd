@@ -300,7 +300,7 @@ If you are tracking a contract, its name shows here too. If it has a time limit,
 
 ## Finding prices
 
-Open the **COMM** page. You need to add it from the menu first. You also need a UEX key.
+Open the **TRDE** page. You need to add it from the menu first. You also need a UEX key.
 
 <p align="center">
   <img src="images/prices.png" width="49%" alt="The commodity page, listing goods with the best place to sell each one">

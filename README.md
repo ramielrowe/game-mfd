@@ -32,7 +32,7 @@ There are eight main pages.
 - **HULL** is the page for the ship itself. It shows the state of your shields and hull. It also covers the doors, docking, and ejecting.
 - **UTIL** is the utility page. Use it for mining, salvage, and scanning. The buttons change to match what you are doing.
 - **PLYR** is the player page. It shows your health, oxygen, food, water, and current contract.
-- **COMM** is the commodity page. It shows the best prices for cargo.
+- **TRDE** is the commodity page. The name is short for trade. Use it to find the best prices for cargo.
 - **BINDS** helps you set up the last few controls. You should only need it once.
 
 <p align="center">

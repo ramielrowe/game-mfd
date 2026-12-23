@@ -23,7 +23,7 @@ Read the [main guide](main-guide.md) first if you are new. You can use this guid
 - [HULL, the ship page](#hull-the-ship-page)
 - [UTIL, the utility page](#util-the-utility-page)
 - [PLYR, the player page](#plyr-the-player-page)
-- [COMM, the commodity page](#comm-the-commodity-page)
+- [TRDE, the commodity page](#trde-the-commodity-page)
 - [BINDS, the vJoy page](#binds-the-vjoy-page)
 
 **Behind the scenes**
@@ -575,7 +575,7 @@ The middle of the page lists refined ores and the best place to sell each one. Y
 - **GAIN** turns the page. Down goes forward, and up goes back.
 - The letter before the price is the star system. **S** is Stanton, **P** is Pyro, and **N** is Nyx.
 
-The choices you make on the **COMM** page do not change this list. It always covers every system.
+The choices you make on the **TRDE** page do not change this list. It always covers every system.
 
 ## PLYR, the player page
 
@@ -630,7 +630,7 @@ A low gauge says **LOW**. When it is red, its name also has a filled box. The ga
 
 If you are tracking a contract, its name comes next. **TIME** shows how long you have left, if there is a limit. It is in minutes and seconds. From one hour up, it starts with the hours.
 
-## COMM, the commodity page
+## TRDE, the commodity page
 
 <p align="center">
   <img src="images/prices.png" width="49%" alt="The commodity page, with two filters shown below the list">
