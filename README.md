@@ -7,7 +7,7 @@ MFD is short for multi-function display. It is a small screen with buttons aroun
 The design is based on the displays in the F-16.
 
 <p align="center">
-  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with round gauges for fuel, boost, and the quantum drive">
+  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with a compass, and round gauges for fuel, boost, and the quantum drive">
   <img src="docs/images/prices.png" width="49%" alt="The commodity page, listing the best places to sell">
 </p>
 
@@ -18,7 +18,7 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 ## What it can do
 
 - **Control your ship.** You can work the landing gear, lights, doors, power, weapons, and more.
-- **Show live status.** You can see your speed, heading, and route. Round gauges show your fuel, shields, and hull.
+- **Show live status.** You can see your speed and route. A compass shows your heading. Round gauges show your fuel, shields, and hull.
 - **Warn you.** You see it on every page when you are about to crash, or when a missile locks on to you. You also see it when a ship fires at you, or when your shields are down. The gauges change color when something runs low.
 - **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
 

@@ -49,6 +49,9 @@ pub struct MfdFont {
     pub dial_with_limits: Handle<Image>,
     pub needle: Handle<Image>,
     pub mark: Handle<Image>,
+    /// The ring of the compass, and its arrow when it points north.
+    pub compass: Handle<Image>,
+    pub arrow: Handle<Image>,
 }
 
 /// The size of the triangle in pixels: equilateral, about as tall as a capital.
@@ -67,6 +70,19 @@ const GAUGE_SWEEP: f32 = 270.0;
 
 /// Space between the figure and the middle, where the needle of an empty gauge is.
 const FIGURE_GAP: f32 = 5.0;
+
+/// The size of the compass in pixels, which its ring fills.
+const COMPASS: UVec2 = UVec2::splat(156);
+const COMPASS_RADIUS: f32 = 78.0;
+/// Length of the marks inside the ring.
+const COMPASS_MARK: f32 = 8.0;
+/// How far the letters are from the middle.
+const COMPASS_LETTERS: f32 = 58.0;
+/// The arrow's tip and tail, from the middle. It never touches the letters.
+const ARROW_TIP: f32 = 44.0;
+const ARROW_TAIL: f32 = 26.0;
+/// Half the width of the arrow's head, and its length.
+const ARROW_HEAD: Vec2 = Vec2::new(9.0, 17.0);
 
 /// Draws a white shape with smooth edges. `inside` tells whether a point is part
 /// of it, in pixels from the top left.
@@ -93,11 +109,10 @@ fn triangle_image() -> Image {
     draw_shape(TRIANGLE, |p| (p.x - width / 2.0).abs() <= p.y / height * width / 2.0)
 }
 
-/// Whether `p` is on a line that leaves the middle of a gauge at `degrees`
-/// clockwise from the top, between two distances from the middle.
+/// Whether `p`, seen from the middle of a gauge, is on a line that leaves it at
+/// `degrees` clockwise from the top, between two distances from the middle.
 fn on_spoke(p: Vec2, degrees: f32, from: f32, to: f32) -> bool {
     let (sin, cos) = degrees.to_radians().sin_cos();
-    let p = p - GAUGE.as_vec2() / 2.0;
     let along = p.dot(Vec2::new(sin, -cos));
     (from..=to).contains(&along) && p.dot(Vec2::new(cos, sin)).abs() <= GAUGE_LINE / 2.0
 }
@@ -112,7 +127,7 @@ fn dial_image(first: u8) -> Image {
         let ring = (GAUGE_RADIUS - GAUGE_LINE..=GAUGE_RADIUS).contains(&radius) && !open_quarter;
         let mark = |quarter: u8| {
             let degrees = GAUGE_SWEEP * f32::from(quarter) / 4.0;
-            on_spoke(p, degrees, GAUGE_RADIUS - GAUGE_LINE, GAUGE_RADIUS + GAUGE_MARK)
+            on_spoke(from_middle, degrees, GAUGE_RADIUS - GAUGE_LINE, GAUGE_RADIUS + GAUGE_MARK)
         };
         ring || (first..=4).any(mark)
     })
@@ -121,12 +136,36 @@ fn dial_image(first: u8) -> Image {
 /// The mark of a limit, across the ring so that it isn't taken for a quarter.
 fn mark_image() -> Image {
     let (from, to) = (GAUGE_RADIUS - GAUGE_LINE - GAUGE_MARK, GAUGE_RADIUS + GAUGE_MARK);
-    draw_shape(GAUGE, |p| on_spoke(p, 0.0, from, to))
+    draw_shape(GAUGE, |p| on_spoke(p - GAUGE.as_vec2() / 2.0, 0.0, from, to))
 }
 
 /// The needle of an empty gauge: from the middle straight up to the ring.
 fn needle_image() -> Image {
-    draw_shape(GAUGE, |p| on_spoke(p, 0.0, -GAUGE_LINE / 2.0, GAUGE_RADIUS - GAUGE_LINE / 2.0))
+    let (from, to) = (-GAUGE_LINE / 2.0, GAUGE_RADIUS - GAUGE_LINE / 2.0);
+    draw_shape(GAUGE, |p| on_spoke(p - GAUGE.as_vec2() / 2.0, 0.0, from, to))
+}
+
+/// A whole ring with a mark every 30 degrees, but for where the letters go.
+fn compass_image() -> Image {
+    let inner = COMPASS_RADIUS - GAUGE_LINE;
+    draw_shape(COMPASS, |p| {
+        let p = p - COMPASS.as_vec2() / 2.0;
+        let mark = |i: u8| {
+            !i.is_multiple_of(3) && on_spoke(p, f32::from(i) * 30.0, inner - COMPASS_MARK, inner)
+        };
+        (inner..=COMPASS_RADIUS).contains(&p.length()) || (0..12).any(mark)
+    })
+}
+
+/// The arrow of a compass that is heading north.
+fn arrow_image() -> Image {
+    draw_shape(COMPASS, |p| {
+        let p = p - COMPASS.as_vec2() / 2.0;
+        let below_tip = p.y + ARROW_TIP;
+        let head = (0.0..=ARROW_HEAD.y).contains(&below_tip)
+            && p.x.abs() <= below_tip / ARROW_HEAD.y * ARROW_HEAD.x;
+        head || on_spoke(p, 0.0, -ARROW_TAIL, ARROW_TIP - ARROW_HEAD.y)
+    })
 }
 
 /// Startup system: kicks off loading the MFD font and draws the symbols.
@@ -144,6 +183,8 @@ pub fn load_mfd_font(
         dial_with_limits: images.add(dial_image(2)),
         needle: images.add(needle_image()),
         mark: images.add(mark_image()),
+        compass: images.add(compass_image()),
+        arrow: images.add(arrow_image()),
     });
 }
 
@@ -732,6 +773,94 @@ fn spawn_gauge(
     });
 }
 
+/// Marks the arrow of a compass.
+#[derive(Component, Debug, Clone, Copy)]
+struct CompassArrow;
+
+/// Height of a compass with its figure above it, and space below.
+const COMPASS_HEIGHT: f32 = 210.0;
+/// Space between the middle of the ring and the lines in the corners.
+const CORNER_GAP: f32 = 10.0;
+
+/// The heading as a figure and an arrow, with other figures in the corners that
+/// the ring leaves free.
+fn spawn_compass(
+    parent: &mut ChildSpawnerCommands,
+    heading: u16,
+    corners: &[Option<(&'static str, String)>; 4],
+    color: Color,
+    font: &MfdFont,
+) {
+    let absolute = || Node { position_type: PositionType::Absolute, ..default() };
+    let area = Node {
+        height: Val::Px(COMPASS_HEIGHT),
+        flex_shrink: 0.0,
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        ..default()
+    };
+    parent.spawn(area).with_children(|area| {
+        area.spawn(Node { height: Val::Px(MFD_ROW_HEIGHT), flex_shrink: 0.0, ..default() })
+            .with_children(|row| spawn_inline(row, &format!("{heading:03}"), false, color, font));
+        let size = COMPASS.as_vec2();
+        let ring = Node {
+            width: Val::Px(size.x),
+            height: Val::Px(size.y),
+            flex_shrink: 0.0,
+            ..default()
+        };
+        area.spawn(ring).with_children(|ring| {
+            let part = |image: &Handle<Image>| {
+                let node = Node { width: Val::Px(size.x), height: Val::Px(size.y), ..absolute() };
+                (node, ImageNode { image: image.clone(), color, ..default() })
+            };
+            ring.spawn(part(&font.compass));
+            // The screen's Y axis points down, so this turns clockwise.
+            let turned = Quat::from_rotation_z(f32::from(heading).to_radians());
+            ring.spawn((part(&font.arrow), CompassArrow, Transform::from_rotation(turned)));
+            let letters =
+                [("N", Vec2::NEG_Y), ("E", Vec2::X), ("S", Vec2::Y), ("W", Vec2::NEG_X)];
+            for (letter, direction) in letters {
+                let letter_size = Vec2::new(MFD_CHAR_WIDTH, LABEL_LINE_HEIGHT);
+                let corner = (size - letter_size) / 2.0 + direction * COMPASS_LETTERS;
+                ring.spawn(Node {
+                    left: Val::Px(corner.x),
+                    top: Val::Px(corner.y),
+                    ..absolute()
+                })
+                .with_children(|node| spawn_inline(node, letter, false, color, font));
+            }
+        });
+        // Each pair of lines is as far from the middle of the ring as the other.
+        let middle = MFD_ROW_HEIGHT + size.y / 2.0;
+        let (upper, lower) = (middle - CORNER_GAP - 2.0 * MFD_ROW_HEIGHT, middle + CORNER_GAP);
+        let places = [(true, upper), (false, upper), (true, lower), (false, lower)];
+        for (corner, (at_left, top)) in corners.iter().zip(places) {
+            let Some((name, value)) = corner else { continue };
+            let (left, right, align_items) = if at_left {
+                (Val::Px(0.0), Val::Auto, AlignItems::Start)
+            } else {
+                (Val::Auto, Val::Px(0.0), AlignItems::End)
+            };
+            let node = Node {
+                left,
+                right,
+                top: Val::Px(top),
+                flex_direction: FlexDirection::Column,
+                align_items,
+                ..absolute()
+            };
+            area.spawn(node).with_children(|lines| {
+                for text in [*name, value] {
+                    lines
+                        .spawn(Node { height: Val::Px(MFD_ROW_HEIGHT), ..default() })
+                        .with_children(|row| spawn_inline(row, text, false, color, font));
+                }
+            });
+        }
+    });
+}
+
 fn spawn_lines(
     parent: &mut ChildSpawnerCommands,
     lines: &[Line],
@@ -776,6 +905,9 @@ fn spawn_lines(
                         spawn_gauge(r, gauge, settings, font);
                     }
                 });
+            }
+            Line::Compass { heading, corners } => {
+                spawn_compass(parent, *heading, corners, primary, font);
             }
             Line::Warnings(lights) => {
                 for pair in lights.chunks(2) {
@@ -1347,6 +1479,51 @@ mod tests {
         assert!(needle(0, "0").abs_diff_eq(Vec3::NEG_Y, 1e-4));
         assert!(needle(50, "50").abs_diff_eq(Vec3::new(diagonal, diagonal, 0.0), 1e-4));
         assert!(needle(100, "100").abs_diff_eq(Vec3::NEG_X, 1e-4));
+    }
+
+    /// North is at the top and stays there. The arrow turns, clockwise.
+    #[test]
+    fn the_compass_arrow_points_at_the_heading() {
+        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::ship::Flight;
+        let (mut app, window) = game(PG_NAV_OPS);
+        let mut arrow = |heading, figure: &str| {
+            let flight = Flight {
+                speed: 0,
+                radar_altitude: None,
+                altitude: None,
+                climb: None,
+                boost: None,
+                heading,
+                hydrogen_fuel: 80,
+                quantum_fuel: None,
+                g: None,
+            };
+            app.world_mut().resource_mut::<Ship>().0.readouts.flight = Some(flight);
+            let shown = texts(&mut app, window);
+            assert!([figure, "N", "E", "S", "W"].iter().all(|t| shown.contains(&t.to_string())));
+            let world = app.world_mut();
+            let mut arrows = world.query_filtered::<&Transform, With<CompassArrow>>();
+            arrows.single(world).unwrap().rotation * Vec3::NEG_Y
+        };
+        assert!(arrow(0, "000").abs_diff_eq(Vec3::NEG_Y, 1e-4), "north");
+        assert!(arrow(90, "090").abs_diff_eq(Vec3::X, 1e-4), "east");
+        assert!(arrow(270, "270").abs_diff_eq(Vec3::NEG_X, 1e-4), "west");
+    }
+
+    /// The arrow stops short of the letters, and the longest figures in the corners
+    /// stop short of the ring.
+    #[test]
+    fn nothing_on_the_compass_overlaps() {
+        assert!(ARROW_TIP < COMPASS_LETTERS - MFD_CHAR_WIDTH / 2.0);
+        assert!(COMPASS_LETTERS + MFD_CHAR_WIDTH / 2.0 < COMPASS_RADIUS - GAUGE_LINE);
+        let column = MAX_CHARS as f32 * MFD_CHAR_WIDTH;
+        let beside = (column - COMPASS.x as f32) / 2.0;
+        assert!(8.0 * MFD_CHAR_WIDTH < beside, "speed and altitude, next to the widest part");
+        // The climb has a sign too, but its line is further down.
+        let down = CORNER_GAP + MFD_ROW_HEIGHT;
+        let half_ring = (COMPASS_RADIUS * COMPASS_RADIUS - down * down).sqrt();
+        assert!(9.0 * MFD_CHAR_WIDTH < column / 2.0 - half_ring);
     }
 
     /// The needle's image points where the turning starts, and the dial is open

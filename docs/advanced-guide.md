@@ -226,10 +226,15 @@ The number on a gauge is a percentage. The needle points straight up at zero. It
 
 The two fuel gauges also have colored marks, in place of the one at 25. When your fuel is down to the yellow mark at 30, the gauge turns yellow and says **LOW**. At the red mark at 15, it turns red and its name has a filled box. The game does not say how much fuel is low. We picked these numbers ourselves.
 
-**The figures in the middle**
+**The compass in the middle**
 
-- **SPD** is your speed in meters per second.
-- **HDG** is your heading, from 0 to 359 degrees.
+North is always at the top. The arrow turns to show your heading. The number above the compass is the same heading, from 0 to 359 degrees. East is 90, south is 180, and west is 270.
+
+We do not know what the game uses as north when you are far from a planet.
+
+More figures sit around the compass. Each one has its own corner.
+
+- **SPD** is your speed in meters per second. A very high speed shows in **KM/S**, or in **MM/S**. **MM** is one thousand kilometers.
 - **ALT** is your height above sea level. It only shows near a planet.
 - **VS** is how fast you climb. A minus sign means that you are going down.
 - **RALT** is your height above the ground. It only shows when the ground is in range.
@@ -260,7 +265,7 @@ The second line of **QD** tells you what the drive is doing.
 9. **COOL** means that the drive is cooling down. Wait a moment before the next trip.
 
 <p align="center">
-  <img src="images/nav-aligning.png" width="49%" alt="The navigation page while the ship lines up, with TO HURSTON in the middle">
+  <img src="images/nav-aligning.png" width="49%" alt="The navigation page while the ship lines up, with TO HURSTON below the compass">
 </p>
 
 If your ship has no quantum drive, there is no **QD** label.

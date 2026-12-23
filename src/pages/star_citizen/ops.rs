@@ -243,7 +243,19 @@ fn seat_mode_word(c: &Controls) -> Option<&'static str> {
 fn height(metres: i32) -> String {
     match metres {
         -9_999..=9_999 => format!("{metres} M"),
+        // Too long for the corner of the compass with a decimal.
+        ..=-100_000 | 1_000_000.. => format!("{} KM", metres / 1000),
         _ => format!("{:.1} KM", f64::from(metres) / 1000.0),
+    }
+}
+
+/// A speed of at most eight characters, for the corner of the compass. Quantum
+/// travel is measured in thousands of kilometres per second.
+fn speed(metres: i32) -> String {
+    match metres.unsigned_abs() {
+        ..10_000 => format!("{metres} M/S"),
+        ..1_000_000 => format!("{} KM/S", metres / 1000),
+        _ => format!("{} MM/S", metres / 1_000_000),
     }
 }
 
@@ -257,10 +269,6 @@ fn countdown(seconds: u32) -> String {
 }
 
 fn nav_readout(ship: &ShipState) -> Vec<Line> {
-    /// The most lines there are on the flight.
-    const FLIGHT_LINES: usize = 5;
-    const SPACE: [Line; 3] = [Line::Gap, Line::Gap, Line::Gap];
-
     // Fuel, flight and quantum travel, each always in the same place.
     let mut lines = Vec::new();
     if let Some(flight) = &ship.readouts.flight {
@@ -270,23 +278,18 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
             level: if boost.low { Level::Low } else { Level::Fine },
             ..Gauge::new("BOOST", boost.reserve)
         }));
-        lines.push(Line::Gauges(gauges));
-        lines.extend(SPACE);
+        lines.extend([Line::Gauges(gauges), Line::Gap]);
 
-        // The ones that come and go are last.
-        let mut figures = vec![
-            Line::pair("SPD", format!("{} M/S", flight.speed)),
-            Line::pair("HDG", format!("{:03}", flight.heading)),
+        // Climbing means something only where there is an up.
+        let climb = flight.climb.filter(|_| flight.altitude.is_some());
+        let climb = climb.map(|c| format!("{}{}", if c < 0 { "" } else { "+" }, speed(c)));
+        let corners = [
+            Some(("SPD", speed(flight.speed))),
+            flight.altitude.map(|altitude| ("ALT", height(altitude))),
+            climb.map(|climb| ("VS", climb)),
+            flight.radar_altitude.map(|altitude| ("RALT", height(altitude))),
         ];
-        if let Some(altitude) = flight.altitude {
-            // Climbing means something only where there is an up.
-            figures.push(Line::pair("ALT", height(altitude)));
-            figures.extend(flight.climb.map(|climb| Line::pair("VS", format!("{climb:+} M/S"))));
-        }
-        figures.extend(flight.radar_altitude.map(|altitude| Line::pair("RALT", height(altitude))));
-        figures.resize(FLIGHT_LINES, Line::text(""));
-        lines.extend(figures);
-        lines.extend(SPACE);
+        lines.extend([Line::Compass { heading: flight.heading, corners }, Line::Gap]);
     }
     if let Some(quantum) = &ship.readouts.quantum {
         if let Some(destination) = &quantum.destination {
@@ -982,20 +985,16 @@ mod tests {
         let controls =
             Controls { quantum: Reading::Is(QuantumPhase::Calibrating), ..Default::default() };
         let mut ship = ShipState { controls, readouts };
-        let space = || vec![Line::Gap; 3];
-        let blank = |lines| vec![Line::text(""); lines];
         let gauges = |gauges: &[Gauge]| vec![Line::Gauges(gauges.to_vec())];
-        let figures = |pairs: &[(&str, &str)]| {
-            pairs.iter().map(|(name, value)| Line::pair(*name, *value)).collect::<Vec<_>>()
+        let compass = |corners: [Option<(&'static str, &str)>; 4]| {
+            let corners = corners.map(|corner| corner.map(|(name, value)| (name, value.into())));
+            vec![Line::Gap, Line::Compass { heading: 7, corners }, Line::Gap]
         };
         assert_eq!(
             nav_readout(&ship),
             [
                 gauges(&[Gauge::fuel("H2", 80)]),
-                space(),
-                figures(&[("SPD", "210 M/S"), ("HDG", "007")]),
-                blank(3),
-                space(),
+                compass([Some(("SPD", "210 M/S")), None, None, None]),
                 vec![Line::text("TO HURSTON"), Line::pair("ETA", "2:05")],
                 gauges(&[Gauge::new("SPOOL", 100), Gauge::new("CAL", 40)]),
                 vec![Line::Fill],
@@ -1028,19 +1027,29 @@ mod tests {
             nav_readout(&ship),
             [
                 gauges(&[Gauge::fuel("H2", 80), Gauge::fuel("QF", 63), low]),
-                space(),
-                figures(&[
-                    ("SPD", "210 M/S"),
-                    ("HDG", "007"),
-                    ("ALT", "25.3 KM"),
-                    ("VS", "+12 M/S"),
-                    ("RALT", "900 M"),
+                compass([
+                    Some(("SPD", "210 M/S")),
+                    Some(("ALT", "25.3 KM")),
+                    Some(("VS", "+12 M/S")),
+                    Some(("RALT", "900 M")),
                 ]),
-                space(),
                 vec![Line::Fill],
             ]
             .concat()
         );
+    }
+
+    #[test]
+    fn speeds_and_heights_fit_beside_the_compass() {
+        assert_eq!(speed(9_999), "9999 M/S");
+        assert_eq!(speed(-10_000), "-10 KM/S");
+        assert_eq!(speed(999_999), "999 KM/S");
+        assert_eq!(speed(299_792_458), "299 MM/S");
+        assert_eq!(height(999_949), "999.9 KM");
+        assert_eq!(height(1_234_567), "1234 KM");
+        for metres in [-9_999, -10_000, -99_949, -100_000, 9_999, 10_000, 999_949, 1_000_000] {
+            assert!(height(metres).len() <= 8, "{}", height(metres));
+        }
     }
 
     #[test]
