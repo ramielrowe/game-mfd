@@ -34,31 +34,50 @@ pub struct Gauge {
     pub level: Level,
     /// Where on the scale another level starts, for a mark in its colour.
     pub limits: &'static [(u8, Level)],
+    /// Whether the name says LOW below a limit. Three gauges in a row have no
+    /// room for that in each name.
+    pub says_low: bool,
 }
 
 /// Whether what a gauge measures is running out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Fine,
-    /// Says LOW, in the colour of a minor warning.
+    /// In the colour of a minor warning.
     Low,
-    /// The same in that of a major one, and filled.
+    /// In that of a major one, with a filled name.
     Critical,
 }
 
-/// The highest percentage that is each level of fuel, the worst first. The game
-/// has no limits of its own; these are the user's choice.
+// The highest percentage that is each level, the worst first. The game's API has
+// no limits of its own; these are the user's choice.
 const FUEL_LIMITS: [(u8, Level); 2] = [(15, Level::Critical), (30, Level::Low)];
+const HULL_LIMITS: [(u8, Level); 2] = [(25, Level::Critical), (50, Level::Low)];
+/// Shields drop and recharge all through a fight, so only one that is gone is
+/// critical.
+const SHIELD_LIMITS: [(u8, Level); 2] = [(0, Level::Critical), (25, Level::Low)];
 
 impl Gauge {
     pub fn new(name: &'static str, percent: u8) -> Self {
-        Self { name, percent, level: Level::Fine, limits: &[] }
+        Self { name, percent, level: Level::Fine, limits: &[], says_low: true }
     }
 
     pub fn fuel(name: &'static str, percent: u8) -> Self {
-        let level = FUEL_LIMITS.iter().find(|(limit, _)| percent <= *limit);
+        Self::limited(name, percent, &FUEL_LIMITS)
+    }
+
+    pub fn hull(percent: u8) -> Self {
+        Self::limited("HULL", percent, &HULL_LIMITS)
+    }
+
+    pub fn shield(name: &'static str, percent: u8) -> Self {
+        Self { says_low: false, ..Self::limited(name, percent, &SHIELD_LIMITS) }
+    }
+
+    fn limited(name: &'static str, percent: u8, limits: &'static [(u8, Level)]) -> Self {
+        let level = limits.iter().find(|(limit, _)| percent <= *limit);
         let level = level.map_or(Level::Fine, |(_, level)| *level);
-        Self { level, limits: &FUEL_LIMITS, ..Self::new(name, percent) }
+        Self { level, limits, ..Self::new(name, percent) }
     }
 }
 
@@ -147,6 +166,22 @@ mod tests {
         assert_eq!([100, 31].map(level), [Level::Fine; 2]);
         assert_eq!([30, 16].map(level), [Level::Low; 2]);
         assert_eq!([15, 0].map(level), [Level::Critical; 2]);
+    }
+
+    #[test]
+    fn the_hull_is_low_from_50_and_critical_from_25() {
+        let level = |percent| Gauge::hull(percent).level;
+        assert_eq!([100, 51].map(level), [Level::Fine; 2]);
+        assert_eq!([50, 26].map(level), [Level::Low; 2]);
+        assert_eq!([25, 0].map(level), [Level::Critical; 2]);
+    }
+
+    #[test]
+    fn a_shield_is_low_from_25_and_critical_when_it_is_gone() {
+        let level = |percent| Gauge::shield("FRONT", percent).level;
+        assert_eq!([100, 26].map(level), [Level::Fine; 2]);
+        assert_eq!([25, 1].map(level), [Level::Low; 2]);
+        assert_eq!(level(0), Level::Critical);
     }
 
     #[test]

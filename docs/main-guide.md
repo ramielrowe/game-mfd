@@ -252,6 +252,8 @@ The middle of the page has round gauges for your shields and your hull. They rea
 
 Some ships have fewer shield sides, so you may see fewer gauges.
 
+The **HULL** gauge turns yellow at 50 and red at 25. The word **LOW** shows next to the name. A shield gauge turns yellow at 25. It turns red when that shield is gone.
+
 - **DOOR** opens or closes all the doors.
 - **LOCKS** locks or unlocks all the doors.
 - **DOCK REQ** asks for permission to dock.

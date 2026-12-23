@@ -482,7 +482,7 @@ The last three need a [long press](#long-presses). A second long press on **SELF
 
 ### The middle of the page
 
-You see a round gauge for your hull and one for each shield side. They read the same way as the [gauges on the NAV page](#nav-the-navigation-page). They stay white at every level.
+You see a round gauge for your hull and one for each shield side. They read the same way as the [gauges on the NAV page](#nav-the-navigation-page).
 
 The layout depends on your ship.
 
@@ -490,6 +490,13 @@ The layout depends on your ship.
 - With two sides, **FRONT** is above the hull and **BACK** is below it.
 - With one shield, **SHIELD** is next to the hull.
 - With no shields, you only see the hull.
+
+The colored marks show where a gauge changes color.
+
+- The hull turns yellow at 50 and says **LOW**. At 25 it turns red, and its name has a filled box.
+- A shield turns yellow at 25. At zero it turns red, and its name has a filled box.
+
+The game does not tell us how much is low. We picked these numbers ourselves. The hull warns you early because it stays damaged until you repair it. Shields drop and recharge all through a fight, so they warn you later.
 
 A shield only shows 100 percent when it is really full. It only shows 0 percent when it is really gone.
 

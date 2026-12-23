@@ -447,12 +447,12 @@ pub(super) fn hull_page() -> Page {
 
 /// The hull with the shields around it, each on its own side.
 fn hull_readout(ship: &ShipState) -> Vec<Line> {
-    let hull = ship.readouts.hull.map(|hull| Gauge::new("HULL", hull));
+    let hull = ship.readouts.hull.map(Gauge::hull);
     let row = |gauges: &[Option<Gauge>]| {
         let gauges: Vec<_> = gauges.iter().copied().flatten().collect();
         (!gauges.is_empty()).then_some(Line::Gauges(gauges))
     };
-    let side = |name, percent| Some(Gauge::new(name, percent));
+    let side = |name, percent| Some(Gauge::shield(name, percent));
     let title = Some(Line::text("SHIELDS"));
     let lines = match ship.readouts.shield_faces[..] {
         [front, back, left, right] => vec![
@@ -1052,7 +1052,11 @@ mod tests {
             hull_readout(&ShipState { readouts, ..Default::default() })
         };
         let row = |gauges: &[(&'static str, u8)]| {
-            Line::Gauges(gauges.iter().map(|(name, percent)| Gauge::new(name, *percent)).collect())
+            let gauge = |(name, percent): &(&'static str, u8)| match *name {
+                "HULL" => Gauge::hull(*percent),
+                _ => Gauge::shield(name, *percent),
+            };
+            Line::Gauges(gauges.iter().map(gauge).collect())
         };
         // The game's order is front, back, left, right.
         assert_eq!(

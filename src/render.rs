@@ -723,8 +723,8 @@ fn spawn_gauge(
                 });
             });
         let name = match gauge.level {
-            Level::Fine => gauge.name.to_string(),
-            Level::Low | Level::Critical => format!("{} LOW", gauge.name),
+            Level::Low | Level::Critical if gauge.says_low => format!("{} LOW", gauge.name),
+            _ => gauge.name.to_string(),
         };
         let critical = gauge.level == Level::Critical;
         cell.spawn(Node { height: Val::Px(MFD_ROW_HEIGHT), flex_shrink: 0.0, ..default() })
