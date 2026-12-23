@@ -398,26 +398,32 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
         };
         controls.gear = deploy(parts.gear);
         controls.vtol = deploy(parts.vtol);
-        controls.wings = deploy(parts.transformation);
+        // The game doesn't seem to fill this in for any ship (5.0.4), so its
+        // absence says nothing about the wings.
+        controls.wings = match deploy(parts.transformation) {
+            Reading::NotFitted => Reading::Unknown,
+            wings => wings,
+        };
     }
     if let Some(settings) = &flight.settings {
-        controls.coupled = in_effect(&settings.ifcs_coupled);
-        controls.esp = in_effect(&settings.ifcs_esp);
-        controls.gravity_compensation = in_effect(&settings.ifcs_gravity_compensation);
-        controls.g_safe = in_effect(&settings.ifcs_g_safe);
-        controls.cruise = in_effect(&settings.ifcs_cruise_mode);
-        controls.speed_limiter = in_effect(&settings.ifcs_speed_limiter);
-        controls.proximity_assist = in_effect(&settings.ifcs_proximity_assist);
-        controls.stability = in_effect(&settings.ifcs_stability);
-        controls.wind_compensation = in_effect(&settings.ifcs_wind_compensation);
-        controls.command_behaviour = in_effect(&settings.ifcs_command_behaviour);
+        controls.coupled = switched_on(&settings.ifcs_coupled);
+        controls.esp = switched_on(&settings.ifcs_esp);
+        controls.gravity_compensation = switched_on(&settings.ifcs_gravity_compensation);
+        controls.g_safe = switched_on(&settings.ifcs_g_safe);
+        controls.cruise = switched_on(&settings.ifcs_cruise_mode);
+        controls.speed_limiter = switched_on(&settings.ifcs_speed_limiter);
+        controls.proximity_assist = switched_on(&settings.ifcs_proximity_assist);
+        controls.stability = switched_on(&settings.ifcs_stability);
+        controls.wind_compensation = switched_on(&settings.ifcs_wind_compensation);
+        controls.command_behaviour = switched_on(&settings.ifcs_command_behaviour);
         controls.light_amplification = Reading::Is(settings.flight_light_amplification);
     }
     readouts.flight = flight.instruments.as_ref().map(|i| Flight {
         speed: i.speed.round() as i32,
-        // The game's "no ground below" is a huge or non-finite number.
+        // The game's "no ground below" is a huge or non-finite number, and it
+        // starts out as exactly 0.
         radar_altitude: Some(i.radar_altitude)
-            .filter(|metres| metres.abs() < 1e6)
+            .filter(|metres| metres.abs() < 1e6 && *metres != 0.0)
             .map(|metres| metres.round() as i32),
         heading: i.heading.round().rem_euclid(360.0) as u16,
         hydrogen_fuel: percent(i.hydrogen_fuel),
@@ -488,12 +494,12 @@ fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
     });
 }
 
-/// Whether a flight setting is in effect. That is as much as `active` says by
-/// any reading; CIG's own sources disagree about `enabled`. The API definition
-/// has it as "installed and can be toggled", their Stream Deck plugin as the
-/// pilot's on/off setting. So it isn't used, and nothing is taken to be missing.
-fn in_effect(setting: &Option<Availability>) -> Reading<bool> {
-    setting.map_or(Reading::Unknown, |setting| Reading::Is(setting.active))
+/// Whether the pilot has a flight setting switched on, which is what its button
+/// changes. In the game client `enabled` is that stored setting, not "installed"
+/// as the API definition has it; `active` is whether it is working right now,
+/// which the ship can suspend. Nothing says that a ship lacks a setting.
+fn switched_on(setting: &Option<Availability>) -> Reading<bool> {
+    setting.map_or(Reading::Unknown, |setting| Reading::Is(setting.enabled))
 }
 
 /// All nine groups, as CIG's own field catalog defines "all power".
@@ -583,12 +589,21 @@ mod tests {
         assert_eq!(controls.gear, Reading::Is(Deploy::Moving));
         assert_eq!(controls.vtol, Reading::NotFitted);
         assert_eq!(controls.wings, Reading::Unknown);
-        assert_eq!(controls.esp, Reading::Is(false));
-        assert_eq!(controls.g_safe, Reading::Is(true));
+        assert_eq!(controls.esp, Reading::Is(true), "on, though held back");
+        assert_eq!(controls.g_safe, Reading::Is(false));
         assert_eq!(controls.cruise, Reading::Is(false), "off or not fitted: can't tell");
         assert_eq!(controls.stability, Reading::Unknown);
         assert_eq!(controls.doors_open, Reading::NotFitted);
         assert_eq!(controls.engines, Reading::Unknown, "no power report is not 'off'");
+    }
+
+    /// The game leaves this out even for ships whose wings move.
+    #[test]
+    fn missing_wings_are_unknown_not_unfitted() {
+        let flight =
+            VehicleFlight { state: Some(VehicleFlightState::default()), ..Default::default() };
+        let controls = vehicle(VehicleState { flight: Some(flight), ..Default::default() }).controls;
+        assert_eq!((controls.gear, controls.wings), (Reading::NotFitted, Reading::Unknown));
     }
 
     #[test]
@@ -622,7 +637,7 @@ mod tests {
     #[test]
     fn each_value_comes_from_its_own_field() {
         let on = Some(Availability { enabled: true, active: true });
-        let off = Some(Availability { enabled: true, active: false });
+        let off = Some(Availability { enabled: false, active: true });
         let state = vehicle(VehicleState {
             lights_enabled: true,
             health: Some(0.5),

@@ -49,6 +49,11 @@ const PASSPHRASE_POLL: Duration = Duration::from_secs(2);
 /// hold early, so this is also the most it can overrun the player's release.
 const REPEAT_HOLD_MS: u32 = 250;
 
+/// Length of the first hold, all that a quick press sends: a small step. A tap
+/// won't do, as the game presses and releases at once, which for a control that
+/// moves with time is no change at all.
+const REPEAT_STEP_MS: u32 = 50;
+
 /// Pause between the game's answer to one hold of a [`Press::Repeat`] action and
 /// the next hold. Longer than the hold, since the game refuses an action whose
 /// last hold is still running.
@@ -319,9 +324,8 @@ async fn run(
                             })
                         }
                         Press::Repeat => {
-                            // One step. As a hold it would make the game refuse
-                            // the next of several quick presses.
-                            let first = tokio::spawn(trigger(receivers.clone(), action.name, None));
+                            let step = Some(REPEAT_STEP_MS);
+                            let first = tokio::spawn(trigger(receivers.clone(), action.name, step));
                             tokio::spawn(repeat(receivers, action.name, first))
                         }
                     };
@@ -690,7 +694,7 @@ mod tests {
                 handle.release(id);
                 tokio::time::sleep(REPEAT_EVERY * 3).await;
                 let hold = Some(REPEAT_HOLD_MS);
-                assert_eq!(mock.counters().trigger_holds, [None, hold, hold, hold]);
+                assert_eq!(mock.counters().trigger_holds, [Some(REPEAT_STEP_MS), hold, hold, hold]);
 
                 // Pressed and released before the loop gets to run: still one step.
                 let id = handle.press(FASTER);

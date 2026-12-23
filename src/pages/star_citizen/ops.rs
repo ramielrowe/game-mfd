@@ -176,14 +176,15 @@ fn master_mode(c: &Controls) -> Option<Face> {
         Reading::Unknown => (None, "v_master_mode_cycle"),
         Reading::Is(MasterMode::Nav) => (Some("NAV"), "v_master_mode_set_scm"),
         Reading::Is(MasterMode::Scm) => (Some("SCM"), "v_master_mode_set_nav"),
-        Reading::Is(MasterMode::Stealth) => (Some("STLTH"), "v_master_mode_cycle"),
-        Reading::Is(MasterMode::Smp) => (Some("SMP"), "v_master_mode_cycle"),
+        // Cycling does nothing from SMP, and also goes to SCM from stealth.
+        Reading::Is(MasterMode::Stealth) => (Some("STLTH"), "v_master_mode_set_scm"),
+        Reading::Is(MasterMode::Smp) => (Some("SMP"), "v_master_mode_set_scm"),
     };
     face(two_lines("MSTR", word), false, name)
 }
 
-/// The drive's status. A press starts the jump when RDY, and should end one
-/// that is under way.
+/// The drive's status. A press starts the jump when RDY, and aborts it during
+/// ALGN and TRVL, so one press must never send it twice.
 fn quantum_drive(c: &Controls) -> Option<Face> {
     let word = match c.quantum {
         Reading::NotFitted => return None,
@@ -257,9 +258,9 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
 /// The flight control settings, reached from NAV and returning there: too many
 /// to share its page, and mostly set once.
 ///
-/// Highlighted means in effect right now. The game can hold a setting back, as
-/// boost does with G SAFE, and doesn't say clearly whether it is off or only
-/// held back, so these always send the toggle.
+/// Highlighted means switched on, even while the ship holds the setting back.
+/// These send the toggle, which works from the game's own value: PROX changes a
+/// setting that isn't the reported one on some ships.
 pub(super) fn flight_controls_page() -> Page {
     fn setting(label: &str, state: Reading<bool>, toggle: &'static str) -> Option<Face> {
         switch(label, state, Actions { on: toggle, off: toggle, toggle })
@@ -274,7 +275,15 @@ pub(super) fn flight_controls_page() -> Page {
         .with(2, ButtonKind::Live(|c| {
             setting("WIND", c.wind_compensation, "v_ifcs_wind_compensation_toggle")
         }))
-        .with(3, ButtonKind::Live(|c| setting("CMD", c.command_behaviour, "v_ifcs_command_toggle")))
+        .with(3, ButtonKind::Live(|c| {
+            // The game's own toggle sets this to the opposite of STAB.
+            let actions = Actions {
+                on: "v_ifcs_command_on",
+                off: "v_ifcs_command_off",
+                toggle: "v_ifcs_command_toggle",
+            };
+            switch("CMD", c.command_behaviour, actions)
+        }))
         .with(4, ButtonKind::Live(|c| {
             // Not a flight setting, and reported plainly.
             let actions = Actions {
@@ -534,7 +543,8 @@ pub(super) fn weapon_page() -> Page {
                 off: "v_weapon_pip_combination_type_set_combined_weapon_group",
                 toggle: "v_weapon_pip_combination_type_toggle",
             };
-            choice("COMBO", c.single_pips, ["ONE", "GRP"], actions)
+            // "Single" is a pip for each weapon, not one for all of them.
+            choice("COMBO", c.single_pips, ["EACH", "GRP"], actions)
         }))
         .with(4, ButtonKind::Live(|c| {
             let actions = Actions {
@@ -701,7 +711,7 @@ mod tests {
         assert_eq!(shown(&weapon, 10), ("PIP LAG".into(), "v_weapon_pip_set_lead"));
         assert_eq!(
             shown(&weapon, 3),
-            ("COMBO ONE".into(), "v_weapon_pip_combination_type_set_combined_weapon_group")
+            ("COMBO EACH".into(), "v_weapon_pip_combination_type_set_combined_weapon_group")
         );
     }
 
@@ -908,7 +918,7 @@ mod tests {
             (flight_controls_page, 0, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
             (flight_controls_page, 1, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
             (flight_controls_page, 2, "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle", "v_ifcs_wind_compensation_toggle"),
-            (flight_controls_page, 3, "v_ifcs_command_toggle", "v_ifcs_command_toggle", "v_ifcs_command_toggle"),
+            (flight_controls_page, 3, "v_ifcs_command_toggle", "v_ifcs_command_on", "v_ifcs_command_off"),
             (flight_controls_page, 10, "v_ifcs_stability_toggle", "v_ifcs_stability_toggle", "v_ifcs_stability_toggle"),
             (flight_controls_page, 11, "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle", "v_ifcs_vector_decoupling_toggle"),
             (flight_controls_page, 14, "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle", "v_ifcs_speed_limiter_toggle"),
@@ -1046,7 +1056,7 @@ mod tests {
         let is = |label: &str, action| (label.to_string(), action);
         assert_eq!(master(Reading::Is(MasterMode::Nav)), is("MSTR NAV", "v_master_mode_set_scm"));
         assert_eq!(master(Reading::Is(MasterMode::Scm)), is("MSTR SCM", "v_master_mode_set_nav"));
-        assert_eq!(master(Reading::Is(MasterMode::Smp)), is("MSTR SMP", "v_master_mode_cycle"));
+        assert_eq!(master(Reading::Is(MasterMode::Smp)), is("MSTR SMP", "v_master_mode_set_scm"));
         assert_eq!(master(Reading::Unknown), is("MSTR", "v_master_mode_cycle"));
 
         let drive = |phase| {
