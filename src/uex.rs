@@ -109,7 +109,10 @@ pub struct CommodityPricesAll {
     pub scu_buy: String,
     #[serde(deserialize_with = "de_flex_string")]
     pub scu_sell: String,
-    /// 1 = the terminal is actively buying/selling; the reducers require it.
+    /// How full the terminal's stock is, from 1 (empty) to 7 (full), on the side
+    /// where players buy and where they sell. 0 = not traded there. See
+    /// [`TerminalCommodity::can_buy`] and [`TerminalCommodity::can_sell`]; the
+    /// API lists the levels under `commodities_status`.
     pub status_buy: i64,
     pub status_sell: i64,
     pub commodity_name: String,
@@ -173,6 +176,21 @@ impl TerminalCommodity {
     /// terminal reports no price. See [`parse_price`].
     pub fn buy_price(&self) -> i64 {
         parse_price(&self.prices.price_buy)
+    }
+
+    /// Whether a player can buy this here now: priced, and not out of stock (1).
+    pub fn can_buy(&self) -> bool {
+        self.commodity.is_buyable != 0
+            && matches!(self.prices.status_buy, 2..=7)
+            && self.buy_price() > 0
+    }
+
+    /// Whether a player can sell this here now: priced, and the terminal isn't
+    /// full, which UEX calls "no demand" (7).
+    pub fn can_sell(&self) -> bool {
+        self.commodity.is_sellable != 0
+            && matches!(self.prices.status_sell, 1..=6)
+            && self.sell_price() > 0
     }
 }
 
@@ -421,13 +439,13 @@ impl AggMode {
         match self {
             AggMode::BestSellPrice => group
                 .iter()
-                .filter(|tc| tc.commodity.is_sellable != 0 && tc.prices.status_sell == 1)
-                .max_by_key(|tc| parse_price(&tc.prices.price_sell))
+                .filter(|tc| tc.can_sell())
+                .max_by_key(|tc| tc.sell_price())
                 .copied(),
             AggMode::BestBuyPrice => group
                 .iter()
-                .filter(|tc| tc.commodity.is_buyable != 0 && tc.prices.status_buy == 1)
-                .min_by_key(|tc| parse_price(&tc.prices.price_buy))
+                .filter(|tc| tc.can_buy())
+                .min_by_key(|tc| tc.buy_price())
                 .copied(),
         }
     }
@@ -608,5 +626,65 @@ fn tick_uex_refresh(
                 let _ = tx.send(refresh(&client));
             })
             .expect("spawn uex-refresh thread");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One terminal's row, in the shape the API sends.
+    fn row(terminal: &str, buy: (i64, i64), sell: (i64, i64)) -> TerminalCommodity {
+        let prices = serde_json::json!({
+            "commodity_name": "Gold",
+            "terminal_name": terminal,
+            "price_buy": buy.0,
+            "status_buy": buy.1,
+            "price_sell": sell.0,
+            "status_sell": sell.1,
+        });
+        TerminalCommodity {
+            prices: serde_json::from_value(prices).unwrap(),
+            commodity: Commodity {
+                name: "Gold".into(),
+                is_buyable: 1,
+                is_sellable: 1,
+                ..Default::default()
+            },
+            terminal: None,
+            planet: None,
+        }
+    }
+
+    fn best(rows: Vec<TerminalCommodity>, agg: AggMode) -> Option<String> {
+        let data = UexData { terminal_commodities: rows, ..Default::default() };
+        let filter = CommodityFilter { agg: Some(agg), ..Default::default() };
+        data.filter_terminal_commodities(&filter).first().map(|tc| tc.prices.terminal_name.clone())
+    }
+
+    #[test]
+    fn the_best_buy_is_the_cheapest_in_stock() {
+        let none = (0, 0);
+        let rows = vec![
+            row("empty", (10, 1), none),
+            row("unpriced", (0, 7), none),
+            row("full", (30, 7), none),
+            row("low", (20, 2), none),
+            row("only buys", none, (5, 1)),
+        ];
+        assert_eq!(best(rows, AggMode::BestBuyPrice).as_deref(), Some("low"));
+        assert_eq!(best(vec![row("empty", (10, 1), none)], AggMode::BestBuyPrice), None);
+    }
+
+    #[test]
+    fn the_best_sale_is_the_dearest_with_demand() {
+        let none = (0, 0);
+        let rows = vec![
+            row("no demand", none, (40, 7)),
+            row("nearly full", none, (30, 6)),
+            row("empty", none, (20, 1)),
+        ];
+        assert_eq!(best(rows, AggMode::BestSellPrice).as_deref(), Some("nearly full"));
+        assert_eq!(best(vec![row("no demand", none, (40, 7))], AggMode::BestSellPrice), None);
     }
 }
