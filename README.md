@@ -18,7 +18,7 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 ## What it can do
 
 - **Control your ship.** You can work the landing gear, lights, doors, power, weapons, and more.
-- **Show live status.** You can see your speed and route. A compass shows your heading. Round gauges show your fuel, shields, and hull.
+- **Show live status.** You can see your speed and route. A compass shows your heading. Round gauges show your fuel, shields, and hull. On foot, they show your health, oxygen, food, and water.
 - **Warn you.** You see it on every page when you are about to crash, or when a missile locks on to you. You also see it when a ship fires at you, or when your shields are down. The gauges change color when something runs low.
 - **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
 
@@ -31,7 +31,7 @@ There are eight main pages.
 - **PWR** is the power page. You can turn systems on and off, and see if one has a problem.
 - **HULL** is the page for the ship itself. It shows the state of your shields and hull. It also covers the doors, docking, and ejecting.
 - **UTIL** is the utility page. Use it for mining, salvage, and scanning. The buttons change to match what you are doing.
-- **PLYR** is the player page. It shows your health, food, water, and current contract.
+- **PLYR** is the player page. It shows your health, oxygen, food, water, and current contract.
 - **COMM** is the commodity page. It shows the best prices for cargo.
 - **BINDS** helps you set up the last few controls. You should only need it once.
 

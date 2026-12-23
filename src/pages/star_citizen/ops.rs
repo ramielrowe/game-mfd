@@ -667,14 +667,18 @@ pub(super) fn player_page() -> Page {
 fn player_readout(ship: &ShipState) -> Vec<Line> {
     let Some(player) = &ship.readouts.player else { return no_data() };
     let mut lines = Vec::new();
-    let vitals = [
-        ("HEALTH", player.health),
-        ("O2", player.oxygen),
-        ("FOOD", player.food),
-        ("WATER", player.water),
+    // What can kill in seconds is above what takes hours.
+    let vital = |name, percent: Option<u8>| percent.map(|percent| Gauge::vital(name, percent));
+    let supply = |name, percent: Option<u8>| percent.map(|percent| Gauge::supply(name, percent));
+    let rows = [
+        [vital("HEALTH", player.health), vital("O2", player.oxygen)],
+        [supply("FOOD", player.food), supply("WATER", player.water)],
     ];
-    for (name, percent) in vitals {
-        lines.extend(percent.map(|percent| Line::pair(name, format!("{percent}%"))));
+    for row in rows {
+        let gauges: Vec<Gauge> = row.into_iter().flatten().collect();
+        if !gauges.is_empty() {
+            lines.extend([Line::Gauges(gauges), Line::Gap]);
+        }
     }
     if let Some(breathable) = player.breathable {
         lines.push(Line::pair("AIR", if breathable { "SAFE" } else { "UNSAFE" }));
@@ -696,7 +700,11 @@ fn player_readout(ship: &ShipState) -> Vec<Line> {
         lines.extend(Line::wrapped(&contract.title.to_uppercase(), 2));
         lines.extend(contract.seconds_left.map(|left| Line::pair("TIME", countdown(left))));
     }
-    if lines.is_empty() { no_data() } else { lines }
+    if lines.is_empty() {
+        return no_data();
+    }
+    lines.push(Line::Fill);
+    lines
 }
 
 /// `WeaponOpsPage` — targeting / gimbal / PIP controls around an F-16 style
@@ -1125,6 +1133,33 @@ mod tests {
     }
 
     #[test]
+    fn the_player_page_has_a_gauge_for_each_vital_the_game_gives() {
+        use crate::ship::{Player, Readouts};
+        let show = |[health, oxygen, food, water]: [Option<u8>; 4]| {
+            let (breathable, crime_stat, place) = (None, None, None);
+            let player =
+                Some(Player { health, oxygen, food, water, breathable, crime_stat, place });
+            let readouts = Readouts { player, ..Default::default() };
+            player_readout(&ShipState { readouts, ..Default::default() })
+        };
+        assert_eq!(
+            show([Some(92), Some(100), Some(61), Some(48)]),
+            [
+                Line::Gauges(vec![Gauge::vital("HEALTH", 92), Gauge::vital("O2", 100)]),
+                Line::Gap,
+                Line::Gauges(vec![Gauge::supply("FOOD", 61), Gauge::supply("WATER", 48)]),
+                Line::Gap,
+                Line::Fill,
+            ]
+        );
+        assert_eq!(
+            show([None, None, None, Some(5)]),
+            [Line::Gauges(vec![Gauge::supply("WATER", 5)]), Line::Gap, Line::Fill]
+        );
+        assert_eq!(show([None; 4]), no_data());
+    }
+
+    #[test]
     fn the_player_page_shows_the_law_and_the_contract() {
         use crate::ship::{Contract, Place, Player, Readouts};
         let place = |law: Option<&str>, armistice| {
@@ -1141,7 +1176,10 @@ mod tests {
                 place,
             });
             let readouts = Readouts { player, contract, ..Default::default() };
-            player_readout(&ShipState { readouts, ..Default::default() })[1..].to_vec()
+            let lines = player_readout(&ShipState { readouts, ..Default::default() });
+            // Without the health gauge, the space below it, and the one at the end.
+            assert_eq!(lines.last(), Some(&Line::Fill));
+            lines[2..lines.len() - 1].to_vec()
         };
         assert_eq!(show(None, None), []);
         assert_eq!(

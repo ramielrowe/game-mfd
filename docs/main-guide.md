@@ -282,10 +282,14 @@ This page has tools for salvage and scanning too. Pick **SALV** or **SCAN** inst
 Open the **PLYR** page. You need to add it from the menu first.
 
 <p align="center">
-  <img src="images/player.png" width="49%" alt="The player page, showing health, oxygen, food, water, and the current contract">
+  <img src="images/player.png" width="49%" alt="The player page, with round gauges for health, oxygen, food, and water, and the current contract below them">
 </p>
 
-The middle of the page shows how you are doing. You can see your health, oxygen, food, and water. **AIR** tells you if it is safe to breathe without a helmet.
+The middle of the page shows how you are doing. Round gauges show your health, oxygen, food, and water. They read the same way as the ones on the **NAV** page, and full is good.
+
+**HEALTH** and **O2** turn yellow at 50 and red at 25. **O2** is the oxygen in your blood, not in your suit. **FOOD** and **WATER** turn yellow at 25 and red at 10. The word **LOW** shows next to the name. You only see these colors on the **PLYR** page.
+
+**AIR** tells you if it is safe to breathe without a helmet.
 
 - **HELMET** puts your helmet on or takes it off.
 - **LIGHT** turns your flashlight on or off.

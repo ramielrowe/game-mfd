@@ -180,7 +180,7 @@ Here is how they work.
 
 Take flashing yellow seriously. The game shows it when a generator misfires, even if all your shields are down. Open the **HULL** page to see how strong your shields are.
 
-Low fuel and a damaged hull do not show here. You only see them on the gauges of the **NAV** and **HULL** pages.
+Low fuel, a damaged hull, and low health do not show here. You only see them on the gauges of the **NAV**, **HULL**, and **PLYR** pages.
 
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
 
@@ -581,7 +581,7 @@ The choices you make on the **COMM** page do not change this list. It always cov
 ## PLYR, the player page
 
 <p align="center">
-  <img src="images/player.png" width="49%" alt="The player page, with health, location, and contract details">
+  <img src="images/player.png" width="49%" alt="The player page, with round gauges for health, oxygen, food, and water, and location and contract details below them">
 </p>
 
 ### Buttons on the left
@@ -609,7 +609,21 @@ The game does not report what these buttons do, so their labels never change.
 
 ### The middle of the page
 
-- **HEALTH**, **O2**, **FOOD**, and **WATER** are how you are doing. **O2** is your oxygen.
+**The gauges at the top**
+
+- **HEALTH** is your health.
+- **O2** is the oxygen in your blood. It is not how much is left in your suit. The game does not send us that.
+- **FOOD** and **WATER** show how well you have eaten and drunk. They go down over time.
+
+They read the same way as the [gauges on the NAV page](#nav-the-navigation-page). For all four, 100 is good. The colored marks show where a gauge changes color.
+
+- **HEALTH** and **O2** turn yellow at 50 and red at 25.
+- **FOOD** and **WATER** turn yellow at 25 and red at 10. They drop slowly, so they warn you later.
+
+A low gauge says **LOW**. When it is red, its name also has a filled box. The game does not tell us how much is low, so we picked these numbers.
+
+**The lines below the gauges**
+
 - **AIR** says **SAFE** if you can breathe without a helmet. It says **UNSAFE** if you cannot.
 - **CRIME** is your crime level.
 - **LAW** is who makes the rules where you are. **NONE** means that nobody does. **UNKNOWN** means that the game did not give a name.

@@ -59,6 +59,11 @@ const HULL_LIMITS: [(u8, Level); 2] = [(25, Level::Critical), (50, Level::Low)];
 /// Shields drop and recharge all through a fight, so only one that is gone is
 /// critical.
 const SHIELD_LIMITS: [(u8, Level); 2] = [(0, Level::Critical), (25, Level::Low)];
+/// Health and oxygen, which can go in seconds. CIG's Stream Deck plugin has the
+/// same two limits.
+const VITAL_LIMITS: [(u8, Level); 2] = [(25, Level::Critical), (50, Level::Low)];
+/// Food and water, which go so slowly that there's no hurry before this.
+const SUPPLY_LIMITS: [(u8, Level); 2] = [(10, Level::Critical), (25, Level::Low)];
 
 impl Gauge {
     pub fn new(name: &'static str, percent: u8) -> Self {
@@ -75,6 +80,14 @@ impl Gauge {
 
     pub fn shield(name: &'static str, percent: u8) -> Self {
         Self { says_low: false, ..Self::limited(name, percent, &SHIELD_LIMITS) }
+    }
+
+    pub fn vital(name: &'static str, percent: u8) -> Self {
+        Self::limited(name, percent, &VITAL_LIMITS)
+    }
+
+    pub fn supply(name: &'static str, percent: u8) -> Self {
+        Self::limited(name, percent, &SUPPLY_LIMITS)
     }
 
     /// One that fills up while something gets ready, and isn't fine until it's full.
@@ -183,6 +196,24 @@ mod tests {
         assert_eq!([100, 51].map(level), [Level::Fine; 2]);
         assert_eq!([50, 26].map(level), [Level::Low; 2]);
         assert_eq!([25, 0].map(level), [Level::Critical; 2]);
+    }
+
+    #[test]
+    fn food_and_water_warn_later_than_health_and_oxygen() {
+        let vital = |percent| Gauge::vital("O2", percent).level;
+        assert_eq!([51, 50, 26, 25].map(vital), [
+            Level::Fine,
+            Level::Low,
+            Level::Low,
+            Level::Critical,
+        ]);
+        let supply = |percent| Gauge::supply("FOOD", percent).level;
+        assert_eq!([26, 25, 11, 10].map(supply), [
+            Level::Fine,
+            Level::Low,
+            Level::Low,
+            Level::Critical,
+        ]);
     }
 
     #[test]

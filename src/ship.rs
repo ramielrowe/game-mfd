@@ -1004,6 +1004,30 @@ mod tests {
     }
 
     #[test]
+    fn each_vital_is_read_from_its_own_field() {
+        let of_100 = |current| Some(Gauge { current, max: 100.0 });
+        let player = ShipState::from_frame(&TelemetryStreamResponse {
+            actor: Some(ActorFrame {
+                vitals: Some(ActorVitals {
+                    health: of_100(80.0),
+                    // The game sends this one as 0 to 1.
+                    oxygen: Some(Gauge { current: 0.6, max: 1.0 }),
+                    hunger: of_100(40.0),
+                    thirst: of_100(20.0),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .readouts
+        .player
+        .unwrap();
+        let vitals = [player.health, player.oxygen, player.food, player.water];
+        assert_eq!(vitals, [Some(80), Some(60), Some(40), Some(20)]);
+    }
+
+    #[test]
     fn percent_never_rounds_to_full_or_empty() {
         let cases = [(0.0, 0), (0.001, 1), (0.5, 50), (0.996, 99), (1.0, 100), (-1.0, 0), (f32::NAN, 0)];
         for (ratio, expected) in cases {
