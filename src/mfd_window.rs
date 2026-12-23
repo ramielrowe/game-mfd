@@ -48,18 +48,18 @@ pub fn discover_and_spawn_mfds(
         );
     }
 
+    let is_mfd = |monitor: &Monitor| {
+        monitor.physical_width == MFD_WIDTH && monitor.physical_height == MFD_HEIGHT
+    };
+    let count = monitors.iter().filter(|(_, monitor)| is_mfd(monitor)).count() as u32;
     let mut index = 0u32;
-    for (monitor_entity, monitor) in monitors.iter() {
-        if monitor.physical_width != MFD_WIDTH || monitor.physical_height != MFD_HEIGHT {
-            continue;
-        }
+    for (_, monitor) in monitors.iter().filter(|(_, monitor)| is_mfd(monitor)) {
         index += 1;
 
         // Undecorated windowed mode positioned exactly on the MFD monitor.
         // BorderlessFullscreen produced sizing/positioning conflicts that left
         // the UI off-screen; a precisely-sized windowed window gives us the
         // same visual result with deterministic behaviour.
-        let _ = monitor_entity; // monitor entity not needed in this mode
         let window = Window {
             title: format!("MFD{index}"),
             resolution: WindowResolution::new(MFD_WIDTH as f32, MFD_HEIGHT as f32),
@@ -81,7 +81,7 @@ pub fn discover_and_spawn_mfds(
             CurrentPage::Init,
             InitPage(init_page),
             Held::default(),
-            Formats::default(),
+            Formats::at_start(index, count),
             Trade::default(),
         ));
 
