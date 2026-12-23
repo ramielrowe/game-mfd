@@ -152,6 +152,10 @@ fn lights(c: &Controls) -> Option<Face> {
     switch("LIGHTS", c.lights, actions)
 }
 
+fn eject() -> ButtonKind {
+    guarded_action("EJECT", "v_eject", "HOLD", "EJECT")
+}
+
 /// Shown in place of figures the game isn't sending.
 fn no_data() -> Vec<Line> {
     vec![Line::text("NO DATA")]
@@ -174,7 +178,7 @@ pub(super) fn nav_page() -> Page {
         .with(14, action("RDY", "v_flightready"))
         .with(15, page_select("CNTL", PG_FLIGHT_CONTROLS))
         .with(16, ButtonKind::Live(master_mode))
-        .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), false, PG_SEAT_MODE)))
+        .with(17, mode::<Nav>())
         .with(18, ButtonKind::Live(quantum_drive))
         .with(19, action("MAP", "v_starmap"))
         .with_readout(nav_readout)
@@ -396,55 +400,78 @@ pub(super) fn flight_controls_page() -> Page {
         })
 }
 
+/// A page with MODE on it, and so with a seat mode menu of its own below it. A
+/// type, as the faces are plain functions and can't capture which page it is.
+pub(super) trait AboveModes {
+    const PAGE: PageId;
+    const MENU: PageId;
+}
+pub(super) struct Nav;
+impl AboveModes for Nav {
+    const PAGE: PageId = PG_NAV_OPS;
+    const MENU: PageId = PG_SEAT_MODE;
+}
+pub(super) struct Weapons;
+impl AboveModes for Weapons {
+    const PAGE: PageId = PG_WEAPON_OPS;
+    const MENU: PageId = PG_WEAPON_SEAT_MODE;
+}
+pub(super) struct Util;
+impl AboveModes for Util {
+    const PAGE: PageId = PG_UTIL_OPS;
+    const MENU: PageId = PG_UTIL_SEAT_MODE;
+}
+
+/// MODE, which opens the seat mode menu below the page `A`.
+fn mode<A: AboveModes>() -> ButtonKind {
+    ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), false, A::MENU))
+}
+
 /// The seat modes, laid out like the F-16's master menu, and the ship's remote
-/// turrets. There is one below NAV and one below UTIL. A choice goes back up to
-/// that page, and so does the highlighted MODE, which is in the same place there.
-pub(super) fn seat_mode_page<const BELOW_UTIL: bool>() -> Page {
-    // A const parameter, as the faces are plain functions and can't capture it.
-    const fn back(below_util: bool) -> PageId {
-        if below_util { PG_UTIL_OPS } else { PG_NAV_OPS }
-    }
+/// turrets. A choice goes back up to the page `A`, and so does the highlighted
+/// MODE, which is in the same place there.
+pub(super) fn seat_mode_page<A: AboveModes>() -> Page {
     /// One mode: highlighted while it is the current one.
-    fn pick<const BELOW_UTIL: bool>(
+    fn pick<A: AboveModes>(
         c: &Controls,
         label: &str,
         mode: SeatMode,
         name: &'static str,
     ) -> Option<Face> {
         let face = face(label, c.seat_mode == Some(mode), name)?;
-        Some(Face { goes_to: Some(back(BELOW_UTIL)), ..face })
+        Some(Face { goes_to: Some(A::PAGE), ..face })
     }
     /// A remote turret. The game doesn't say which one the player is in.
-    fn turret<const BELOW_UTIL: bool>(label: &str, name: &'static str) -> Option<Face> {
-        Some(Face { goes_to: Some(back(BELOW_UTIL)), ..face(label, false, name)? })
+    fn turret<A: AboveModes>(label: &str, name: &'static str) -> Option<Face> {
+        Some(Face { goes_to: Some(A::PAGE), ..face(label, false, name)? })
     }
     format_row(Page::new())
         .with(0, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "FLT", SeatMode::Flight, "v_set_flight_mode")
+            pick::<A>(c, "FLT", SeatMode::Flight, "v_set_flight_mode")
         }))
         .with(1, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")
+            pick::<A>(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")
         }))
         .with(2, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")
+            pick::<A>(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")
         }))
         .with(3, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "MINE", SeatMode::Mining, "v_set_mining_mode")
+            pick::<A>(c, "MINE", SeatMode::Mining, "v_set_mining_mode")
         }))
         .with(4, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")
+            pick::<A>(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")
         }))
-        .with(10, ButtonKind::Live(|_| turret::<BELOW_UTIL>("TRRT 3", "v_enter_remote_turret_3")))
-        .with(11, ButtonKind::Live(|_| turret::<BELOW_UTIL>("TRRT 2", "v_enter_remote_turret_2")))
-        .with(12, ButtonKind::Live(|_| turret::<BELOW_UTIL>("TRRT 1", "v_enter_remote_turret_1")))
+        .with(10, ButtonKind::Live(|_| turret::<A>("TRRT 3", "v_enter_remote_turret_3")))
+        .with(11, ButtonKind::Live(|_| turret::<A>("TRRT 2", "v_enter_remote_turret_2")))
+        .with(12, ButtonKind::Live(|_| turret::<A>("TRRT 1", "v_enter_remote_turret_1")))
         .with(13, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")
+            pick::<A>(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")
         }))
         .with(14, ButtonKind::Live(|c| {
-            pick::<BELOW_UTIL>(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")
+            pick::<A>(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")
         }))
         .with(17, ButtonKind::Live(|c| {
-            link(two_lines("MODE", seat_mode_word(c)), true, back(BELOW_UTIL))
+            link(two_lines("MODE", seat_mode_word(c)), true, A::PAGE)
         }))
 }
 
@@ -471,7 +498,7 @@ pub(super) fn hull_page() -> Page {
             choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
         }))
         .with(10, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
-        .with(12, guarded_action("EJECT", "v_eject", "HOLD", "EJECT"))
+        .with(12, eject())
         .with(14, ButtonKind::Live(lights))
         .with(15, action("MAP", "v_starmap"))
         .with(19, ButtonKind::Live(vtol))
@@ -505,8 +532,7 @@ fn hull_readout(ship: &ShipState) -> Vec<Line> {
     if lines.is_empty() { no_data() } else { lines }
 }
 
-/// `PowerOpsPage` — engine / shield / weapon power triage. The MAX and RST
-/// buttons move the capacitor split, which the game doesn't report.
+/// `PowerOpsPage` — engine, shield and weapon power, and the warning lights.
 pub(super) fn power_page() -> Page {
     format_row(Page::new())
         .with(0, ButtonKind::Live(|c| {
@@ -517,9 +543,7 @@ pub(super) fn power_page() -> Page {
             };
             switch("ENG", c.engines, actions)
         }))
-        .with(1, vjoy("ENG\nMAX", VBUTTON_ENGINE_MAX))
         .with(10, action("RDY", "v_flightready"))
-        .with(13, vjoy("SHLD\nMAX", VBUTTON_SHIELDS_MAX))
         .with(14, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_power_set_shields_on",
@@ -529,7 +553,6 @@ pub(super) fn power_page() -> Page {
             switch("SHLD", c.shields, actions)
         }))
         .with(15, ButtonKind::Live(|c| Some(all_power(c))))
-        .with(17, vjoy("WPN\nMAX", VBUTTON_WEAPONS_MAX))
         .with(18, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_power_set_weapons_on",
@@ -538,7 +561,6 @@ pub(super) fn power_page() -> Page {
             };
             switch("WPN", c.weapons, actions)
         }))
-        .with(19, vjoy("RST", VBUTTON_POWER_RESET))
         .with_readout(|ship| match &ship.readouts.warnings[..] {
             [] => no_data(),
             warnings => vec![Line::Warnings(warnings.to_vec())],
@@ -639,9 +661,7 @@ pub(super) fn util_page() -> Page {
             |c| salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis"),
             TradeKey::Ores,
         ))
-        .with(17, ButtonKind::Live(|c| {
-            link(two_lines("MODE", seat_mode_word(c)), false, PG_UTIL_SEAT_MODE)
-        }))
+        .with(17, mode::<Util>())
         .with(18, ButtonKind::Live(|c| salvage(c, "AIM", "v_salvage_toggle_gimbal_mode")))
         // The radar works in any mode.
         .with(19, action("PING", "v_invoke_ping"))
@@ -711,8 +731,26 @@ fn player_readout(ship: &ShipState) -> Vec<Line> {
     lines
 }
 
-/// `WeaponOpsPage` — targeting / gimbal / PIP controls around an F-16 style
-/// stores list.
+/// The aiming mark: leading the target or lagging behind it, and one for each gun
+/// or one for the group. The four settings are in an order that changes only one
+/// of the two at a time, so that a press sends one action.
+fn pip(c: &Controls) -> Option<Face> {
+    let (Reading::Is(lag), Reading::Is(each)) = (c.lag_pips, c.single_pips) else {
+        // Both come in one message, so neither is known.
+        return face("PIP", false, "v_weapon_pip_toggle_lead_lag");
+    };
+    // "Single" is a pip for each weapon, not one for all of them.
+    let (word, next) = match (lag, each) {
+        (false, false) => ("LEAD GRP", "v_weapon_pip_combination_type_set_single"),
+        (false, true) => ("LEAD EACH", "v_weapon_pip_set_lag"),
+        (true, true) => ("LAG EACH", "v_weapon_pip_combination_type_set_combined_weapon_group"),
+        (true, false) => ("LAG GRP", "v_weapon_pip_set_lead"),
+    };
+    face(two_lines("PIP", Some(word)), false, next)
+}
+
+/// `WeaponOpsPage` — everything for a fight: targets and aiming, the capacitor
+/// split, which the game doesn't report, and an F-16 style stores list.
 pub(super) fn weapon_page() -> Page {
     format_row(Page::new())
         // An increment/decrement pair, where the F-16 radar has its range scale.
@@ -720,15 +758,7 @@ pub(super) fn weapon_page() -> Page {
         .with(1, vjoy("▼", VBUTTON_TGT_CYCLE_ALL_BACK))
         .with_caption(0, "TGT ALL")
         .with(2, vjoy("TGT\nRST", VBUTTON_TGT_CYCLE_ALL_RESET))
-        .with(3, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_weapon_pip_combination_type_set_single",
-                off: "v_weapon_pip_combination_type_set_combined_weapon_group",
-                toggle: "v_weapon_pip_combination_type_toggle",
-            };
-            // "Single" is a pip for each weapon, not one for all of them.
-            choice("COMBO", c.single_pips, ["EACH", "GRP"], actions)
-        }))
+        .with(3, ButtonKind::Live(pip))
         .with(4, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_weapon_pip_prec_line_on",
@@ -737,15 +767,17 @@ pub(super) fn weapon_page() -> Page {
             };
             switch("PREC", c.precision_lines, actions)
         }))
-        .with(10, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_weapon_pip_set_lag",
-                off: "v_weapon_pip_set_lead",
-                toggle: "v_weapon_pip_toggle_lead_lag",
-            };
-            choice("PIP", c.lag_pips, ["LAG", "LEAD"], actions)
-        }))
-        .with(12, ButtonKind::Live(|c| {
+        .with(9, eject())
+        // 10 is blank: it gets the player up on the pages that have a seat button.
+        .with(11, vjoy("PWR\nRST", VBUTTON_POWER_RESET))
+        .with(12, vjoy("SHLD\nMAX", VBUTTON_SHIELDS_MAX))
+        .with(13, vjoy("ENG\nMAX", VBUTTON_ENGINE_MAX))
+        .with(14, vjoy("WPN\nMAX", VBUTTON_WEAPONS_MAX))
+        // It calls the target, which is picked here.
+        .with(15, action("HAIL", "v_target_hail"))
+        .with(16, ButtonKind::Live(master_mode))
+        .with(17, mode::<Weapons>())
+        .with(18, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_weapon_staggered_fire_on",
                 off: "v_weapon_staggered_fire_off",
@@ -753,7 +785,7 @@ pub(super) fn weapon_page() -> Page {
             };
             switch("STGR", c.staggered_fire, actions)
         }))
-        .with(14, ButtonKind::Live(|c| {
+        .with(19, ButtonKind::Live(|c| {
             let actions = Actions {
                 on: "v_weapon_gimbals_state_set_locked",
                 off: "v_weapon_gimbals_state_set_unlocked",
@@ -761,8 +793,6 @@ pub(super) fn weapon_page() -> Page {
             };
             choice("GMBL", c.gimbals_locked, ["FIX", "FREE"], actions)
         }))
-        // It calls the target, which is picked here.
-        .with(15, action("HAIL", "v_target_hail"))
         .with_readout(stores_readout)
 }
 
@@ -881,8 +911,6 @@ mod tests {
             doors_open: on,
             doors_locked: on,
             gimbals_locked: on,
-            lag_pips: on,
-            single_pips: on,
             ..Default::default()
         };
         let shown = |page: &Page, slot| {
@@ -892,12 +920,34 @@ mod tests {
         let (hull, weapon) = (hull_page(), weapon_page());
         assert_eq!(shown(&hull, 3), ("DOOR OPEN".into(), "v_close_all_doors"));
         assert_eq!(shown(&hull, 4), ("LOCKS LKD".into(), "v_unlock_all_doors"));
-        assert_eq!(shown(&weapon, 14), ("GMBL FIX".into(), "v_weapon_gimbals_state_set_unlocked"));
-        assert_eq!(shown(&weapon, 10), ("PIP LAG".into(), "v_weapon_pip_set_lead"));
-        assert_eq!(
-            shown(&weapon, 3),
-            ("COMBO EACH".into(), "v_weapon_pip_combination_type_set_combined_weapon_group")
-        );
+        assert_eq!(shown(&weapon, 19), ("GMBL FIX".into(), "v_weapon_gimbals_state_set_unlocked"));
+    }
+
+    /// Four presses go through all four settings, each changing one of the two.
+    #[test]
+    fn pip_steps_through_its_settings_one_change_at_a_time() {
+        let page = weapon_page();
+        let show = |lag_pips, single_pips| {
+            live(&page, 3, &Controls { lag_pips, single_pips, ..Default::default() }).unwrap()
+        };
+        let (mut lag, mut each) = (false, false);
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            let (label, lit, action) = show(Reading::Is(lag), Reading::Is(each));
+            assert!(!lit);
+            seen.push(label);
+            match action {
+                "v_weapon_pip_set_lag" => lag = true,
+                "v_weapon_pip_set_lead" => lag = false,
+                "v_weapon_pip_combination_type_set_single" => each = true,
+                "v_weapon_pip_combination_type_set_combined_weapon_group" => each = false,
+                other => panic!("{other}"),
+            }
+        }
+        assert_eq!(seen, ["PIP\nLEAD GRP", "PIP\nLEAD EACH", "PIP\nLAG EACH", "PIP\nLAG GRP"]);
+        assert_eq!((lag, each), (false, false), "back where it started");
+        let unknown = ("PIP".to_string(), false, "v_weapon_pip_toggle_lead_lag");
+        assert_eq!(show(Reading::Unknown, Reading::Unknown), unknown);
     }
 
     #[test]
@@ -926,7 +976,7 @@ mod tests {
                 (14, "RDY", "v_flightready"),
                 (19, "MAP", "v_starmap"),
             ]),
-            (weapon_page(), &[(15, "HAIL", "v_target_hail")]),
+            (weapon_page(), &[(9, "EJECT", "v_eject"), (15, "HAIL", "v_target_hail")]),
             (hull_page(), &[
                 (10, "SELF DEST", "v_self_destruct"),
                 (12, "EJECT", "v_eject"),
@@ -975,7 +1025,11 @@ mod tests {
         let mut registry = PageRegistry::default();
         register(&mut registry);
         let controls = Controls { seat_mode: Some(SeatMode::Mining), ..Default::default() };
-        for (above, menu) in [(PG_NAV_OPS, PG_SEAT_MODE), (PG_UTIL_OPS, PG_UTIL_SEAT_MODE)] {
+        for (above, menu) in [
+            (PG_NAV_OPS, PG_SEAT_MODE),
+            (PG_WEAPON_OPS, PG_WEAPON_SEAT_MODE),
+            (PG_UTIL_OPS, PG_UTIL_SEAT_MODE),
+        ] {
             // MODE is in the same place on both, so that a second press goes back.
             let Some(ButtonKind::Live(mode)) = registry.get(above).unwrap().get(17) else {
                 panic!("{above:?} has no MODE")
@@ -1267,6 +1321,7 @@ mod tests {
         for id in picks.into_iter().chain([
             PG_FLIGHT_CONTROLS,
             PG_SEAT_MODE,
+            PG_WEAPON_SEAT_MODE,
             PG_UTIL_SEAT_MODE,
             PG_COMMODITY_CONTROL,
             PG_COMMODITY_PLANETS,
@@ -1328,8 +1383,6 @@ mod tests {
                 command_behaviour: on,
                 light_amplification: on,
                 gimbals_locked: on,
-                lag_pips: on,
-                single_pips: on,
                 precision_lines: on,
                 staggered_fire: on,
                 ..Default::default()
@@ -1352,11 +1405,9 @@ mod tests {
             (power_page, 0, "v_power_toggle_thrusters", "v_power_set_thrusters_on", "v_power_set_thrusters_off"),
             (power_page, 14, "v_power_toggle_shields", "v_power_set_shields_on", "v_power_set_shields_off"),
             (power_page, 18, "v_power_toggle_weapons", "v_power_set_weapons_on", "v_power_set_weapons_off"),
-            (weapon_page, 3, "v_weapon_pip_combination_type_toggle", "v_weapon_pip_combination_type_set_single", "v_weapon_pip_combination_type_set_combined_weapon_group"),
             (weapon_page, 4, "v_weapon_pip_prec_line_toggle", "v_weapon_pip_prec_line_on", "v_weapon_pip_prec_line_off"),
-            (weapon_page, 10, "v_weapon_pip_toggle_lead_lag", "v_weapon_pip_set_lag", "v_weapon_pip_set_lead"),
-            (weapon_page, 12, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
-            (weapon_page, 14, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
+            (weapon_page, 18, "v_weapon_staggered_fire_toggle", "v_weapon_staggered_fire_on", "v_weapon_staggered_fire_off"),
+            (weapon_page, 19, "v_weapon_gimbals_state_toggle", "v_weapon_gimbals_state_set_locked", "v_weapon_gimbals_state_set_unlocked"),
             (flight_controls_page, 4, "v_light_amplification_toggle", "v_light_amplification_on", "v_light_amplification_off"),
             (flight_controls_page, 0, "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode", "v_ifcs_throttle_swap_mode"),
             (flight_controls_page, 1, "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle", "v_ifcs_proximity_assist_toggle"),
@@ -1395,7 +1446,7 @@ mod tests {
             (power_page, 15, Controls { all_power: on, ..base }),
             (power_page, 18, Controls { weapons: on, ..base }),
             (weapon_page, 4, Controls { precision_lines: on, ..base }),
-            (weapon_page, 12, Controls { staggered_fire: on, ..base }),
+            (weapon_page, 18, Controls { staggered_fire: on, ..base }),
             (flight_controls_page, 0, Controls { cruise: on, ..base }),
             (flight_controls_page, 1, Controls { proximity_assist: on, ..base }),
             (flight_controls_page, 2, Controls { wind_compensation: on, ..base }),
@@ -1442,6 +1493,7 @@ mod tests {
             }
         }
         guarded.sort();
+        guarded.dedup();
         let all = ["v_eject", "v_emergency_exit", "v_jettison_volatile_cargo", "v_self_destruct"];
         assert_eq!(guarded, all);
     }
@@ -1540,7 +1592,7 @@ mod tests {
         assert_eq!(master(Reading::Is(MasterMode::Smp)), is("MSTR SMP", "v_master_mode_set_scm"));
         assert_eq!(master(Reading::Unknown), is("MSTR", "v_master_mode_cycle"));
 
-        let menu = seat_mode_page::<true>();
+        let menu = seat_mode_page::<Nav>();
         let picks = [
             (0, "v_set_flight_mode"),
             (1, "v_set_guns_mode"),

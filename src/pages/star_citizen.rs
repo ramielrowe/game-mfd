@@ -24,6 +24,8 @@ pub const PG_WEAPON_OPS: PageId = PageId("star_citizen_weapon_ops");
 pub const PG_FLIGHT_CONTROLS: PageId = PageId("star_citizen_flight_controls");
 /// The seat mode menu, one level below NAV.
 pub const PG_SEAT_MODE: PageId = PageId("star_citizen_seat_mode");
+/// The same menu, one level below WPN.
+pub const PG_WEAPON_SEAT_MODE: PageId = PageId("star_citizen_weapon_seat_mode");
 /// The same menu, one level below UTIL.
 pub const PG_UTIL_SEAT_MODE: PageId = PageId("star_citizen_util_seat_mode");
 /// Every vJoy button on one page, for binding them in the game.
@@ -40,8 +42,9 @@ pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_ROOT, root_page());
     reg.register(PG_NAV_OPS, ops::nav_page());
     reg.register(PG_FLIGHT_CONTROLS, ops::flight_controls_page());
-    reg.register(PG_SEAT_MODE, ops::seat_mode_page::<false>());
-    reg.register(PG_UTIL_SEAT_MODE, ops::seat_mode_page::<true>());
+    reg.register(PG_SEAT_MODE, ops::seat_mode_page::<ops::Nav>());
+    reg.register(PG_WEAPON_SEAT_MODE, ops::seat_mode_page::<ops::Weapons>());
+    reg.register(PG_UTIL_SEAT_MODE, ops::seat_mode_page::<ops::Util>());
     reg.register(PG_HULL_OPS, ops::hull_page());
     reg.register(PG_POWER_OPS, ops::power_page());
     reg.register(PG_UTIL_OPS, ops::util_page());
