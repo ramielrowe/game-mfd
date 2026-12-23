@@ -14,12 +14,13 @@ use tracing::{debug, info};
 
 use crate::buttons::{
     ButtonAction, ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
-    GameOutput, NIGHT_BUTTON, Press, Prompt, ROOT_BUTTON, slot_for_hid,
+    NIGHT_BUTTON, Press, Prompt, ROOT_BUTTON, slot_for_hid,
 };
 use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
-use crate::telemetry::{ConfirmResult, Ship};
+use crate::telemetry::{ConfirmResult, Outcome, PressId};
+use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
 /// window can't accidentally claim the same physical device.
@@ -42,8 +43,9 @@ pub enum MfdInput {
     /// identify which physical MFD it came from.
     SlotReleased { gamepad: Entity, slot: u8 },
     /// A bezel-slot button was just pressed. (Press-vs-release distinction
-    /// matters for momentary buttons and vJoy passthrough.)
-    SlotPressed { gamepad: Entity, slot: u8 },
+    /// matters for momentary buttons and vJoy passthrough.) `sent` is the game
+    /// action it has already started, if any.
+    SlotPressed { gamepad: Entity, slot: u8, sent: Option<SentAction> },
     /// Special control buttons.
     DayPressed { gamepad: Entity },
     NightPressed { gamepad: Entity },
@@ -120,7 +122,7 @@ pub fn translate_gamepad_events(
 
         if let Some(slot) = slot_for_hid(raw) {
             if pressed {
-                out.write(MfdInput::SlotPressed { gamepad: entity, slot });
+                out.write(MfdInput::SlotPressed { gamepad: entity, slot, sent: None });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad: entity, slot });
             }
@@ -159,7 +161,7 @@ pub struct Held {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HoldPrompt {
     slot: u8,
-    action: &'static str,
+    press: PressId,
     pub prompt: Prompt,
     pub hold: Duration,
     /// When the hold began, on the real-time clock.
@@ -171,22 +173,23 @@ pub struct HoldPrompt {
 pub enum HoldStage {
     /// The button is down.
     Holding,
-    /// Let go at the end of the hold, or later. The game's answer is due.
+    /// Let go around the end of the hold, or later. Which it was is known when
+    /// the telemetry thread, which times the hold, reports the outcome.
     Released { at: Duration },
-    /// The game's answer, shown for [`RESULT_SHOWN`].
-    Answered { at: Duration, accepted: bool },
+    /// The outcome, shown for [`RESULT_SHOWN`].
+    Ended { at: Duration, outcome: Outcome },
 }
 
 /// How long the outcome of a confirmed hold stays on screen.
 const RESULT_SHOWN: Duration = Duration::from_secs(2);
 
-/// Give up waiting for the game's answer after this. Longer than the SDK's own
-/// call timeout, which produces an answer.
+/// Give up waiting for the outcome after this. Longer than the SDK's own call
+/// timeout, so this only matters if the telemetry thread is gone.
 const RESULT_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The hold is timed on the telemetry thread and shown on this one. A release
-/// this close to the end may still have fired.
-const HOLD_SLACK: Duration = Duration::from_millis(100);
+/// The hold is timed on the telemetry thread and shown on this one, so a release
+/// this close to the end may still have counted as a full hold.
+const HOLD_SLACK: Duration = Duration::from_millis(150);
 
 impl Held {
     /// Whether `slot` has been held since it was pressed on `page`. A button
@@ -233,15 +236,16 @@ pub fn update_prompts(
         let Some(prompt) = held.prompt else { continue };
         let mut next = Some(prompt);
         if let HoldStage::Holding | HoldStage::Released { .. } = prompt.stage
-            && let Some(result) = results.iter().find(|r| r.action == prompt.action)
+            && let Some(result) = results.iter().find(|r| r.press == prompt.press)
         {
-            let stage = HoldStage::Answered { at: now, accepted: result.accepted };
-            next = Some(HoldPrompt { stage, ..prompt });
+            let stage = HoldStage::Ended { at: now, outcome: result.outcome };
+            next = Some(HoldPrompt { stage, ..prompt })
+                .filter(|_| result.outcome != Outcome::Cancelled);
         }
         let expired = match prompt.stage {
             HoldStage::Holding => false,
             HoldStage::Released { at } => now.saturating_sub(at) > RESULT_TIMEOUT,
-            HoldStage::Answered { at, .. } => now.saturating_sub(at) > RESULT_SHOWN,
+            HoldStage::Ended { at, .. } => now.saturating_sub(at) > RESULT_SHOWN,
         };
         if expired {
             next = None;
@@ -270,7 +274,6 @@ pub struct Mfd {
 pub fn handle_mfd_input(
     mut events: EventReader<MfdInput>,
     time: Res<Time<Real>>,
-    ship: Res<Ship>,
     mut claims: ResMut<ClaimedJoysticks>,
     mut registry: ResMut<PageRegistry>,
     mut commands: Commands,
@@ -284,7 +287,7 @@ pub fn handle_mfd_input(
     let now = time.elapsed();
     for ev in events.read() {
         match *ev {
-            MfdInput::SlotPressed { gamepad, slot } => {
+            MfdInput::SlotPressed { gamepad, slot, sent } => {
                 let device_claimed = gamepads
                     .get(gamepad)
                     .map(|n| claims.0.contains(n.as_str()))
@@ -295,14 +298,12 @@ pub fn handle_mfd_input(
                     }
                     let page = *mfd.page;
                     mfd.held.press(slot, page);
-                    let CurrentPage::Registered(id) = page else { continue };
-                    let Some(button) = registry.get(id).and_then(|p| p.get(slot)) else { continue };
-                    if let Some(GameOutput::Action(action)) = button.output(&ship.0.controls)
+                    if let Some(SentAction { press, action }) = sent
                         && let Press::Confirm { hold, prompt, .. } = action.press
                     {
                         mfd.held.prompt = Some(HoldPrompt {
                             slot,
-                            action: action.name,
+                            press,
                             prompt,
                             hold,
                             since: now,
@@ -455,6 +456,7 @@ mod tests {
     use super::*;
     use crate::buttons::GameAction;
     use crate::pages::Page;
+    use crate::telemetry::TelemetryHandle;
 
     const PAGE: PageId = PageId("test_page");
     const OTHER: PageId = PageId("test_other");
@@ -466,28 +468,23 @@ mod tests {
         app: App,
         window: Entity,
         gamepad: Entity,
+        telemetry: TelemetryHandle,
+        sent: Option<SentAction>,
     }
 
     impl Bench {
         fn new() -> Self {
-            let prompt = Prompt { heading: "E-J", title: "TEST", let_go: "CANCEL" };
-            let press = Press::Confirm { hold: HOLD, prompt, tap: None };
-            let action = GameAction { name: "v_test", press };
             let select = |destination| ButtonKind::PageSelect {
                 label: "GO".into(),
                 destination,
                 color: None,
             };
             let mut registry = PageRegistry::default();
-            let page = Page::new()
-                .with(0, ButtonKind::GameAction { label: "X".into(), action })
-                .with(1, select(OTHER));
-            registry.register(PAGE, page);
+            registry.register(PAGE, Page::new().with(1, select(OTHER)));
             registry.register(OTHER, Page::new().with(1, select(PAGE)));
 
             let mut app = App::new();
             app.insert_resource(registry)
-                .init_resource::<Ship>()
                 .init_resource::<ClaimedJoysticks>()
                 .init_resource::<Time<Real>>()
                 .add_event::<MfdInput>()
@@ -506,7 +503,7 @@ mod tests {
                     Held::default(),
                 ))
                 .id();
-            Self { app, window, gamepad }
+            Self { app, window, gamepad, telemetry: TelemetryHandle::disconnected(), sent: None }
         }
 
         fn at(&mut self, millis: u64) -> &mut Self {
@@ -519,7 +516,14 @@ mod tests {
 
         fn press(&mut self, slot: u8) -> &mut Self {
             let gamepad = self.gamepad;
-            self.app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot });
+            let sent = (slot == 0).then(|| {
+                let prompt = Prompt { heading: "E-J", title: "TEST", let_go: "CANCEL" };
+                let press = Press::Confirm { hold: HOLD, prompt, tap: None };
+                let action = GameAction { name: "v_test", press };
+                SentAction { press: self.telemetry.press(action), action }
+            });
+            self.sent = sent.or(self.sent);
+            self.app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, sent });
             self
         }
 
@@ -529,8 +533,10 @@ mod tests {
             self
         }
 
-        fn answer(&mut self, accepted: bool) -> &mut Self {
-            self.app.world_mut().send_event(ConfirmResult { action: "v_test", accepted });
+        /// Reports the outcome of the last press of slot 0.
+        fn end(&mut self, outcome: Outcome) -> &mut Self {
+            let press = self.sent.expect("slot 0 was pressed").press;
+            self.app.world_mut().send_event(ConfirmResult { press, outcome });
             self
         }
 
@@ -555,8 +561,8 @@ mod tests {
         let mut bench = Bench::new();
         bench.press(0).at(100);
         // The answer can come while the button is still down.
-        let answered = HoldStage::Answered { at: Duration::from_millis(1200), accepted: true };
-        assert_eq!(bench.answer(true).at(1200).stage(), Some(answered));
+        let answered = HoldStage::Ended { at: Duration::from_millis(1200), outcome: Outcome::Accepted };
+        assert_eq!(bench.end(Outcome::Accepted).at(1200).stage(), Some(answered));
         assert_eq!(bench.release(0).at(1300).stage(), Some(answered));
         assert_eq!(bench.at(3300).stage(), None);
     }
@@ -568,9 +574,31 @@ mod tests {
         let released = HoldStage::Released { at: Duration::from_millis(1150) };
         assert_eq!(bench.release(0).at(1150).stage(), Some(released));
         assert!(matches!(
-            bench.answer(false).at(1200).stage(),
-            Some(HoldStage::Answered { accepted: false, .. })
+            bench.end(Outcome::NoAnswer).at(1200).stage(),
+            Some(HoldStage::Ended { outcome: Outcome::NoAnswer, .. })
         ));
+    }
+
+    #[test]
+    fn a_release_just_short_of_the_end_clears_when_reported() {
+        let mut bench = Bench::new();
+        bench.press(0).at(100);
+        bench.release(0).at(1080);
+        assert_eq!(bench.end(Outcome::Cancelled).at(1100).stage(), None);
+    }
+
+    /// The same action held on another MFD, or an earlier hold's late outcome.
+    #[test]
+    fn a_prompt_ignores_the_outcome_of_another_press() {
+        let mut bench = Bench::new();
+        bench.press(0).at(100);
+        let earlier = bench.sent;
+        bench.release(0).press(0).at(300);
+        assert_ne!(bench.sent, earlier);
+        let press = earlier.unwrap().press;
+        let late = ConfirmResult { press, outcome: Outcome::Accepted };
+        bench.app.world_mut().send_event(late);
+        assert_eq!(bench.at(400).stage(), Some(HoldStage::Holding));
     }
 
     #[test]

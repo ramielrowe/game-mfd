@@ -373,11 +373,10 @@ fn stores_readout(ship: &ShipState) -> Vec<Line> {
     if stores.guns.len() > GUNS_SHOWN {
         lines.push(Line::text(format!("+{} MORE", stores.guns.len() - GUNS_SHOWN)));
     }
-    lines.extend([
-        Line::Gap,
-        Line::pair("DECOY", stores.decoys.to_string()),
-        Line::pair("NOISE", stores.noise.to_string()),
-    ]);
+    lines.push(Line::Gap);
+    for (name, left) in [("DECOY", stores.decoys), ("NOISE", stores.noise)] {
+        lines.extend(left.map(|left| Line::pair(name, left.to_string())));
+    }
     lines
 }
 

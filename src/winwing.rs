@@ -26,12 +26,12 @@ use hidapi::HidApi;
 use tracing::{debug, info, warn};
 
 use crate::buttons::{
-    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameOutput, NIGHT_BUTTON, ROOT_BUTTON,
+    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, GameOutput, NIGHT_BUTTON, ROOT_BUTTON,
     slot_for_hid,
 };
 use crate::input::{BoundJoystick, MfdInput};
 use crate::pages::{CurrentPage, PageRegistry};
-use crate::telemetry::{Ship, Telemetry, TelemetryHandle};
+use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
 pub const WINWING_VENDOR_ID: u16 = 0x4098;
@@ -59,6 +59,17 @@ pub struct WinwingButtonEvent {
     /// constants in `crate::buttons` (SIDE_BUTTONS, DAY_BUTTON, ...).
     pub raw_button_id: u8,
     pub pressed: bool,
+    /// The game action this press started, if any.
+    pub sent: Option<SentAction>,
+}
+
+/// A game action that a press has started, as reported to the telemetry thread.
+/// The display goes by this, not by its own idea of what the button does, since
+/// the ship state can change in between.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SentAction {
+    pub press: PressId,
+    pub action: GameAction,
 }
 
 /// Channel filled by background read threads, drained by Bevy each frame.
@@ -93,12 +104,38 @@ struct GameOutputs {
     telemetry: TelemetryHandle,
 }
 
+/// Something a held button must end when it is let go.
+#[derive(Clone, Copy)]
+enum Down {
+    VJoy(u32),
+    Action(SentAction),
+}
+
 impl GameOutputs {
-    fn send(&self, output: GameOutput, pressed: bool) {
+    fn press(&self, output: GameOutput) -> Down {
         match output {
-            GameOutput::VJoy(vbutton) => self.vjoy.set_button(vbutton, pressed),
-            GameOutput::Action(action) if pressed => self.telemetry.press(action),
-            GameOutput::Action(action) => self.telemetry.release(action),
+            GameOutput::VJoy(vbutton) => {
+                self.vjoy.set_button(vbutton, true);
+                Down::VJoy(vbutton)
+            }
+            GameOutput::Action(action) => {
+                Down::Action(SentAction { press: self.telemetry.press(action), action })
+            }
+        }
+    }
+
+    fn release(&self, down: Down) {
+        match down {
+            Down::VJoy(vbutton) => self.vjoy.set_button(vbutton, false),
+            Down::Action(sent) => self.telemetry.release(sent.press),
+        }
+    }
+
+    /// Ends a hold because the MFD is gone, not because the player let go.
+    fn cancel(&self, down: Down) {
+        match down {
+            Down::VJoy(_) => self.release(down),
+            Down::Action(sent) => self.telemetry.cancel(sent.press),
         }
     }
 }
@@ -247,15 +284,15 @@ fn run_device_thread(
     // What each held slot sent on press. A release goes to the same output even
     // if the page changed meanwhile, so nothing is left held down — above all
     // not a hold-to-confirm action, which would then fire.
-    let mut held: DeviceFastPathMap = HashMap::new();
+    let mut held: HashMap<u8, Down> = HashMap::new();
 
     loop {
         let n = match device.read(&mut buf) {
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
-                for output in held.into_values() {
-                    outputs.send(output, false);
+                for down in held.into_values() {
+                    outputs.cancel(down);
                 }
                 return;
             }
@@ -297,28 +334,29 @@ fn run_device_thread(
                     // waiting for a Bevy frame to drain the channel below. A
                     // poisoned lock just skips the fast path — input still
                     // flows via `tx`, so a bad lock can't wedge the device.
+                    let mut sent = None;
                     if let Some(slot) = slot_for_hid(raw_button_id) {
-                        let output = if pressed {
-                            let output = snapshots
-                                .map
-                                .read()
-                                .ok()
-                                .and_then(|m| m.get(&id).and_then(|s| s.get(&slot).copied()));
-                            if let Some(output) = output {
-                                held.insert(slot, output);
+                        if let Some(down) = held.remove(&slot) {
+                            outputs.release(down);
+                        }
+                        let output = snapshots
+                            .map
+                            .read()
+                            .ok()
+                            .and_then(|m| m.get(&id).and_then(|s| s.get(&slot).copied()));
+                        if let Some(output) = output.filter(|_| pressed) {
+                            let down = outputs.press(output);
+                            held.insert(slot, down);
+                            if let Down::Action(action) = down {
+                                sent = Some(action);
                             }
-                            output
-                        } else {
-                            held.remove(&slot)
-                        };
-                        if let Some(output) = output {
-                            outputs.send(output, pressed);
                         }
                     }
                     let _ = tx.send(WinwingButtonEvent {
                         device: id.clone(),
                         raw_button_id,
                         pressed,
+                        sent,
                     });
                 }
             }
@@ -350,7 +388,7 @@ pub fn drain_winwing_events(
 
         if let Some(slot) = slot_for_hid(ev.raw_button_id) {
             if ev.pressed {
-                out.write(MfdInput::SlotPressed { gamepad, slot });
+                out.write(MfdInput::SlotPressed { gamepad, slot, sent: ev.sent });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad, slot });
             }

@@ -20,12 +20,14 @@
 //! update.
 
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use bevy::prelude::*;
-use sc_telemetry_client::{ConnectionStatus, Passphrase, stream, trigger_game_action};
-use sc_telemetry_proto::v1::{TelemetryStreamResponse, TriggerGameActionStatus};
+use sc_telemetry_client::{ClientError, ConnectionStatus, Passphrase, stream, trigger_game_action};
+use sc_telemetry_proto::v1::TriggerGameActionStatus;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, MissedTickBehavior};
@@ -47,8 +49,9 @@ const PASSPHRASE_POLL: Duration = Duration::from_secs(2);
 /// hold early, so this is also the most it can overrun the player's release.
 const REPEAT_HOLD_MS: u32 = 250;
 
-/// Pause between the holds of a [`Press::Repeat`] action. Longer than the hold,
-/// since the game refuses an action whose last hold is still running.
+/// Pause between the game's answer to one hold of a [`Press::Repeat`] action and
+/// the next hold. Longer than the hold, since the game refuses an action whose
+/// last hold is still running.
 const REPEAT_EVERY: Duration = Duration::from_millis(300);
 
 /// A [`Press::Repeat`] stops here even if no release arrives.
@@ -61,9 +64,20 @@ const STALE_AFTER: Duration = Duration::from_secs(5);
 /// A changed button state is never delayed.
 const READOUT_INTERVAL: Duration = Duration::from_millis(200);
 
+/// How long after a [`Press::Confirm`] hold ends its action is sent. If the
+/// whole machine stalls, the end of the hold and a release from long before it
+/// come up together; this lets the release arrive first.
+const CONFIRM_SETTLE: Duration = Duration::from_millis(50);
+
+/// Identifies one physical press, so that two MFDs holding the same action
+/// don't end each other's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PressId(u64);
+
 enum Command {
-    Press(GameAction),
-    Release(GameAction),
+    Press(PressId, GameAction),
+    /// `tap` is whether an unfinished hold may send its tap action.
+    Release { id: PressId, tap: bool },
 }
 
 /// Cheaply-cloneable, thread-safe handle for triggering game actions. The
@@ -71,19 +85,38 @@ enum Command {
 #[derive(Clone)]
 pub struct TelemetryHandle {
     commands: mpsc::UnboundedSender<Command>,
+    next_id: Arc<AtomicU64>,
 }
 
 impl TelemetryHandle {
-    /// Reports a physical press; [`Press`] decides when the action is sent.
-    /// Never blocks.
-    pub fn press(&self, action: GameAction) {
-        let _ = self.commands.send(Command::Press(action));
+    fn new(commands: mpsc::UnboundedSender<Command>) -> Self {
+        Self { commands, next_id: Arc::default() }
     }
 
-    /// Reports the matching release, which ends a [`Press::Repeat`] and cancels
-    /// an unfinished [`Press::Confirm`].
-    pub fn release(&self, action: GameAction) {
-        let _ = self.commands.send(Command::Release(action));
+    /// A handle whose presses go nowhere.
+    #[cfg(test)]
+    pub fn disconnected() -> Self {
+        Self::new(mpsc::unbounded_channel().0)
+    }
+
+    /// Reports a physical press; [`Press`] decides when the action is sent.
+    /// Never blocks.
+    pub fn press(&self, action: GameAction) -> PressId {
+        let id = PressId(self.next_id.fetch_add(1, Ordering::Relaxed));
+        let _ = self.commands.send(Command::Press(id, action));
+        id
+    }
+
+    /// Reports the release of a press, which ends a [`Press::Repeat`] and turns
+    /// an unfinished [`Press::Confirm`] into its tap action, if it has one.
+    pub fn release(&self, id: PressId) {
+        let _ = self.commands.send(Command::Release { id, tap: true });
+    }
+
+    /// Ends a press that the player didn't: the MFD was unplugged. Unlike a
+    /// release, this never sends anything.
+    pub fn cancel(&self, id: PressId) {
+        let _ = self.commands.send(Command::Release { id, tap: false });
     }
 }
 
@@ -100,12 +133,28 @@ pub struct Telemetry {
 #[derive(Resource, Debug, Default)]
 pub struct Ship(pub ShipState);
 
-/// What became of a completed [`Press::Confirm`] hold.
+/// How a [`Press::Confirm`] ended. Every one that is pressed gets exactly one.
 #[derive(Event, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConfirmResult {
-    pub action: &'static str,
-    /// The game accepted the command. It doesn't say whether the ship obeyed.
-    pub accepted: bool,
+    pub press: PressId,
+    pub outcome: Outcome,
+}
+
+/// What became of an action.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// The game accepted it. That doesn't say whether the ship obeyed.
+    Accepted,
+    /// Let go before the end of the hold, so it wasn't sent.
+    Cancelled,
+    /// Not sent: there is no connection to the game.
+    NotConnected,
+    /// The game turned it down because the same action came just before.
+    TooSoon,
+    /// The game turned it down for another reason, which is in the log.
+    Refused,
+    /// Sent, but the game never answered. It may still have acted on it.
+    NoAnswer,
 }
 
 impl Telemetry {
@@ -132,7 +181,7 @@ impl Plugin for TelemetryPlugin {
                 }
             })
             .expect("spawn sc-telemetry thread");
-        app.insert_resource(Telemetry { handle: TelemetryHandle { commands }, ship, results })
+        app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results })
             .init_resource::<Ship>()
             .add_event::<ConfirmResult>();
     }
@@ -223,8 +272,8 @@ async fn run(
     poll.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut passphrase: Option<String> = None;
     let mut session: Option<Session> = None;
-    // Tasks that a release must stop, by action name.
-    let mut held: HashMap<&'static str, JoinHandle<()>> = HashMap::new();
+    // What a release must stop, for each button that is down.
+    let mut held: HashMap<PressId, (Press, JoinHandle<()>)> = HashMap::new();
 
     if passphrase_source().is_none() {
         info!("SC telemetry: no sc_passphrase.txt found — game-action buttons disabled.");
@@ -245,15 +294,10 @@ async fn run(
             }
             command = commands.recv() => match command {
                 None => return,
-                Some(Command::Press(action)) => {
-                    let Some(receivers) = session.as_ref().map(|s| s.receivers.clone()) else {
-                        warn!("SC telemetry: {} dropped — no passphrase set.", action.name);
-                        if let Press::Confirm { .. } = action.press {
-                            let _ = results.send(ConfirmResult { action: action.name, accepted: false });
-                        }
-                        continue;
-                    };
-                    // Each is spawned, so a slow reply never delays the next press.
+                Some(Command::Press(id, action)) => {
+                    let receivers = session.as_ref().map(|s| s.receivers.clone());
+                    // Sent from tasks of their own, so that a slow reply never
+                    // delays the next press and a release never cuts a call short.
                     let task = match action.press {
                         Press::Tap => {
                             tokio::spawn(trigger(receivers, action.name, None));
@@ -263,28 +307,36 @@ async fn run(
                             let results = results.clone();
                             tokio::spawn(async move {
                                 tokio::time::sleep(hold).await;
-                                // Its own task: a release now must not cut the call short.
+                                tokio::time::sleep(CONFIRM_SETTLE).await;
                                 tokio::spawn(async move {
-                                    let accepted = trigger(receivers, action.name, None).await;
-                                    let _ = results.send(ConfirmResult { action: action.name, accepted });
+                                    let outcome = trigger(receivers, action.name, None).await;
+                                    let _ = results.send(ConfirmResult { press: id, outcome });
                                 });
                             })
                         }
-                        Press::Repeat => tokio::spawn(repeat(receivers, action.name)),
+                        Press::Repeat => {
+                            let first = tokio::spawn(trigger(
+                                receivers.clone(),
+                                action.name,
+                                Some(REPEAT_HOLD_MS),
+                            ));
+                            tokio::spawn(repeat(receivers, action.name, first))
+                        }
                     };
-                    if let Some(previous) = held.insert(action.name, task) {
-                        previous.abort();
-                    }
+                    held.insert(id, (action.press, task));
                 }
-                Some(Command::Release(action)) => {
-                    let Some(task) = held.remove(action.name) else { continue };
+                Some(Command::Release { id, tap }) => {
+                    let Some((press, task)) = held.remove(&id) else { continue };
                     let finished = task.is_finished();
                     task.abort();
-                    if let Press::Confirm { tap: Some(tap), .. } = action.press
-                        && !finished
-                        && let Some(session) = &session
-                    {
-                        tokio::spawn(trigger(session.receivers.clone(), tap, None));
+                    let Press::Confirm { tap: tap_action, .. } = press else { continue };
+                    if finished {
+                        continue;
+                    }
+                    let _ = results.send(ConfirmResult { press: id, outcome: Outcome::Cancelled });
+                    if let Some(name) = tap_action.filter(|_| tap) {
+                        let receivers = session.as_ref().map(|s| s.receivers.clone());
+                        tokio::spawn(trigger(receivers, name, None));
                     }
                 }
             }
@@ -292,44 +344,71 @@ async fn run(
     }
 }
 
-/// Keeps `name` held in the game until aborted by the player's release. Every
-/// hold it sends is short and starts while the button is physically down.
-async fn repeat(receivers: stream::Receivers, name: &'static str) {
+/// Keeps `name` held in the game until aborted by the player's release, after
+/// the `first` hold. Every hold is short and starts while the button is down.
+async fn repeat(
+    receivers: Option<stream::Receivers>,
+    name: &'static str,
+    first: JoinHandle<Outcome>,
+) {
     let stop = Instant::now() + REPEAT_LIMIT;
-    let mut tick = tokio::time::interval(REPEAT_EVERY);
-    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    while Instant::now() < stop {
-        tick.tick().await;
-        // Its own task: a release must not cut a call short. If the game stops
-        // accepting, give up rather than keep asking.
-        let sent = tokio::spawn(trigger(receivers.clone(), name, Some(REPEAT_HOLD_MS)));
-        if !sent.await.unwrap_or(false) {
+    let mut sent = first;
+    loop {
+        match sent.await {
+            // Too soon after an earlier press of this action: the next may do.
+            Ok(Outcome::Accepted | Outcome::TooSoon) => {}
+            _ => return,
+        }
+        tokio::time::sleep(REPEAT_EVERY).await;
+        if Instant::now() >= stop {
             return;
         }
+        sent = tokio::spawn(trigger(receivers.clone(), name, Some(REPEAT_HOLD_MS)));
     }
 }
 
 /// Sends one action to the game. A press while disconnected is dropped, never
 /// queued: firing it on a later reconnect would surprise the player.
-/// Returns whether the game accepted it.
-async fn trigger(receivers: stream::Receivers, name: &'static str, hold_ms: Option<u32>) -> bool {
+async fn trigger(
+    receivers: Option<stream::Receivers>,
+    name: &'static str,
+    hold_ms: Option<u32>,
+) -> Outcome {
+    let Some(receivers) = receivers else {
+        warn!("SC telemetry: {name} dropped — no passphrase set.");
+        return Outcome::NotConnected;
+    };
     let link = receivers.channel.borrow().clone();
     let Some(link) = link else {
         warn!("SC telemetry: {name} dropped — not connected to the game.");
-        return false;
+        return Outcome::NotConnected;
     };
     match trigger_game_action(&link, name, hold_ms).await {
         Ok(TriggerGameActionStatus::Ok) => {
             debug!("SC telemetry: {name} triggered");
-            return true;
+            Outcome::Accepted
+        }
+        Ok(TriggerGameActionStatus::RateLimited) => {
+            debug!("SC telemetry: {name} refused: too soon after the last one");
+            Outcome::TooSoon
         }
         Ok(TriggerGameActionStatus::Failed) => {
             warn!("SC telemetry: {name} failed — is Game Telemetry Actions on in the options?");
+            Outcome::Refused
         }
-        Ok(status) => warn!("SC telemetry: {name} refused: {}", status.as_str_name()),
-        Err(e) => warn!("SC telemetry: {name} not sent: {e}"),
+        Ok(status) => {
+            warn!("SC telemetry: {name} refused: {}", status.as_str_name());
+            Outcome::Refused
+        }
+        Err(ClientError::Unauthenticated) => {
+            warn!("SC telemetry: {name} refused: wrong passphrase");
+            Outcome::Refused
+        }
+        Err(e) => {
+            warn!("SC telemetry: no answer to {name}, which may or may not have worked: {e}");
+            Outcome::NoAnswer
+        }
     }
-    false
 }
 
 /// Publishes [`ShipState`] from the frame stream until the session ends.
@@ -389,8 +468,9 @@ mod tests {
     use super::*;
     use crate::buttons::Prompt;
     use crate::ship::Reading;
-    use sc_telemetry_mock::MockServer;
-    use sc_telemetry_proto::v1::{FrameHeader, WeaponsFrame, WeaponsSettings};
+    use sc_telemetry_mock::{AfterFrames, MockServer};
+    use tonic::Code;
+    use sc_telemetry_proto::v1::{FrameHeader, TelemetryStreamResponse, WeaponsFrame, WeaponsSettings};
 
     const WAIT: Duration = Duration::from_secs(5);
     const LIGHTS: GameAction = GameAction::tap("v_lights");
@@ -427,7 +507,7 @@ mod tests {
         let (results_tx, results) = crossbeam_channel::unbounded();
         let local = tokio::task::LocalSet::new();
         local.spawn_local(async move { run(&addr, source, command_rx, ship_tx, results_tx).await });
-        Loop { handle: TelemetryHandle { commands }, ship, results, local }
+        Loop { handle: TelemetryHandle::new(commands), ship, results, local }
     }
 
     async fn wait_for(ship: &mut watch::Receiver<ShipState>, gimbals_locked: Reading<bool>) {
@@ -449,8 +529,8 @@ mod tests {
         local
             .run_until(async {
                 wait_for(&mut ship, Reading::Is(true)).await;
-                handle.press(LIGHTS);
-                handle.release(LIGHTS);
+                let id = handle.press(LIGHTS);
+                handle.release(id);
                 assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_lights"]);
             })
             .await;
@@ -466,17 +546,20 @@ mod tests {
             .run_until(async {
                 wait_for(&mut ship, Reading::Is(true)).await;
 
-                handle.press(DESTRUCT);
+                let press = handle.press(DESTRUCT);
                 tokio::time::sleep(HOLD / 2).await;
-                handle.release(DESTRUCT);
+                handle.release(press);
                 tokio::time::sleep(HOLD).await;
                 assert!(mock.counters().trigger_calls.is_empty(), "a short press must not fire");
-                assert!(results.is_empty());
+                let cancelled = ConfirmResult { press, outcome: Outcome::Cancelled };
+                assert_eq!(results.try_iter().collect::<Vec<_>>(), [cancelled]);
 
-                handle.press(DESTRUCT);
+                let press = handle.press(DESTRUCT);
                 assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_self_destruct"]);
                 tokio::time::sleep(Duration::from_millis(100)).await;
-                let sent = ConfirmResult { action: "v_self_destruct", accepted: true };
+                handle.release(press);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let sent = ConfirmResult { press, outcome: Outcome::Accepted };
                 assert_eq!(results.try_iter().collect::<Vec<_>>(), [sent]);
             })
             .await;
@@ -491,14 +574,19 @@ mod tests {
         local
             .run_until(async {
                 wait_for(&mut ship, Reading::Is(true)).await;
-                handle.press(POWER);
+                let press = handle.press(POWER);
                 tokio::time::sleep(HOLD / 4).await;
-                handle.release(POWER);
+                handle.release(press);
                 assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, ["v_power_set_on"]);
 
-                handle.press(POWER);
+                // Unplugging the MFD is not a tap.
+                let press = handle.press(POWER);
+                tokio::time::sleep(HOLD / 4).await;
+                handle.cancel(press);
+
+                let press = handle.press(POWER);
                 tokio::time::sleep(HOLD + Duration::from_millis(200)).await;
-                handle.release(POWER);
+                handle.release(press);
                 tokio::time::sleep(Duration::from_millis(200)).await;
                 assert_eq!(mock.counters().trigger_calls, ["v_power_set_on", "v_power_set_off"]);
             })
@@ -506,51 +594,175 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn two_mfds_holding_the_same_action_dont_end_each_other() {
+        const POWER: GameAction = confirm("v_power_set_off", Some("v_power_set_on"));
+        let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
+        let Loop { handle, mut ship, results, local } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                let brushed = handle.press(POWER);
+                let held = handle.press(POWER);
+                tokio::time::sleep(HOLD / 4).await;
+                handle.release(brushed);
+                tokio::time::sleep(HOLD).await;
+                handle.release(held);
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                assert_eq!(mock.counters().trigger_calls, ["v_power_set_on", "v_power_set_off"]);
+                let ends = [
+                    ConfirmResult { press: brushed, outcome: Outcome::Cancelled },
+                    ConfirmResult { press: held, outcome: Outcome::Accepted },
+                ];
+                assert_eq!(results.try_iter().collect::<Vec<_>>(), ends);
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn an_action_that_did_not_go_through_says_why() {
+        const DESTRUCT: GameAction = confirm("v_self_destruct", None);
+        let mock = MockServer::builder()
+            .frames([frame(1, Some(true))])
+            .trigger_status(TriggerGameActionStatus::Filtered)
+            .start()
+            .await;
+        let Loop { handle, mut ship, results, local } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        let ended = async || {
+            tokio::time::sleep(HOLD + Duration::from_millis(200)).await;
+            results.try_iter().map(|r| r.outcome).collect::<Vec<_>>()
+        };
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                handle.press(DESTRUCT);
+                assert_eq!(ended().await, [Outcome::Refused]);
+                // The game got the call and then failed to answer.
+                mock.reconfigure(|b| {
+                    b.triggers.error = Some((Code::DeadlineExceeded, "hitch".into()));
+                });
+                handle.press(DESTRUCT);
+                assert_eq!(ended().await, [Outcome::NoAnswer]);
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_hold_without_a_passphrase_ends_like_any_other() {
+        const DESTRUCT: GameAction = confirm("v_self_destruct", None);
+        let Loop { handle, results, local, .. } = start("127.0.0.1:1".into(), || None);
+        local
+            .run_until(async {
+                let short = handle.press(DESTRUCT);
+                tokio::time::sleep(HOLD / 4).await;
+                assert!(results.is_empty(), "the hold isn't over");
+                handle.release(short);
+                let full = handle.press(DESTRUCT);
+                tokio::time::sleep(HOLD + Duration::from_millis(100)).await;
+                let ends = [
+                    ConfirmResult { press: short, outcome: Outcome::Cancelled },
+                    ConfirmResult { press: full, outcome: Outcome::NotConnected },
+                ];
+                assert_eq!(results.try_iter().collect::<Vec<_>>(), ends);
+            })
+            .await;
+    }
+
+    const FASTER: GameAction = GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
+
+    #[tokio::test]
     async fn a_repeating_action_is_held_until_the_release() {
-        const FASTER: GameAction =
-            GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
         let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
         let Loop { handle, mut ship, local, .. } =
             start(mock.addr().to_string(), || Some("x".into()));
         local
             .run_until(async {
                 wait_for(&mut ship, Reading::Is(true)).await;
-                handle.press(FASTER);
-                mock.wait_for_trigger_calls(3, WAIT).await;
-                handle.release(FASTER);
-                tokio::time::sleep(REPEAT_EVERY).await;
-                let sent = mock.counters().trigger_holds;
-                assert!(sent.iter().all(|hold| *hold == Some(REPEAT_HOLD_MS)), "{sent:?}");
+                let start = Instant::now();
+                let id = handle.press(FASTER);
+                let sent = mock.wait_for_trigger_calls(4, WAIT).await.len() as u32;
+                // Never while the game would still be holding the last one.
+                let gap = Duration::from_millis(REPEAT_HOLD_MS.into());
+                assert!(start.elapsed() > gap * (sent - 1), "{:?}", start.elapsed());
+                handle.release(id);
                 tokio::time::sleep(REPEAT_EVERY * 3).await;
-                assert_eq!(mock.counters().trigger_holds.len(), sent.len(), "still sending");
+                assert_eq!(mock.counters().trigger_holds, [Some(REPEAT_HOLD_MS); 4]);
+
+                // Pressed and released before the loop gets to run: still one hold.
+                let id = handle.press(FASTER);
+                handle.release(id);
+                tokio::time::sleep(REPEAT_EVERY * 2).await;
+                assert_eq!(mock.counters().trigger_calls.len(), 5);
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn repeating_survives_a_too_soon_but_not_a_refusal() {
+        let mock = MockServer::builder()
+            .frames([frame(1, Some(true))])
+            .trigger_status(TriggerGameActionStatus::RateLimited)
+            .start()
+            .await;
+        let Loop { handle, mut ship, local, .. } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                handle.press(FASTER);
+                let sent = mock.wait_for_trigger_calls(2, WAIT).await.len();
+                mock.reconfigure(|b| b.triggers.default = TriggerGameActionStatus::MapInactive);
+                tokio::time::sleep(REPEAT_EVERY * 4).await;
+                assert_eq!(mock.counters().trigger_calls.len(), sent + 1);
             })
             .await;
     }
 
     #[tokio::test]
     async fn a_press_while_disconnected_is_not_replayed_on_connect() {
+        // Every session ends after its last frame, and the client dials again.
+        let mock = MockServer::builder()
+            .frames((1..10).map(|sequence| frame(sequence, Some(true))))
+            .end_stream()
+            .start()
+            .await;
+        let Loop { handle, mut ship, results, local } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                wait_for(&mut ship, Reading::Unknown).await;
+                let opens = mock.counters().stream_opens;
+                handle.press(LIGHTS);
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                assert_eq!(mock.counters().stream_opens, opens, "it reconnected too soon to tell");
+                mock.reconfigure(|b| b.after_frames = AfterFrames::Freeze);
+                mock.wait_for_stream_opens(opens + 1, WAIT).await;
+                wait_for(&mut ship, Reading::Is(true)).await;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+                assert!(mock.counters().trigger_calls.is_empty());
+                assert!(results.is_empty());
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_corrected_passphrase_connects_without_a_restart() {
         let mock = MockServer::builder()
             .passphrase("right")
             .frames([frame(1, Some(false))])
             .start()
             .await;
-        // Wrong passphrase first, then the player fixes the file.
         let passphrase = std::rc::Rc::new(std::cell::RefCell::new("wrong".to_string()));
         let source = passphrase.clone();
-        let Loop { handle, mut ship, results, local } =
+        let Loop { handle: _open, mut ship, local, .. } =
             start(mock.addr().to_string(), move || Some(source.borrow().clone()));
         local
             .run_until(async {
                 tokio::time::sleep(Duration::from_millis(300)).await;
-                handle.press(LIGHTS);
-                handle.press(confirm("v_self_destruct", None));
-                tokio::time::sleep(HOLD + Duration::from_millis(100)).await;
-                let refused = ConfirmResult { action: "v_self_destruct", accepted: false };
-                assert_eq!(results.try_iter().collect::<Vec<_>>(), [refused]);
-
                 *passphrase.borrow_mut() = "right".into();
                 wait_for(&mut ship, Reading::Is(false)).await;
-                assert!(mock.counters().trigger_calls.is_empty());
             })
             .await;
     }
@@ -561,7 +773,7 @@ mod tests {
         let (ship_tx, ship) = watch::channel(ShipState::default());
         let (_results_tx, results) = crossbeam_channel::unbounded();
         let mut app = App::new();
-        app.insert_resource(Telemetry { handle: TelemetryHandle { commands }, ship, results })
+        app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results })
             .init_resource::<Ship>()
             .init_resource::<Time<Real>>()
             .add_event::<ConfirmResult>()

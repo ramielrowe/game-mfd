@@ -39,16 +39,20 @@ pub enum MasterMode {
     Nav,
     Scm,
     Stealth,
+    /// The game has no value of its own for this one.
+    Smp,
 }
 
 /// What the quantum drive is doing, as the player thinks of it: the game's own
-/// "idle" covers three of these.
+/// "idle" covers four of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuantumPhase {
     Off,
     /// Idle outside NAV master mode, where quantum travel isn't available.
     Standby,
     Spooling,
+    /// Spooled, but not calibrated to a destination.
+    Spooled,
     /// Spooled and calibrated.
     Ready,
     Aligning,
@@ -150,8 +154,8 @@ pub struct Readouts {
 pub struct Flight {
     /// Metres per second.
     pub speed: i32,
-    /// Metres above the ground.
-    pub radar_altitude: i32,
+    /// Metres above the ground. `None` out of radar range, as in space.
+    pub radar_altitude: Option<i32>,
     /// Degrees, 0 to 359.
     pub heading: u16,
     /// Percent.
@@ -179,8 +183,10 @@ pub struct Stores {
     /// Name of the active weapon group.
     pub group: String,
     pub guns: Vec<Gun>,
-    pub decoys: u32,
-    pub noise: u32,
+    /// Charges left. `None` when the ship carries no launcher for them, which
+    /// is not the same as having run out.
+    pub decoys: Option<u32>,
+    pub noise: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -253,11 +259,14 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
     }
     controls.master_mode = match &vehicle.master_mode {
         None => Reading::NotFitted,
-        Some(master) => match master.mode() {
-            VehicleMasterMode::Navigation => Reading::Is(MasterMode::Nav),
-            VehicleMasterMode::Scm => Reading::Is(MasterMode::Scm),
-            VehicleMasterMode::Stealth => Reading::Is(MasterMode::Stealth),
-            VehicleMasterMode::Unspecified => Reading::Unknown,
+        Some(master) => match VehicleMasterMode::try_from(master.mode) {
+            Ok(VehicleMasterMode::Navigation) => Reading::Is(MasterMode::Nav),
+            Ok(VehicleMasterMode::Scm) => Reading::Is(MasterMode::Scm),
+            Ok(VehicleMasterMode::Stealth) => Reading::Is(MasterMode::Stealth),
+            // CIG's field catalog: "SC sends SMP mode as UNSPECIFIED in a
+            // present section".
+            Ok(VehicleMasterMode::Unspecified) => Reading::Is(MasterMode::Smp),
+            Err(_) => Reading::Unknown,
         },
     };
     if let Some(flight) = &vehicle.flight {
@@ -269,14 +278,21 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
             // Ratios are floats that settle a hair under 1; CIG's own plugin
             // uses the same threshold.
             const FULL: f32 = 0.999;
-            let charged = drive.spool_ratio >= FULL && drive.calibration_ratio >= FULL;
             controls.quantum = match drive.state() {
                 QuantumTravelState::Off => Reading::Is(QuantumPhase::Off),
-                QuantumTravelState::Idle => Reading::Is(match controls.master_mode {
-                    Reading::Is(MasterMode::Scm | MasterMode::Stealth) => QuantumPhase::Standby,
-                    _ if charged => QuantumPhase::Ready,
-                    _ => QuantumPhase::Spooling,
-                }),
+                QuantumTravelState::Idle => match controls.master_mode {
+                    Reading::Unknown => Reading::Unknown,
+                    Reading::Is(MasterMode::Scm | MasterMode::Stealth | MasterMode::Smp) => {
+                        Reading::Is(QuantumPhase::Standby)
+                    }
+                    Reading::Is(MasterMode::Nav) | Reading::NotFitted => {
+                        Reading::Is(match (drive.spool_ratio, drive.calibration_ratio) {
+                            (FULL.., FULL..) => QuantumPhase::Ready,
+                            (FULL.., _) => QuantumPhase::Spooled,
+                            _ => QuantumPhase::Spooling,
+                        })
+                    }
+                },
                 QuantumTravelState::Aligning => Reading::Is(QuantumPhase::Aligning),
                 QuantumTravelState::Traveling => Reading::Is(QuantumPhase::Traveling),
                 QuantumTravelState::Cooldown => Reading::Is(QuantumPhase::Cooldown),
@@ -322,7 +338,7 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
     if let Some(shields) = &vehicle.shields {
         readouts.shield_faces = shields.faces.iter().map(|f| percent(*f)).collect();
     }
-    readouts.hull = vehicle.health.map(percent);
+    readouts.hull = vehicle.health.filter(|h| h.is_finite()).map(percent);
 }
 
 fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut Readouts) {
@@ -357,7 +373,10 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
     }
     readouts.flight = flight.instruments.as_ref().map(|i| Flight {
         speed: i.speed.round() as i32,
-        radar_altitude: i.radar_altitude.round() as i32,
+        // The game's "no ground below" is a huge or non-finite number.
+        radar_altitude: Some(i.radar_altitude)
+            .filter(|metres| metres.abs() < 1e6)
+            .map(|metres| metres.round() as i32),
         heading: i.heading.round().rem_euclid(360.0) as u16,
         hydrogen_fuel: percent(i.hydrogen_fuel),
         quantum_fuel: i.quantum_fuel.map(percent),
@@ -375,7 +394,8 @@ fn read_weapons(weapons: &WeaponsFrame, state: &mut ShipState) {
         controls.staggered_fire = Reading::Is(settings.staggered_fire);
     }
     let count = |kind| {
-        weapons.countermeasures.iter().filter(|c| c.r#type() == kind).map(|c| c.amount).sum()
+        let pods = weapons.countermeasures.iter().filter(|c| c.r#type() == kind);
+        pods.map(|c| c.amount).reduce(|total, amount| total + amount)
     };
     readouts.stores = Some(Stores {
         group: weapons.preset_name.clone(),
@@ -459,7 +479,7 @@ fn percent(ratio: f32) -> u8 {
 }
 
 fn gauge(gauge: &Option<Gauge>) -> Option<u8> {
-    gauge.as_ref().filter(|g| g.max > 0.0).map(|g| percent(g.current / g.max))
+    gauge.as_ref().filter(|g| g.max > 0.0 && g.current.is_finite()).map(|g| percent(g.current / g.max))
 }
 
 fn tenths(value: f32) -> i32 {
@@ -480,8 +500,9 @@ fn distance(metres: f64) -> String {
 mod tests {
     use super::*;
     use sc_telemetry_proto::v1::{
-        ActorState, ActorVitals, VehicleFlightSettings, VehicleFlightState, VehicleFrame,
-        VehicleMasterModeState, VehicleQuantumTravel,
+        ActorState, ActorVitals, Countermeasures, VehicleDoorState, VehicleFlightInstruments,
+        VehicleFlightSettings, VehicleFlightState, VehicleFrame, VehicleMasterModeState,
+        VehicleQuantumTravel, VehicleShields,
     };
 
     fn vehicle(state: VehicleState) -> ShipState {
@@ -546,9 +567,87 @@ mod tests {
             .quantum
         };
         assert_eq!(phase(VehicleMasterMode::Scm, 1.0, 1.0), Reading::Is(QuantumPhase::Standby));
-        assert_eq!(phase(VehicleMasterMode::Navigation, 1.0, 0.4), Reading::Is(QuantumPhase::Spooling));
+        assert_eq!(phase(VehicleMasterMode::Stealth, 1.0, 1.0), Reading::Is(QuantumPhase::Standby));
+        assert_eq!(phase(VehicleMasterMode::Unspecified, 1.0, 1.0), Reading::Is(QuantumPhase::Standby));
+        assert_eq!(phase(VehicleMasterMode::Navigation, 0.4, 0.0), Reading::Is(QuantumPhase::Spooling));
+        assert_eq!(phase(VehicleMasterMode::Navigation, 1.0, 0.4), Reading::Is(QuantumPhase::Spooled));
         assert_eq!(phase(VehicleMasterMode::Navigation, 0.9995, 1.0), Reading::Is(QuantumPhase::Ready));
         assert_eq!(vehicle(VehicleState::default()).controls.quantum, Reading::NotFitted);
+    }
+
+    /// Neighbouring fields all have different values, so that reading the wrong
+    /// one fails.
+    #[test]
+    fn each_value_comes_from_its_own_field() {
+        let on = Some(Availability { enabled: true, active: true });
+        let off = Some(Availability { enabled: true, active: false });
+        let state = vehicle(VehicleState {
+            lights_enabled: true,
+            health: Some(0.5),
+            doors: Some(VehicleDoorState {
+                open_state: DoorOpenState::Closed.into(),
+                lock_state: DoorLockState::Locked.into(),
+                ..Default::default()
+            }),
+            power: Some(VehiclePowerState {
+                engines: true,
+                shield_generators: false,
+                shield_emitters: true,
+                weapons: true,
+                ..Default::default()
+            }),
+            shields: Some(VehicleShields { level: 0.9, faces: vec![0.1, 0.2, 0.3, 0.4] }),
+            flight: Some(VehicleFlight {
+                settings: Some(VehicleFlightSettings {
+                    ifcs_coupled: on,
+                    ifcs_esp: off,
+                    ifcs_gravity_compensation: on,
+                    ifcs_g_safe: off,
+                    ..Default::default()
+                }),
+                instruments: Some(VehicleFlightInstruments {
+                    speed: 210.4,
+                    radar_altitude: f32::MAX,
+                    heading: 359.7,
+                    hydrogen_fuel: 0.7,
+                    quantum_fuel: Some(0.3),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+        let Controls { doors_open, doors_locked, engines, shields, weapons, all_power, .. } =
+            state.controls;
+        let yes = Reading::Is(true);
+        let no = Reading::Is(false);
+        assert_eq!((state.controls.lights, doors_open, doors_locked), (yes, no, yes));
+        assert_eq!((engines, shields, weapons, all_power), (yes, no, yes, no));
+        let Controls { coupled, esp, gravity_compensation, g_safe, .. } = state.controls;
+        assert_eq!((coupled, esp, gravity_compensation, g_safe), (yes, no, yes, no));
+        assert_eq!(state.readouts.hull, Some(50));
+        assert_eq!(state.readouts.shield_faces, [10, 20, 30, 40]);
+        let flight = state.readouts.flight.unwrap();
+        assert_eq!((flight.speed, flight.radar_altitude, flight.heading), (210, None, 0));
+        assert_eq!((flight.hydrogen_fuel, flight.quantum_fuel), (70, Some(30)));
+    }
+
+    #[test]
+    fn countermeasures_run_out_or_were_never_there() {
+        let stores = ShipState::from_frame(&TelemetryStreamResponse {
+            weapons: Some(WeaponsFrame {
+                countermeasures: vec![Countermeasures {
+                    r#type: CountermeasureType::Decoy.into(),
+                    amount: 0,
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .readouts
+        .stores
+        .unwrap();
+        assert_eq!((stores.decoys, stores.noise), (Some(0), None));
     }
 
     #[test]

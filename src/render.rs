@@ -16,7 +16,7 @@ use crate::readout::{Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{Controls, Warning};
 use crate::table::Table;
-use crate::telemetry::Ship;
+use crate::telemetry::{Outcome, Ship};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -619,12 +619,17 @@ fn spawn_prompt(
                 spawn_lines(c, &help, settings, font);
             }
             HoldStage::Released { .. } => {}
-            // REL is the F-16's word for "a release signal was sent".
-            HoldStage::Answered { accepted: true, .. } => {
-                spawn_lines(c, &[Line::text("REL"), Line::text("COMMAND SENT")], settings, font);
-            }
-            HoldStage::Answered { accepted: false, .. } => {
-                spawn_lines(c, &[Line::text("NOT SENT")], settings, font);
+            HoldStage::Ended { outcome, .. } => {
+                // REL is the F-16's word for "a release signal was sent".
+                let (word, detail) = match outcome {
+                    Outcome::Accepted => ("REL", "COMMAND SENT"),
+                    Outcome::Cancelled => ("CANCELLED", ""),
+                    Outcome::NotConnected => ("NOT SENT", "NO CONNECTION"),
+                    Outcome::TooSoon => ("NOT SENT", "TOO SOON"),
+                    Outcome::Refused => ("NOT SENT", "GAME REFUSED"),
+                    Outcome::NoAnswer => ("NO ANSWER", "MAY HAVE BEEN SENT"),
+                };
+                spawn_lines(c, &[Line::text(word), Line::text(detail)], settings, font);
             }
         }
     });
