@@ -124,7 +124,7 @@ pub fn setup_mfd_ui(
 /// Rebuilds button nodes for any window whose page content changed.
 ///
 /// A rebuild is triggered when the window's `CurrentPage`, `Formats`, `Trade` or
-/// `MfdSettings` change, when SWAP comes or goes because an MFD did, or when the shared `PageRegistry` / per-window `InitPage` change —
+/// `MfdSettings` change, when SWAP comes or goes because an MFD did, when an alert does, or when the shared `PageRegistry` / per-window `InitPage` change —
 /// the latter two cover in-place button-state edits (e.g. toggling a button),
 /// which mutate the page data without changing which page is shown. A press or
 /// release rebuilds its own window, and a change in the ship state rebuilds the
@@ -146,11 +146,15 @@ pub fn rebuild_pages(
     )>,
     roots: Query<(Entity, &MfdUiRoot, Option<&Children>)>,
     mut could_swap: Local<bool>,
+    mut last_alerts: Local<Vec<(&'static str, Warning)>>,
 ) {
     let registry_changed = registry.is_changed();
     // SWAP shows only while there are two MFDs to swap, on every page that has it.
     let can_swap = windows.iter().filter(|w| w.7).count() > 1;
     let can_swap_changed = std::mem::replace(&mut *could_swap, can_swap) != can_swap;
+
+    let alerts = ship.0.readouts.alerts();
+    let alerts_changed = *last_alerts != alerts;
 
     for (window_entity, current, settings, held, formats, trade, init_page, _) in windows.iter() {
         let page: Option<&Page> = match *current {
@@ -166,6 +170,7 @@ pub fn rebuild_pages(
             || formats.is_changed()
             || trade.is_changed()
             || can_swap_changed
+            || alerts_changed
             || init_changed
             || ship_changed)
         {
@@ -231,6 +236,9 @@ pub fn rebuild_pages(
                 if let Some((above, text)) = page.caption {
                     spawn_caption(frame, above, text, &settings, &font);
                 }
+                if !current.is_init() {
+                    spawn_alerts(frame, &alerts, &settings, &font);
+                }
                 // The prompt takes over the centre, as the F-16's jettison page does.
                 if let Some(prompt) = &held.prompt {
                     spawn_prompt(frame, prompt, &settings, &font);
@@ -250,6 +258,9 @@ pub fn rebuild_pages(
                 }
             });
         });
+    }
+    if alerts_changed {
+        *last_alerts = alerts;
     }
 }
 
@@ -651,6 +662,32 @@ fn spawn_warning(
         });
 }
 
+/// Top of the alerts: below the prices' last line, above the format row.
+const ALERTS_TOP: f32 = 640.0;
+
+/// The warnings shown on every page, in the same place on each.
+fn spawn_alerts(
+    parent: &mut ChildSpawnerCommands,
+    alerts: &[(&'static str, Warning)],
+    settings: &MfdSettings,
+    font: &MfdFont,
+) {
+    parent
+        .spawn(Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(ALERTS_TOP),
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::Center,
+            column_gap: Val::Px(10.0),
+            ..default()
+        })
+        .with_children(|row| {
+            for (name, warning) in alerts {
+                spawn_warning(row, name, *warning, settings, font);
+            }
+        });
+}
+
 /// Marks the fill of the bar that runs while a button is being held.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct HoldBar {
@@ -906,6 +943,25 @@ mod tests {
             .id();
         app.world_mut().spawn((MfdUiRoot { window }, Node::default()));
         window
+    }
+
+    /// Pages that show nothing else of the ship get them too.
+    #[test]
+    fn a_missile_warning_comes_and_goes_on_every_page() {
+        use crate::pages::star_citizen::{PG_BINDS, PG_COMMODITY, PG_ROOT, PG_WEAPON_OPS};
+        for page in [PG_WEAPON_OPS, PG_COMMODITY, PG_BINDS, PG_ROOT, PageId::SYS] {
+            let (mut app, window) = game(page);
+            let mut warned = |state| {
+                let ship = &mut app.world_mut().resource_mut::<Ship>().0;
+                ship.readouts.warnings = vec![("THR", Warning::Major), ("MISL", state)];
+                let shown = texts(&mut app, window);
+                assert!(!shown.contains(&"THR".to_string()), "only urgent ones");
+                shown.contains(&"MISL".to_string())
+            };
+            assert!(!warned(Warning::Nominal), "{page:?}");
+            assert!(warned(Warning::Major), "{page:?}");
+            assert!(!warned(Warning::Nominal), "{page:?}");
+        }
     }
 
     #[test]

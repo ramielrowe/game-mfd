@@ -238,6 +238,21 @@ pub struct ShipState {
     pub readouts: Readouts,
 }
 
+impl Readouts {
+    /// The warnings that need an answer at once, whatever page is showing: an
+    /// incoming missile, and being hit.
+    pub fn alerts(&self) -> Vec<(&'static str, Warning)> {
+        let urgent = |name: &str, warning| {
+            matches!(name, MISSILE | HIT) && matches!(warning, Warning::Minor | Warning::Major)
+        };
+        let mut alerts: Vec<_> =
+            self.warnings.iter().copied().filter(|(name, warning)| urgent(name, *warning)).collect();
+        // The missile, last on the panel, goes first.
+        alerts.sort_by_key(|(name, _)| *name != MISSILE);
+        alerts
+    }
+}
+
 impl ShipState {
     pub fn from_frame(frame: &TelemetryStreamResponse) -> Self {
         let mut state = Self::default();
@@ -259,6 +274,8 @@ impl ShipState {
 
 /// The warning lights, in panel order.
 const WARNING_COUNT: usize = 10;
+const HIT: &str = "HIT";
+const MISSILE: &str = "MISL";
 
 fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
     let ShipState { controls, readouts } = state;
@@ -360,8 +377,8 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
             ("QDRV", panel.qdrv()),
             ("RADR", panel.radr()),
             ("PROX", panel.prox()),
-            ("HIT", panel.hit()),
-            ("MISL", panel.misl()),
+            (HIT, panel.hit()),
+            (MISSILE, panel.misl()),
         ];
         readouts.warnings = lights
             .into_iter()
@@ -462,23 +479,6 @@ fn read_weapons(weapons: &WeaponsFrame, state: &mut ShipState) {
     });
 }
 
-fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
-    if let Some(player) = &actor.state
-        && player.locomotion() == ActorLocomotionState::Seated
-    {
-        state.controls.seat_mode =
-            player.operator_mode.and_then(|m| ActorOperatorMode::try_from(m).ok()).and_then(|m| {
-                Some(match m {
-                    ActorOperatorMode::Unspecified => return None,
-                    ActorOperatorMode::Inactive => SeatMode::Inactive,
-                    ActorOperatorMode::Flight => SeatMode::Flight,
-                    ActorOperatorMode::Combat => SeatMode::Guns,
-                    ActorOperatorMode::Turret => SeatMode::Turret,
-                    ActorOperatorMode::Missile => SeatMode::Missile,
-                    ActorOperatorMode::Scanning => SeatMode::Scan,
-                    ActorOperatorMode::Mining => SeatMode::Mining,
-                    ActorOperatorMode::QuantumNavigation => SeatMode::Quantum,
-                    ActorOperatorMode::Refuel => SeatMode::Refuel,
 /// A weapon's name for the screen. The game is meant to send its display name
 /// but in 5.0.4 sends an internal one, such as
 /// `KLWE_LaserRepeater_S2_1003628226818`: maker, type, size, and a number of its
@@ -514,6 +514,23 @@ fn weapon_name(name: &str) -> String {
     words
 }
 
+fn read_actor(actor: &ActorFrame, state: &mut ShipState) {
+    if let Some(player) = &actor.state
+        && player.locomotion() == ActorLocomotionState::Seated
+    {
+        state.controls.seat_mode =
+            player.operator_mode.and_then(|m| ActorOperatorMode::try_from(m).ok()).and_then(|m| {
+                Some(match m {
+                    ActorOperatorMode::Unspecified => return None,
+                    ActorOperatorMode::Inactive => SeatMode::Inactive,
+                    ActorOperatorMode::Flight => SeatMode::Flight,
+                    ActorOperatorMode::Combat => SeatMode::Guns,
+                    ActorOperatorMode::Turret => SeatMode::Turret,
+                    ActorOperatorMode::Missile => SeatMode::Missile,
+                    ActorOperatorMode::Scanning => SeatMode::Scan,
+                    ActorOperatorMode::Mining => SeatMode::Mining,
+                    ActorOperatorMode::QuantumNavigation => SeatMode::Quantum,
+                    ActorOperatorMode::Refuel => SeatMode::Refuel,
                     ActorOperatorMode::Salvage => SeatMode::Salvage,
                 })
             });
@@ -632,6 +649,35 @@ mod tests {
         assert_eq!(controls.engines, Reading::Unknown, "no power report is not 'off'");
     }
 
+    #[test]
+    fn internal_weapon_names_are_made_readable_and_real_ones_kept() {
+        for (sent, shown) in [
+            ("KLWE_LaserRepeater_S2_1003628226818", "Laser Repeater S2"),
+            ("HRST_LaserScatterGun_S1", "Laser Scatter Gun S1"),
+            ("BEHR_LaserCannon_SF7E_S7_42", "Laser Cannon SF7E S7"),
+            ("CF-227 Badger Laser Repeater", "CF-227 Badger Laser Repeater"),
+            ("M6A_X Cannon", "M6A_X Cannon"),
+            ("BEHR_42", "BEHR"),
+            ("_", ""),
+            ("", ""),
+        ] {
+            assert_eq!(weapon_name(sent), shown, "{sent}");
+        }
+    }
+
+    #[test]
+    fn only_lit_missile_and_hit_warnings_are_alerts() {
+        let alerts = |warnings: &[(&'static str, Warning)]| {
+            Readouts { warnings: warnings.to_vec(), ..Default::default() }.alerts()
+        };
+        assert_eq!(alerts(&[]), []);
+        assert_eq!(alerts(&[("SHLD", Warning::Major), (HIT, Warning::Nominal), (MISSILE, Warning::Off)]), []);
+        assert_eq!(
+            alerts(&[(HIT, Warning::Minor), (MISSILE, Warning::Major)]),
+            [(MISSILE, Warning::Major), (HIT, Warning::Minor)]
+        );
+    }
+
     /// The game leaves this out even for ships whose wings move.
     #[test]
     fn missing_wings_are_unknown_not_unfitted() {
@@ -649,22 +695,6 @@ mod tests {
                 quantum_travel: Some(VehicleQuantumTravel {
                     state: QuantumTravelState::Idle.into(),
                     spool_ratio,
-    #[test]
-    fn internal_weapon_names_are_made_readable_and_real_ones_kept() {
-        for (sent, shown) in [
-            ("KLWE_LaserRepeater_S2_1003628226818", "Laser Repeater S2"),
-            ("HRST_LaserScatterGun_S1", "Laser Scatter Gun S1"),
-            ("BEHR_LaserCannon_SF7E_S7_42", "Laser Cannon SF7E S7"),
-            ("CF-227 Badger Laser Repeater", "CF-227 Badger Laser Repeater"),
-            ("M6A_X Cannon", "M6A_X Cannon"),
-            ("BEHR_42", "BEHR"),
-            ("_", ""),
-            ("", ""),
-        ] {
-            assert_eq!(weapon_name(sent), shown, "{sent}");
-        }
-    }
-
                     calibration_ratio,
                     ..Default::default()
                 }),
