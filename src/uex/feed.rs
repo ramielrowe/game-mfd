@@ -10,7 +10,6 @@ use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
 use crossbeam_channel::Sender;
-use reqwest::StatusCode;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tracing::{info, warn};
@@ -34,7 +33,13 @@ const RETRY_AFTER: [Duration; 5] = [
     Duration::from_secs(30 * 60),
 ];
 
-/// How often to look for a key file while there is none.
+/// The longest to leave UEX alone for when it asks, in case it asks for ages.
+const MAX_RETRY_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// A list this close to the end of its time is fetched along with the others.
+const SLACK: Duration = Duration::from_secs(60);
+
+/// How often to look for another key while there is none or it doesn't work.
 const KEY_POLL: Duration = Duration::from_secs(10);
 
 /// Per-request timeout, so a hung connection can't stop the updates.
@@ -132,6 +137,7 @@ fn with_causes(error: &dyn Error) -> String {
 #[derive(Deserialize)]
 struct Envelope {
     status: Option<String>,
+    http_code: Option<u16>,
     message: Option<String>,
     data: Option<serde_json::Value>,
 }
@@ -149,12 +155,16 @@ impl<T: DeserializeOwned> List<T> {
         Self { endpoint, keep, rows: Vec::new(), fetched: None }
     }
 
+    /// How much longer the list stays good. With the clock set back there is no
+    /// telling, so then it doesn't.
+    fn good_for(&self, now: SystemTime) -> Duration {
+        let age = self.fetched.and_then(|at| now.duration_since(at).ok());
+        age.map_or(Duration::ZERO, |age| self.keep.saturating_sub(age))
+    }
+
     /// Fetches the list if it is out of date. Returns whether it did.
     fn update(&mut self, client: &Client, key: &str, now: SystemTime) -> Result<bool, FetchError> {
-        // A little early is fine: otherwise a list that is a second short of its
-        // time waits for a whole other round. A clock set back counts as old.
-        let age = self.fetched.map(|at| now.duration_since(at).unwrap_or(Duration::MAX));
-        if age.is_some_and(|age| age + Duration::from_secs(60) < self.keep) {
+        if self.good_for(now) > SLACK {
             return Ok(false);
         }
         self.rows = client.get(self.endpoint, key)?;
@@ -179,13 +189,24 @@ impl Client {
     }
 
     fn get<T: DeserializeOwned>(&self, endpoint: &str, key: &str) -> Result<Vec<T>, FetchError> {
+        self.request(endpoint, key).map_err(|e| {
+            let detail = format!("{endpoint}: {}", e.detail).replace(key, "***");
+            FetchError { detail, ..e }
+        })
+    }
+
+    fn request<T: DeserializeOwned>(&self, endpoint: &str, key: &str) -> Result<Vec<T>, FetchError> {
         let response = self
             .http
             .get(format!("{}/{endpoint}/", self.base))
             .header(reqwest::header::ACCEPT, "application/json")
             .bearer_auth(key)
             .send()
-            .map_err(|e| FetchError::new(Failure::NoConnection, with_causes(&e)))?;
+            .map_err(|e| {
+                // The one part of the request that can be malformed is the key.
+                let failure = if e.is_builder() { Failure::KeyRejected } else { Failure::NoConnection };
+                FetchError::new(failure, with_causes(&e))
+            })?;
 
         let status = response.status();
         let header = |name| response.headers().get(name).and_then(|v| v.to_str().ok());
@@ -198,29 +219,30 @@ impl Client {
 
         let said = || match &envelope {
             Ok(Envelope { status: Some(status), message, .. }) => {
-                let message = message.as_deref().unwrap_or_default();
-                let message: String = message.replace(key, "***").chars().take(200).collect();
-                format!("UEX says {status:?} {message:?}")
+                format!("UEX says {status:?} {:?}", message.as_deref().unwrap_or_default())
             }
             _ => "no message".to_string(),
         };
-        if !status.is_success() {
-            let failure = match status {
+        // An error can also come as a success, with the real code inside.
+        let inner = envelope.as_ref().ok().filter(|e| e.status.as_ref().is_some_and(|s| s != "ok"));
+        let code = match inner {
+            Some(e) if status.is_success() => e.http_code.unwrap_or_default(),
+            _ => status.as_u16(),
+        };
+        if inner.is_some() || !status.is_success() {
+            let failure = match code {
                 _ if challenged => Failure::Blocked,
-                StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Failure::KeyRejected,
-                StatusCode::TOO_MANY_REQUESTS => Failure::RateLimited,
+                // Cloudflare's own refusals aren't in UEX's format.
+                403 if envelope.is_err() => Failure::Blocked,
+                401 | 403 => Failure::KeyRejected,
+                429 => Failure::RateLimited,
                 _ => Failure::UexError,
             };
-            let detail = format!("{endpoint}: HTTP {status}, {}", said());
-            return Err(FetchError { failure, detail, retry_after });
+            return Err(FetchError { failure, detail: format!("HTTP {status}, {}", said()), retry_after });
         }
-        // An error can also come as a success with nothing in it.
-        let failed = |detail: String| FetchError::new(Failure::UexError, format!("{endpoint}: {detail}"));
+        let failed = |detail: String| FetchError::new(Failure::UexError, detail);
         let said = said();
         let envelope = envelope.map_err(|e| failed(format!("unreadable: {e}")))?;
-        if envelope.status.is_some_and(|status| status != "ok") {
-            return Err(failed(said));
-        }
         let Some(serde_json::Value::Array(rows)) = envelope.data else {
             return Err(failed(format!("no list of rows, {said}")));
         };
@@ -264,6 +286,8 @@ pub struct Feed<K> {
     failures: usize,
     /// Whether fetched lists have yet to be passed on.
     pending: bool,
+    /// The key of the last attempt.
+    used: Option<String>,
 }
 
 impl<K: Fn() -> Option<String>> Feed<K> {
@@ -277,24 +301,36 @@ impl<K: Fn() -> Option<String>> Feed<K> {
             commodities: List::new("commodities", COMMODITIES_KEEP),
             failures: 0,
             pending: false,
+            used: None,
         }
     }
 
     /// Brings the data up to date. Returns the outcome and how long to wait
     /// before the next call.
     pub fn step(&mut self, now: SystemTime) -> (Update, Duration) {
-        let Some(key) = (self.key)() else {
+        self.used = (self.key)();
+        let Some(key) = self.used.clone() else {
             return (Update { data: None, status: UexStatus::NoKey }, KEY_POLL);
         };
-        match self.fetch(&key, now) {
+        let result = self.fetch(&key, now);
+        // New prices are worth having even if another list is an old one.
+        let complete = !self.terminals.rows.is_empty() && !self.commodities.rows.is_empty();
+        let data = (self.pending && complete).then(|| {
+            self.pending = false;
+            let rows = join(&self.prices.rows, &self.terminals.rows, &self.commodities.rows);
+            info!("UEX: {} prices", rows.len());
+            (rows, self.prices.fetched.unwrap_or(now))
+        });
+        match result {
             Ok(()) => {
                 self.failures = 0;
-                let data = std::mem::take(&mut self.pending).then(|| {
-                    let rows = join(&self.prices.rows, &self.terminals.rows, &self.commodities.rows);
-                    info!("UEX: up to date, {} prices", rows.len());
-                    (rows, self.prices.fetched.unwrap_or(now))
-                });
-                (Update { data, status: UexStatus::Ready }, PRICES_KEEP)
+                let next = [
+                    self.prices.good_for(now),
+                    self.terminals.good_for(now),
+                    self.commodities.good_for(now),
+                ];
+                let wait = next.into_iter().min().unwrap_or_default().max(SLACK);
+                (Update { data, status: UexStatus::Ready }, wait)
             }
             Err(e) => {
                 let step = self.failures.min(RETRY_AFTER.len() - 1);
@@ -302,10 +338,10 @@ impl<K: Fn() -> Option<String>> Feed<K> {
                 // Asking again soon won't make a rejected key any better.
                 let wait = match e.failure {
                     Failure::KeyRejected => RETRY_AFTER[RETRY_AFTER.len() - 1],
-                    _ => RETRY_AFTER[step].max(e.retry_after.unwrap_or_default()),
+                    _ => RETRY_AFTER[step].max(e.retry_after.unwrap_or_default().min(MAX_RETRY_AFTER)),
                 };
                 warn!("UEX: update failed, next try in {} min. {e}", wait.as_secs() / 60);
-                (Update { data: None, status: UexStatus::Failed(e.failure) }, wait)
+                (Update { data, status: UexStatus::Failed(e.failure) }, wait)
             }
         }
     }
@@ -323,20 +359,28 @@ impl<K: Fn() -> Option<String>> Feed<K> {
     pub fn run(mut self, updates: &Sender<Update>) {
         loop {
             let (update, wait) = self.step(SystemTime::now());
+            // Another key may be what it takes, so don't make the pilot wait.
+            let fixable =
+                matches!(update.status, UexStatus::NoKey | UexStatus::Failed(Failure::KeyRejected));
             if updates.send(update).is_err() {
                 return;
             }
-            sleep(wait);
+            sleep(wait, || fixable && self.has_new_key());
         }
+    }
+
+    fn has_new_key(&self) -> bool {
+        let key = (self.key)();
+        key.is_some() && key != self.used
     }
 }
 
 /// Waits by whichever clock gets there first: one may stop while the computer
-/// sleeps, the other can be set back.
-fn sleep(wait: Duration) {
+/// sleeps, the other can be set back. Ends early once `done` says so.
+fn sleep(wait: Duration, done: impl Fn() -> bool) {
     let (start, wall) = (Instant::now(), SystemTime::now());
-    while start.elapsed() < wait && wall.elapsed().unwrap_or_default() < wait {
-        thread::sleep((wait - start.elapsed().min(wait)).min(Duration::from_secs(10)));
+    while start.elapsed() < wait && wall.elapsed().unwrap_or_default() < wait && !done() {
+        thread::sleep((wait - start.elapsed().min(wait)).min(KEY_POLL));
     }
 }
 
@@ -453,8 +497,48 @@ mod tests {
 
         uex.reply("terminals", TERMINALS);
         let (update, wait) = feed.step(now);
-        assert_eq!((update.data.unwrap().0.len(), wait), (1, minutes(30)));
+        // The prices were fetched on the first attempt, 6 seconds ago.
+        assert_eq!((update.data.unwrap().0.len(), wait), (1, minutes(30) - Duration::from_secs(6)));
         assert_eq!(uex.asked(), ["terminals", "commodities"]);
+    }
+
+    #[test]
+    fn new_prices_get_through_while_another_list_is_down() {
+        let (uex, mut feed) = FakeUex::start();
+        let start = SystemTime::now();
+        feed.step(start);
+        uex.reply_with("commodities", 503, "", "");
+        let later = start + minutes(60);
+        let (update, _) = feed.step(later);
+        assert_eq!(update.status, UexStatus::Failed(Failure::UexError));
+        assert_eq!(update.data.map(|(rows, at)| (rows.len(), at)), Some((1, later)));
+
+        // Back again 18 minutes on: the prices are due 12 minutes after that.
+        uex.reply("commodities", COMMODITIES);
+        assert_eq!(feed.step(later + minutes(18)).1, minutes(12));
+    }
+
+    #[test]
+    fn a_clock_set_back_only_means_fetching_again() {
+        let (uex, mut feed) = FakeUex::start();
+        let start = SystemTime::now();
+        feed.step(start);
+        uex.asked();
+        let (update, wait) = feed.step(start - minutes(300));
+        assert_eq!((update.status, wait), (UexStatus::Ready, minutes(30)));
+        assert_eq!(uex.asked().len(), 3);
+    }
+
+    #[test]
+    fn a_corrected_key_is_noticed() {
+        let key = std::cell::RefCell::new(Some("wrong".to_string()));
+        let mut feed = Feed::new("http://127.0.0.1:1", || key.borrow().clone());
+        feed.step(SystemTime::now());
+        assert!(!feed.has_new_key());
+        *key.borrow_mut() = None;
+        assert!(!feed.has_new_key(), "the file may be half saved");
+        *key.borrow_mut() = Some("right".to_string());
+        assert!(feed.has_new_key());
     }
 
     #[test]
@@ -480,15 +564,18 @@ mod tests {
     #[test]
     fn the_reason_for_a_failure_is_told_apart() {
         let cases = [
-            (401, "", Failure::KeyRejected, 30),
-            (403, "", Failure::KeyRejected, 30),
-            (403, "cf-mitigated: challenge\r\n", Failure::Blocked, 1),
-            (429, "retry-after: 600\r\n", Failure::RateLimited, 10),
-            (500, "", Failure::UexError, 1),
+            (401, "", "", Failure::KeyRejected, 30),
+            (403, "", r#"{"status":"forbidden"}"#, Failure::KeyRejected, 30),
+            (200, "", r#"{"status":"error","http_code":401}"#, Failure::KeyRejected, 30),
+            (403, "", "<html>", Failure::Blocked, 1),
+            (403, "cf-mitigated: challenge\r\n", "", Failure::Blocked, 1),
+            (429, "retry-after: 600\r\n", "", Failure::RateLimited, 10),
+            (429, "retry-after: 604800\r\n", "", Failure::RateLimited, 6 * 60),
+            (500, "", "", Failure::UexError, 1),
         ];
-        for (code, headers, failure, wait) in cases {
+        for (code, headers, body, failure, wait) in cases {
             let (uex, mut feed) = FakeUex::start();
-            uex.reply_with("commodities_prices_all", code, headers, "");
+            uex.reply_with("commodities_prices_all", code, headers, body);
             let (update, waited) = feed.step(SystemTime::now());
             assert_eq!((update.status, waited), (UexStatus::Failed(failure), minutes(wait)));
             assert_eq!(uex.asked().len(), 1, "the rest isn't asked for");
@@ -496,15 +583,18 @@ mod tests {
         let mut nobody = Feed::new("http://127.0.0.1:1", || Some(KEY.to_string()));
         let (update, _) = nobody.step(SystemTime::now());
         assert_eq!(update.status, UexStatus::Failed(Failure::NoConnection));
+        let mut garbled = Feed::new("http://127.0.0.1:1", || Some("a\u{1}b".to_string()));
+        let (update, _) = garbled.step(SystemTime::now());
+        assert_eq!(update.status, UexStatus::Failed(Failure::KeyRejected));
     }
 
     #[test]
     fn an_error_message_never_shows_the_key() {
         let (uex, mut feed) = FakeUex::start();
-        let body = r#"{"status":"error","message":"bad key test-key"}"#;
+        let body = r#"{"status":"test-key","message":"bad key test-key"}"#;
         uex.reply_with("commodities_prices_all", 401, "", body);
         let error = feed.fetch(KEY, SystemTime::now()).unwrap_err().to_string();
-        assert!(error.contains("bad key ***"), "{error}");
+        assert!(error.contains("bad key ***") && !error.contains(KEY), "{error}");
     }
 
     #[test]

@@ -295,7 +295,9 @@ fn alert(status: UexStatus) -> Option<&'static str> {
 
 /// When the prices were fetched. Players report them to UEX, so the prices
 /// themselves can be older.
-fn age(since: Duration) -> String {
+fn age(since: Option<Duration>) -> String {
+    // The clock has been set back since.
+    let Some(since) = since else { return "AGE UNKNOWN".into() };
     let minutes = since.as_secs() / 60;
     if minutes < 60 { format!("FETCHED {minutes} MIN AGO") } else { format!("FETCHED {} H AGO", minutes / 60) }
 }
@@ -304,7 +306,7 @@ fn age(since: Duration) -> String {
 /// changed. New prices keep the pilot's place.
 pub fn fill_tables(uex: Res<UexData>, mut windows: Query<&mut Trade>) {
     let alert = alert(uex.status);
-    let age = uex.fetched.map(|at| age(at.elapsed().unwrap_or_default()));
+    let age = uex.fetched.map(|at| age(at.elapsed().ok()));
     for mut trade in &mut windows {
         if trade.stale || uex.is_changed() {
             trade.fill(&uex);
@@ -496,7 +498,7 @@ mod tests {
         let mut trade = Trade::default();
         let mut why = |status, fetched: Option<u64>| {
             trade.alert = alert(status);
-            trade.age = fetched.map(|minutes| age(Duration::from_secs(minutes * 60)));
+            trade.age = fetched.map(|minutes| age(Some(Duration::from_secs(minutes * 60))));
             let view = trade.view(TableId::Goods);
             (view.empty, view.alert, view.age.map(str::to_string))
         };

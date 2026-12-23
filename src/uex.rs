@@ -134,8 +134,6 @@ pub struct TerminalCommodity {
 }
 
 impl TerminalCommodity {
-    /// Sell price in aUEC, parsed from the (string) UEX field; 0 when the
-    /// terminal reports no price. See [`parse_price`].
     /// SCU for sale here, 0 if UEX doesn't know.
     pub fn stock(&self) -> i64 {
         parse_price(&self.prices.scu_buy)
@@ -146,12 +144,12 @@ impl TerminalCommodity {
         parse_price(&self.prices.scu_sell)
     }
 
+    /// Sell price in aUEC, 0 when the terminal reports no price.
     pub fn sell_price(&self) -> i64 {
         parse_price(&self.prices.price_sell)
     }
 
-    /// Buy price in aUEC, parsed from the (string) UEX field; 0 when the
-    /// terminal reports no price. See [`parse_price`].
+    /// Buy price in aUEC, 0 when the terminal reports no price.
     pub fn buy_price(&self) -> i64 {
         parse_price(&self.prices.price_buy)
     }
@@ -167,17 +165,13 @@ impl TerminalCommodity {
 
     /// Whether a player can buy this here now: priced, and not out of stock (1).
     pub fn can_buy(&self) -> bool {
-        self.commodity.is_buyable != 0
-            && matches!(self.prices.status_buy, 2..=7)
-            && self.buy_price() > 0
+        matches!(self.prices.status_buy, 2..=7) && self.buy_price() > 0
     }
 
     /// Whether a player can sell this here now: priced, and the terminal isn't
     /// full, which UEX calls "no demand" (7).
     pub fn can_sell(&self) -> bool {
-        self.commodity.is_sellable != 0
-            && matches!(self.prices.status_sell, 1..=6)
-            && self.sell_price() > 0
+        matches!(self.prices.status_sell, 1..=6) && self.sell_price() > 0
     }
 }
 
@@ -230,6 +224,9 @@ fn mark_ores(commodities: &mut [Commodity]) {
         .collect();
     for c in commodities {
         c.is_refined_ore = refined.contains(&c.id);
+        if c.is_refined_ore {
+            c.is_refined = 1;
+        }
         if mined.contains(&c.id) {
             c.is_mineral = 1;
         }
@@ -245,6 +242,17 @@ fn join(
 ) -> Vec<TerminalCommodity> {
     let mut commodities = commodities.to_vec();
     mark_ores(&mut commodities);
+    // UEX's own flag misses some that terminals have a current price for.
+    let sold: HashSet<&str> = prices
+        .iter()
+        .filter(|price| parse_price(&price.price_buy) > 0)
+        .map(|price| price.commodity_name.as_str())
+        .collect();
+    for commodity in &mut commodities {
+        if sold.contains(commodity.name.as_str()) {
+            commodity.is_buyable = 1;
+        }
+    }
     let terminals: HashMap<i64, &Terminal> = terminals.iter().map(|t| (t.id, t)).collect();
     let commodities: HashMap<&str, &Commodity> =
         commodities.iter().map(|c| (c.name.as_str(), c)).collect();
@@ -281,9 +289,6 @@ pub enum AggMode {
 
 /// What to look for, for [`UexData::best_prices`]. A `None` field means "don't
 /// filter on this"; `Some(true/false)` requires the flag set/clear.
-///
-/// `PartialEq` lets the commodity page (todo-10) memo the last-applied filter
-/// and skip rebuilding its table on frames where no filter button changed.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CommodityFilter {
     pub mineral: Option<bool>,
@@ -391,15 +396,13 @@ impl UexData {
 }
 
 /// Whether `places` lets the terminal's planet through. Levski's Delamar isn't a
-/// planet to UEX but an orbit, so that counts as well.
+/// planet to UEX, so without one the orbit counts. Only then: Pyro IV's orbit is
+/// Pyro V.
 fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bool {
-    let at = tc.terminal.iter().flat_map(|t| [&t.planet_name, &t.orbit_name]).flatten();
-    let mut set = at.filter_map(|place| places.get(place.as_str())).copied();
-    if places.values().any(|&include| include) {
-        set.any(|include| include)
-    } else {
-        set.all(|include| include)
-    }
+    let at = tc.terminal.as_ref().and_then(|t| t.planet_name.as_ref().or(t.orbit_name.as_ref()));
+    // Without a choice of its own, a place passes unless others are included.
+    let chosen = at.and_then(|place| places.get(place.as_str())).copied();
+    chosen.unwrap_or_else(|| !places.values().any(|&include| include))
 }
 
 // ---------------------------------------------------------------------------
@@ -465,12 +468,7 @@ mod tests {
         });
         TerminalCommodity {
             prices: serde_json::from_value(prices).unwrap(),
-            commodity: Commodity {
-                name: "Gold".into(),
-                is_buyable: 1,
-                is_sellable: 1,
-                ..Default::default()
-            },
+            commodity: Commodity { name: "Gold".into(), ..Default::default() },
             terminal: None,
         }
     }
@@ -522,6 +520,36 @@ mod tests {
     }
 
     #[test]
+    fn a_current_price_counts_for_more_than_the_buyable_flag() {
+        let gold = Commodity { name: "Gold".into(), ..Default::default() };
+        let rows = join(&[row("x", (5, 7), (0, 0)).prices], &[], &[gold]);
+        assert_eq!((rows[0].commodity.is_buyable, rows[0].can_buy()), (1, true));
+    }
+
+    #[test]
+    fn updates_replace_only_what_they_bring_and_a_dead_thread_shows() {
+        let (tx, rx) = unbounded();
+        let mut app = App::new();
+        app.init_resource::<UexData>()
+            .insert_resource(UexUpdates(rx))
+            .add_systems(Update, receive_updates);
+        let now = SystemTime::now();
+        let failed = UexStatus::Failed(Failure::NoConnection);
+        let send = |data, status| tx.send(feed::Update { data, status }).unwrap();
+        send(Some((vec![row("x", (0, 0), (0, 0))], now)), UexStatus::Ready);
+        send(None, failed);
+        let state = |app: &mut App| {
+            app.update();
+            let data = app.world().resource::<UexData>();
+            (data.terminal_commodities.len(), data.fetched, data.status)
+        };
+        assert_eq!(state(&mut app), (1, Some(now), failed));
+        drop(tx);
+        assert_eq!(state(&mut app), (1, Some(now), UexStatus::Failed(Failure::UexError)));
+        assert_eq!(state(&mut app).0, 1);
+    }
+
+    #[test]
     fn places_are_planets_or_orbits_and_included_ones_rule() {
         let at = |planet: Option<&str>, orbit: &str| {
             let (planet_name, orbit_name) = (planet.map(Into::into), Some(orbit.into()));
@@ -538,6 +566,9 @@ mod tests {
         assert_eq!(through(&[("Delamar", false)]), [true, false]);
         assert_eq!(through(&[("Hurston", false), ("Delamar", true)]), [false, true]);
         assert_eq!(through(&[("Hurston", false), ("Bloom", true)]), [false, false]);
+        let pyro_iv = at(Some("Pyro IV"), "Pyro V");
+        assert!(!in_places(&pyro_iv, &[("Pyro V", true)].into()));
+        assert!(in_places(&pyro_iv, &[("Pyro V", false)].into()));
     }
 
     #[test]
@@ -578,6 +609,7 @@ mod tests {
             all.iter().filter(|c| test(c)).map(|c| c.id).collect()
         };
         assert_eq!(ids(|c| c.is_refined_ore), [1, 3]);
+        assert_eq!(ids(|c| c.is_refined == 1), [1, 3]);
         assert_eq!(ids(|c| c.is_mineral == 1), [1, 2, 3, 4]);
     }
 }

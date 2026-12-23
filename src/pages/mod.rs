@@ -30,8 +30,8 @@ impl PageId {
 
 /// Per-frame update hook for a page — the Rust shape of `PageABC.update`.
 /// Receives the page (so it can mutate its own buttons) and the frame's delta
-/// seconds. A page that wants timed refreshes (commodity prices, etc.) keeps
-/// its own accumulator and acts when enough time has passed.
+/// seconds. A page that wants timed refreshes keeps its own accumulator and acts
+/// when enough time has passed.
 pub type PageUpdate = fn(&mut Page, f32);
 
 #[derive(Debug, Clone, Default)]

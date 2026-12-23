@@ -1055,7 +1055,6 @@ mod tests {
             terminal: Some(Terminal { star_system_name: "Nyx".into(), ..Default::default() }),
         };
         tc.commodity.name = "Ship Ammunition - Size 1".into();
-        (tc.commodity.is_buyable, tc.commodity.is_sellable) = (1, 1);
         app.insert_resource(UexData {
             terminal_commodities: vec![tc],
             fetched: Some(std::time::SystemTime::now()),
