@@ -178,6 +178,8 @@ Here is how they work.
 
 Take flashing yellow seriously. The game shows it when a generator misfires, even if all your shields are down. Open the **HULL** page to see how strong your shields are.
 
+Low fuel and a damaged hull do not show here. You only see them on the gauges of the **NAV** and **HULL** pages.
+
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
 
 ## NAV, the navigation page

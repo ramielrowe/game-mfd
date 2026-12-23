@@ -130,7 +130,7 @@ Three round gauges are at the top.
 
 The number on each gauge is a percentage. The needle points straight up when the gauge is empty. It turns clockwise as the gauge fills, and it points left when the gauge is full.
 
-The fuel gauges turn yellow at 30 and red at 15. The word **LOW** shows next to the name.
+The fuel gauges turn yellow at 30 and red at 15. The word **LOW** shows next to the name. You only see this on the **NAV** page, so check your fuel now and then.
 
 Below the gauges, you see two more figures.
 
@@ -252,7 +252,7 @@ The middle of the page has round gauges for your shields and your hull. They rea
 
 Some ships have fewer shield sides, so you may see fewer gauges.
 
-The **HULL** gauge turns yellow at 50 and red at 25. The word **LOW** shows next to the name. A shield gauge turns yellow at 25. It turns red when that shield is gone.
+The **HULL** gauge turns yellow at 50 and red at 25. The word **LOW** shows next to the name. A shield gauge turns yellow at 25. It turns red when that shield is gone. You only see these colors on the **HULL** page.
 
 - **DOOR** opens or closes all the doors.
 - **LOCKS** locks or unlocks all the doors.
