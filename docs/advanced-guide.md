@@ -530,6 +530,10 @@ These buttons are almost always there.
 
 ### Mining tools
 
+<p align="center">
+  <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left and ore prices in the middle">
+</p>
+
 - **HEAD** switches the type of mining laser.
 - **MOD1**, **MOD2**, and **MOD3** use your mining modules.
 - **PERM MOD** uses the permanent module.
