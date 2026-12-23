@@ -9,7 +9,9 @@ use std::time::Duration;
 use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
 use crate::readout::Line;
-use crate::ship::{Controls, Deploy, Reading, ShipState};
+use crate::ship::{
+    Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, ShipState,
+};
 
 // vJoy button ids for the controls the telemetry API can't trigger. Numbers
 // match `star_citizen/const.py` and the player's in-game keybinds, so the gaps
@@ -64,7 +66,14 @@ struct Actions {
 }
 
 fn face(label: impl Into<String>, highlighted: bool, name: &'static str) -> Option<Face> {
-    Some(Face { label: label.into(), highlighted, action: GameAction::tap(name) })
+    let action = Some(GameAction::tap(name));
+    Some(Face { label: label.into(), highlighted, action, goes_to: None })
+}
+
+/// A button that only opens a page. Highlighted, it is the page being shown and
+/// goes back up to `destination`.
+fn link(label: impl Into<String>, highlighted: bool, destination: PageId) -> Option<Face> {
+    Some(Face { label: label.into(), highlighted, action: None, goes_to: Some(destination) })
 }
 
 /// Something that is on or off, highlighted while on.
@@ -130,24 +139,246 @@ fn no_data() -> Vec<Line> {
     vec![Line::text("NO DATA")]
 }
 
-/// `NavOpsPage` — flight / navigation controls.
+/// `NavOpsPage` — flight, quantum travel and landing.
 pub(super) fn nav_page() -> Page {
     Page::new()
-        .with(0, action("LDG GEAR", "v_toggle_landing_system"))
-        .with(1, action("WING CFG", "v_transform_cycle"))
+        .with(0, ButtonKind::Live(gear))
+        .with(1, ButtonKind::Live(wings))
         .with(3, action("HAIL", "v_target_hail"))
         .with(4, action("ATC", "v_atc_request"))
-        .with(5, vjoy("SHIP SEAT", VBUTTON_EXIT_SEAT))
         .with(7, page_select("BACK", PG_ROOT))
-        .with(9, action("RDY", "v_flightready"))
-        .with(11, action("GRAV COMP", "v_ifcs_gravity_compensation_toggle"))
-        .with(12, action("G SAFE", "v_ifcs_toggle_gforce_safety"))
-        .with(13, action("ESP", "v_ifcs_toggle_esp"))
-        .with(14, action("LIGHTS", "v_lights"))
-        .with(15, action("MAP", "v_starmap"))
-        .with(16, action("QT", "v_set_quantum_mode"))
-        .with(18, action("QD ENG", "v_toggle_qdrive_engagement"))
-        .with(19, action("VTOL", "v_vtol_toggle"))
+        .with(10, vjoy("SHIP\nSEAT", VBUTTON_EXIT_SEAT))
+        .with(11, action("RDY", "v_flightready"))
+        .with(12, ButtonKind::Live(master_mode))
+        .with(13, action("MAP", "v_starmap"))
+        .with(14, ButtonKind::Live(lights))
+        .with(15, page_select("CNTL", PG_FLIGHT_CONTROLS))
+        .with(16, ButtonKind::Live(|c| {
+            // "Set" actions don't toggle, so leaving takes another mode.
+            let on = c.seat_mode == Some(SeatMode::Quantum);
+            face("QT", on, if on { "v_set_flight_mode" } else { "v_set_quantum_mode" })
+        }))
+        .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), false, PG_SEAT_MODE)))
+        .with(18, ButtonKind::Live(quantum_drive))
+        .with(19, ButtonKind::Live(vtol))
+        .with_readout(nav_readout)
+}
+
+fn two_lines(label: &str, value: Option<&str>) -> String {
+    match value {
+        Some(value) => format!("{label}\n{value}"),
+        None => label.to_string(),
+    }
+}
+
+fn master_mode(c: &Controls) -> Option<Face> {
+    let (word, name) = match c.master_mode {
+        Reading::NotFitted => return None,
+        Reading::Unknown => (None, "v_master_mode_cycle"),
+        Reading::Is(MasterMode::Nav) => (Some("NAV"), "v_master_mode_set_scm"),
+        Reading::Is(MasterMode::Scm) => (Some("SCM"), "v_master_mode_set_nav"),
+        Reading::Is(MasterMode::Stealth) => (Some("STLTH"), "v_master_mode_cycle"),
+        Reading::Is(MasterMode::Smp) => (Some("SMP"), "v_master_mode_cycle"),
+    };
+    face(two_lines("MSTR", word), false, name)
+}
+
+/// The drive's status. A press starts the jump when RDY, and should end one
+/// that is under way.
+fn quantum_drive(c: &Controls) -> Option<Face> {
+    let word = match c.quantum {
+        Reading::NotFitted => return None,
+        Reading::Unknown => None,
+        Reading::Is(phase) => Some(match phase {
+            QuantumPhase::Off => "OFF",
+            QuantumPhase::Standby => "STBY",
+            QuantumPhase::Spooling => "SPOOL",
+            QuantumPhase::Spooled => "CAL",
+            QuantumPhase::Ready => "RDY",
+            QuantumPhase::Aligning => "ALGN",
+            QuantumPhase::Traveling => "TRVL",
+            QuantumPhase::Cooldown => "COOL",
+        }),
+    };
+    face(two_lines("QD", word), false, "v_toggle_qdrive_engagement")
+}
+
+fn seat_mode_word(c: &Controls) -> Option<&'static str> {
+    c.seat_mode.map(|mode| match mode {
+        SeatMode::Inactive => "NONE",
+        SeatMode::Flight => "FLT",
+        SeatMode::Guns => "GUNS",
+        SeatMode::Turret => "TRRT",
+        SeatMode::Missile => "MSL",
+        SeatMode::Scan => "SCAN",
+        SeatMode::Mining => "MINE",
+        SeatMode::Quantum => "QT",
+        SeatMode::Refuel => "RFUEL",
+        SeatMode::Salvage => "SALV",
+    })
+}
+
+fn nav_readout(ship: &ShipState) -> Vec<Line> {
+    let mut lines = Vec::new();
+    if let Some(quantum) = &ship.readouts.quantum {
+        if let Some(destination) = &quantum.destination {
+            lines.push(Line::text(format!("TO {}", destination.to_uppercase())));
+        }
+        if let Some(eta) = quantum.eta_seconds {
+            lines.push(Line::pair("ETA", format!("{}:{:02}", eta / 60, eta % 60)));
+        }
+        if let Some(distance) = &quantum.distance {
+            lines.push(Line::pair("DIST", distance));
+        }
+        if let Reading::Is(QuantumPhase::Spooling | QuantumPhase::Spooled) = ship.controls.quantum {
+            lines.push(Line::pair("SPOOL", format!("{}%", quantum.spool)));
+            lines.push(Line::pair("CAL", format!("{}%", quantum.calibration)));
+        }
+    }
+    if let Some(flight) = &ship.readouts.flight {
+        if !lines.is_empty() {
+            lines.push(Line::Gap);
+        }
+        lines.push(Line::pair("SPD", format!("{} M/S", flight.speed)));
+        if let Some(altitude) = flight.radar_altitude {
+            lines.push(Line::pair("RALT", format!("{altitude} M")));
+        }
+        lines.push(Line::pair("HDG", format!("{:03}", flight.heading)));
+        lines.push(Line::pair("H2", format!("{}%", flight.hydrogen_fuel)));
+        if let Some(fuel) = flight.quantum_fuel {
+            lines.push(Line::pair("QF", format!("{fuel}%")));
+        }
+    }
+    if lines.is_empty() { no_data() } else { lines }
+}
+
+/// The flight control settings, reached from NAV and returning there: too many
+/// to share its page, and mostly set once.
+pub(super) fn flight_controls_page() -> Page {
+    let faster = GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
+    let slower = GameAction { name: "v_ifcs_speed_limiter_down", press: Press::Repeat };
+    Page::new()
+        .with(0, ButtonKind::Live(|c| {
+            // The API has no on and off for this that CIG documents as such.
+            let swap = "v_ifcs_throttle_swap_mode";
+            switch("CRUIS", c.cruise, Actions { on: swap, off: swap, toggle: swap })
+        }))
+        .with(1, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_proximity_assist_on",
+                off: "v_ifcs_proximity_assist_off",
+                toggle: "v_ifcs_proximity_assist_toggle",
+            };
+            switch("PROX", c.proximity_assist, actions)
+        }))
+        .with(2, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_wind_compensation_on",
+                off: "v_ifcs_wind_compensation_off",
+                toggle: "v_ifcs_wind_compensation_toggle",
+            };
+            switch("WIND", c.wind_compensation, actions)
+        }))
+        .with(3, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_command_on",
+                off: "v_ifcs_command_off",
+                toggle: "v_ifcs_command_toggle",
+            };
+            switch("CMD", c.command_behaviour, actions)
+        }))
+        .with(4, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_light_amplification_on",
+                off: "v_light_amplification_off",
+                toggle: "v_light_amplification_toggle",
+            };
+            switch("LT\nAMP", c.light_amplification, actions)
+        }))
+        .with(10, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_stability_on",
+                off: "v_ifcs_stability_off",
+                toggle: "v_ifcs_stability_toggle",
+            };
+            switch("STAB", c.stability, actions)
+        }))
+        .with(11, ButtonKind::Live(|c| {
+            // The game's actions are about being decoupled, its state about
+            // being coupled.
+            let actions = Actions {
+                on: "v_ifcs_vector_decoupling_off",
+                off: "v_ifcs_vector_decoupling_on",
+                toggle: "v_ifcs_vector_decoupling_toggle",
+            };
+            switch("CPLD", c.coupled, actions)
+        }))
+        // Arrowheads, unlike the triangles of a step, are for holding down. The
+        // font has no wedge that points down.
+        .with(12, ButtonKind::GameAction { label: "V".into(), action: slower })
+        .with(13, ButtonKind::GameAction { label: "Λ".into(), action: faster })
+        .with(14, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_speed_limiter_on",
+                off: "v_ifcs_speed_limiter_off",
+                toggle: "v_ifcs_speed_limiter_toggle",
+            };
+            switch("SPD\nLIM", c.speed_limiter, actions)
+        }))
+        .with(15, ButtonKind::Live(|_| link("CNTL", true, PG_NAV_OPS)))
+        .with(16, action("G\nRST", "v_ifcs_reset_gmeter_max"))
+        .with(17, ButtonKind::Live(|c| {
+            let toggle = "v_ifcs_toggle_esp";
+            switch("ESP", c.esp, Actions { on: toggle, off: toggle, toggle })
+        }))
+        .with(18, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_gsafe_on",
+                off: "v_ifcs_gsafe_off",
+                toggle: "v_ifcs_toggle_gforce_safety",
+            };
+            switch("G\nSAFE", c.g_safe, actions)
+        }))
+        .with(19, ButtonKind::Live(|c| {
+            let actions = Actions {
+                on: "v_ifcs_gravity_compensation_on",
+                off: "v_ifcs_gravity_compensation_off",
+                toggle: "v_ifcs_gravity_compensation_toggle",
+            };
+            switch("G\nCOMP", c.gravity_compensation, actions)
+        }))
+        .with(7, page_select("BACK", PG_NAV_OPS))
+        .with_readout(|ship| {
+            let Some(flight) = &ship.readouts.flight else { return no_data() };
+            let mut lines = Vec::new();
+            if let Some((current, peak)) = flight.g {
+                let g = |tenths: i32| format!("{:.1}", f64::from(tenths) / 10.0);
+                lines.push(Line::pair("G", g(current)));
+                lines.push(Line::pair("G PEAK", g(peak)));
+            }
+            lines.push(Line::pair("SPD", format!("{} M/S", flight.speed)));
+            lines
+        })
+}
+
+/// The seat modes, laid out like the F-16's master menu. A choice goes back to
+/// NAV, and so does the highlighted MODE.
+pub(super) fn seat_mode_page() -> Page {
+    /// One mode: highlighted while it is the current one.
+    fn pick(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
+        let face = face(label, c.seat_mode == Some(mode), name)?;
+        Some(Face { goes_to: Some(PG_NAV_OPS), ..face })
+    }
+    Page::new()
+        .with(0, ButtonKind::Live(|c| pick(c, "FLT", SeatMode::Flight, "v_set_flight_mode")))
+        .with(1, ButtonKind::Live(|c| pick(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")))
+        .with(2, ButtonKind::Live(|c| pick(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")))
+        .with(3, ButtonKind::Live(|c| pick(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
+        .with(4, ButtonKind::Live(|c| pick(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
+        .with(13, ButtonKind::Live(|c| pick(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")))
+        .with(14, ButtonKind::Live(|c| pick(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")))
+        .with(17, ButtonKind::Live(|c| link(two_lines("MODE", seat_mode_word(c)), true, PG_NAV_OPS)))
+        .with(7, page_select("BACK", PG_NAV_OPS))
 }
 
 /// `HullOpsPage` — doors, locks, self-destruct.
@@ -253,7 +484,8 @@ fn all_power(c: &Controls) -> Face {
     Face {
         label: "ALL\nPWR".into(),
         highlighted: c.all_power == Reading::Is(true),
-        action: GameAction { name: "v_power_set_off", press },
+        action: Some(GameAction { name: "v_power_set_off", press }),
+        goes_to: None,
     }
 }
 
@@ -433,7 +665,7 @@ mod tests {
     /// What `slot` shows and does: label, highlighted, action name.
     fn live(page: &Page, slot: u8, controls: &Controls) -> Option<(String, bool, &'static str)> {
         let Some(ButtonKind::Live(face)) = page.get(slot) else { panic!("slot {slot} isn't live") };
-        face(controls).map(|f| (f.label, f.highlighted, f.action.name))
+        face(controls).map(|f| (f.label, f.highlighted, f.action.map_or("", |a| a.name)))
     }
 
     #[test]
@@ -489,10 +721,83 @@ mod tests {
     fn turning_all_power_off_always_takes_a_hold() {
         for state in [Reading::Unknown, Reading::NotFitted, Reading::Is(true), Reading::Is(false)] {
             let face = all_power(&Controls { all_power: state, ..Default::default() });
-            assert_eq!(face.action.name, "v_power_set_off");
-            let Press::Confirm { hold, tap, .. } = face.action.press else { panic!("no hold") };
+            let action = face.action.unwrap();
+            assert_eq!(action.name, "v_power_set_off");
+            let Press::Confirm { hold, tap, .. } = action.press else { panic!("no hold") };
             assert_eq!((hold, tap), (Duration::from_secs(1), Some("v_power_set_on")));
             assert_eq!(face.highlighted, state == Reading::Is(true));
         }
+    }
+
+    #[test]
+    fn coupled_is_the_opposite_of_what_its_actions_name() {
+        let page = flight_controls_page();
+        let show = |coupled| live(&page, 11, &Controls { coupled, ..Default::default() }).unwrap();
+        assert_eq!(show(Reading::Is(true)), ("CPLD".into(), true, "v_ifcs_vector_decoupling_on"));
+        assert_eq!(show(Reading::Is(false)), ("CPLD".into(), false, "v_ifcs_vector_decoupling_off"));
+    }
+
+    #[test]
+    fn the_mode_menu_highlights_the_current_mode_and_returns_to_nav() {
+        let page = seat_mode_page();
+        let controls = Controls { seat_mode: Some(SeatMode::Mining), ..Default::default() };
+        let faces: Vec<Face> = page
+            .buttons
+            .values()
+            .filter_map(|b| if let ButtonKind::Live(face) = b { face(&controls) } else { None })
+            .collect();
+        assert!(faces.iter().all(|f| f.goes_to == Some(PG_NAV_OPS)));
+        let mut lit: Vec<_> =
+            faces.iter().filter(|f| f.highlighted).map(|f| f.label.as_str()).collect();
+        lit.sort();
+        assert_eq!(lit, ["MINE", "MODE\nMINE"]);
+    }
+
+    #[test]
+    fn leaving_quantum_mode_selects_flight_mode() {
+        let page = nav_page();
+        let show = |seat_mode| live(&page, 16, &Controls { seat_mode, ..Default::default() });
+        assert_eq!(show(Some(SeatMode::Quantum)), Some(("QT".into(), true, "v_set_flight_mode")));
+        assert_eq!(show(Some(SeatMode::Flight)), Some(("QT".into(), false, "v_set_quantum_mode")));
+        assert_eq!(show(None), Some(("QT".into(), false, "v_set_quantum_mode")));
+    }
+
+    #[test]
+    fn nav_shows_the_flight_and_only_what_the_game_reports() {
+        use crate::ship::{Flight, Quantum, Readouts};
+        let flight = Flight {
+            speed: 210,
+            radar_altitude: None,
+            heading: 7,
+            hydrogen_fuel: 80,
+            quantum_fuel: None,
+            g: None,
+        };
+        let quantum = Quantum {
+            spool: 100,
+            calibration: 40,
+            destination: Some("Hurston".into()),
+            eta_seconds: Some(125),
+            distance: None,
+        };
+        let readouts =
+            Readouts { flight: Some(flight), quantum: Some(quantum), ..Default::default() };
+        let controls =
+            Controls { quantum: Reading::Is(QuantumPhase::Spooled), ..Default::default() };
+        let lines = nav_readout(&ShipState { controls, readouts });
+        assert_eq!(
+            lines,
+            [
+                Line::text("TO HURSTON"),
+                Line::pair("ETA", "2:05"),
+                Line::pair("SPOOL", "100%"),
+                Line::pair("CAL", "40%"),
+                Line::Gap,
+                Line::pair("SPD", "210 M/S"),
+                Line::pair("HDG", "007"),
+                Line::pair("H2", "80%"),
+            ]
+        );
+        assert_eq!(nav_readout(&ShipState::default()), [Line::text("NO DATA")]);
     }
 }

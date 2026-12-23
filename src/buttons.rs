@@ -129,7 +129,10 @@ pub struct Face {
     pub label: String,
     /// Drawn in inverse video: black on a filled background.
     pub highlighted: bool,
-    pub action: GameAction,
+    /// Sent on press.
+    pub action: Option<GameAction>,
+    /// Page to open on release.
+    pub goes_to: Option<PageId>,
 }
 
 /// What a bezel press sends to the game.
@@ -180,7 +183,7 @@ impl ButtonKind {
         match self {
             ButtonKind::VJoy { vbutton, .. } => Some(GameOutput::VJoy(*vbutton)),
             ButtonKind::GameAction { action, .. } => Some(GameOutput::Action(*action)),
-            ButtonKind::Live(face) => face(controls).map(|f| GameOutput::Action(f.action)),
+            ButtonKind::Live(face) => face(controls)?.action.map(GameOutput::Action),
             _ => None,
         }
     }

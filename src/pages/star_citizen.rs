@@ -28,6 +28,10 @@ pub const PG_POWER_OPS: PageId = PageId("star_citizen_power_ops");
 pub const PG_UTIL_OPS: PageId = PageId("star_citizen_util_ops");
 pub const PG_PLAYER_OPS: PageId = PageId("star_citizen_player_ops");
 pub const PG_WEAPON_OPS: PageId = PageId("star_citizen_weapon_ops");
+/// Flight control settings, one level below NAV.
+pub const PG_FLIGHT_CONTROLS: PageId = PageId("star_citizen_flight_controls");
+/// The seat mode menu, one level below NAV.
+pub const PG_SEAT_MODE: PageId = PageId("star_citizen_seat_mode");
 /// Every vJoy button on one page, for binding them in the game.
 pub const PG_BINDS: PageId = PageId("star_citizen_binds");
 /// The commodity browser — a filtered, paginated price table.
@@ -47,6 +51,8 @@ pub const PG_COMMODITY_CONFIG_PLANET_NYX: PageId =
 pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_ROOT, root_page());
     reg.register(PG_NAV_OPS, ops::nav_page());
+    reg.register(PG_FLIGHT_CONTROLS, ops::flight_controls_page());
+    reg.register(PG_SEAT_MODE, ops::seat_mode_page());
     reg.register(PG_HULL_OPS, ops::hull_page());
     reg.register(PG_POWER_OPS, ops::power_page());
     reg.register(PG_UTIL_OPS, ops::util_page());

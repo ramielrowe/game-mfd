@@ -19,7 +19,8 @@ use crate::buttons::{
 use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
-use crate::telemetry::{ConfirmResult, Outcome, PressId};
+use crate::ship::Controls;
+use crate::telemetry::{ConfirmResult, Outcome, PressId, Ship};
 use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
@@ -274,6 +275,7 @@ pub struct Mfd {
 pub fn handle_mfd_input(
     mut events: EventReader<MfdInput>,
     time: Res<Time<Real>>,
+    ship: Res<Ship>,
     mut claims: ResMut<ClaimedJoysticks>,
     mut registry: ResMut<PageRegistry>,
     mut commands: Commands,
@@ -330,7 +332,7 @@ pub fn handle_mfd_input(
                         }
                     };
                     let Some(button) = button else { continue };
-                    match on_release(button) {
+                    match on_release(button, &ship.0.controls) {
                         ButtonEvent::None => {}
                         ButtonEvent::PageTransition(dest) => {
                             if mfd.bound.is_some() {
@@ -432,22 +434,25 @@ fn accepts_from(
     bound.map(|b| b.gamepad) == Some(gamepad)
 }
 
-/// Release-edge behaviour. vJoy and game-action buttons do nothing here: both
-/// edges are sent from the HID read thread's fast path
+/// Release-edge behaviour. Nothing here goes to the game: both edges of that are
+/// sent from the HID read thread's fast path
 /// (`winwing::run_device_thread`), decoupled from this frame-bound system.
-fn on_release(button: &mut ButtonKind) -> ButtonEvent {
+fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
     match button {
         ButtonKind::Toggle { selected, .. } => { *selected = !*selected; ButtonEvent::None }
         ButtonKind::Cycle { states, current } => { *current = (*current + 1) % states.len(); ButtonEvent::None }
         ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
+        ButtonKind::Live(face) => match face(controls).and_then(|f| f.goes_to) {
+            Some(destination) => ButtonEvent::PageTransition(destination),
+            None => ButtonEvent::None,
+        },
         ButtonKind::MfdConfig { .. } => ButtonEvent::JoystickConfig(String::new()),
         ButtonKind::Exit { .. } => ButtonEvent::Exit,
         ButtonKind::Action { action, .. } => ButtonEvent::Action(action.clone()),
         ButtonKind::Static { .. }
         | ButtonKind::Momentary { .. }
         | ButtonKind::VJoy { .. }
-        | ButtonKind::GameAction { .. }
-        | ButtonKind::Live(_) => ButtonEvent::None,
+        | ButtonKind::GameAction { .. } => ButtonEvent::None,
     }
 }
 
@@ -486,6 +491,7 @@ mod tests {
             let mut app = App::new();
             app.insert_resource(registry)
                 .init_resource::<ClaimedJoysticks>()
+                .init_resource::<Ship>()
                 .init_resource::<Time<Real>>()
                 .add_event::<MfdInput>()
                 .add_event::<ConfirmResult>()
