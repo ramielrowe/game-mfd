@@ -1,0 +1,191 @@
+# game-mfd
+
+This app turns your WinWing MFDs into working cockpit displays for Star Citizen.
+
+MFD is short for multi-function display. It is a small screen with buttons around the edge. This app draws a label next to each button. Press a button, and your ship responds. The labels change to show what your ship is doing.
+
+The design is based on the displays in the F-16.
+
+<p align="center">
+  <img src="docs/images/nav.png" width="49%" alt="The navigation page, with the quantum drive ready and a route to Hurston">
+  <img src="docs/images/prices.png" width="49%" alt="The commodity page, listing the best places to sell">
+</p>
+
+*The screenshots on this page use sample ship data. The prices are real, but they will be out of date by the time you read this.*
+
+## What it can do
+
+- **Control your ship.** You can work the landing gear, lights, doors, power, weapons, and more.
+- **Show live status.** You can see your speed, fuel, shields, hull, and route.
+- **Warn you.** If a missile is coming or your ship is hit, a warning lights up on every page.
+- **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
+
+## The pages
+
+There are eight main pages.
+
+- **NAV** is the navigation page. Use it for flying, landing, and quantum travel.
+- **WPN** is the weapons page. It shows your guns and how many decoys you have left.
+- **PWR** is the power page. You can turn systems on and off, and see if one has a problem.
+- **HULL** is the page for the ship itself. It covers the doors, docking, shields, and ejecting.
+- **UTIL** is the utility page. Use it for mining, salvage, and scanning. The buttons change to match what you are doing.
+- **PLYR** is the player page. It shows your health, food, water, and current contract.
+- **COMM** is the commodity page. It shows the best prices for cargo.
+- **BINDS** helps you set up the last few controls. You should only need it once.
+
+<p align="center">
+  <img src="docs/images/power.png" width="49%" alt="The power page, with a yellow warning for the coolers">
+  <img src="docs/images/mining.png" width="49%" alt="The utility page in mining mode, with a list of ore prices">
+</p>
+
+## What you need
+
+- One or more WinWing MFDs with screens
+- A Windows PC with Star Citizen
+- [Rust](https://rustup.rs), version 1.88 or newer
+- [The Protocol Buffers compiler](https://protobuf.dev/installation/), called `protoc`
+
+Make sure you can run `protoc` from a terminal. The build needs it.
+
+Two more things are useful, but you can skip them.
+
+- [vJoy](https://github.com/jshafer817/vJoy) adds a virtual joystick. Thirteen of the buttons need it.
+- [UEX](https://uexcorp.space) is a trading site run by players. You need a key from them to see prices.
+
+The app also builds on Linux. But vJoy only works on Windows, so those thirteen buttons will do nothing.
+
+## Setting it up
+
+### 1. Let the game talk to the app
+
+Star Citizen can share live ship data with apps on your computer. You need to turn this on first.
+
+1. In the game, open **Options**, then **Comms, FOIP, VR & Head Tracking**.
+2. Scroll to the end of the list.
+3. Set **Game Telemetry** to **Yes**.
+4. Set **Game Telemetry Actions** to **Yes**. This lets the buttons work.
+5. Click **Game Telemetry Passphrase** to copy your passphrase.
+6. In the project folder, make a file called `sc_passphrase.txt`. Paste the passphrase into it and save.
+
+### 2. Add your UEX key
+
+Skip this step if you do not want prices.
+
+In the project folder, make a file called `uexkeys.txt`. Paste your UEX key into it and save.
+
+Git ignores both of these files. Please keep them private.
+
+### 3. Start the app
+
+Plug in your MFDs first. The app only looks for screens when it starts.
+
+Open a terminal in the project folder and run this command:
+
+```sh
+cargo run --release --bin game-mfd
+```
+
+The first build takes a while. After that, it starts quickly.
+
+### 4. Match each screen to its buttons
+
+Each screen shows a label, such as **MFD1**. Press the button next to that label. The app now knows which buttons belong to which screen.
+
+Then press **GAMES**, and press **STAR CITIZEN**. You are ready to fly.
+
+### 5. Set up the vJoy buttons
+
+Most buttons work through the game's own link. A few controls are not part of that link. For those, the app uses vJoy to act like a joystick.
+
+1. In the vJoy settings, give device 1 at least 96 buttons.
+2. Start the app, and open the **BINDS** page on an MFD.
+3. In the game, open the keybinding menu and pick a control.
+4. Press the matching button on the MFD.
+
+Do this for each label on the page. Every label has a button number and a short name.
+
+<p align="center">
+  <img src="docs/images/binds.png" width="49%" alt="The binds page, listing thirteen vJoy buttons by number and name">
+</p>
+
+## Finding your way around
+
+The bottom row holds three pages. At first, these are **NAV**, **WPN**, and **PWR**. Press one to open it.
+
+You can change which pages are in the row. Press the highlighted page name to open the menu. Then pick the page you want in that spot.
+
+If you have two or more MFDs, press **SWAP** to trade pages with the next one.
+
+A few buttons work the same way everywhere.
+
+- **DAY** and **NIGHT** change the colors. There are six sets to choose from.
+- **GAIN** turns the pages of a long list.
+
+### Reading the labels
+
+- A **highlighted** label means that something is on.
+- A **second line** shows the current setting. For example, **GEAR** with **UP** below it means the landing gear is up.
+- **Yellow** is a small warning. On the price pages, it means that supply or demand is low.
+- **Red** is a serious warning.
+- A **blank** spot means there is nothing to press. Your ship may not have that feature.
+
+These are the starting colors. Yellow and red change if you pick another set.
+
+<p align="center">
+  <img src="docs/images/menu.png" width="49%" alt="The menu, with all eight pages to choose from">
+  <img src="docs/images/weapons.png" width="49%" alt="The weapons page, with a red missile warning at the bottom">
+</p>
+
+### Buttons you need to hold
+
+Some buttons are too risky for a quick press. They are self destruct, eject, emergency exit, and dropping volatile cargo. Hold the button for a second and a half. A bar fills up while you hold it. If you let go early, nothing happens.
+
+The **ALL PWR** button is similar. Hold it for one second to turn everything off. Press it quickly to turn everything on.
+
+<p align="center">
+  <img src="docs/images/hold.png" width="49%" alt="A bar filling up while the self destruct button is held">
+</p>
+
+## If something does not work
+
+- **No screens appear.** Check that Windows sees each MFD as a display of 768 by 1024 pixels. Then restart the app.
+- **The page says NO DATA.** Check that the game is running and that both telemetry options are on. Then check your passphrase. You can fix the file while the app is running.
+- **The page says NO UEX KEY.** Check that `uexkeys.txt` is in the project folder.
+- **One of the vJoy buttons does nothing.** Check that you have set it up in the game. The **BINDS** page lists them all.
+- **An MFD was unplugged.** Plug it back in and restart the app.
+
+The terminal window shows messages from the app. They often explain what went wrong.
+
+## Good to know
+
+- Some of the newer buttons have not been tried in the live game yet. Test them somewhere safe first.
+- The warnings only work while the game is sending data. Please do not rely on them alone.
+- The prices come from other players, so some may be old.
+- Your ship data stays on your computer. The app only goes online to get prices from UEX.
+- Each version of the app is made for one version of the game. After a game update, the app may need an update too.
+
+## For developers
+
+The app is written in Rust and uses the [Bevy](https://bevyengine.org) game engine. It talks to the game through the official [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk). The SDK version is set in `Cargo.toml`, and it should match your version of the game.
+
+Run the tests with this command:
+
+```sh
+cargo test --lib
+```
+
+There is also a small tool that shows the raw button data from an MFD:
+
+```sh
+cargo run --bin hid_debug
+```
+
+A good place to start reading is `src/lib.rs`. It lists every module and what it does.
+
+## License
+
+This project uses the [MIT license](LICENSE).
+
+The Star Citizen SDK has [its own license](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE). It only allows free, non-commercial projects for Star Citizen.
+
+This project is unofficial and independent. It is neither endorsed nor supported by Roberts Space Industries or Cloud Imperium Games.
