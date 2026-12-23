@@ -211,6 +211,11 @@ pub fn rebuild_pages(
             .with_children(|frame| {
                 for (slot, button) in page.buttons.iter() {
                     let is_held = held.is_held(*slot, *current);
+                    if let ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) = button
+                        && let Some(caption) = face(&ship.0.controls).and_then(|f| f.caption)
+                    {
+                        spawn_caption(frame, *slot, caption, &settings, &font);
+                    }
                     let mut trade_button = |key: &TradeKey| {
                         let TradeFace { label, highlighted, caption } = trade.face(*key)?;
                         if let Some(caption) = caption {
@@ -846,7 +851,7 @@ mod tests {
                 _ => return None,
             };
             let action = Some(GameAction::tap("v_lights"));
-            Some(Face { label: "LIGHTS".into(), highlighted: on, action, goes_to: None })
+            Some(Face { label: "LIGHTS".into(), highlighted: on, action, goes_to: None, caption: None })
         });
         let mut registry = PageRegistry::default();
         registry.register(PAGE, Page::new().with(3, live).with(7, live_format(1)));

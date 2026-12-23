@@ -613,7 +613,7 @@ mod tests {
         let live = ButtonKind::Live(|c| {
             let name = if c.lights == Reading::Is(true) { "v_lights_off" } else { "v_lights_on" };
             let action = Some(GameAction::tap(name));
-            Some(Face { label: String::new(), highlighted: false, action, goes_to: None })
+            Some(Face { label: String::new(), highlighted: false, action, goes_to: None, caption: None })
         });
         registry.register(PAGE, Page::new().with(3, live));
         registry.register(PageId::EMPTY, Page::new());

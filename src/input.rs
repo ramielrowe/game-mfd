@@ -709,7 +709,7 @@ mod tests {
         let mut bench = Bench::new();
         let live = ButtonKind::Live(|_| {
             let goes_to = Some(OTHER);
-            Some(Face { label: "GO".into(), highlighted: false, action: None, goes_to })
+            Some(Face { label: "GO".into(), highlighted: false, action: None, goes_to, caption: None })
         });
         bench.app.world_mut().resource_mut::<PageRegistry>().get_mut(PAGE).unwrap().insert(2, live);
         assert_eq!(bench.press(2).at(100).page(), CurrentPage::Registered(PAGE));

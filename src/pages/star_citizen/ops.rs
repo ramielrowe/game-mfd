@@ -44,17 +44,21 @@ fn action(label: &str, name: &'static str) -> ButtonKind {
 /// How long a button that can't be undone must be held.
 const CONFIRM_HOLD: Duration = Duration::from_millis(1500);
 
-/// An [`action`] that needs a long press, for actions that can't be undone.
+/// The action `name`, sent only after a long press, for what can't be undone.
 /// `heading` and `title` show while it is held.
+fn confirmed(name: &'static str, heading: &'static str, title: &'static str) -> GameAction {
+    let prompt = Prompt { heading, title, let_go: "CANCEL" };
+    GameAction { name, press: Press::Confirm { hold: CONFIRM_HOLD, prompt, tap: None } }
+}
+
+/// An [`action`] that needs a long press (see [`confirmed`]).
 fn guarded_action(
     label: &str,
     name: &'static str,
     heading: &'static str,
     title: &'static str,
 ) -> ButtonKind {
-    let prompt = Prompt { heading, title, let_go: "CANCEL" };
-    let press = Press::Confirm { hold: CONFIRM_HOLD, prompt, tap: None };
-    ButtonKind::GameAction { label: label.into(), action: GameAction { name, press } }
+    ButtonKind::GameAction { label: label.into(), action: confirmed(name, heading, title) }
 }
 
 // Faces of the `ButtonKind::Live` buttons. Each picks the action from the state
@@ -70,13 +74,25 @@ struct Actions {
 
 fn face(label: impl Into<String>, highlighted: bool, name: &'static str) -> Option<Face> {
     let action = Some(GameAction::tap(name));
-    Some(Face { label: label.into(), highlighted, action, goes_to: None })
+    Some(Face { label: label.into(), highlighted, action, goes_to: None, caption: None })
 }
 
 /// A button that only opens a page. Highlighted, it is the page being shown and
 /// goes back up to `destination`.
 pub(super) fn link(label: impl Into<String>, highlighted: bool, destination: PageId) -> Option<Face> {
-    Some(Face { label: label.into(), highlighted, action: None, goes_to: Some(destination) })
+    let (label, goes_to) = (label.into(), Some(destination));
+    Some(Face { label, highlighted, action: None, goes_to, caption: None })
+}
+
+/// A [`face`] whose action needs a long press (see [`confirmed`]).
+fn guarded(
+    label: &str,
+    name: &'static str,
+    heading: &'static str,
+    title: &'static str,
+) -> Option<Face> {
+    let action = Some(confirmed(name, heading, title));
+    face(label, false, name).map(|face| Face { action, ..face })
 }
 
 /// Something that is on or off, highlighted while on.
@@ -450,38 +466,75 @@ fn all_power(c: &Controls) -> Face {
         highlighted: c.all_power == Reading::Is(true),
         action: Some(GameAction { name: "v_power_set_off", press }),
         goes_to: None,
+        caption: None,
     }
 }
 
-/// `UtilOpsPage` — the mining or salvage tools, whichever are in use, and the
-/// ore prices. In any other mode there are no tools to show; while the mode is
-/// unknown, or a turret, which may be a mining one, the last tools stay.
+/// How long one press of SCAN holds the game's scan control, which must stay
+/// held until the scan is complete. How long that takes isn't known: too long
+/// only delays the next scan, while too short would never finish one.
+const SCAN_HOLD: Duration = Duration::from_secs(5);
+
+/// `UtilOpsPage` — the mining, salvage or scanning tools, whichever are in use,
+/// and the ore prices. In any other mode there are no tools to show; while the
+/// mode is unknown, or a turret, which may be a mining one, the last tools stay.
 pub(super) fn util_page() -> Page {
     /// A mode button: on while in that mode, when a press leaves it.
     fn mode(c: &Controls, label: &str, mode: SeatMode, name: &'static str) -> Option<Face> {
         let on = c.seat_mode == Some(mode);
         face(label, on, if on { "v_set_flight_mode" } else { name })
     }
+    fn tool(c: &Controls, tool: Tool, label: &str, name: &'static str) -> Option<Face> {
+        face(label, false, name).filter(|_| c.tool() == Some(tool))
+    }
     fn mining(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
-        face(label, false, name).filter(|_| c.tool() == Some(Tool::Mining))
+        tool(c, Tool::Mining, label, name)
     }
     fn salvage(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
-        face(label, false, name).filter(|_| c.tool() == Some(Tool::Salvage))
+        tool(c, Tool::Salvage, label, name)
+    }
+    fn scan(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
+        tool(c, Tool::Scan, label, name)
+    }
+    /// The upper button of a pair, naming what they change.
+    fn pair(caption: &'static str, face: Option<Face>) -> Option<Face> {
+        face.map(|face| Face { caption: Some(caption), ..face })
     }
     format_row(Page::new())
         .with(0, ButtonKind::Live(|c| {
             mining(c, "HEAD", "v_toggle_mining_laser_type")
                 .or_else(|| salvage(c, "LEFT", "v_salvage_focus_left"))
+                .or_else(|| pair("FOCUS", scan(c, "▲", "v_inc_scan_focus_level")))
         }))
         .with(1, ButtonKind::Live(|c| {
             mining(c, "MOD1", "v_mining_use_consumable1")
                 .or_else(|| salvage(c, "RIGHT", "v_salvage_focus_right"))
+                .or_else(|| scan(c, "▼", "v_dec_scan_focus_level"))
         }))
-        .with(2, ButtonKind::Live(|c| mining(c, "MOD2", "v_mining_use_consumable2")))
-        .with(3, ButtonKind::Live(|c| mining(c, "MOD3", "v_mining_use_consumable3")))
+        .with(2, ButtonKind::Live(|c| {
+            mining(c, "MOD2", "v_mining_use_consumable2")
+                .or_else(|| pair("SPACE", salvage(c, "▲", "v_salvage_increase_beam_spacing")))
+                .or_else(|| {
+                    let name = "v_scanning_trigger_scan";
+                    let action = GameAction { name, press: Press::HoldFor(SCAN_HOLD) };
+                    scan(c, "SCAN", name).map(|face| Face { action: Some(action), ..face })
+                })
+        }))
+        .with(3, ButtonKind::Live(|c| {
+            mining(c, "MOD3", "v_mining_use_consumable3")
+                .or_else(|| salvage(c, "▼", "v_salvage_decrease_beam_spacing"))
+        }))
         .with(4, ButtonKind::Live(lights))
-        .with(9, guarded_action("S-J", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO"))
-        .with(10, ButtonKind::Live(|c| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right")))
+        .with(9, ButtonKind::Live(|c| {
+            // There is volatile cargo only in mining, so salvage has the slot.
+            salvage(c, "ALL\nHEADS", "v_salvage_focus_all_heads").or_else(|| {
+                guarded("S-J", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO")
+            })
+        }))
+        .with(10, ButtonKind::Live(|c| {
+            mining(c, "PERM\nMOD", "v_mining_use_permanent_modifier")
+                .or_else(|| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right"))
+        }))
         .with(11, ButtonKind::Live(|c| salvage(c, "L\nMOD", "v_salvage_cycle_modifiers_left")))
         .with(12, ButtonKind::Live(|c| salvage(c, "DSNTG", "v_salvage_focus_disintegrate")))
         .with(13, ButtonKind::LiveOrTrade(
@@ -494,6 +547,12 @@ pub(super) fn util_page() -> Page {
         ))
         .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
         .with(16, ButtonKind::Live(|c| mode(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")))
+        .with(17, ButtonKind::Live(|c| {
+            // The radar works in any mode, but salvage needs the room.
+            salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis")
+                .or_else(|| face("PING", false, "v_invoke_ping"))
+        }))
+        .with(18, ButtonKind::Live(|c| salvage(c, "AIM", "v_salvage_toggle_gimbal_mode")))
         .with(19, ButtonKind::Live(|c| mode(c, "MINE", SeatMode::Mining, "v_set_mining_mode")))
         .with_panel(Panel::Ore)
         .with_panel_when(|c| c.tool() != Some(Tool::Salvage))
@@ -1016,7 +1075,7 @@ mod tests {
         let page = util_page();
         let shown = |seat_mode, last_tool| {
             let controls = Controls { seat_mode, last_tool, ..Default::default() };
-            let mut labels: Vec<String> = [0, 1, 2, 3, 10, 11, 12, 13, 14, 15, 16, 19]
+            let mut labels: Vec<String> = [0, 1, 2, 3, 9, 10, 11, 12, 13, 14, 15, 17, 18, 16, 19]
                 .into_iter()
                 .filter_map(|slot| live(&page, slot, &controls))
                 .map(|(label, on, action)| {
@@ -1031,28 +1090,63 @@ mod tests {
             "MOD1 v_mining_use_consumable1",
             "MOD2 v_mining_use_consumable2",
             "MOD3 v_mining_use_consumable3",
+            "S-J v_jettison_volatile_cargo",
+            "PERM MOD v_mining_use_permanent_modifier",
+            "PING v_invoke_ping",
+        ];
+        let scan = [
+            "▲ v_inc_scan_focus_level",
+            "▼ v_dec_scan_focus_level",
+            "SCAN v_scanning_trigger_scan",
+            "S-J v_jettison_volatile_cargo",
+            "PING v_invoke_ping",
         ];
         let salvage = [
             "LEFT v_salvage_focus_left",
             "RIGHT v_salvage_focus_right",
+            "▲ v_salvage_increase_beam_spacing",
+            "▼ v_salvage_decrease_beam_spacing",
+            "ALL HEADS v_salvage_focus_all_heads",
             "R MOD v_salvage_cycle_modifiers_right",
             "L MOD v_salvage_cycle_modifiers_left",
             "DSNTG v_salvage_focus_disintegrate",
             "FRACT v_salvage_focus_fracture",
             "FOCUS v_salvage_cycle_modifiers_focused",
             "STRUC v_salvage_cycle_modifiers_structural",
+            "AXIS v_salvage_toggle_beam_spacing_axis",
+            "AIM v_salvage_toggle_gimbal_mode",
         ];
+        let other = ["S-J v_jettison_volatile_cargo", "PING v_invoke_ping"];
         let (salv, mine) = ("SALV v_set_salvage_mode", "MINE v_set_mining_mode");
         let (in_salv, in_mine) = ("SALV* v_set_flight_mode", "MINE* v_set_flight_mode");
         let both = |tools: &[&'static str], rest: [&'static str; 3]| [tools, &rest].concat();
         let (ores, none) = ("ores true", "ores false");
         assert_eq!(shown(Some(SeatMode::Mining), Tool::Salvage), both(&mining, [salv, in_mine, ores]));
         assert_eq!(shown(Some(SeatMode::Salvage), Tool::Mining), both(&salvage, [in_salv, mine, none]));
-        assert_eq!(shown(Some(SeatMode::Flight), Tool::Mining), [salv, mine, ores]);
+        for last in [Tool::Mining, Tool::Salvage] {
+            assert_eq!(shown(Some(SeatMode::Flight), last), both(&other, [salv, mine, ores]));
+            assert_eq!(shown(Some(SeatMode::Scan), last), both(&scan, [salv, mine, ores]));
+        }
         for unsure in [None, Some(SeatMode::Turret)] {
             assert_eq!(shown(unsure, Tool::Mining), both(&mining, [salv, mine, ores]));
             assert_eq!(shown(unsure, Tool::Salvage), both(&salvage, [salv, mine, none]));
         }
+    }
+
+    /// A tap would let go of the scan at once.
+    #[test]
+    fn scan_holds_the_control_and_the_pairs_are_captioned() {
+        let page = util_page();
+        let face = |slot, mode| {
+            let Some(ButtonKind::Live(face)) = page.get(slot) else { panic!("slot {slot}") };
+            face(&Controls { seat_mode: Some(mode), ..Default::default() }).unwrap()
+        };
+        let press = face(2, SeatMode::Scan).action.unwrap().press;
+        assert_eq!(press, Press::HoldFor(SCAN_HOLD));
+        assert!(SCAN_HOLD <= Duration::from_secs(10), "the most the game allows");
+        assert_eq!(face(0, SeatMode::Scan).caption, Some("FOCUS"));
+        assert_eq!(face(2, SeatMode::Salvage).caption, Some("SPACE"));
+        assert_eq!(face(0, SeatMode::Mining).caption, None);
     }
 
     #[test]

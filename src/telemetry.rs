@@ -312,6 +312,11 @@ async fn run(
                             tokio::spawn(trigger(receivers, action.name, None));
                             continue;
                         }
+                        Press::HoldFor(hold) => {
+                            let hold_ms = u32::try_from(hold.as_millis()).ok();
+                            tokio::spawn(trigger(receivers, action.name, hold_ms));
+                            continue;
+                        }
                         Press::Confirm { hold, .. } => {
                             let results = results.clone();
                             tokio::spawn(async move {
@@ -701,6 +706,24 @@ mod tests {
                 handle.release(id);
                 tokio::time::sleep(REPEAT_EVERY * 2).await;
                 assert_eq!(mock.counters().trigger_calls.len(), 5);
+            })
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_timed_hold_is_sent_once_with_its_length_and_outlasts_the_press() {
+        let press = Press::HoldFor(Duration::from_millis(1200));
+        let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
+        let Loop { handle, mut ship, local, .. } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                let id = handle.press(GameAction { name: "v_scanning_trigger_scan", press });
+                handle.release(id);
+                mock.wait_for_trigger_calls(1, WAIT).await;
+                tokio::time::sleep(REPEAT_EVERY * 2).await;
+                assert_eq!(mock.counters().trigger_holds, [Some(1200)]);
             })
             .await;
     }

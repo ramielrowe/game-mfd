@@ -95,7 +95,7 @@ pub struct Controls {
 
     /// `None` when unknown, which includes not being in a seat.
     pub seat_mode: Option<SeatMode>,
-    /// The tool last seen in use. The game doesn't send this: it is carried
+    /// The mining or salvage tool last seen in use. The game doesn't send this: it is carried
     /// over from one state to the next by [`Controls::remember_tool`].
     pub last_tool: Tool,
     pub master_mode: Reading<MasterMode>,
@@ -126,6 +126,7 @@ pub enum Tool {
     #[default]
     Mining,
     Salvage,
+    Scan,
 }
 
 impl Controls {
@@ -134,6 +135,7 @@ impl Controls {
         match self.seat_mode {
             Some(SeatMode::Mining) => Some(Tool::Mining),
             Some(SeatMode::Salvage) => Some(Tool::Salvage),
+            Some(SeatMode::Scan) => Some(Tool::Scan),
             // A tool can sit in a turret, which may well be reported as one.
             None | Some(SeatMode::Turret) => Some(self.last_tool),
             Some(_) => None,
@@ -143,7 +145,10 @@ impl Controls {
     /// Fills in [`Controls::last_tool`] from the state before this one.
     pub fn remember_tool(&mut self, before: &Controls) {
         self.last_tool = before.last_tool;
-        self.last_tool = self.tool().unwrap_or(before.last_tool);
+        // Any seat can scan, so that says nothing about what a turret is for.
+        if let Some(tool @ (Tool::Mining | Tool::Salvage)) = self.tool() {
+            self.last_tool = tool;
+        }
     }
 }
 
@@ -870,6 +875,8 @@ mod tests {
         assert_eq!(enter(Some(SeatMode::Flight)), None);
         assert_eq!(enter(None), Some(Tool::Salvage));
         assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage));
+        assert_eq!(enter(Some(SeatMode::Scan)), Some(Tool::Scan));
+        assert_eq!(enter(Some(SeatMode::Turret)), Some(Tool::Salvage), "scanning isn't remembered");
         assert_eq!(enter(Some(SeatMode::Mining)), Some(Tool::Mining));
     }
 

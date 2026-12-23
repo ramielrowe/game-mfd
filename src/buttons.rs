@@ -80,6 +80,10 @@ pub enum Press {
     /// Held in the game for a small step on press, then for as long as the button
     /// is down. Only for the few actions the API lists as holdable.
     Repeat,
+    /// Held in the game for this long from one press, however short, for a
+    /// holdable action that builds up. The API can't end a hold early, so letting
+    /// go does nothing.
+    HoldFor(Duration),
 }
 
 /// What takes over the screen while a [`Press::Confirm`] button is held.
@@ -119,6 +123,8 @@ pub struct Face {
     pub action: Option<GameAction>,
     /// Page to open on release.
     pub goes_to: Option<PageId>,
+    /// Text between this button and the next one down: what the pair changes.
+    pub caption: Option<&'static str>,
 }
 
 /// What a bezel press sends to the game.
