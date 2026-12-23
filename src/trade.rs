@@ -78,13 +78,15 @@ pub enum TradeKey {
     Down(Panel),
     /// Expands the selected line, or goes back to the list.
     Expand,
+    /// Hides the ore prices, or shows them again.
+    Ores,
 }
 
 /// How a [`TradeKey`] button looks.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TradeFace {
     pub label: String,
-    /// Drawn in inverse video: the page being shown.
+    /// Drawn in inverse video: the page or list being shown.
     pub highlighted: bool,
     /// What this button and the one below it change, written between them.
     pub caption: Option<&'static str>,
@@ -100,6 +102,8 @@ pub struct Trade {
     filter: CommodityFilter,
     goods: List,
     ore: List,
+    /// Whether the pilot has put the ore prices away.
+    ores_hidden: bool,
     /// Whether what is chosen in `goods` is shown expanded.
     expanded: bool,
     market: Market,
@@ -126,6 +130,7 @@ impl Default for Trade {
             filter: CommodityFilter::default(),
             goods: List::default(),
             ore: List::default(),
+            ores_hidden: false,
             expanded: false,
             market: Market::default(),
             stale: true,
@@ -189,9 +194,18 @@ impl Trade {
         }
     }
 
+    /// Whether the pilot has put `panel` away.
+    pub fn hides(&self, panel: Panel) -> bool {
+        panel == Panel::Ore && self.ores_hidden
+    }
+
     /// Turns the list on `panel` `pages` pages on, or back if negative. In the
-    /// expanded view, goes to the next commodity instead.
+    /// expanded view, goes to the next commodity instead. A hidden list stays
+    /// where it is.
     pub fn turn(&mut self, panel: Panel, pages: i32) {
+        if self.hides(panel) {
+            return;
+        }
         let expanded = self.expanded && panel == Panel::Goods;
         let Some(list) = self.list_mut(panel) else { return };
         if expanded {
@@ -224,6 +238,10 @@ impl Trade {
             }
             TradeKey::Down(panel) => {
                 self.step(panel, 1);
+                return None;
+            }
+            TradeKey::Ores => {
+                self.ores_hidden = !self.ores_hidden;
                 return None;
             }
             TradeKey::Expand => {
@@ -311,12 +329,15 @@ impl Trade {
             }),
             TradeKey::Reset => plain("RST".into()),
             TradeKey::Up(panel) | TradeKey::Down(panel) => {
-                if self.list(panel)?.is_empty() {
+                if self.hides(panel) || self.list(panel)?.is_empty() {
                     return None;
                 }
                 let up = matches!(key, TradeKey::Up(_));
                 let face = plain(if up { "▲" } else { "▼" }.into())?;
                 Some(TradeFace { caption: up.then_some("LINE"), ..face })
+            }
+            TradeKey::Ores => {
+                Some(TradeFace { highlighted: !self.ores_hidden, ..plain("ORES".into())? })
             }
             TradeKey::Expand if self.expanded => plain("EXP".into()),
             TradeKey::Expand if self.goods.is_empty() => None,

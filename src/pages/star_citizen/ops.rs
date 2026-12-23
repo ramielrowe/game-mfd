@@ -631,7 +631,10 @@ pub(super) fn util_page() -> Page {
             TradeKey::Up(Panel::Ore),
         ))
         .with(15, ButtonKind::Live(|c| salvage(c, "STRUC", "v_salvage_cycle_modifiers_structural")))
-        .with(16, ButtonKind::Live(|c| salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis")))
+        .with(16, ButtonKind::LiveOrTrade(
+            |c| salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis"),
+            TradeKey::Ores,
+        ))
         .with(17, ButtonKind::Live(|c| {
             link(two_lines("MODE", seat_mode_word(c)), false, PG_UTIL_SEAT_MODE)
         }))

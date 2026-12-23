@@ -273,7 +273,7 @@ Open the **UTIL** page. You need to add it from the menu first.
 3. Press **MOD1**, **MOD2**, or **MOD3** to use a mining module.
 4. When you are done, press **MODE**, and then press **FLT**. This takes you back to flight mode.
 
-The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it.
+The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it. Press **ORES** to hide the list, and press it again to bring it back.
 
 This page has tools for salvage and scanning too. Pick **SALV** or **SCAN** instead of **MINE** to see them. You can read about both in the [advanced guide](advanced-guide.md#util-the-utility-page).
 

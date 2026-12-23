@@ -365,7 +365,9 @@ pub fn rebuild_pages(
                     spawn_prompt(frame, prompt, &settings, &font);
                     return;
                 }
-                if let Some(panel) = page.shown_panel(&ship.0.controls) {
+                if let Some(panel) = page.shown_panel(&ship.0.controls)
+                    && !trade.hides(panel)
+                {
                     match trade.show(panel) {
                         Shown::Sheet(sheet) => {
                             let bottom = if alerts.is_empty() { UI_AREA } else { ALERTS_TOP };
@@ -1755,6 +1757,48 @@ mod tests {
         assert_eq!(shown(&mut app, 14), Some(("▲".into(), false)));
         mode(&mut app, salvage);
         assert_eq!(shown(&mut app, 14), Some(("FOCUS".into(), false)));
+    }
+
+    /// Hidden, the prices take their arrows along, and nothing turns the page.
+    #[test]
+    fn a_button_hides_the_ore_prices_and_shows_them_again() {
+        use crate::input::MfdInput;
+        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::ship::SeatMode;
+        use crate::table::tests::offers;
+        use crate::trade::Panel;
+        let (mut app, window) = game(PG_UTIL_OPS);
+        app.insert_resource(gold());
+        app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Mining);
+        app.update();
+        let mut trade = app.world_mut().get_mut::<Trade>(window).unwrap();
+        trade.list_mut(Panel::Ore).unwrap().refill(offers(0..99), false);
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        let press = |app: &mut App| {
+            let (slot, page) = (16, Some(PG_UTIL_OPS));
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent: None });
+            app.update();
+            app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
+            app.update();
+        };
+        // The button is lit, the list is there, and the page that GAIN leads to.
+        let state = |app: &mut App| {
+            app.world_mut().send_event(MfdInput::GainDownPressed { gamepad });
+            app.update();
+            let shown = texts(app, window);
+            let list = ["REFINED ORE", "LINE"].map(|text| shown.contains(&text.to_string()));
+            let trade = app.world().get::<Trade>(window).unwrap();
+            let page = trade.list(Panel::Ore).unwrap().page();
+            (self::shown(app, 16).unwrap(), list, page)
+        };
+        assert_eq!(state(&mut app), (("ORES".into(), true), [true; 2], 1));
+        press(&mut app);
+        assert_eq!(state(&mut app), (("ORES".into(), false), [false; 2], 1));
+        app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Salvage);
+        assert_eq!(self::shown(&mut app, 16), Some(("AXIS".into(), false)));
+        app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Mining);
+        press(&mut app);
+        assert_eq!(state(&mut app), (("ORES".into(), true), [true; 2], 2));
     }
 
     #[test]

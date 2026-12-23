@@ -571,6 +571,7 @@ A scan cannot be stopped early. If you press **SCAN** again before it ends, noth
 
 The middle of the page lists refined ores and the best place to sell each one. You will not see it in salvage mode, because the tools need the room.
 
+- **ORES** hides the list or shows it again. It is highlighted while the list shows. Each MFD has its own setting.
 - The **arrows** next to **LINE** move the highlighted line.
 - **GAIN** turns the page. Down goes forward, and up goes back.
 - The letter before the price is the star system. **S** is Stanton, **P** is Pyro, and **N** is Nyx.
