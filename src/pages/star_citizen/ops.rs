@@ -20,7 +20,6 @@ pub const VBUTTON_ENGINE_MAX: u32 = 49;
 pub const VBUTTON_SHIELDS_MAX: u32 = 52;
 pub const VBUTTON_WEAPONS_MAX: u32 = 55;
 pub const VBUTTON_POWER_RESET: u32 = 57;
-pub const VBUTTON_EXIT_SEAT: u32 = 68;
 pub const VBUTTON_RESPAWN: u32 = 75;
 pub const VBUTTON_PLAYER_EXIT_SEAT: u32 = 76;
 pub const VBUTTON_PIT_MENU: u32 = 82;
@@ -166,7 +165,8 @@ pub(super) fn nav_page() -> Page {
         .with(2, vjoy("JUMP", VBUTTON_JUMP))
         .with(3, action("HAIL", "v_target_hail"))
         .with(4, action("ATC", "v_atc_request"))
-        .with(10, vjoy("SHIP\nSEAT", VBUTTON_EXIT_SEAT))
+        // The game gets you up at once, also in flight, so it takes a hold.
+        .with(10, guarded_action("SHIP\nSEAT", "v_emergency_exit", "HOLD", "SHIP SEAT EXIT"))
         .with(11, action("RDY", "v_flightready"))
         .with(12, ButtonKind::Live(master_mode))
         .with(13, action("MAP", "v_starmap"))
@@ -441,8 +441,8 @@ pub(super) fn seat_mode_page<const BELOW_UTIL: bool>() -> Page {
         }))
 }
 
-/// `HullOpsPage` — doors, locks, docking, loading, and the ways out: leaving the
-/// seat in an emergency, ejecting, and self-destruct, together on the right.
+/// `HullOpsPage` — doors, locks, docking, loading, and the last resorts: ejecting
+/// and self-destruct, on the right.
 pub(super) fn hull_page() -> Page {
     format_row(Page::new())
         .with(0, ButtonKind::Live(gear))
@@ -464,7 +464,6 @@ pub(super) fn hull_page() -> Page {
             choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
         }))
         .with(10, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
-        .with(11, guarded_action("EMER\nEXIT", "v_emergency_exit", "HOLD", "EMERGENCY EXIT"))
         .with(12, guarded_action("EJECT", "v_eject", "HOLD", "EJECT"))
         .with(14, ButtonKind::Live(lights))
         .with(15, action("MAP", "v_starmap"))
@@ -809,10 +808,9 @@ pub(super) fn binds_page() -> Page {
         .with(12, bind("TGT RST", VBUTTON_TGT_CYCLE_ALL_RESET))
         .with(13, bind("TGT -", VBUTTON_TGT_CYCLE_ALL_BACK))
         .with(14, bind("TGT +", VBUTTON_TGT_CYCLE_ALL_FORWARD))
-        // Top, right to left: PIT, then the PLAYER and NAV seat buttons.
+        // Top, right to left: PIT, then the PLAYER seat button.
         .with(15, bind("PIT", VBUTTON_PIT_MENU))
         .with(17, bind("PLAY SEAT", VBUTTON_PLAYER_EXIT_SEAT))
-        .with(19, bind("SHIP SEAT", VBUTTON_EXIT_SEAT))
 }
 
 #[cfg(test)]
@@ -916,12 +914,12 @@ mod tests {
             (nav_page(), &[
                 (3, "HAIL", "v_target_hail"),
                 (4, "ATC", "v_atc_request"),
+                (10, "SHIP SEAT", "v_emergency_exit"),
                 (11, "RDY", "v_flightready"),
                 (13, "MAP", "v_starmap"),
             ]),
             (hull_page(), &[
                 (10, "SELF DEST", "v_self_destruct"),
-                (11, "EMER EXIT", "v_emergency_exit"),
                 (12, "EJECT", "v_eject"),
                 (15, "MAP", "v_starmap"),
                 (17, "DOCK REQ", "v_toggle_docking_request"),
@@ -1392,7 +1390,7 @@ mod tests {
     }
 
     #[test]
-    fn actions_that_cant_be_undone_need_a_hold_and_have_no_tap() {
+    fn risky_actions_need_a_hold_and_have_no_tap() {
         let mut registry = PageRegistry::default();
         register(&mut registry);
         let mut guarded = Vec::new();

@@ -102,7 +102,7 @@ These buttons need a hold of a second and a half:
 
 - **SELF DEST** on the hull page
 - **EJECT** on the hull page
-- **EMER EXIT** on the hull page
+- **SHIP SEAT** on the **NAV** page
 - **S-J** on the utility page
 
 The hold is there for your safety. The game acts at once when it gets one of these commands. It does not ask you again.
@@ -212,7 +212,7 @@ These lights depend on data from the game. If there is no data, there is no warn
 - **MAP** opens the star map.
 - **MSTR** changes the master mode. **SCM** is for normal flight and fighting. **NAV** is for travel. You may also see **STLTH** for stealth, or **SMP**. From those two, a press takes you to **SCM**.
 - **RDY** gets the ship ready to fly.
-- **SHIP SEAT** gets you out of the seat. It needs vJoy.
+- **SHIP SEAT** gets you out of the seat. It needs a [long press](#long-presses). It works in flight too, so take care.
 
 ### The middle of the page
 
@@ -484,10 +484,9 @@ Some players say that locking does not always work in the game. The label shows 
 
 - **LIGHTS** turns the ship lights on or off.
 - **EJECT** throws you out of the ship.
-- **EMER EXIT** gets you out of the seat in a hurry.
 - **SELF DEST** starts the self destruct.
 
-The last three need a [long press](#long-presses). A second long press on **SELF DEST** may stop the countdown. We have not tested this, so do not count on it.
+The last two need a [long press](#long-presses). A second long press on **SELF DEST** may stop the countdown. We have not tested this, so do not count on it.
 
 ### The middle of the page
 
@@ -741,7 +740,7 @@ Each MFD has its own choices. You can look up where to buy on one screen, and wh
 
 ## BINDS, the vJoy page
 
-Most buttons talk to the game directly. The game does not offer this for thirteen controls. For those, the app presses a button on a virtual joystick. You choose what each one does in the game's keybinding menu.
+Most buttons talk to the game directly. The game does not offer this for twelve controls. For those, the app presses a button on a virtual joystick. You choose what each one does in the game's keybinding menu.
 
 <p align="center">
   <img src="images/binds.png" width="49%" alt="The binds page, with a number and a name for each vJoy button">
@@ -758,7 +757,6 @@ The [README](../README.md#5-set-up-the-vjoy-buttons) explains how to set them up
 
 **Flying**
 
-- **68 SHIP SEAT** gets you out of the seat. The game's key is Y, held down.
 - **96 JUMP** asks to enter a jump point. The game calls it Request Jump. It uses the left mouse button.
 
 **Targets**
@@ -774,7 +772,7 @@ The [README](../README.md#5-set-up-the-vjoy-buttons) explains how to set them up
 - **82 PIT** opens the personal inner thought wheel. The game's key is F, with the left Alt key.
 - **95 GUN MODE** changes how your gun fires. The game's key is B.
 
-The buttons on this page are real. When you press one, the game reacts. Take care with **RESPAWN** and **SHIP SEAT**.
+The buttons on this page are real. When you press one, the game reacts. Take care with **RESPAWN**.
 
 A vJoy button stays pressed for as long as you hold it. If the game wants a long press, hold the button.
 

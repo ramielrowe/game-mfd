@@ -258,7 +258,7 @@ The **HULL** gauge turns yellow at 50 and red at 25. The word **LOW** shows next
 - **DOCK REQ** asks for permission to dock.
 - **LOAD AREA** asks for a place to load cargo.
 
-Three buttons on the right are for emergencies. They are **EJECT**, **EMER EXIT**, and **SELF DEST**. All three need a long press.
+Two buttons on the right are for emergencies. They are **EJECT** and **SELF DEST**. Both need a long press.
 
 ## Mining
 

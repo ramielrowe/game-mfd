@@ -3,7 +3,7 @@
 //! The game hosts a local gRPC service (off by default) that accepts named game
 //! actions and streams ship state. Buttons that name one go through
 //! here instead of vJoy, so they need no in-game keybind. The service has no
-//! actions for some controls (targeting, power max, seat exit, ...); those stay
+//! actions for some controls (targeting, power max, respawning, ...); those stay
 //! on [`crate::vjoy`].
 //!
 //! One background thread owns a tokio runtime, the SDK's connection task (which

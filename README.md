@@ -51,10 +51,10 @@ Make sure you can run `protoc` from a terminal. The build needs it.
 
 Two more things are useful, but you can skip them.
 
-- [vJoy](https://github.com/jshafer817/vJoy) adds a virtual joystick. Thirteen of the buttons need it.
+- [vJoy](https://github.com/jshafer817/vJoy) adds a virtual joystick. Twelve of the buttons need it.
 - [UEX](https://uexcorp.space) is a trading site run by players. You need a key from them to see prices.
 
-The app also builds on Linux. But vJoy only works on Windows, so those thirteen buttons will do nothing.
+The app also builds on Linux. But vJoy only works on Windows, so those twelve buttons will do nothing.
 
 ## Setting it up
 
@@ -107,7 +107,7 @@ Most buttons work through the game's own link. A few controls are not part of th
 Do this for each label on the page. Every label has a button number and a short name.
 
 <p align="center">
-  <img src="docs/images/binds.png" width="49%" alt="The binds page, listing thirteen vJoy buttons by number and name">
+  <img src="docs/images/binds.png" width="49%" alt="The binds page, listing twelve vJoy buttons by number and name">
 </p>
 
 ## Finding your way around
@@ -140,7 +140,7 @@ These are the starting colors. Yellow and red change if you pick another set.
 
 ### Buttons you need to hold
 
-Some buttons are too risky for a quick press. They are self destruct, eject, emergency exit, and dropping volatile cargo. Hold the button for a second and a half. A bar fills up while you hold it. If you let go early, nothing happens.
+Some buttons are too risky for a quick press. They are self destruct, eject, leaving your seat, and dropping volatile cargo. Hold the button for a second and a half. A bar fills up while you hold it. If you let go early, nothing happens.
 
 The **ALL PWR** button is similar. Hold it for one second to turn everything off. Press it quickly to turn everything on.
 
