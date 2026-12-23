@@ -24,8 +24,8 @@ impl Cell {
         Self { column, text: text.into(), color: ColorClass::Primary }
     }
 
-    /// At most `width` characters of `text`, against the right edge of a column
-    /// that starts at `column`.
+    /// `text` against the right edge of a column that starts at `column`. It must
+    /// fit in `width` characters.
     pub fn right(column: usize, width: usize, text: &str) -> Self {
         Self::new(column, format!("{text:>width$}"))
     }
@@ -142,7 +142,10 @@ impl List {
 
     fn go(&mut self, line: usize) {
         self.line = line.min(self.offers.len().saturating_sub(1));
-        self.chosen = self.offers.get(self.line).map(|offer| offer.id.clone());
+        // An empty list has nothing else to choose.
+        if let Some(offer) = self.offers.get(self.line) {
+            self.chosen = Some(offer.id.clone());
+        }
     }
 
     /// Moves the line by `by`, or onto the list if what is chosen isn't on it.
@@ -252,5 +255,8 @@ pub(crate) mod tests {
         assert_eq!((list.chosen(), list.lists_chosen()), (Some("2"), false));
         list.step(1);
         assert_eq!((list.chosen(), list.lists_chosen()), (Some("3"), true));
+        list.refill(vec![], true);
+        list.step(1);
+        assert_eq!((list.chosen(), list.lists_chosen()), (Some("3"), false));
     }
 }

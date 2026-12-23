@@ -15,7 +15,7 @@ pub fn register_all(reg: &mut PageRegistry) {
 }
 
 fn page_select(label: &str, dest: PageId) -> ButtonKind {
-    ButtonKind::PageSelect { label: label.into(), destination: dest, color: None }
+    ButtonKind::PageSelect { label: label.into(), destination: dest }
 }
 
 fn exit_button(label: &str) -> ButtonKind {

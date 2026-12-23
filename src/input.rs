@@ -55,7 +55,7 @@ pub enum MfdInput {
     NightPressed { gamepad: Entity },
     RootPressed { gamepad: Entity },
     /// GAIN up/down controls, on release like DAY/NIGHT/ROOT. They turn the
-    /// pages of the table on screen.
+    /// pages of the list on screen, or go to the next commodity.
     GainUpPressed { gamepad: Entity },
     GainDownPressed { gamepad: Entity },
     /// The device is gone. Picking it up again takes a restart.
@@ -150,6 +150,16 @@ pub fn translate_gamepad_events(
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+struct HeldSlot {
+    slot: u8,
+    /// The page it was pressed on, or `None` if that press no longer belongs to
+    /// any button.
+    page: Option<CurrentPage>,
+    /// Whether the press has sent a game action.
+    sent: bool,
+}
+
 /// The buttons physically held on one MFD, and the prompt of a
 /// [`Press::Confirm`] hold. Lives on the MFD window.
 ///
@@ -157,9 +167,7 @@ pub fn translate_gamepad_events(
 /// ([`crate::winwing`]); this only drives what the screen shows.
 #[derive(Component, Debug, Default)]
 pub struct Held {
-    /// Each held slot, with the page it was pressed on, or `None` if that press
-    /// no longer belongs to any button.
-    slots: Vec<(u8, Option<CurrentPage>)>,
+    slots: Vec<HeldSlot>,
     pub prompt: Option<HoldPrompt>,
 }
 
@@ -202,12 +210,17 @@ impl Held {
     /// Whether `slot` has been held since it was pressed on `page`. A button
     /// that takes the slot when the page changes was not itself pressed.
     pub fn is_held(&self, slot: u8, page: CurrentPage) -> bool {
-        self.slots.contains(&(slot, Some(page)))
+        self.slots.iter().any(|held| held.slot == slot && held.page == Some(page))
     }
 
-    fn press(&mut self, slot: u8, page: CurrentPage) {
-        self.slots.retain(|(s, _)| *s != slot);
-        self.slots.push((slot, Some(page)));
+    /// Whether pressing `slot`, which is still held, has sent a game action.
+    fn has_sent(&self, slot: u8) -> bool {
+        self.slots.iter().any(|held| held.slot == slot && held.sent)
+    }
+
+    fn press(&mut self, slot: u8, page: CurrentPage, sent: bool) {
+        self.slots.retain(|held| held.slot != slot);
+        self.slots.push(HeldSlot { slot, page: Some(page), sent });
     }
 
     /// Clears `slot`. Returns whether the release belongs to the button now
@@ -220,8 +233,8 @@ impl Held {
         {
             self.prompt = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
         }
-        match self.slots.iter().position(|(s, _)| *s == slot) {
-            Some(i) => self.slots.swap_remove(i).1 == Some(page),
+        match self.slots.iter().position(|held| held.slot == slot) {
+            Some(i) => self.slots.swap_remove(i).page == Some(page),
             None => true,
         }
     }
@@ -229,8 +242,8 @@ impl Held {
     /// Makes the buttons that are down do nothing on release: the screen now
     /// shows another MFD's, which can differ even if the page is the same.
     fn disown(&mut self) {
-        for (_, page) in &mut self.slots {
-            *page = None;
+        for held in &mut self.slots {
+            held.page = None;
         }
     }
 }
@@ -317,7 +330,7 @@ pub fn handle_mfd_input(
                         continue;
                     }
                     let page = page.map_or(*mfd.page, CurrentPage::Registered);
-                    mfd.held.press(slot, page);
+                    mfd.held.press(slot, page, sent.is_some());
                     if let Some(SentAction { press, action, at }) = sent
                         && let Press::Confirm { hold, prompt, .. } = action.press
                     {
@@ -342,6 +355,7 @@ pub fn handle_mfd_input(
                         continue;
                     }
                     let page = *mfd.page;
+                    let sent = mfd.held.has_sent(slot);
                     if !mfd.held.release(slot, page, now) {
                         continue;
                     }
@@ -375,6 +389,8 @@ pub fn handle_mfd_input(
                         ButtonEvent::Exit => {
                             app_exit.write(AppExit::Success);
                         }
+                        // The button was one for the game when it was pressed.
+                        ButtonEvent::Trade(_) if sent => {}
                         ButtonEvent::Trade(key) => {
                             if let Some(page) = mfd.trade.press(key) {
                                 *mfd.page = CurrentPage::Registered(page);
@@ -549,7 +565,6 @@ mod tests {
             let select = |destination| ButtonKind::PageSelect {
                 label: "GO".into(),
                 destination,
-                color: None,
             };
             let mut registry = PageRegistry::default();
             let swap = ButtonKind::Format(FormatKey::Swap);

@@ -8,7 +8,6 @@ use std::time::Duration;
 
 use crate::formats::FormatKey;
 use crate::pages::PageId;
-use crate::settings::ColorClass;
 use crate::ship::Controls;
 use crate::trade::TradeKey;
 
@@ -136,13 +135,13 @@ pub enum GameOutput {
 #[derive(Debug, Clone)]
 pub enum ButtonKind {
     /// Static label, no behaviour.
-    Static { label: String, color: Option<ColorClass> },
+    Static { label: String },
     /// Toggles `selected` on each release; renders an outline when selected.
     Toggle { label: String, selected: bool },
     /// Outlined while held, and nothing else.
     Momentary { label: String },
     /// Transitions to another page on release.
-    PageSelect { label: String, destination: PageId, color: Option<ColorClass> },
+    PageSelect { label: String, destination: PageId },
     /// Used on the init page to claim a physical MFD device for this window.
     MfdConfig { label: String },
     /// Exits the application.

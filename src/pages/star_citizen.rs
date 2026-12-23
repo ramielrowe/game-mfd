@@ -51,7 +51,7 @@ pub fn register(reg: &mut PageRegistry) {
 }
 
 fn page_select(label: &str, dest: PageId) -> ButtonKind {
-    ButtonKind::PageSelect { label: label.into(), destination: dest, color: None }
+    ButtonKind::PageSelect { label: label.into(), destination: dest }
 }
 
 /// The master menu: every page that can go in the format row, plus the way out.

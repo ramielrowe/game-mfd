@@ -23,8 +23,8 @@ const ORE_WIDTH: usize = 37;
 /// The box sizes to choose from, in SCU, after "any".
 const SIZES: [i64; 7] = [32, 24, 16, 8, 4, 2, 1];
 /// The star systems to choose from, after "all", and the planets in them that
-/// have terminals. The names are UEX's own, to the letter. It has terminals at
-/// none of Nyx's planets, only on Delamar.
+/// have terminals. The names are UEX's own, to the letter. Nyx's other terminals
+/// are stations and gateways, which UEX puts at no planet.
 const SYSTEMS: [(&str, &[&str]); 3] = [
     ("Stanton", &["ArcCorp", "Crusader", "Hurston", "MicroTech"]),
     ("Pyro", &["Pyro I", "Monox", "Bloom", "Pyro IV", "Pyro V", "Terminus"]),
@@ -227,9 +227,8 @@ impl Trade {
                 return None;
             }
             TradeKey::Expand => {
-                if !self.expanded {
-                    self.goods.choose();
-                } else if !self.goods.lists_chosen() {
+                // Expanding, the commodity is chosen once the list is up to date.
+                if self.expanded && !self.goods.lists_chosen() {
                     self.goods.rewind();
                 }
                 self.expanded = !self.expanded;
@@ -397,6 +396,10 @@ impl Trade {
         ];
         let first = offers.iter().take(6);
         lines.extend(first.map(|o| Line::pair(o.commodity.as_str(), price_text(o.price))));
+        if let Some(age) = &self.age {
+            lines.extend([Line::Gap, Line::text(age.as_str())]);
+        }
+        lines.extend(self.alert.map(Line::text));
         lines
     }
 
@@ -501,9 +504,17 @@ impl Trade {
             Row { filled, ..Row::new(0.0, vec![Cell::new(0, name)]) },
             Row::new(1.0, vec![Cell::new(0, market.kinds.clone())]),
         ];
+        // Names what may be in the way, so that the pilot can tell.
+        let mut limits = String::new();
+        if self.filter.star_system.is_some() {
+            limits += " HERE";
+        }
+        if let Some(scu) = self.filter.container_size {
+            limits += &format!(" IN {scu} SCU");
+        }
         let sides = [
-            (2.5, "SELL AT", AggMode::BestSellPrice, &market.sell, "NOBODY BUYS IT HERE"),
-            (9.0, "BUY AT", AggMode::BestBuyPrice, &market.buy, "NOT FOR SALE HERE"),
+            (2.5, "SELL AT", AggMode::BestSellPrice, &market.sell, "NOBODY BUYS IT"),
+            (9.0, "BUY AT", AggMode::BestBuyPrice, &market.buy, "NOT FOR SALE"),
         ];
         for (line, title, agg, offers, none) in sides {
             let title = match offers.len() {
@@ -516,7 +527,7 @@ impl Trade {
                 Cell::right(37, 7, "PRICE"),
             ]));
             if offers.is_empty() {
-                rows.push(Row::new(line + 1.0, vec![Cell::new(0, none)]));
+                rows.push(Row::new(line + 1.0, vec![Cell::new(0, format!("{none}{limits}"))]));
             }
             rows.extend(offers.iter().take(OFFERS).enumerate().map(|(i, offer)| {
                 Row::new(line + 1.0 + i as f32, vec![
@@ -544,8 +555,14 @@ impl Trade {
         self.goods.refill(best_offers(uex, &filter), self.expanded);
         let ores = CommodityFilter { refined_ore: true, ..Default::default() };
         self.ore.refill(best_offers(uex, &ores), false);
-        if let Some(chosen) = self.goods.chosen().filter(|_| self.expanded) {
-            self.market = Market::of(chosen, uex, &filter);
+        if self.expanded {
+            if self.goods.chosen().is_none() {
+                self.goods.choose();
+            }
+            match self.goods.chosen() {
+                Some(chosen) => self.market = Market::of(chosen, uex, &filter),
+                None => self.expanded = false,
+            }
         }
         self.stale = false;
     }
@@ -913,6 +930,64 @@ mod tests {
         assert_eq!((trade.goods.line(), trade.goods.chosen()), (0, None));
         press(&mut trade, &uex, &[TradeKey::Expand, TradeKey::Reset]);
         assert_eq!(label(&trade, TradeKey::Expand).unwrap(), "NORM");
+    }
+
+    /// GAIN keeps working with an empty list, when the arrows are blank.
+    #[test]
+    fn the_expanded_view_keeps_up_after_gain_on_an_empty_list() {
+        let (mut trade, uex) = (Trade::default(), data());
+        press(&mut trade, &uex, &[TradeKey::Expand, TradeKey::Raw]);
+        trade.turn(Panel::Goods, 1);
+        press(&mut trade, &uex, &[TradeKey::Raw, TradeKey::Raw, DOWN, TradeKey::System]);
+        assert_eq!(text(&trade, Panel::Goods)[0], "TIN");
+        assert!(text(&trade, Panel::Goods).last().unwrap().ends_with("|2/2"));
+    }
+
+    /// After a stall two presses can come in before the list is filled again.
+    #[test]
+    fn expanding_right_after_a_filter_goes_by_the_new_list() {
+        let (mut trade, mut uex) = (Trade::default(), data());
+        press(&mut trade, &uex, &[DOWN]);
+        trade.press(TradeKey::System);
+        trade.press(TradeKey::System);
+        uex.terminal_commodities.remove(1);
+        trade.press(TradeKey::Expand);
+        trade.fill(&uex);
+        assert_eq!(text(&trade, Panel::Goods)[0], "WAX");
+        // Nothing to expand after all.
+        press(&mut trade, &uex, &[TradeKey::Reset]);
+        trade.press(TradeKey::Raw);
+        trade.press(TradeKey::Expand);
+        trade.fill(&uex);
+        assert!(!trade.expanded && trade.goods.is_empty());
+    }
+
+    #[test]
+    fn the_expanded_view_names_the_limits_and_ignores_planets_elsewhere() {
+        let (mut trade, uex) = (Trade::default(), data());
+        let only_hurston = [TradeKey::System, TradeKey::Place(2), TradeKey::System];
+        press(&mut trade, &uex, &only_hurston);
+        press(&mut trade, &uex, &[TradeKey::Expand]);
+        assert_eq!(text(&trade, Panel::Goods)[3], "BLOOM SHOP|PYRO|40|600");
+        // The shops here have no boxes listed at all.
+        press(&mut trade, &uex, &[TradeKey::Size]);
+        assert_eq!(text(&trade, Panel::Goods)[3], "NOBODY BUYS IT HERE IN 32 SCU");
+        press(&mut trade, &uex, &[TradeKey::System, TradeKey::System]);
+        assert_eq!(text(&trade, Panel::Goods)[5], "NOT FOR SALE IN 32 SCU");
+    }
+
+    /// UEX's levels: 1 is empty and 7 is full, so little is left to buy at 2, and
+    /// little more is wanted at 6.
+    #[test]
+    fn scarce_is_nearly_empty_or_nearly_full() {
+        let scarce = |level: i64, agg| {
+            let mut tc = row("Gold", "Stanton", "Hurston", 1);
+            tc.prices.status_buy = level;
+            tc.prices.status_sell = level;
+            offer(&tc, agg).scarce
+        };
+        assert_eq!([2, 3].map(|level| scarce(level, AggMode::BestBuyPrice)), [true, false]);
+        assert_eq!([5, 6].map(|level| scarce(level, AggMode::BestSellPrice)), [false, true]);
     }
 
     /// An empty list mustn't trap the pilot in the expanded view.

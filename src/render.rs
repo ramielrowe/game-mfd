@@ -175,12 +175,12 @@ pub fn rebuild_pages(
                         if let Some(caption) = caption {
                             spawn_caption(frame, *slot, caption, &settings, &font);
                         }
-                        Some(ButtonVisual::face(&label, highlighted, is_held))
+                        Some(ButtonVisual::new(&label, highlighted, is_held))
                     };
                     let visual = match button {
                         ButtonKind::Format(key) => formats
                             .face(*key, can_swap)
-                            .map(|(label, on)| ButtonVisual::face(label, on, is_held)),
+                            .map(|(label, on)| ButtonVisual::new(label, on, is_held)),
                         ButtonKind::Trade(key) => trade_button(key),
                         ButtonKind::LiveOrTrade(_, key) => {
                             button_visual(button, is_held, &ship.0.controls)
@@ -256,12 +256,13 @@ fn spawn_button(
     if !matches!(pos.anchor.horizontal, Horizontal::Center) {
         pos.y += v.label.matches('\n').count() as f32 * LABEL_LINE_HEIGHT / 2.0;
     }
-    let (label_color, background) = if v.inverse {
-        (INVERSE_TEXT, settings.color(v.label_color))
+    let primary = settings.color(ColorClass::Primary);
+    // A primary outline would vanish against the primary fill.
+    let (label_color, background, outline_color) = if v.highlighted {
+        (INVERSE_TEXT, primary, settings.color(ColorClass::Highlight))
     } else {
-        (settings.color(v.label_color), Color::NONE)
+        (primary, Color::NONE, primary)
     };
-    let outline_color = settings.color(v.outline_color);
 
     // The border is always 1px so the node's box (border-box sized) is the same
     // whether or not it's outlined — selecting a button only changes the border
@@ -372,59 +373,37 @@ fn centering_wrapper(pos: SlotPos) -> Node {
 #[derive(Component, Debug, Clone, Copy)]
 pub struct BezelSlot(pub u8);
 
-/// The render-relevant facts about a button, extracted from its `ButtonKind`.
+/// How to draw one button.
 struct ButtonVisual {
     label: String,
-    /// Colour class of the label text, or of its background when `inverse`.
-    label_color: ColorClass,
-    /// Colour class of the outline.
-    outline_color: ColorClass,
-    /// Whether to draw the 1px border.
-    outlined: bool,
     /// Black text on a filled background: on, or selected.
-    inverse: bool,
+    highlighted: bool,
+    /// Whether to draw the 1px border: held, or selected.
+    outlined: bool,
 }
 
 impl ButtonVisual {
-    /// A label in inverse video if `highlighted`, outlined while held.
-    fn face(label: &str, highlighted: bool, held: bool) -> Self {
-        Self {
-            label: label.to_string(),
-            label_color: ColorClass::Primary,
-            // A primary outline would vanish against the primary fill.
-            outline_color: if highlighted { ColorClass::Highlight } else { ColorClass::Primary },
-            outlined: held,
-            inverse: highlighted,
-        }
+    fn new(label: &str, highlighted: bool, outlined: bool) -> Self {
+        Self { label: label.to_string(), highlighted, outlined }
     }
 }
 
 /// How to draw `button`, or `None` to leave its slot blank. Format and trade
 /// buttons aren't handled here: they depend on the window.
 fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option<ButtonVisual> {
-    /// Most kinds: a label plus an optional outline, both in one colour.
-    fn plain(label: &str, color: ColorClass, outlined: bool) -> ButtonVisual {
-        ButtonVisual {
-            label: label.to_string(),
-            label_color: color,
-            outline_color: color,
-            outlined,
-            inverse: false,
-        }
-    }
-    let primary = ColorClass::Primary;
+    let plain = |label: &str, outlined| ButtonVisual::new(label, false, outlined);
     Some(match button {
-        ButtonKind::Static { label, color } | ButtonKind::PageSelect { label, color, .. } => {
-            plain(label, color.unwrap_or(primary), false)
-        }
-        ButtonKind::Toggle { label, selected } => plain(label, primary, *selected),
-        ButtonKind::MfdConfig { label } | ButtonKind::Exit { label } => plain(label, primary, false),
+        ButtonKind::Static { label }
+        | ButtonKind::PageSelect { label, .. }
+        | ButtonKind::MfdConfig { label }
+        | ButtonKind::Exit { label } => plain(label, false),
+        ButtonKind::Toggle { label, selected } => plain(label, *selected),
         ButtonKind::Momentary { label }
         | ButtonKind::VJoy { label, .. }
-        | ButtonKind::GameAction { label, .. } => plain(label, primary, held),
+        | ButtonKind::GameAction { label, .. } => plain(label, held),
         ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) => {
             let face = face(controls)?;
-            ButtonVisual::face(&face.label, face.highlighted, held)
+            ButtonVisual::new(&face.label, face.highlighted, held)
         }
         ButtonKind::Format(_) | ButtonKind::Trade(_) => return None,
     })
@@ -689,15 +668,25 @@ fn spawn_sheet(
         };
         parent.spawn((line, BackgroundColor(fill))).with_children(|line| {
             for cell in &row.cells {
-                let color =
-                    if row.filled.is_some() { INVERSE_TEXT } else { settings.color(cell.color) };
+                // What needs attention keeps its colour, cut out of the fill.
+                let color = if row.filled.is_some() && cell.color == ColorClass::Primary {
+                    INVERSE_TEXT
+                } else {
+                    settings.color(cell.color)
+                };
+                let cut_out = row.filled.is_some() && cell.color != ColorClass::Primary;
+                // Padding on the left isn't part of what to cut out.
+                let text = cell.text.trim_start();
+                let column = cell.column + cell.text.chars().count() - text.chars().count();
                 line.spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(FILL_MARGIN + cell.column as f32 * MFD_CHAR_WIDTH),
+                        left: Val::Px(FILL_MARGIN + column as f32 * MFD_CHAR_WIDTH),
+                        height: Val::Px(MFD_ROW_HEIGHT),
                         ..default()
                     },
-                    mfd_text(cell.text.as_str(), color, font),
+                    BackgroundColor(if cut_out { Color::BLACK } else { Color::NONE }),
+                    mfd_text(text, color, font),
                     TextLayout::new_with_no_wrap(),
                 ));
             }
@@ -937,6 +926,23 @@ mod tests {
         has(&mut app, &["BEST\nBUY", "STOCK", "250K", "29,000"]);
         press(&mut app, 17);
         has(&mut app, &["EXP", "SELL AT", "BUY AT", "MARGIN  2,000 PER SCU", "1/1"]);
+        press(&mut app, 17);
+        app.update();
+        // The arrows move the line down and up again.
+        use crate::table::tests::offers;
+        use crate::trade::Panel;
+        app.world_mut()
+            .get_mut::<Trade>(window)
+            .unwrap()
+            .list_mut(Panel::Goods)
+            .unwrap()
+            .refill(offers(0..5), false);
+        for (slot, line) in [(1, 1), (1, 2), (0, 1)] {
+            press(&mut app, slot);
+            app.update();
+            let trade = app.world().get::<Trade>(window).unwrap();
+            assert_eq!(trade.list(Panel::Goods).unwrap().line(), line);
+        }
     }
 
     /// CNTL and PLNT open a page each, and the same button goes back.
@@ -965,17 +971,64 @@ mod tests {
     /// The same two buttons move the line and work the salvage tools.
     #[test]
     fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
+        use crate::buttons::GameOutput;
+        use crate::input::MfdInput;
         use crate::pages::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
-        let (mut app, _) = game(PG_UTIL_OPS);
+        use crate::table::tests::offers;
+        use crate::telemetry::TelemetryHandle;
+        use crate::trade::Panel;
+        use crate::winwing::SentAction;
+
+        let (mut app, window) = game(PG_UTIL_OPS);
         app.insert_resource(gold());
-        let mut labels = |mode| {
+        app.update();
+        let mut trade = app.world_mut().get_mut::<Trade>(window).unwrap();
+        for panel in [Panel::Ore, Panel::Goods] {
+            trade.list_mut(panel).unwrap().refill(offers(0..5), false);
+        }
+        let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
+        let telemetry = TelemetryHandle::recording().0;
+        let mode = |app: &mut App, mode| {
             app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(mode);
-            [14, 13].map(|slot| shown(&mut app, slot).map(|(label, _)| label))
         };
-        let some = |labels: [&str; 2]| labels.map(|label| Some(label.to_string()));
-        assert_eq!(labels(SeatMode::Mining), some(["▲", "▼"]));
-        assert_eq!(labels(SeatMode::Salvage), some(["FOCUS", "FRACT"]));
+        // Pressed in one mode and let go in another. Gives what was sent.
+        let press = |app: &mut App, slot, [down, up]: [SeatMode; 2]| {
+            mode(app, down);
+            let controls = app.world().resource::<Ship>().0.controls;
+            let page = app.world().resource::<PageRegistry>().get(PG_UTIL_OPS).unwrap();
+            let sent = page.get(slot).unwrap().output(&controls).map(|output| {
+                let GameOutput::Action(action) = output else { panic!("not an action") };
+                SentAction { press: telemetry.press(action), action, at: std::time::Instant::now() }
+            });
+            let page = Some(PG_UTIL_OPS);
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent });
+            app.update();
+            mode(app, up);
+            app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
+            app.update();
+            sent.map(|sent| sent.action.name)
+        };
+        let lines = |app: &App| {
+            let trade = app.world().get::<Trade>(window).unwrap();
+            [Panel::Ore, Panel::Goods].map(|panel| trade.list(panel).unwrap().line())
+        };
+        let (mining, salvage) = (SeatMode::Mining, SeatMode::Salvage);
+        for (slot, modes, sent, line) in [
+            (13, [mining; 2], None, 1),
+            (13, [mining; 2], None, 2),
+            (14, [mining; 2], None, 1),
+            (13, [salvage; 2], Some("v_salvage_focus_fracture"), 1),
+            (14, [salvage; 2], Some("v_salvage_cycle_modifiers_focused"), 1),
+            (13, [salvage, mining], Some("v_salvage_focus_fracture"), 1),
+        ] {
+            assert_eq!(press(&mut app, slot, modes), sent, "{slot} in {modes:?}");
+            assert_eq!(lines(&app), [line, 0], "{slot} in {modes:?}");
+        }
+        mode(&mut app, mining);
+        assert_eq!(shown(&mut app, 14), Some(("▲".into(), false)));
+        mode(&mut app, salvage);
+        assert_eq!(shown(&mut app, 14), Some(("FOCUS".into(), false)));
     }
 
     #[test]
