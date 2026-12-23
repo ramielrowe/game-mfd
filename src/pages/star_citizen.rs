@@ -1,9 +1,10 @@
 //! Star Citizen control pages — the Rust port of `mfd_pages/star_citizen/`.
 //!
-//! Each page is a static grid of vJoy buttons (todo-01) plus `PageSelect`
-//! navigation. Pressing a vJoy button drives the matching `VBUTTON_*` virtual
-//! joystick button, which the Star Citizen keybind profile maps to a game
-//! action.
+//! Each page is a static grid of control buttons plus `PageSelect` navigation.
+//! Most buttons trigger a named game action through the telemetry API
+//! ([`crate::telemetry`]). The API has no action for the rest, so those drive a
+//! `VBUTTON_*` virtual joystick button (todo-01), which the Star Citizen keybind
+//! profile maps to a game action.
 //!
 //! The ore-price table on the UTIL page is deferred to todo-09; the commodity
 //! pages are todo-10. The UTIL page's GAIN up/down are already bound to the
@@ -15,82 +16,29 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 
-use crate::buttons::{ButtonAction, ButtonKind, CycleState, CycleValue};
+use crate::buttons::{
+    ButtonAction, ButtonKind, CycleState, CycleValue, GameAction, Indicator,
+};
 use crate::pages::{Page, PageId, PageRegistry};
 use crate::settings::ColorClass;
 use crate::table::{Cell, Table};
 use crate::uex::{AggMode, CommodityFilter, TerminalCommodity, UexData};
 
-// vJoy button ids — mirrors `star_citizen/const.py`. Values 32..=100; passed
-// straight to `VJoyOutput::set_button`.
-pub const VBUTTON_TOGGLE_LANDING_GEAR: u32 = 32;
-pub const VBUTTON_TOGGLE_WING_CONFIG: u32 = 33;
-pub const VBUTTON_TOGGLE_REQ_LANDING: u32 = 34;
-pub const VBUTTON_FLIGHT_READY: u32 = 35;
-pub const VBUTTON_PIP_COMBO: u32 = 36;
-pub const VBUTTON_PIP_PRECISION: u32 = 37;
-pub const VBUTTON_TOGGLE_HEADLIGHTS: u32 = 39;
-pub const VBUTTON_MAP: u32 = 40;
-pub const VBUTTON_TOGGLE_VTOL: u32 = 41;
-pub const VBUTTON_OPEN_DOORS: u32 = 42;
-pub const VBUTTON_CLOSE_DOORS: u32 = 43;
-pub const VBUTTON_LOCK: u32 = 44;
-pub const VBUTTON_UNLOCK: u32 = 45;
-pub const VBUTTON_QT_MODE: u32 = 46;
-pub const VBUTTON_QD_ENGAGE: u32 = 47;
-pub const VBUTTON_ENGINE_ON: u32 = 48;
+// vJoy button ids for the controls the telemetry API can't trigger. Numbers
+// match `star_citizen/const.py` and the player's in-game keybinds, so the gaps
+// left by buttons that moved to the API are deliberate.
 pub const VBUTTON_ENGINE_MAX: u32 = 49;
-pub const VBUTTON_ENGINE_OFF: u32 = 50;
-pub const VBUTTON_SHIELDS_ON: u32 = 51;
 pub const VBUTTON_SHIELDS_MAX: u32 = 52;
-pub const VBUTTON_SHIELDS_OFF: u32 = 53;
-pub const VBUTTON_WEAPONS_ON: u32 = 54;
 pub const VBUTTON_WEAPONS_MAX: u32 = 55;
-pub const VBUTTON_WEAPONS_OFF: u32 = 56;
 pub const VBUTTON_POWER_RESET: u32 = 57;
-pub const VBUTTON_TOGGLE_MINING_MODE: u32 = 58;
-pub const VBUTTON_TOGGLE_SALVAGE_MODE: u32 = 59;
-pub const VBUTTON_MINING_MODULE_1: u32 = 60;
-pub const VBUTTON_MINING_MODULE_2: u32 = 61;
-pub const VBUTTON_MINING_MODULE_3: u32 = 62;
-pub const VBUTTON_JETTISON_CARGO: u32 = 63;
-pub const VBUTTON_FOCUS_SALVAGE_LEFT: u32 = 64;
-pub const VBUTTON_FOCUS_SALVAGE_RIGHT: u32 = 65;
-pub const VBUTTON_FOCUS_DISINTEGRATE: u32 = 66;
-pub const VBUTTON_FOCUS_FRACTURE: u32 = 67;
 pub const VBUTTON_EXIT_SEAT: u32 = 68;
-pub const VBUTTON_CYCLE_SALVAGE_FOCUS: u32 = 69;
-pub const VBUTTON_CYCLE_SALVAGE_LEFT_MOD: u32 = 70;
-pub const VBUTTON_CYCLE_SALVAGE_RIGHT_MOD: u32 = 71;
-pub const VBUTTON_CYCLE_STRUCTURAL_SALVAGE_MODE: u32 = 72;
-pub const VBUTTON_POWER_ON: u32 = 73;
-pub const VBUTTON_POWER_OFF: u32 = 74;
 pub const VBUTTON_RESPAWN: u32 = 75;
 pub const VBUTTON_PLAYER_EXIT_SEAT: u32 = 76;
-pub const VBUTTON_HEAD_TRACKING: u32 = 77;
-pub const VBUTTON_HEAD_TRACKING_RESET: u32 = 78;
-pub const VBUTTON_POWER_TOGGLE_ALL: u32 = 79;
-pub const VBUTTON_PLAYER_HELMET: u32 = 80;
-pub const VBUTTON_INVENTORY: u32 = 81;
 pub const VBUTTON_PIT_MENU: u32 = 82;
-pub const VBUTTON_PLAYER_LIGHT: u32 = 83;
-pub const VBUTTON_SELF_DESTRUCT: u32 = 84;
-pub const VBUTTON_HAIL: u32 = 85;
 pub const VBUTTON_TGT_CYCLE_ALL_FORWARD: u32 = 86;
 pub const VBUTTON_TGT_CYCLE_ALL_BACK: u32 = 87;
 pub const VBUTTON_TGT_CYCLE_ALL_RESET: u32 = 88;
-pub const VBUTTON_GIMBAL_FIXED: u32 = 89;
-pub const VBUTTON_GIMBAL_AUTO: u32 = 90;
-pub const VBUTTON_GIMBAL_MANUAL: u32 = 91;
-pub const VBUTTON_LAG_PIP: u32 = 92;
-pub const VBUTTON_LEAD_PIP: u32 = 93;
-pub const VBUTTON_MINING_HEAD: u32 = 94;
 pub const VBUTTON_GUN_MODE: u32 = 95;
-pub const VBUTTON_JUMP: u32 = 96;
-pub const VBUTTON_GRAV_COMP: u32 = 97;
-pub const VBUTTON_AUTO_PRECISION: u32 = 98;
-pub const VBUTTON_ESP: u32 = 99;
-pub const VBUTTON_G_SAFE: u32 = 100;
 
 // Star Citizen page ids — mirrors the `PG_*` strings in `const.py`.
 pub const PG_ROOT: PageId = PageId("star_citizen");
@@ -100,6 +48,8 @@ pub const PG_POWER_OPS: PageId = PageId("star_citizen_power_ops");
 pub const PG_UTIL_OPS: PageId = PageId("star_citizen_util_ops");
 pub const PG_PLAYER_OPS: PageId = PageId("star_citizen_player_ops");
 pub const PG_WEAPON_OPS: PageId = PageId("star_citizen_weapon_ops");
+/// Every vJoy button on one page, for binding them in the game.
+pub const PG_BINDS: PageId = PageId("star_citizen_binds");
 /// The commodity browser — a filtered, paginated price table.
 pub const PG_COMMODITY: PageId = PageId("star_citizen_commodity");
 /// The commodity filter-configuration page (size / system / agg / buy / sell).
@@ -122,6 +72,7 @@ pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_UTIL_OPS, util_ops_page());
     reg.register(PG_PLAYER_OPS, player_ops_page());
     reg.register(PG_WEAPON_OPS, weapon_ops_page());
+    reg.register(PG_BINDS, binds_page());
     reg.register(PG_COMMODITY, commodity_page());
     reg.register(PG_COMMODITY_CONFIG, commodity_config_page());
     reg.register(PG_COMMODITY_CONFIG_PLANET_STANTON, commodity_config_planet_stanton_page());
@@ -131,6 +82,36 @@ pub fn register(reg: &mut PageRegistry) {
 
 fn vjoy(label: &str, vbutton: u32) -> ButtonKind {
     ButtonKind::VJoy { label: label.into(), vbutton, selected: false }
+}
+
+fn game_action(
+    label: &str,
+    name: &'static str,
+    hold_to_confirm: bool,
+    indicator: Option<Indicator>,
+) -> ButtonKind {
+    ButtonKind::GameAction {
+        label: label.into(),
+        action: GameAction { name, hold_to_confirm },
+        selected: false,
+        indicator,
+        lit: false,
+    }
+}
+
+/// A button that triggers the game action `name` when pressed.
+fn action(label: &str, name: &'static str) -> ButtonKind {
+    game_action(label, name, false, None)
+}
+
+/// An [`action`] that needs a long press, for actions that can't be undone.
+fn guarded_action(label: &str, name: &'static str) -> ButtonKind {
+    game_action(label, name, true, None)
+}
+
+/// An [`action`] that lights up while the ship is in the `indicator` state.
+fn indicator_action(label: &str, name: &'static str, indicator: Indicator) -> ButtonKind {
+    game_action(label, name, false, Some(indicator))
 }
 
 fn page_select(label: &str, dest: PageId) -> ButtonKind {
@@ -143,6 +124,7 @@ fn root_page() -> Page {
         .with(0, page_select("NAV", PG_NAV_OPS))
         .with(1, page_select("POWER", PG_POWER_OPS))
         .with(2, page_select("HULL", PG_HULL_OPS))
+        .with(5, page_select("BINDS", PG_BINDS))
         .with(7, page_select("GAMES", PageId::GAMES))
         .with(9, page_select("PLAYER", PG_PLAYER_OPS))
         .with(12, page_select("COMMODITY", PG_COMMODITY))
@@ -153,58 +135,56 @@ fn root_page() -> Page {
 /// `NavOpsPage` — flight / navigation controls.
 fn nav_ops_page() -> Page {
     Page::new()
-        .with(0, vjoy("LDG GEAR", VBUTTON_TOGGLE_LANDING_GEAR))
-        .with(1, vjoy("WING CFG", VBUTTON_TOGGLE_WING_CONFIG))
-        .with(3, vjoy("HAIL", VBUTTON_HAIL))
-        .with(4, vjoy("ATC", VBUTTON_TOGGLE_REQ_LANDING))
-        .with(5, vjoy("SEAT", VBUTTON_EXIT_SEAT))
+        .with(0, action("LDG GEAR", "v_toggle_landing_system"))
+        .with(1, action("WING CFG", "v_transform_cycle"))
+        .with(3, action("HAIL", "v_target_hail"))
+        .with(4, action("ATC", "v_atc_request"))
+        .with(5, vjoy("SHIP SEAT", VBUTTON_EXIT_SEAT))
         .with(7, page_select("BACK", PG_ROOT))
-        .with(9, vjoy("RDY", VBUTTON_FLIGHT_READY))
-        .with(10, vjoy("PRECISION", VBUTTON_AUTO_PRECISION))
-        .with(11, vjoy("GRAV COMP", VBUTTON_GRAV_COMP))
-        .with(12, vjoy("G SAFE", VBUTTON_G_SAFE))
-        .with(13, vjoy("ESP", VBUTTON_ESP))
-        .with(14, vjoy("LIGHTS", VBUTTON_TOGGLE_HEADLIGHTS))
-        .with(15, vjoy("MAP", VBUTTON_MAP))
-        .with(16, vjoy("QT", VBUTTON_QT_MODE))
-        .with(17, vjoy("JUMP", VBUTTON_JUMP))
-        .with(18, vjoy("QD ENG", VBUTTON_QD_ENGAGE))
-        .with(19, vjoy("VTOL", VBUTTON_TOGGLE_VTOL))
+        .with(9, action("RDY", "v_flightready"))
+        .with(11, action("GRAV COMP", "v_ifcs_gravity_compensation_toggle"))
+        .with(12, action("G SAFE", "v_ifcs_toggle_gforce_safety"))
+        .with(13, action("ESP", "v_ifcs_toggle_esp"))
+        .with(14, action("LIGHTS", "v_lights"))
+        .with(15, action("MAP", "v_starmap"))
+        .with(16, action("QT", "v_set_quantum_mode"))
+        .with(18, action("QD ENG", "v_toggle_qdrive_engagement"))
+        .with(19, action("VTOL", "v_vtol_toggle"))
 }
 
 /// `HullOpsPage` — doors, locks, self-destruct.
 fn hull_ops_page() -> Page {
     Page::new()
-        .with(0, vjoy("LDG GEAR", VBUTTON_TOGGLE_LANDING_GEAR))
-        .with(1, vjoy("WING CFG", VBUTTON_TOGGLE_WING_CONFIG))
-        .with(3, vjoy("DOORS OPEN", VBUTTON_OPEN_DOORS))
-        .with(4, vjoy("DOORS CLOSE", VBUTTON_CLOSE_DOORS))
-        .with(5, vjoy("LOCK", VBUTTON_LOCK))
-        .with(6, vjoy("UNLOCK", VBUTTON_UNLOCK))
+        .with(0, action("LDG GEAR", "v_toggle_landing_system"))
+        .with(1, action("WING CFG", "v_transform_cycle"))
+        .with(3, action("DOORS OPEN", "v_open_all_doors"))
+        .with(4, action("DOORS CLOSE", "v_close_all_doors"))
+        .with(5, action("LOCK", "v_lock_all_doors"))
+        .with(6, action("UNLOCK", "v_unlock_all_doors"))
         .with(7, page_select("BACK", PG_ROOT))
-        .with(10, vjoy("SELF DESTRUCT", VBUTTON_SELF_DESTRUCT))
-        .with(14, vjoy("LIGHTS", VBUTTON_TOGGLE_HEADLIGHTS))
-        .with(15, vjoy("MAP", VBUTTON_MAP))
-        .with(19, vjoy("VTOL", VBUTTON_TOGGLE_VTOL))
+        .with(10, guarded_action("SELF DESTRUCT", "v_self_destruct"))
+        .with(14, action("LIGHTS", "v_lights"))
+        .with(15, action("MAP", "v_starmap"))
+        .with(19, action("VTOL", "v_vtol_toggle"))
 }
 
 /// `PowerOpsPage` — engine / shield / weapon power triage.
 fn power_ops_page() -> Page {
     Page::new()
-        .with(0, vjoy("ENGINE ON", VBUTTON_ENGINE_ON))
+        .with(0, action("ENGINE ON", "v_power_set_thrusters_on"))
         .with(1, vjoy("ENGINE MAX", VBUTTON_ENGINE_MAX))
-        .with(2, vjoy("ENGINE OFF", VBUTTON_ENGINE_OFF))
-        .with(5, vjoy("ALL", VBUTTON_POWER_TOGGLE_ALL))
-        .with(6, vjoy("ON", VBUTTON_POWER_ON))
+        .with(2, action("ENGINE OFF", "v_power_set_thrusters_off"))
+        .with(5, action("ALL", "v_power_toggle"))
+        .with(6, action("ON", "v_power_set_on"))
         .with(7, page_select("BACK", PG_ROOT))
-        .with(8, vjoy("OFF", VBUTTON_POWER_OFF))
-        .with(9, vjoy("RDY", VBUTTON_FLIGHT_READY))
-        .with(12, vjoy("SHIELD OFF", VBUTTON_SHIELDS_OFF))
+        .with(8, action("OFF", "v_power_set_off"))
+        .with(9, action("RDY", "v_flightready"))
+        .with(12, action("SHIELD OFF", "v_power_set_shields_off"))
         .with(13, vjoy("SHIELD MAX", VBUTTON_SHIELDS_MAX))
-        .with(14, vjoy("SHIELD ON", VBUTTON_SHIELDS_ON))
-        .with(16, vjoy("WPN OFF", VBUTTON_WEAPONS_OFF))
+        .with(14, action("SHIELD ON", "v_power_set_shields_on"))
+        .with(16, action("WPN OFF", "v_power_set_weapons_off"))
         .with(17, vjoy("WPN MAX", VBUTTON_WEAPONS_MAX))
-        .with(18, vjoy("WPN ON", VBUTTON_WEAPONS_ON))
+        .with(18, action("WPN ON", "v_power_set_weapons_on"))
         .with(19, vjoy("RST", VBUTTON_POWER_RESET))
 }
 
@@ -226,23 +206,23 @@ fn ore_table() -> Table {
 /// GAIN up/down page the table via the pre-bound `ScrollTable` actions.
 fn util_ops_page() -> Page {
     Page::new()
-        .with(0, vjoy("HEAD", VBUTTON_MINING_HEAD))
-        .with(1, vjoy("MOD1", VBUTTON_MINING_MODULE_1))
-        .with(2, vjoy("MOD2", VBUTTON_MINING_MODULE_2))
-        .with(3, vjoy("MOD3", VBUTTON_MINING_MODULE_3))
-        .with(5, vjoy("JETT", VBUTTON_JETTISON_CARGO))
-        .with(6, vjoy("LIGHTS", VBUTTON_TOGGLE_HEADLIGHTS))
+        .with(0, action("HEAD", "v_toggle_mining_laser_type"))
+        .with(1, action("MOD1", "v_mining_use_consumable1"))
+        .with(2, action("MOD2", "v_mining_use_consumable2"))
+        .with(3, action("MOD3", "v_mining_use_consumable3"))
+        .with(5, guarded_action("JETT", "v_jettison_volatile_cargo"))
+        .with(6, action("LIGHTS", "v_lights"))
         .with(7, page_select("BACK", PG_ROOT))
-        .with(8, vjoy("LEFT", VBUTTON_FOCUS_SALVAGE_LEFT))
-        .with(9, vjoy("RIGHT", VBUTTON_FOCUS_SALVAGE_RIGHT))
-        .with(10, vjoy("R MOD", VBUTTON_CYCLE_SALVAGE_RIGHT_MOD))
-        .with(11, vjoy("L MOD", VBUTTON_CYCLE_SALVAGE_LEFT_MOD))
-        .with(12, vjoy("DISINTEGRATE", VBUTTON_FOCUS_DISINTEGRATE))
-        .with(13, vjoy("FRACTURE", VBUTTON_FOCUS_FRACTURE))
-        .with(14, vjoy("FOCUS", VBUTTON_CYCLE_SALVAGE_FOCUS))
-        .with(15, vjoy("STRUCT", VBUTTON_CYCLE_STRUCTURAL_SALVAGE_MODE))
-        .with(16, vjoy("SALVAGE", VBUTTON_TOGGLE_SALVAGE_MODE))
-        .with(19, vjoy("MINING", VBUTTON_TOGGLE_MINING_MODE))
+        .with(8, action("LEFT", "v_salvage_focus_left"))
+        .with(9, action("RIGHT", "v_salvage_focus_right"))
+        .with(10, action("R MOD", "v_salvage_cycle_modifiers_right"))
+        .with(11, action("L MOD", "v_salvage_cycle_modifiers_left"))
+        .with(12, action("DISINTEGRATE", "v_salvage_focus_disintegrate"))
+        .with(13, action("FRACTURE", "v_salvage_focus_fracture"))
+        .with(14, action("FOCUS", "v_salvage_cycle_modifiers_focused"))
+        .with(15, action("STRUCT", "v_salvage_cycle_modifiers_structural"))
+        .with(16, action("SALVAGE", "v_set_salvage_mode"))
+        .with(19, action("MINING", "v_set_mining_mode"))
         .with_table(ore_table())
         .with_gain(ButtonAction::ScrollTable(-1), ButtonAction::ScrollTable(1))
 }
@@ -316,17 +296,17 @@ pub fn populate_ore_table(uex: Res<UexData>, mut registry: ResMut<PageRegistry>)
 /// `PlayerOpsPage` — on-foot / character controls.
 fn player_ops_page() -> Page {
     Page::new()
-        .with(0, vjoy("HEADTRACKING", VBUTTON_HEAD_TRACKING))
-        .with(1, vjoy("HEAD RESET", VBUTTON_HEAD_TRACKING_RESET))
-        .with(2, vjoy("HELMET", VBUTTON_PLAYER_HELMET))
-        .with(3, vjoy("LIGHT", VBUTTON_PLAYER_LIGHT))
+        .with(0, action("HEADTRACKING", "headtrack_enabled"))
+        .with(1, action("HEAD RESET", "headtrack_recenter_device"))
+        .with(2, action("HELMET", "toggleEquipHelmet"))
+        .with(3, action("LIGHT", "toggle_flashlight"))
         .with(4, vjoy("GUN MODE", VBUTTON_GUN_MODE))
-        .with(5, vjoy("SEAT", VBUTTON_PLAYER_EXIT_SEAT))
+        .with(5, vjoy("PLAY SEAT", VBUTTON_PLAYER_EXIT_SEAT))
         .with(7, page_select("BACK", PG_ROOT))
         .with(9, vjoy("PIT", VBUTTON_PIT_MENU))
         .with(15, vjoy("RESPAWN", VBUTTON_RESPAWN))
-        .with(17, vjoy("INV", VBUTTON_INVENTORY))
-        .with(19, vjoy("MAP", VBUTTON_MAP))
+        .with(17, action("INV", "pc_pit_inventory"))
+        .with(19, action("MAP", "v_starmap"))
 }
 
 /// `WeaponOpsPage` — targeting / gimbal / PIP controls.
@@ -335,14 +315,55 @@ fn weapon_ops_page() -> Page {
         .with(0, vjoy("TGT ALL +", VBUTTON_TGT_CYCLE_ALL_FORWARD))
         .with(1, vjoy("TGT ALL -", VBUTTON_TGT_CYCLE_ALL_BACK))
         .with(2, vjoy("TGT ALL RST", VBUTTON_TGT_CYCLE_ALL_RESET))
-        .with(3, vjoy("COMBO", VBUTTON_PIP_COMBO))
-        .with(4, vjoy("PRECISION", VBUTTON_PIP_PRECISION))
+        .with(3, action("COMBO", "v_weapon_pip_combination_type_toggle"))
+        .with(4, action("PRECISION", "v_weapon_pip_prec_line_toggle"))
         .with(7, page_select("BACK", PG_ROOT))
-        .with(10, vjoy("LEAD", VBUTTON_LEAD_PIP))
-        .with(11, vjoy("LAG", VBUTTON_LAG_PIP))
-        .with(12, vjoy("GIMBAL MANUAL", VBUTTON_GIMBAL_MANUAL))
-        .with(13, vjoy("GIMBAL FIXED", VBUTTON_GIMBAL_FIXED))
-        .with(14, vjoy("GIMBAL AUTO", VBUTTON_GIMBAL_AUTO))
+        .with(10, action("LEAD", "v_weapon_pip_set_lead"))
+        .with(11, action("LAG", "v_weapon_pip_set_lag"))
+        // The API knows only locked and unlocked gimbals, so the old MANUAL and
+        // AUTO are one button. Whichever state the ship is in is lit.
+        .with(
+            13,
+            indicator_action(
+                "GIMBAL FIXED",
+                "v_weapon_gimbals_state_set_locked",
+                Indicator::GimbalsLocked,
+            ),
+        )
+        .with(
+            14,
+            indicator_action(
+                "GIMBAL FREE",
+                "v_weapon_gimbals_state_set_unlocked",
+                Indicator::GimbalsFree,
+            ),
+        )
+}
+
+/// Every vJoy button in one place, so they can be bound one after another in the
+/// game's keybinding menu. Labels start with the vJoy button number, which is
+/// how the game names the input. API buttons need no binding, so aren't here.
+fn binds_page() -> Page {
+    fn bind(name: &str, vbutton: u32) -> ButtonKind {
+        vjoy(&format!("{vbutton} {name}"), vbutton)
+    }
+    Page::new()
+        // Left: power.
+        .with(0, bind("ENG MAX", VBUTTON_ENGINE_MAX))
+        .with(1, bind("SHLD MAX", VBUTTON_SHIELDS_MAX))
+        .with(2, bind("WPN MAX", VBUTTON_WEAPONS_MAX))
+        .with(3, bind("PWR RST", VBUTTON_POWER_RESET))
+        .with(7, page_select("BACK", PG_ROOT))
+        // Right, bottom to top: on foot, targeting.
+        .with(10, bind("RESPAWN", VBUTTON_RESPAWN))
+        .with(11, bind("GUN MODE", VBUTTON_GUN_MODE))
+        .with(12, bind("TGT RST", VBUTTON_TGT_CYCLE_ALL_RESET))
+        .with(13, bind("TGT -", VBUTTON_TGT_CYCLE_ALL_BACK))
+        .with(14, bind("TGT +", VBUTTON_TGT_CYCLE_ALL_FORWARD))
+        // Top, right to left: PIT, then the PLAYER and NAV seat buttons.
+        .with(15, bind("PIT", VBUTTON_PIT_MENU))
+        .with(17, bind("PLAY SEAT", VBUTTON_PLAYER_EXIT_SEAT))
+        .with(19, bind("SHIP SEAT", VBUTTON_EXIT_SEAT))
 }
 
 // ===========================================================================
@@ -689,5 +710,30 @@ pub fn reset_commodity_filters(registry: &mut PageRegistry) {
                 *current = 0;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    fn vbuttons<'a>(pages: impl Iterator<Item = &'a mut Page>) -> BTreeSet<u32> {
+        pages
+            .flat_map(|page| page.buttons.values())
+            .filter_map(|button| match button {
+                ButtonKind::VJoy { vbutton, .. } => Some(*vbutton),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_binds_page_has_exactly_the_vjoy_buttons_the_other_pages_use() {
+        let mut registry = PageRegistry::default();
+        register(&mut registry);
+        let binds = vbuttons(registry.get_mut(PG_BINDS).into_iter());
+        registry.register(PG_BINDS, Page::new());
+        assert_eq!(binds, vbuttons(registry.pages_mut()));
     }
 }

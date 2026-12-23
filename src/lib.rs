@@ -9,6 +9,7 @@
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
 //! - [`table`]: paginated monospace table widget for data-driven pages.
+//! - [`telemetry`]: Star Citizen telemetry API — game actions + live ship state.
 //! - [`uex`]: UEX Corp trade-data API client + background price refresh.
 
 use bevy::prelude::*;
@@ -22,6 +23,7 @@ pub mod pages;
 pub mod render;
 pub mod settings;
 pub mod table;
+pub mod telemetry;
 pub mod uex;
 pub mod vjoy;
 pub mod winwing;
@@ -38,6 +40,7 @@ impl Plugin for GameMfdPlugin {
             .init_resource::<input::ClaimedJoysticks>()
             .add_event::<input::MfdInput>()
             .add_plugins(vjoy::VJoyPlugin)
+            .add_plugins(telemetry::TelemetryPlugin)
             .add_plugins(winwing::WinwingPlugin)
             .add_plugins(uex::UexPlugin)
             .add_systems(Startup, render::load_mfd_font)
@@ -49,14 +52,15 @@ impl Plugin for GameMfdPlugin {
                     pages::tick_pages,
                     pages::star_citizen::populate_ore_table,
                     pages::star_citizen::populate_commodity_table,
+                    telemetry::update_indicators,
                     render::rebuild_pages,
                     input::log_gamepad_connections,
                     input::translate_gamepad_events,
                     input::handle_mfd_input,
                     // After input: picks up page transitions / device binds
-                    // and refreshes the vJoy fast-path snapshot the HID read
+                    // and refreshes the fast-path snapshot the HID read
                     // threads consult (todo-11).
-                    winwing::update_vjoy_snapshots,
+                    winwing::update_fast_path_snapshots,
                 )
                     .chain(),
             )

@@ -347,6 +347,9 @@ fn button_visual(button: &ButtonKind) -> ButtonVisual<'_> {
         ButtonKind::MfdConfig { label } => plain(label, ColorClass::Primary, false),
         ButtonKind::Exit { label } => plain(label, ColorClass::Primary, false),
         ButtonKind::VJoy { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
+        // Lit (the game reports this state) wins over pressed, in its own colour.
+        ButtonKind::GameAction { label, lit: true, .. } => plain(label, ColorClass::Highlight, true),
+        ButtonKind::GameAction { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
         ButtonKind::Action { label, selected, .. } => plain(label, ColorClass::Primary, *selected),
     }
 }

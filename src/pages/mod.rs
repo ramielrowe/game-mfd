@@ -138,6 +138,10 @@ impl PageRegistry {
     pub fn get_mut(&mut self, id: PageId) -> Option<&mut Page> {
         self.pages.get_mut(&id)
     }
+
+    pub fn pages_mut(&mut self) -> impl Iterator<Item = &mut Page> {
+        self.pages.values_mut()
+    }
 }
 
 /// Marker for which page a window is currently showing. The `init` variant uses

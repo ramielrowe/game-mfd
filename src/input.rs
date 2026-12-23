@@ -331,12 +331,12 @@ fn button_at_mut<'a>(
     }
 }
 
-/// Press-edge state changes. Momentary and vJoy buttons render as selected
+/// Press-edge state changes. Momentary, vJoy and game-action buttons render as selected
 /// only while physically held, so the press edge sets `selected = true`; the
 /// matching `on_release` clears it.
 ///
-/// Note this no longer drives vJoy: a `ButtonKind::VJoy` press reaches vJoy on
-/// the HID read thread's fast path (`winwing::run_device_thread`), decoupled
+/// Note this drives neither vJoy nor the game: `ButtonKind::VJoy` and
+/// `ButtonKind::GameAction` presses are sent on the HID read thread's fast path (`winwing::run_device_thread`), decoupled
 /// from this frame-bound system. Here it only updates the on-screen highlight,
 /// which is allowed to lag. See
 /// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
@@ -344,7 +344,7 @@ fn on_press(button: &mut ButtonKind) {
     match button {
         ButtonKind::Momentary { selected, .. } => *selected = true,
         ButtonKind::Action { selected, .. } => *selected = true,
-        ButtonKind::VJoy { selected, .. } => *selected = true,
+        ButtonKind::VJoy { selected, .. } | ButtonKind::GameAction { selected, .. } => *selected = true,
         _ => {}
     }
 }
@@ -358,8 +358,11 @@ fn on_release(button: &mut ButtonKind) -> ButtonEvent {
         ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
         ButtonKind::MfdConfig { .. } => ButtonEvent::JoystickConfig(String::new()),
         ButtonKind::Exit { .. } => ButtonEvent::Exit,
-        // vJoy release is handled on the HID fast path — see `on_press`.
-        ButtonKind::VJoy { selected, .. } => { *selected = false; ButtonEvent::None }
+        // The release itself is handled on the HID fast path — see `on_press`.
+        ButtonKind::VJoy { selected, .. } | ButtonKind::GameAction { selected, .. } => {
+            *selected = false;
+            ButtonEvent::None
+        }
         ButtonKind::Action { selected, action, .. } => {
             *selected = false;
             ButtonEvent::Action(action.clone())

@@ -6,6 +6,7 @@
 
 use crate::pages::PageId;
 use crate::settings::ColorClass;
+use crate::telemetry::ShipState;
 
 /// Number of bezel slots around the screen.
 pub const SLOT_COUNT: usize = 20;
@@ -75,6 +76,33 @@ impl ButtonEvent {
     }
 }
 
+/// A named action in the game's telemetry API — see [`crate::telemetry`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GameAction {
+    /// The game's own action name, e.g. `v_lights`.
+    pub name: &'static str,
+    /// Require a long press ([`crate::telemetry::CONFIRM_HOLD`]) before firing,
+    /// for actions that can't be undone.
+    pub hold_to_confirm: bool,
+}
+
+/// Live ship state that lights a [`ButtonKind::GameAction`] button.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Indicator {
+    GimbalsLocked,
+    GimbalsFree,
+}
+
+impl Indicator {
+    /// Whether `ship` is known to be in this state. Unknown is never lit.
+    pub fn is_lit(self, ship: &ShipState) -> bool {
+        match self {
+            Indicator::GimbalsLocked => ship.gimbals_locked == Some(true),
+            Indicator::GimbalsFree => ship.gimbals_locked == Some(false),
+        }
+    }
+}
+
 /// Behaviour of a button at a slot. Pure data — interpreted by render + input systems.
 #[derive(Debug, Clone)]
 pub enum ButtonKind {
@@ -92,8 +120,19 @@ pub enum ButtonKind {
     MfdConfig { label: String },
     /// Exits the application.
     Exit { label: String },
-    /// Sends a vJoy button press while held. (vJoy backend wired in later.)
+    /// Sends a vJoy button press while held. Used for controls the game's
+    /// telemetry API has no action for.
     VJoy { label: String, vbutton: u32, selected: bool },
+    /// Triggers a named game action on press, through the telemetry API.
+    /// `lit` follows `indicator` and shows what the game is actually set to,
+    /// as opposed to `selected`, which is just the physical press.
+    GameAction {
+        label: String,
+        action: GameAction,
+        selected: bool,
+        indicator: Option<Indicator>,
+        lit: bool,
+    },
     /// Momentary-style button (selected while held) that fires a page-local
     /// `ButtonAction` on release. Mirrors a `MomentaryTextButton` built with an
     /// `on_joybutton_release_callback`.

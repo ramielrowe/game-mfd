@@ -26,11 +26,12 @@ use hidapi::HidApi;
 use tracing::{debug, info, warn};
 
 use crate::buttons::{
-    ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, NIGHT_BUTTON, ROOT_BUTTON,
-    slot_for_hid,
+    ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, NIGHT_BUTTON,
+    ROOT_BUTTON, slot_for_hid,
 };
 use crate::input::{BoundJoystick, MfdInput};
 use crate::pages::{CurrentPage, PageRegistry};
+use crate::telemetry::{Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
 pub const WINWING_VENDOR_ID: u16 = 0x4098;
@@ -78,30 +79,54 @@ impl WinwingEntities {
     }
 
     /// Reverse lookup: the WinWing device a Bevy entity stands in for, if any.
-    /// Used by [`update_vjoy_snapshots`] to map a window's `BoundJoystick`
+    /// Used by [`update_fast_path_snapshots`] to map a window's `BoundJoystick`
     /// entity back to the HID device its read thread is keyed on.
     pub fn device_for(&self, entity: Entity) -> Option<&WinwingDeviceId> {
         self.map.iter().find(|&(_, &e)| e == entity).map(|(id, _)| id)
     }
 }
 
-/// Per-device `slot → vbutton` map: for one WinWing device, the vJoy button
-/// each bezel slot drives on the page that device's window currently shows.
-/// Only `ButtonKind::VJoy` slots appear; a slot absent from the map is not a
-/// fast-path button on the current page.
-type DeviceVjoyMap = HashMap<u8, u32>;
+/// What a bezel press sends to the game straight from the HID read thread.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FastPath {
+    VJoy(u32),
+    Game(GameAction),
+}
+
+/// The two ways out to the game, as held by each HID read thread.
+#[derive(Clone)]
+struct GameOutputs {
+    vjoy: VJoyHandle,
+    telemetry: TelemetryHandle,
+}
+
+impl GameOutputs {
+    fn send(&self, output: FastPath, pressed: bool) {
+        match output {
+            FastPath::VJoy(vbutton) => self.vjoy.set_button(vbutton, pressed),
+            FastPath::Game(action) if pressed => self.telemetry.press(action),
+            FastPath::Game(action) => self.telemetry.release(action),
+        }
+    }
+}
+
+/// Per-device `slot → output` map: for one WinWing device, what each bezel slot
+/// drives on the page that device's window currently shows. Only
+/// `ButtonKind::VJoy` and `ButtonKind::GameAction` slots appear; a slot absent
+/// from the map is not a fast-path button on the current page.
+type DeviceFastPathMap = HashMap<u8, FastPath>;
 
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
-/// drive vJoy directly, decoupled from the Bevy frame rate.
+/// drive the game directly, decoupled from the Bevy frame rate.
 ///
-/// Written by [`update_vjoy_snapshots`] only when a window's current page
+/// Written by [`update_fast_path_snapshots`] only when a window's current page
 /// changes or a device is bound (rare); read by [`run_device_thread`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
 /// meaningfully blocks the latency-critical HID path. See
 /// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
 #[derive(Resource, Clone, Default)]
-pub struct VjoySnapshots {
-    map: Arc<RwLock<HashMap<WinwingDeviceId, DeviceVjoyMap>>>,
+pub struct FastPathSnapshots {
+    map: Arc<RwLock<HashMap<WinwingDeviceId, DeviceFastPathMap>>>,
 }
 
 pub struct WinwingPlugin;
@@ -111,7 +136,7 @@ impl Plugin for WinwingPlugin {
         let (tx, rx) = unbounded::<WinwingButtonEvent>();
         app.insert_resource(WinwingChannel(rx));
         app.init_resource::<WinwingEntities>();
-        app.init_resource::<VjoySnapshots>();
+        app.init_resource::<FastPathSnapshots>();
         app.add_systems(Startup, start_winwing_threads(tx));
         app.add_systems(Update, drain_winwing_events);
     }
@@ -122,11 +147,18 @@ impl Plugin for WinwingPlugin {
 /// spawn a background read thread per device.
 fn start_winwing_threads(
     tx: Sender<WinwingButtonEvent>,
-) -> impl FnMut(Commands, ResMut<WinwingEntities>, Res<VJoyOutput>, Res<VjoySnapshots>) {
+) -> impl FnMut(
+    Commands,
+    ResMut<WinwingEntities>,
+    Res<VJoyOutput>,
+    Res<Telemetry>,
+    Res<FastPathSnapshots>,
+) {
     move |mut commands: Commands,
           mut entities: ResMut<WinwingEntities>,
           vjoy: Res<VJoyOutput>,
-          snapshots: Res<VjoySnapshots>| {
+          telemetry: Res<Telemetry>,
+          snapshots: Res<FastPathSnapshots>| {
         let api = match HidApi::new() {
             Ok(api) => api,
             Err(e) => {
@@ -134,7 +166,7 @@ fn start_winwing_threads(
                 return;
             }
         };
-        let vjoy = vjoy.handle();
+        let outputs = GameOutputs { vjoy: vjoy.handle(), telemetry: telemetry.handle() };
         let snapshots = (*snapshots).clone();
 
         let mut opened = 0;
@@ -169,11 +201,11 @@ fn start_winwing_threads(
             let path = info.path().to_owned();
             let id_for_thread = id.clone();
             let tx = tx.clone();
-            let vjoy = vjoy.clone();
+            let outputs = outputs.clone();
             let snapshots = snapshots.clone();
             thread::Builder::new()
                 .name(format!("winwing-{:04X}", id.product_id))
-                .spawn(move || run_device_thread(path, id_for_thread, tx, vjoy, snapshots))
+                .spawn(move || run_device_thread(path, id_for_thread, tx, outputs, snapshots))
                 .expect("spawn winwing thread");
             opened += 1;
         }
@@ -189,17 +221,17 @@ fn start_winwing_threads(
 /// report id (`0x01`), and diffs consecutive button reports to extract per-bit
 /// press/release events.
 ///
-/// For bezel slots that map to a `ButtonKind::VJoy` button on the device's
-/// current page (per `snapshots`), this drives vJoy *directly from this
-/// thread* — so press→vJoy latency is independent of the Bevy frame rate. The
+/// For bezel slots that map to a vJoy or game-action button on the device's
+/// current page (per `snapshots`), this drives the game *directly from this
+/// thread* — so press latency is independent of the Bevy frame rate. The
 /// event is still forwarded on `tx` for the (now cosmetic, allowed-to-lag)
 /// on-screen highlight.
 fn run_device_thread(
     path: std::ffi::CString,
     id: WinwingDeviceId,
     tx: Sender<WinwingButtonEvent>,
-    vjoy: VJoyHandle,
-    snapshots: VjoySnapshots,
+    outputs: GameOutputs,
+    snapshots: FastPathSnapshots,
 ) {
     let api = match HidApi::new() {
         Ok(api) => api,
@@ -219,12 +251,19 @@ fn run_device_thread(
 
     let mut buf = [0u8; 128];
     let mut last_button_report: Vec<u8> = Vec::new();
+    // What each held slot sent on press. A release goes to the same output even
+    // if the page changed meanwhile, so nothing is left held down — above all
+    // not a hold-to-confirm action, which would then fire.
+    let mut held: DeviceFastPathMap = HashMap::new();
 
     loop {
         let n = match device.read(&mut buf) {
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
+                for output in held.into_values() {
+                    outputs.send(output, false);
+                }
                 return;
             }
         };
@@ -260,19 +299,27 @@ fn run_device_thread(
                         "winwing button transition: product=0x{:04X} byte={} bit={} raw={} pressed={}",
                         id.product_id, byte_idx, bit, raw_button_id, pressed
                     );
-                    // Fast path: if this bezel slot maps to a vJoy button on
-                    // the device's current page, drive vJoy now rather than
+                    // Fast path: if this bezel slot maps to a game control on
+                    // the device's current page, send it now rather than
                     // waiting for a Bevy frame to drain the channel below. A
                     // poisoned lock just skips the fast path — input still
                     // flows via `tx`, so a bad lock can't wedge the device.
                     if let Some(slot) = slot_for_hid(raw_button_id) {
-                        let vbutton = snapshots
-                            .map
-                            .read()
-                            .ok()
-                            .and_then(|m| m.get(&id).and_then(|s| s.get(&slot).copied()));
-                        if let Some(vbutton) = vbutton {
-                            vjoy.set_button(vbutton, pressed);
+                        let output = if pressed {
+                            let output = snapshots
+                                .map
+                                .read()
+                                .ok()
+                                .and_then(|m| m.get(&id).and_then(|s| s.get(&slot).copied()));
+                            if let Some(output) = output {
+                                held.insert(slot, output);
+                            }
+                            output
+                        } else {
+                            held.remove(&slot)
+                        };
+                        if let Some(output) = output {
+                            outputs.send(output, pressed);
                         }
                     }
                     let _ = tx.send(WinwingButtonEvent {
@@ -341,18 +388,18 @@ pub fn drain_winwing_events(
     }
 }
 
-/// Rebuilds the [`VjoySnapshots`] map the HID read threads consult on the vJoy
+/// Rebuilds the [`FastPathSnapshots`] map the HID read threads consult on the
 /// fast path. Runs every frame but does real work only when a window's current
-/// page changes or a device is freshly bound — the `slot → vbutton` mapping
+/// page changes or a device is freshly bound — the `slot → output` mapping
 /// depends solely on which page a device's window shows, so in-place button
 /// edits (a `selected` highlight flipping) never need a rebuild.
 ///
 /// The whole map is rebuilt on any change: there are only a handful of windows
 /// and ~20 buttons each, so a full walk is cheaper than tracking per-device
 /// deltas. Only `BoundJoystick` windows on a `Registered` page contribute —
-/// the init page has no vJoy buttons, and an unbound device can't be keyed.
-pub fn update_vjoy_snapshots(
-    snapshots: Res<VjoySnapshots>,
+/// the init page has no game controls, and an unbound device can't be keyed.
+pub fn update_fast_path_snapshots(
+    snapshots: Res<FastPathSnapshots>,
     entities: Res<WinwingEntities>,
     registry: Res<PageRegistry>,
     windows: Query<(Ref<CurrentPage>, Option<Ref<BoundJoystick>>)>,
@@ -371,7 +418,7 @@ pub fn update_vjoy_snapshots(
     let mut map = match snapshots.map.write() {
         Ok(map) => map,
         Err(_) => {
-            warn!("vjoy snapshot lock poisoned — skipping rebuild");
+            warn!("fast-path snapshot lock poisoned — skipping rebuild");
             return;
         }
     };
@@ -381,11 +428,12 @@ pub fn update_vjoy_snapshots(
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
         let CurrentPage::Registered(id) = *current else { continue };
         let Some(page) = registry.get(id) else { continue };
-        let slots: DeviceVjoyMap = page
+        let slots: DeviceFastPathMap = page
             .buttons
             .iter()
             .filter_map(|(slot, button)| match button {
-                ButtonKind::VJoy { vbutton, .. } => Some((*slot, *vbutton)),
+                ButtonKind::VJoy { vbutton, .. } => Some((*slot, FastPath::VJoy(*vbutton))),
+                ButtonKind::GameAction { action, .. } => Some((*slot, FastPath::Game(*action))),
                 _ => None,
             })
             .collect();
