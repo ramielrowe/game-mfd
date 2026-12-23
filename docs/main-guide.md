@@ -130,6 +130,8 @@ Three round gauges are at the top.
 
 The number on each gauge is a percentage. The needle points straight up when the gauge is empty. It turns clockwise as the gauge fills, and it points left when the gauge is full.
 
+The fuel gauges turn yellow at 30 and red at 15. The word **LOW** shows next to the name.
+
 Below the gauges, you see two more figures.
 
 - **SPD** is your speed.

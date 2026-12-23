@@ -33,13 +33,34 @@ pub enum Line {
 pub struct Gauge {
     pub name: &'static str,
     pub percent: u8,
-    /// Running out: says LOW, in the warning colour.
-    pub low: bool,
+    pub level: Level,
+    /// Where on the scale another level starts, for a mark in its colour.
+    pub limits: &'static [(u8, Level)],
 }
+
+/// Whether what a gauge measures is running out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Fine,
+    /// Says LOW, in the colour of a minor warning.
+    Low,
+    /// The same in that of a major one, and filled.
+    Critical,
+}
+
+/// The highest percentage that is each level of fuel, the worst first. The game
+/// has no limits of its own; these are the user's choice.
+const FUEL_LIMITS: [(u8, Level); 2] = [(15, Level::Critical), (30, Level::Low)];
 
 impl Gauge {
     pub fn new(name: &'static str, percent: u8) -> Self {
-        Self { name, percent, low: false }
+        Self { name, percent, level: Level::Fine, limits: &[] }
+    }
+
+    pub fn fuel(name: &'static str, percent: u8) -> Self {
+        let level = FUEL_LIMITS.iter().find(|(limit, _)| percent <= *limit);
+        let level = level.map_or(Level::Fine, |(_, level)| *level);
+        Self { level, limits: &FUEL_LIMITS, ..Self::new(name, percent) }
     }
 }
 
@@ -120,6 +141,14 @@ mod tests {
         assert_eq!(cut("Ördög".into(), 2), "Ör");
         let law = Line::pair_of_words("LAW", "THE UNITED EMPIRE OF EARTH AND FRIENDS");
         assert_eq!(law, Line::pair("LAW", "THE UNITED EMPIRE OF EAR"));
+    }
+
+    #[test]
+    fn fuel_is_low_from_30_and_critical_from_15() {
+        let level = |percent| Gauge::fuel("H2", percent).level;
+        assert_eq!([100, 31].map(level), [Level::Fine; 2]);
+        assert_eq!([30, 16].map(level), [Level::Low; 2]);
+        assert_eq!([15, 0].map(level), [Level::Critical; 2]);
     }
 
     #[test]

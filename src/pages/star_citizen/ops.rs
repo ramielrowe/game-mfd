@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
-use crate::readout::{Gauge, Line};
+use crate::readout::{Gauge, Level, Line};
 use crate::ship::{
     Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, ShipState, Tool,
 };
@@ -264,10 +264,10 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
     // Fuel, flight and quantum travel, each always in the same place.
     let mut lines = Vec::new();
     if let Some(flight) = &ship.readouts.flight {
-        let mut gauges = vec![Gauge::new("H2", flight.hydrogen_fuel)];
-        gauges.extend(flight.quantum_fuel.map(|fuel| Gauge::new("QF", fuel)));
+        let mut gauges = vec![Gauge::fuel("H2", flight.hydrogen_fuel)];
+        gauges.extend(flight.quantum_fuel.map(|fuel| Gauge::fuel("QF", fuel)));
         gauges.extend(flight.boost.map(|boost| Gauge {
-            low: boost.low,
+            level: if boost.low { Level::Low } else { Level::Fine },
             ..Gauge::new("BOOST", boost.reserve)
         }));
         lines.push(Line::Gauges(gauges));
@@ -987,7 +987,7 @@ mod tests {
         assert_eq!(
             nav_readout(&ship),
             [
-                gauges(&[Gauge::new("H2", 80)]),
+                gauges(&[Gauge::fuel("H2", 80)]),
                 space(),
                 figures(&[("SPD", "210 M/S"), ("HDG", "007")]),
                 blank(3),
@@ -1019,11 +1019,11 @@ mod tests {
         flight.altitude = Some(25_340);
         flight.quantum_fuel = Some(63);
         flight.boost = Some(Boost { reserve: 9, low: true });
-        let low = Gauge { name: "BOOST", percent: 9, low: true };
+        let low = Gauge { level: Level::Low, ..Gauge::new("BOOST", 9) };
         assert_eq!(
             nav_readout(&ship),
             [
-                gauges(&[Gauge::new("H2", 80), Gauge::new("QF", 63), low]),
+                gauges(&[Gauge::fuel("H2", 80), Gauge::fuel("QF", 63), low]),
                 space(),
                 figures(&[
                     ("SPD", "210 M/S"),

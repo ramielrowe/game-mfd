@@ -222,6 +222,8 @@ The page has three parts. Each part always stays in the same place.
 
 The number on a gauge is a percentage. The needle points straight up at zero. It turns clockwise, and it points left at 100. The small marks around the gauge are at 25, 50, 75, and 100.
 
+The two fuel gauges also have colored marks, in place of the one at 25. When your fuel is down to the yellow mark at 30, the gauge turns yellow and says **LOW**. At the red mark at 15, it turns red and its name has a filled box. The game does not say how much fuel is low. We picked these numbers ourselves.
+
 **The figures in the middle**
 
 - **SPD** is your speed in meters per second.

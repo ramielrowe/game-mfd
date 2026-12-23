@@ -15,7 +15,7 @@ use crate::formats::Formats;
 use crate::input::{BoundJoystick, Held, HoldPrompt, HoldStage};
 use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
 use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
-use crate::readout::{Gauge, Line, MAX_CHARS};
+use crate::readout::{Gauge, Level, Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
@@ -42,9 +42,13 @@ pub struct MfdFont {
     /// A solid triangle pointing up, in white. It stands in for `▲` and, upside
     /// down, for `▼` on a button, which the font draws too small to stand out.
     pub triangle: Handle<Image>,
-    /// The two parts of a gauge, in white and of the same size.
+    /// The parts of a gauge, in white and of the same size. The needle and the
+    /// mark are those of an empty one.
     pub dial: Handle<Image>,
+    /// A dial with room for the marks of its limits.
+    pub dial_with_limits: Handle<Image>,
     pub needle: Handle<Image>,
+    pub mark: Handle<Image>,
 }
 
 /// The size of the triangle in pixels: equilateral, about as tall as a capital.
@@ -98,8 +102,9 @@ fn on_spoke(p: Vec2, degrees: f32, from: f32, to: f32) -> bool {
     (from..=to).contains(&along) && p.dot(Vec2::new(cos, sin)).abs() <= GAUGE_LINE / 2.0
 }
 
-/// Three quarters of a ring, with a mark outside it at every quarter of the scale.
-fn dial_image() -> Image {
+/// Three quarters of a ring, with a mark outside it at every quarter of the scale
+/// from the `first` on.
+fn dial_image(first: u8) -> Image {
     draw_shape(GAUGE, |p| {
         let from_middle = p - GAUGE.as_vec2() / 2.0;
         let open_quarter = from_middle.x < 0.0 && from_middle.y < 0.0;
@@ -109,8 +114,14 @@ fn dial_image() -> Image {
             let degrees = GAUGE_SWEEP * f32::from(quarter) / 4.0;
             on_spoke(p, degrees, GAUGE_RADIUS - GAUGE_LINE, GAUGE_RADIUS + GAUGE_MARK)
         };
-        ring || (1..=4).any(mark)
+        ring || (first..=4).any(mark)
     })
+}
+
+/// The mark of a limit, across the ring so that it isn't taken for a quarter.
+fn mark_image() -> Image {
+    let (from, to) = (GAUGE_RADIUS - GAUGE_LINE - GAUGE_MARK, GAUGE_RADIUS + GAUGE_MARK);
+    draw_shape(GAUGE, |p| on_spoke(p, 0.0, from, to))
 }
 
 /// The needle of an empty gauge: from the middle straight up to the ring.
@@ -129,8 +140,10 @@ pub fn load_mfd_font(
     commands.insert_resource(MfdFont {
         text,
         triangle: images.add(triangle_image()),
-        dial: images.add(dial_image()),
+        dial: images.add(dial_image(1)),
+        dial_with_limits: images.add(dial_image(2)),
         needle: images.add(needle_image()),
+        mark: images.add(mark_image()),
     });
 }
 
@@ -661,8 +674,19 @@ fn spawn_gauge(
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
-    let class = if gauge.low { ColorClass::Highlight } else { ColorClass::Primary };
-    let color = settings.color(class);
+    let color_of = |level| {
+        settings.color(match level {
+            Level::Fine => ColorClass::Primary,
+            Level::Low => ColorClass::Highlight,
+            Level::Critical => ColorClass::Negative,
+        })
+    };
+    let color = color_of(gauge.level);
+    // The screen's Y axis points down, so this turns clockwise.
+    let turned_to = |percent: u8| {
+        let degrees = f32::from(percent.min(100)) / 100.0 * GAUGE_SWEEP;
+        Transform::from_rotation(Quat::from_rotation_z(degrees.to_radians()))
+    };
     let size = GAUGE.as_vec2();
     let cell = Node {
         width: Val::Px(size.x),
@@ -673,7 +697,7 @@ fn spawn_gauge(
     parent.spawn(cell).with_children(|cell| {
         cell.spawn(Node { width: Val::Px(size.x), height: Val::Px(size.y), ..default() })
             .with_children(|face| {
-                let part = |image: &Handle<Image>| {
+                let part = |image: &Handle<Image>, color| {
                     let node = Node {
                         position_type: PositionType::Absolute,
                         width: Val::Px(size.x),
@@ -682,11 +706,13 @@ fn spawn_gauge(
                     };
                     (node, ImageNode { image: image.clone(), color, ..default() })
                 };
-                face.spawn(part(&font.dial));
-                // The screen's Y axis points down, so this turns clockwise.
-                let turn = f32::from(gauge.percent.min(100)) / 100.0 * GAUGE_SWEEP;
-                let turn = Quat::from_rotation_z(turn.to_radians());
-                face.spawn((part(&font.needle), Needle, Transform::from_rotation(turn)));
+                let limited = !gauge.limits.is_empty();
+                let dial = if limited { &font.dial_with_limits } else { &font.dial };
+                face.spawn(part(dial, color));
+                for (limit, level) in gauge.limits {
+                    face.spawn((part(&font.mark, color_of(*level)), turned_to(*limit)));
+                }
+                face.spawn((part(&font.needle, color), Needle, turned_to(gauge.percent)));
                 let figure = Node {
                     position_type: PositionType::Absolute,
                     right: Val::Px(size.x / 2.0 + FIGURE_GAP),
@@ -696,9 +722,13 @@ fn spawn_gauge(
                     spawn_inline(figure, &gauge.percent.to_string(), false, color, font);
                 });
             });
-        let name = if gauge.low { format!("{} LOW", gauge.name) } else { gauge.name.to_string() };
+        let name = match gauge.level {
+            Level::Fine => gauge.name.to_string(),
+            Level::Low | Level::Critical => format!("{} LOW", gauge.name),
+        };
+        let critical = gauge.level == Level::Critical;
         cell.spawn(Node { height: Val::Px(MFD_ROW_HEIGHT), flex_shrink: 0.0, ..default() })
-            .with_children(|row| spawn_inline(row, &name, false, color, font));
+            .with_children(|row| spawn_inline(row, &name, critical, color, font));
     });
 }
 
@@ -1307,7 +1337,8 @@ mod tests {
                 g: None,
             });
             let shown = texts(&mut app, window);
-            assert!(shown.contains(&figure.to_string()) && shown.contains(&"H2".to_string()));
+            let name = if percent > 30 { "H2" } else { "H2 LOW" };
+            assert!([figure, name].iter().all(|text| shown.contains(&text.to_string())));
             let world = app.world_mut();
             let turn = world.query_filtered::<&Transform, With<Needle>>().single(world).unwrap();
             // Where its tip points, with Y down as on the screen.
@@ -1326,7 +1357,7 @@ mod tests {
         let alpha = |image: &Image, x: u32, y: u32| {
             image.data.as_ref().unwrap()[((y * GAUGE.x + x) * 4 + 3) as usize]
         };
-        let (dial, needle) = (dial_image(), needle_image());
+        let (dial, needle) = (dial_image(1), needle_image());
         let (middle, ring) = (GAUGE.x / 2, (GAUGE.x as f32 / 2.0 - GAUGE_RADIUS) as u32 + 2);
         assert_eq!(alpha(&needle, middle, ring + 10), 255, "up");
         assert_eq!(alpha(&needle, middle, middle + 10), 0, "not down");
