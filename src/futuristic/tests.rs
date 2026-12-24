@@ -760,6 +760,23 @@ fn words_stand_still_when_a_setting_changes() {
 // The pages.
 // ---------------------------------------------------------------------------
 
+/// It has a bar for each design that is ready, and names this one.
+#[test]
+fn the_design_key_shows_which_of_them_this_is() {
+    use crate::design::Design;
+    let mut stand = Stand::new(ALL_PAGES, SeatMode::Flight);
+    stand.design_key = true;
+    let keys = keys(&stand.seen(), &State::default());
+    let key = keys.get(Design::SLOT).expect("there is a choice");
+    let Kind::Choice { n, lit } = key.kind else { panic!("it is a choice") };
+    assert_eq!(n, Design::READY.len());
+    let lit = lit.and_then(|i| Design::READY.get(i)).copied();
+    assert_eq!(lit, Some(Design::Futuristic).filter(|design| Design::READY.contains(design)));
+    assert_eq!(key.value.as_deref(), Some("Futuristic"));
+    stand.design_key = false;
+    assert_eq!(super::keys::keys(&stand.seen(), &State::default()).get(Design::SLOT), None);
+}
+
 /// Every page of the other designs.
 const OTHERS: [PageId; 19] = [
     PageId::ROOT,

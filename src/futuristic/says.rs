@@ -65,6 +65,8 @@ fn describe(key: &Key) -> String {
         Kind::Toggle(Bar::Off) => "off".into(),
         Kind::Toggle(Bar::Moving) => "moving".into(),
         Kind::Toggle(Bar::Unknown) => "hollow".into(),
+        // How many are ready is for `design.rs` to say.
+        Kind::Choice { .. } if key.name == "Design" => "a choice".into(),
         Kind::Choice { n, lit: Some(lit) } => format!("{} of {n}", lit + 1),
         Kind::Choice { n, lit: None } => format!("none of {n}"),
         Kind::Step { up: true } => "up".into(),

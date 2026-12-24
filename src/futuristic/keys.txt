@@ -12,7 +12,7 @@ all pages
   L2 On foot (page): opens on foot, rests
   L3 Set up (page): opens set up, rests
   L5 Close app (hold): closes the app
-  R1 Design (none of 1) "Futuristic": asks NextDesign
+  R1 Design (a choice) "Futuristic": asks NextDesign
   R5 Swap screens: asks Swap, rests
   B1 Fly (tab): opens fly
   B2 Fight (tab): opens fight
@@ -758,7 +758,7 @@ all pages, by the MFD
   L2 On foot (page): opens on foot, rests
   L3 Set up (page): opens set up, rests
   L5 Close app (hold): closes the app
-  R1 Design (none of 1) "Futuristic": asks NextDesign
+  R1 Design (a choice) "Futuristic": asks NextDesign
   R5 [the only one] no key
   R5 [1 of 2; 2 of 2] Swap screens: asks Swap, rests
   B1 Fly (tab): opens fly
