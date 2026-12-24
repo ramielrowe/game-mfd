@@ -171,9 +171,9 @@ fn game(page: PageId) -> (App, Entity) {
 }
 
 fn add_mfd(app: &mut App, page: PageId) -> Entity {
-    let gamepad = app.world_mut().spawn(Name::new("mfd")).id();
+    let panel = app.world_mut().spawn(Name::new("mfd")).id();
     let window = MfdWindow { index: 1 };
-    let bound = BoundJoystick { gamepad, name: "mfd".into() };
+    let bound = BoundJoystick { panel, name: "mfd".into() };
     let page = CurrentPage::Registered(page);
     let of_window = (window, page, InitPage(Page::new()), Formats::default(), bound);
     app.world_mut().spawn(of_window).id()
@@ -552,25 +552,25 @@ fn swap_shows_on_every_mfd_while_there_are_two() {
     assert!(!has_swap(&mut app, first));
     let second = add_mfd(&mut app, PG_NAV_OPS);
     assert!(has_swap(&mut app, first) && has_swap(&mut app, second));
-    let gamepad = gamepad_of(&app, second);
-    app.world_mut().send_event(MfdInput::Unplugged { gamepad });
+    let panel = panel_of(&app, second);
+    app.world_mut().send_event(MfdInput::Unplugged { panel });
     assert!(!has_swap(&mut app, first));
 }
 
-fn gamepad_of(app: &App, window: Entity) -> Entity {
-    app.world().get::<BoundJoystick>(window).unwrap().gamepad
+fn panel_of(app: &App, window: Entity) -> Entity {
+    app.world().get::<BoundJoystick>(window).unwrap().panel
 }
 
 fn press(app: &mut App, window: Entity, slot: u8, sent: Option<SentAction>) {
     let CurrentPage::Registered(page) = *app.world().get(window).unwrap() else { panic!("no page") };
-    let gamepad = gamepad_of(app, window);
-    let press = MfdInput::SlotPressed { gamepad, slot, alone: true, page: Some(page), sent };
+    let panel = panel_of(app, window);
+    let press = MfdInput::SlotPressed { panel, slot, alone: true, page: Some(page), sent };
     app.world_mut().send_event(press);
 }
 
 fn let_go(app: &mut App, window: Entity, slot: u8) {
-    let gamepad = gamepad_of(app, window);
-    app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
+    let panel = panel_of(app, window);
+    app.world_mut().send_event(MfdInput::SlotReleased { panel, slot });
 }
 
 fn press_and_let_go(app: &mut App, window: Entity, slot: u8) {
@@ -744,7 +744,7 @@ fn a_button_hides_the_ore_prices_and_shows_them_again() {
     app.insert_resource(golds(99));
     ship(&mut app).0.controls.seat_mode = Some(SeatMode::Mining);
     app.update();
-    let gamepad = gamepad_of(&app, window);
+    let panel = panel_of(&app, window);
     let toggle = |app: &mut App| {
         press(app, window, 16, None);
         app.update();
@@ -753,7 +753,7 @@ fn a_button_hides_the_ore_prices_and_shows_them_again() {
     };
     // The button is lit, the list is there, and the page that GAIN leads to.
     let state = |app: &mut App| {
-        app.world_mut().send_event(MfdInput::GainDownPressed { gamepad });
+        app.world_mut().send_event(MfdInput::GainDownPressed { panel });
         app.update();
         let all = texts(app, window);
         let list = ["REFINED ORE", "LINE"].map(|text| all.contains(&text.to_string()));

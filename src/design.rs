@@ -304,7 +304,7 @@ pub(crate) mod tests {
     struct Bench {
         app: App,
         windows: [Entity; 2],
-        gamepads: [Entity; 2],
+        panels: [Entity; 2],
     }
 
     impl Bench {
@@ -324,10 +324,10 @@ pub(crate) mod tests {
                     Update,
                     (input::handle_mfd_input, draw_pictures, show_pictures).chain(),
                 );
-            let gamepads = [1, 2].map(|i| app.world_mut().spawn(Name::new(format!("mfd{i}"))).id());
+            let panels = [1, 2].map(|i| app.world_mut().spawn(Name::new(format!("mfd{i}"))).id());
             let pages = [PageId::SYS, sc::PG_COMMODITY];
             let windows = [0, 1].map(|i| {
-                let bound = BoundJoystick { gamepad: gamepads[i], name: format!("mfd{}", i + 1) };
+                let bound = BoundJoystick { panel: panels[i], name: format!("mfd{}", i + 1) };
                 let page = CurrentPage::Registered(pages[i]);
                 let window = MfdWindow { index: i as u32 + 1 };
                 let mut row = Formats::at_start(window.index, 2);
@@ -335,16 +335,16 @@ pub(crate) mod tests {
                 app.world_mut().spawn((window, page, InitPage(Page::new()), row, bound)).id()
             });
             app.update();
-            Self { app, windows, gamepads }
+            Self { app, windows, panels }
         }
 
         /// Presses the DESIGN key on the first MFD.
         fn switch(&mut self) -> Design {
-            let (gamepad, slot) = (self.gamepads[0], Design::SLOT);
-            let press = input::MfdInput::SlotPressed { gamepad, slot, alone: true, page: None, sent: None };
+            let (panel, slot) = (self.panels[0], Design::SLOT);
+            let press = input::MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None };
             self.app.world_mut().send_event(press);
             self.app.update();
-            self.app.world_mut().send_event(input::MfdInput::SlotReleased { gamepad, slot });
+            self.app.world_mut().send_event(input::MfdInput::SlotReleased { panel, slot });
             self.app.update();
             *self.app.world().resource::<Design>()
         }
@@ -403,15 +403,15 @@ pub(crate) mod tests {
             }
             let canvas = |bench: &Bench| [0, 1].map(|mfd| bench.get::<Canvas>(mfd));
             let before = canvas(&bench);
-            let gamepad = bench.gamepads[1];
+            let panel = bench.panels[1];
             let press = |bench: &mut Bench, button| {
                 bench.app.world_mut().send_event(button);
                 bench.app.update();
             };
-            press(&mut bench, input::MfdInput::DayPressed { gamepad });
+            press(&mut bench, input::MfdInput::DayPressed { panel });
             let day = canvas(&bench);
             assert!(day[0] == before[0] && day[1] != before[1], "{design:?}");
-            press(&mut bench, input::MfdInput::NightPressed { gamepad });
+            press(&mut bench, input::MfdInput::NightPressed { panel });
             assert!(canvas(&bench) == before);
         }
     }

@@ -106,23 +106,26 @@ pub enum WinwingEvent {
 #[derive(Resource)]
 pub struct WinwingChannel(pub Receiver<WinwingEvent>);
 
+/// What a panel goes by in the app: the entity that stands in for its device.
+pub type PanelId = Entity;
+
 /// Bevy-side mapping from WinWing device → Bevy entity. The entity stands in
 /// for a "gamepad" in `MfdInput` events so the existing input dispatch in
 /// `crate::input` doesn't need to know about HID specifically.
 #[derive(Resource, Default)]
 pub struct WinwingEntities {
-    map: HashMap<WinwingDeviceId, Entity>,
+    map: HashMap<WinwingDeviceId, PanelId>,
 }
 
 impl WinwingEntities {
-    pub fn entity_for(&self, id: &WinwingDeviceId) -> Option<Entity> {
+    pub fn entity_for(&self, id: &WinwingDeviceId) -> Option<PanelId> {
         self.map.get(id).copied()
     }
 
     /// Reverse lookup: the WinWing device a Bevy entity stands in for, if any.
     /// Used by [`update_fast_path_snapshots`] to map a window's `BoundJoystick`
     /// entity back to the HID device its read thread is keyed on.
-    pub fn device_for(&self, entity: Entity) -> Option<&WinwingDeviceId> {
+    pub fn device_for(&self, entity: PanelId) -> Option<&WinwingDeviceId> {
         self.map.iter().find(|&(_, &e)| e == entity).map(|(id, _)| id)
     }
 }
@@ -569,8 +572,8 @@ pub fn drain_winwing_events(
         let ev = match channel.0.try_recv() {
             Ok(WinwingEvent::Button(ev)) => ev,
             Ok(WinwingEvent::Gone(device)) => {
-                if let Some(gamepad) = entities.entity_for(&device) {
-                    out.write(MfdInput::Unplugged { gamepad });
+                if let Some(panel) = entities.entity_for(&device) {
+                    out.write(MfdInput::Unplugged { panel });
                 }
                 continue;
             }
@@ -580,43 +583,43 @@ pub fn drain_winwing_events(
                 break;
             }
         };
-        let Some(gamepad) = entities.entity_for(&ev.device) else {
+        let Some(panel) = entities.entity_for(&ev.device) else {
             continue;
         };
 
         if let Some(slot) = slot_for_hid(ev.raw_button_id) {
             if ev.resting {
-                out.write(MfdInput::SlotRested { gamepad, slot });
+                out.write(MfdInput::SlotRested { panel, slot });
             } else if ev.pressed {
                 let WinwingButtonEvent { alone, page, sent, .. } = ev;
-                out.write(MfdInput::SlotPressed { gamepad, slot, alone, page, sent });
+                out.write(MfdInput::SlotPressed { panel, slot, alone, page, sent });
             } else {
-                out.write(MfdInput::SlotReleased { gamepad, slot });
+                out.write(MfdInput::SlotReleased { panel, slot });
             }
             continue;
         }
         if ev.pressed {
             // DAY/NIGHT/ROOT only fire on release, like Python.
             if is_button(ev.raw_button_id) {
-                out.write(MfdInput::ControlPressed { gamepad });
+                out.write(MfdInput::ControlPressed { panel });
             }
             continue;
         }
         match ev.raw_button_id {
             DAY_BUTTON => {
-                out.write(MfdInput::DayPressed { gamepad });
+                out.write(MfdInput::DayPressed { panel });
             }
             NIGHT_BUTTON => {
-                out.write(MfdInput::NightPressed { gamepad });
+                out.write(MfdInput::NightPressed { panel });
             }
             ROOT_BUTTON => {
-                out.write(MfdInput::RootPressed { gamepad });
+                out.write(MfdInput::RootPressed { panel });
             }
             GAIN_UP_BUTTON => {
-                out.write(MfdInput::GainUpPressed { gamepad });
+                out.write(MfdInput::GainUpPressed { panel });
             }
             GAIN_DOWN_BUTTON => {
-                out.write(MfdInput::GainDownPressed { gamepad });
+                out.write(MfdInput::GainDownPressed { panel });
             }
             _ => {}
         }
@@ -653,7 +656,7 @@ pub fn update_fast_path_snapshots(
     };
     for mfd in &windows {
         let Some(bound) = &mfd.bound else { continue };
-        let Some(device) = entities.device_for(bound.gamepad) else { continue };
+        let Some(device) = entities.device_for(bound.panel) else { continue };
         let CurrentPage::Registered(id) = *mfd.page else { continue };
         let mut slots = match *design {
             Design::Classic | Design::Modern => {
@@ -775,16 +778,16 @@ mod tests {
         registry.register(PageId::EMPTY, Page::new());
         let mut app = App::new();
         let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let gamepad = app.world_mut().spawn_empty().id();
+        let panel = app.world_mut().spawn_empty().id();
         app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
             .init_resource::<FastPathSnapshots>()
             .init_resource::<Ship>()
             .init_resource::<Design>()
             .init_resource::<Designs>()
             .init_resource::<Time<Real>>()
             .add_systems(Update, update_fast_path_snapshots);
-        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let bound = BoundJoystick { panel, name: "x".into() };
         let window = app.world_mut().spawn((MfdWindow { index: 1 }, CurrentPage::Registered(PAGE), bound)).id();
         let sends = |app: &mut App| {
             app.update();
@@ -797,7 +800,7 @@ mod tests {
         app.world().resource::<FastPathSnapshots>().map.write().unwrap().clear();
         app.world_mut().entity_mut(window).remove::<BoundJoystick>();
         app.update();
-        app.world_mut().entity_mut(window).insert(BoundJoystick { gamepad, name: "x".into() });
+        app.world_mut().entity_mut(window).insert(BoundJoystick { panel, name: "x".into() });
         assert_eq!(sends(&mut app), tap("v_lights_on"));
         app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
         assert_eq!(sends(&mut app), tap("v_lights_off"));
@@ -1133,9 +1136,9 @@ mod tests {
         f16::builtin::register_all(&mut registry);
         let mut app = App::new();
         let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let gamepad = app.world_mut().spawn_empty().id();
+        let panel = app.world_mut().spawn_empty().id();
         app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
             .init_resource::<FastPathSnapshots>()
             .init_resource::<Ship>()
             .init_resource::<Design>()
@@ -1143,7 +1146,7 @@ mod tests {
             .init_resource::<Time<Real>>()
             .add_systems(Update, update_fast_path_snapshots);
         app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Scan);
-        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let bound = BoundJoystick { panel, name: "x".into() };
         let page = CurrentPage::Registered(PG_UTIL_OPS);
         let window = app.world_mut().spawn((MfdWindow { index: 1 }, page, bound)).id();
         let scan = Scan { since: Duration::ZERO, until: actions::SCAN_HOLD };
@@ -1168,16 +1171,16 @@ mod tests {
         f16::builtin::register_all(&mut registry);
         let mut app = App::new();
         let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let gamepad = app.world_mut().spawn_empty().id();
+        let panel = app.world_mut().spawn_empty().id();
         app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
             .init_resource::<FastPathSnapshots>()
             .init_resource::<Ship>()
             .init_resource::<Design>()
             .init_resource::<Designs>()
             .init_resource::<Time<Real>>()
             .add_systems(Update, update_fast_path_snapshots);
-        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let bound = BoundJoystick { panel, name: "x".into() };
         let page = CurrentPage::Registered(crate::f16::star_citizen::PG_NAV_OPS);
         app.world_mut().spawn((MfdWindow { index: 1 }, page, bound));
         // A map that was replaced is somewhere else in memory.
@@ -1199,16 +1202,16 @@ mod tests {
         f16::builtin::register_all(&mut registry);
         let mut app = App::new();
         let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let gamepads = [1, 2].map(|_| app.world_mut().spawn_empty().id());
+        let panels = [1, 2].map(|_| app.world_mut().spawn_empty().id());
         app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepads[0])]) })
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panels[0])]) })
             .init_resource::<FastPathSnapshots>()
             .init_resource::<Ship>()
             .init_resource::<Design>()
             .init_resource::<Designs>()
             .init_resource::<Time<Real>>()
             .add_systems(Update, update_fast_path_snapshots);
-        let bound = |i: usize| BoundJoystick { gamepad: gamepads[i], name: format!("{i}") };
+        let bound = |i: usize| BoundJoystick { panel: panels[i], name: format!("{i}") };
         let page = CurrentPage::Registered(PageId::ROOT);
         let window = app.world_mut().spawn((MfdWindow { index: 1 }, page, bound(0))).id();
         let now = |app: &mut App| {
@@ -1246,19 +1249,19 @@ mod tests {
         assert_eq!(bench.press(3).sent, None);
         bench.release(3);
 
-        let gamepad = Entity::PLACEHOLDER;
+        let panel = Entity::PLACEHOLDER;
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
         let mut app = App::new();
         app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(bench.id.clone(), gamepad)]) })
+            .insert_resource(WinwingEntities { map: HashMap::from([(bench.id.clone(), panel)]) })
             .insert_resource(bench.snapshots.clone())
             .init_resource::<Ship>()
             .init_resource::<Design>()
             .init_resource::<Designs>()
             .init_resource::<Time<Real>>()
             .add_systems(Update, update_fast_path_snapshots);
-        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let bound = BoundJoystick { panel, name: "x".into() };
         let page = CurrentPage::Registered(crate::f16::star_citizen::PG_NAV_OPS);
         app.world_mut().spawn((MfdWindow { index: 1 }, page, bound));
         app.update();
@@ -1270,9 +1273,9 @@ mod tests {
         let (tx, rx) = unbounded();
         let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
         let mut app = App::new();
-        let gamepad = app.world_mut().spawn_empty().id();
+        let panel = app.world_mut().spawn_empty().id();
         app.insert_resource(WinwingChannel(rx))
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
             .add_event::<MfdInput>()
             .add_systems(Update, drain_winwing_events);
         for (pressed, resting) in [(true, false), (true, true), (false, false)] {
@@ -1361,10 +1364,10 @@ mod tests {
             let windows = [0, 1].map(|i| {
                 let path = format!("{i}");
                 let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: path.clone() };
-                let gamepad = app.world_mut().spawn(Name::new(path.clone())).id();
-                map.insert(device.clone(), gamepad);
+                let panel = app.world_mut().spawn(Name::new(path.clone())).id();
+                map.insert(device.clone(), panel);
                 panels.push((Panel::default(), device, vec![BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0]));
-                let bound = BoundJoystick { gamepad, name: path };
+                let bound = BoundJoystick { panel, name: path };
                 let page = CurrentPage::Registered(pages[i as usize]);
                 let init = f16::InitPage(Page::new());
                 // WPN, UTIL and TRDE.
