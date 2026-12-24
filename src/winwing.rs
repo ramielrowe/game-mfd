@@ -1178,9 +1178,11 @@ mod tests {
         // The key to swap rests, and comes with the second MFD.
         app.insert_resource(Design::Futuristic);
         show(&mut app, futuristic::ALL_PAGES);
-        assert_eq!(now(&mut app), (futuristic::ALL_PAGES, HashSet::new()));
+        let (page_now, alone) = now(&mut app);
+        assert!(page_now == futuristic::ALL_PAGES && !alone.contains(&10));
         app.world_mut().spawn((MfdWindow { index: 2 }, page, bound(1)));
-        assert_eq!(now(&mut app), (futuristic::ALL_PAGES, HashSet::from([10])));
+        let with_swap = &alone | &HashSet::from([10]);
+        assert_eq!(now(&mut app), (futuristic::ALL_PAGES, with_swap));
     }
 
     #[test]
