@@ -232,8 +232,7 @@ fn nav_tells_the_next_step_of_a_trip() {
             &["PRESS QD FOR", "QUANTUM MODE"],
             Some(QUANTUM_MODE),
         ),
-        (Phase::Spooled, quantum, None, "NO DESTINATION", &[], None),
-        (Phase::Spooled, quantum, to, "DRIVE WARM", &[], None),
+        (Phase::Spooled, quantum, None, "PICK A PLACE", &[], None),
         (Phase::Calibrating, quantum, to, "CALIBRATING", &[], None),
         (Phase::Ready, quantum, to, "READY", &["PRESS QD", "TO GO"], Some(QUANTUM_GO)),
         (Phase::Aligning, quantum, to, "ALIGN", &["PRESS QD", "TO ABORT"], Some(QUANTUM_GO)),
@@ -269,7 +268,7 @@ fn nav_tells_the_next_step_of_a_trip() {
             |text: &str| said(&stand).iter().find(|it| it.text == text).map(|it| it.y1 - it.y0);
         match hero {
             "SPOOLING" => assert!(size("71") > Some(60.0), "{name}"),
-            "DRIVE WARM" | "CALIBRATING" => {
+            "CALIBRATING" => {
                 assert!(size("38") > Some(60.0) && size("71") < Some(30.0), "{name}");
             }
             "ARRIVE IN" => assert!(size("2:14") > Some(50.0), "{name}"),

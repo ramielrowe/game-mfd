@@ -3,7 +3,7 @@ a3244a7cecf2944c a-NavCruise
 ee1327d7c746a3dd a-NavFuel
 f45fc1dfc9b7d187 a-NavHurt
 b098ed0e8703d7cd a-NavSpool
-6821c7c0d3b56411 a-NavWarm
+665250c6cfb47b2c a-NavWarm
 722be29ebfbdd142 a-NavCalibrate
 a4e820dae3168d96 a-NavReady
 c1acaea34a2b44e9 a-NavTravel
@@ -84,7 +84,6 @@ c0c2e4a8989ce8f6 nav-unknown
 be56017ce4207b77 nav-moving
 83480b4275084971 nav-warm-mode
 71cd3f1503d138dc nav-trip-only
-4c3ff41d8fa0f563 nav-warm-to
 a1030c6dcbb329f1 nav-align
 ae84415cea6071ab nav-cool
 f0bbc3a0129d4e29 nav-cool-mode
@@ -160,7 +159,6 @@ baa55b6c0a5d3e45 filters-loading
 104a2fe372a1538b planets-none
 edf1e5eb86243fa7 planets-nyx
 b990fb1db272ffd3 planets-stanton
-288fdb9acb49d214 sys
 1b4ae13ed3f28ed8 start-three
 47d1f6743d1e6838 test-many
 41b4502bbf22f84c down-nav
@@ -188,3 +186,15 @@ d175396fbc362045 down-games
 b3694c2f59fc894f day-trde
 ee06679e99321d0d night-wpn
 d43fceb5a5f69df9 day-hold
+722be29ebfbdd142 nav
+c1acaea34a2b44e9 nav-travel
+288fdb9acb49d214 sys
+a13634db806bfc0a flight-settings
+1f1b61014a7ce509 weapons
+49d04fc0539b2bae ship
+569a8374fb8ba197 hold
+26daec97f5142367 mining
+2daa86ad6e3d5f08 player
+0cab1f780f800293 prices
+12fd022201a75944 price-details
+3c13421591abfde6 price-filters

@@ -46,6 +46,7 @@ fn scene(name: &'static str, stand: Stand) -> Scene {
 pub fn scenes() -> Vec<Scene> {
     let mut scenes = boards();
     scenes.extend(states());
+    scenes.extend(guide());
     scenes
 }
 
@@ -163,6 +164,33 @@ fn boards() -> Vec<Scene> {
     ]
 }
 
+/// The pictures of the guide. It has two MFDs and a choice of designs.
+#[rustfmt::skip]
+fn guide() -> Vec<Scene> {
+    let on = |page, mode| Stand::new(page, mode);
+    use TradeKey::*;
+    vec![
+        scene("nav", on(sc::PG_NAV_OPS, SeatMode::Quantum).ship(calibrating).ship(|s| {
+            let flight = flight(s);
+            (flight.altitude, flight.climb, flight.radar_altitude) = (Some(8240), Some(12), Some(1310));
+        })),
+        scene("nav-travel", on(sc::PG_NAV_OPS, SeatMode::Quantum).ship(travel)),
+        scene("sys", on(PageId::SYS, SeatMode::Flight)),
+        scene("flight-settings", on(sc::PG_FLIGHT_CONTROLS, SeatMode::Flight)),
+        scene("weapons", on(sc::PG_WEAPON_OPS, SeatMode::Guns).ship(|s| {
+            light(s, "MISL", Warning::Major);
+            light(s, "RADR", Warning::Major);
+        })),
+        scene("ship", on(sc::PG_SHIP_OPS, SeatMode::Flight).ship(|s| s.readouts.shield_faces = vec![100, 85, 22, 100])),
+        scene("hold", on(sc::PG_SHIP_OPS, SeatMode::Flight).hold(4, actions::SELF_DESTRUCT, Duration::from_millis(900))),
+        scene("mining", on(sc::PG_UTIL_OPS, SeatMode::Mining)),
+        scene("player", on(sc::PG_PLAYER_OPS, SeatMode::Flight)),
+        scene("prices", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[Raw, Raw, Illegal, Illegal, Down(Panel::Goods), Down(Panel::Goods)])),
+        scene("price-details", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[Down(Panel::Goods), Down(Panel::Goods), Down(Panel::Goods), Expand])),
+        scene("price-filters", on(sc::PG_COMMODITY_CONTROL, SeatMode::Flight).prices(|_| (), &[Mineral, Raw, Raw])),
+    ]
+}
+
 /// A player of whom the game reports nothing.
 const NOTHING_KNOWN: Player = Player {
     health: None,
@@ -267,11 +295,6 @@ fn states() -> Vec<Scene> {
             s.controls.master_mode = Reading::Is(MasterMode::Nav);
         })),
         scene("nav-trip-only", nav().ship(|s| s.readouts.flight = None)),
-        scene("nav-warm-to", nav().ship(|s| {
-            s.controls.seat_mode = Some(SeatMode::Quantum);
-            drive(s, QuantumPhase::Spooled, 100, 0);
-            s.readouts.quantum.as_mut().unwrap().destination = Some("Hurston".into());
-        })),
         scene("nav-align", nav().ship(|s| drive(s, QuantumPhase::Aligning, 100, 100))),
         scene("nav-cool", nav().ship(|s| drive(s, QuantumPhase::Cooldown, 0, 0))),
         scene("nav-cool-mode", on(sc::PG_NAV_OPS, SeatMode::Quantum).ship(|s| drive(s, QuantumPhase::Cooldown, 0, 0))),
@@ -419,7 +442,6 @@ fn states() -> Vec<Scene> {
         scene("planets-nyx", planets().prices(none, &[System, System, System, Place(0)])),
         scene("planets-stanton", planets().prices(none, &[System, Place(0), Place(3), Place(3)])),
         // The app itself.
-        scene("sys", on(PageId::SYS, SeatMode::Flight)),
         scene("start-three", on(PageId::INIT, SeatMode::Flight).mfd(3, 3)),
         scene("test-many", [3, 7, 12, 18].into_iter().fold(on(PageId::TEST, SeatMode::Flight), Stand::down)),
         // Buttons that are down: all of them at once, which shows every frame.

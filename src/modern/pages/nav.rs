@@ -133,14 +133,11 @@ fn middle(g: &mut Pen, c: &Controls, trip: Option<&Quantum>, flight: Option<&Fli
             hero(g, "QUANTUM DRIVE", "WARM", 80.0);
             ask_mode(g);
         }
-        // Without a place to go to, that is what it waits for.
-        Phase::Spooled if trip.is_some_and(|trip| trip.destination.is_none()) => {
-            hero(g, "NO DESTINATION", "MAP", 80.0);
-            say(g, "PRESS MAP", "TO PICK ONE");
-        }
+        // It waits for a place to go to, or for the ship to point there. The game names
+        // the place only once the ship lines up, so which of the two isn't known.
         Phase::Spooled => {
-            filling(g, "DRIVE WARM", calibration);
-            other_half(g, "SPOOL", spool);
+            hero(g, "DRIVE WARM", "MAP", 80.0);
+            say(g, "PICK A PLACE", "THEN FACE IT");
         }
         Phase::Calibrating => {
             filling(g, "CALIBRATING", calibration);
