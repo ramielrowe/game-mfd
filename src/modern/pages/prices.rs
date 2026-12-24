@@ -234,13 +234,6 @@ fn list(g: &mut Pen, trade: &Trade) {
     };
     let rows: Vec<_> = goods.visible(count).map(row).collect();
     table(g, [X, GOODS_TOP, W], GOODS_PITCH, &columns, &rows);
-    // Almost sold out, or almost enough: a frame as well as a colour.
-    for (i, (offer, selected)) in goods.visible(count).enumerate().filter(|(_, (o, _))| o.scarce) {
-        let w = small.width(&amount(offer)) + 10.0;
-        let y = GOODS_TOP + 24.0 + GOODS_PITCH * i as f64 + 2.0;
-        let ink = if selected { Ink::Black } else { Ink::Caution };
-        g.frame([613.0 - w, y, w, 28.0], 2.0, ink);
-    }
     let place = format!("PAGE {}/{}", goods.page(count) + 1, goods.pages(count));
     footer(g, [LEFT, RIGHT], trade, &note(trade), &place);
 }
@@ -324,11 +317,7 @@ fn detail(g: &mut Pen, trade: &Trade) {
             selected: false,
         };
         let pitch = 32.0;
-        table(g, [X, y, W], pitch, &columns, &shown.clone().map(row).collect::<Vec<_>>());
-        for (i, offer) in shown.enumerate().filter(|(_, offer)| offer.scarce) {
-            let w = small.width(&amount(offer)) + 14.0;
-            g.frame([607.0 - w, y + 26.0 + pitch * i as f64, w, 28.0], 2.0, Ink::Caution);
-        }
+        table(g, [X, y, W], pitch, &columns, &shown.map(row).collect::<Vec<_>>());
         if offers.is_empty() {
             g.text(LEFT, y + 50.0, &format!("{none}{limits}"), figure(28.0));
         }

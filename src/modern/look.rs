@@ -19,6 +19,8 @@ pub enum Ink {
     Dim,
     /// Lines, frames and cells that aren't filled.
     Rule,
+    /// The ground of the selected line of a list. Dark enough for `Caution` to be read on it.
+    Chosen,
     /// Ready: a press goes, or a gun fires.
     Go,
     Caution,
@@ -34,6 +36,7 @@ impl Ink {
             Ink::Lit => [0x5C9BBB, 0x7FBEDD, 0x477286],
             Ink::Dim => [0xA3ADB3, 0xCDD6DB, 0x7F878A],
             Ink::Rule => [0x59666F, 0x83929C, 0x505C64],
+            Ink::Chosen => [0x1D4A61, 0x28607F, 0x153545],
             Ink::Go => [0x5BE37D, 0x7DFF9B, 0x3C9E56],
             Ink::Caution => [0xFFC42E, 0xFFD24A, 0xC98E18],
             Ink::Warning => [0xFF4A3D, 0xFF6052, 0xE0392E],
@@ -93,3 +96,33 @@ pub const ALERT_GAP: f64 = 4.0;
 /// The right end and the bottom of that row.
 pub const ALERT_END: f64 = ALERT_X + 5.0 * ALERT_W + 4.0 * ALERT_GAP;
 pub const ALERT_FOOT: f64 = ALERT_Y + ALERT_H;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How well one colour can be read on another, by the rule of the WCAG: from 1 to 21.
+    fn contrast(a: Rgb, b: Rgb) -> f64 {
+        let light = |c: Rgb| {
+            let [r, g, b] = [c.0, c.1, c.2].map(|it| {
+                let it = f64::from(it) / 255.0;
+                if it <= 0.04045 { it / 12.92 } else { ((it + 0.055) / 1.055).powf(2.4) }
+            });
+            0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05
+        };
+        let (a, b) = (light(a), light(b));
+        a.max(b) / a.min(b)
+    }
+
+    #[test]
+    fn the_selected_line_can_be_read_at_every_level() {
+        for light in [Light::Standard, Light::Day, Light::Night] {
+            for ink in [Ink::Data, Ink::Caution] {
+                let on = contrast(ink.at(light), Ink::Chosen.at(light));
+                assert!(on >= 4.5, "{ink:?} {light:?}: {on}");
+            }
+            // What finds the line.
+            assert!(contrast(Ink::Key.at(light), Ink::Chosen.at(light)) >= 3.0, "{light:?}");
+        }
+    }
+}

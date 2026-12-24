@@ -68,14 +68,6 @@ fn selling(g: &mut Pen, list: &List, count: usize) -> f64 {
     };
     let rows: Vec<_> = list.visible(count).map(row).collect();
     table(g, [X, TOP, W], PITCH, &columns, &rows);
-    // Almost enough: a frame as well as a colour.
-    let wanted = &columns[2];
-    for (i, (offer, selected)) in list.visible(count).enumerate().filter(|(_, (o, _))| o.scarce) {
-        let w = wanted.style.width(&amount(offer)) + 14.0;
-        let y = TOP + 24.0 + PITCH * i as f64 + 2.0;
-        let ink = if selected { Ink::Black } else { Ink::Caution };
-        g.frame([wanted.x + wanted.w + 7.0 - w, y, w, PITCH - 4.0], 2.0, ink);
-    }
     TOP + 24.0 + PITCH * rows.len() as f64
 }
 

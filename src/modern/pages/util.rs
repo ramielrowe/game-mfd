@@ -30,7 +30,7 @@ pub fn refine_at(refining: Refining) -> Way {
     };
     let bonus = on.signed();
     let text = if equal > 1 { format!("{equal} AT {bonus}") } else { bonus };
-    // Less than usual is worth a second look, but nothing that has to be framed.
+    // Less than usual is worth a second look.
     let ink = if on.is_poor() { Ink::Caution } else { Ink::Data };
     Way { what, place: on.place.to_uppercase(), system: &on.system, right: Some((text, ink)) }
 }

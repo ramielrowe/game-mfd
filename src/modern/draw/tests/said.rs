@@ -922,12 +922,11 @@ fn the_page_of_one_ore_says_what_is_missing() {
     check(&empty, "no prices", &["DETAIL"], &["SELL AT", "REFINE AT", "PER SCU", "SELL", "REFINE"]);
 }
 
-/// Less than usual is amber without a frame, and black where the line is.
+/// Less than usual is amber, also where the line is.
 #[test]
-fn a_poor_yield_is_amber_unless_the_line_is_on_it() {
+fn a_poor_yield_is_amber() {
     let refine = crate::trade::TradeKey::RefineAt { up: false };
     let caution = Ink::Caution.at(Light::Standard);
-    let black = Ink::Black.at(Light::Standard);
     let seen = |times| colours(&one_ore(|uex| {
         let mut refineries = crate::uex::Refineries::default();
         for (place, bonus) in [("Levski", 2), ("Checkmate", -3)] {
@@ -936,9 +935,8 @@ fn a_poor_yield_is_amber_unless_the_line_is_on_it() {
         uex.refineries = Some(std::sync::Arc::new(refineries));
     }, &vec![refine; times]), "-3");
     assert_eq!(seen(0), [caution]);
-    // In the answer it is still amber.
-    let both = seen(1);
-    assert!(both.len() == 2 && both.contains(&caution) && both.contains(&black));
+    // The line is on it, so the answer has it too.
+    assert_eq!(seen(1), [caution; 2]);
 }
 
 /// The longest place loses its end, and never its star system.
@@ -950,7 +948,7 @@ fn a_long_way_keeps_the_letter_of_its_star_system() {
     assert_eq!(said[at + 1..], ["S", "REFINE", "TERRA GATEWAY, STANTON", "3 AT +12"]);
 }
 
-/// A shop that is nearly full or nearly empty, in a colour and with a frame.
+/// A shop that is nearly full or nearly empty, in a colour. No frame is around it.
 #[test]
 fn what_is_scarce_is_marked() {
     use crate::trade::TradeKey::*;
@@ -963,27 +961,24 @@ fn what_is_scarce_is_marked() {
     for (sell, buy) in [(3, 3), (6, 3), (3, 2), (6, 2)] {
         let status = |row: &mut Row| (row.prices.status_sell, row.prices.status_buy) = (sell, buy);
         let detail = market(status, &[Expand]);
-        assert_eq!(frames(&detail), usize::from(sell == 6) + usize::from(buy == 2));
+        assert_eq!(frames(&detail), 0);
         assert_eq!(colours(&detail, "77")[0] == caution, sell == 6);
         assert_eq!(colours(&detail, "55")[0] == caution, buy == 2);
-        // In the list the only line is the one that is picked, so its frame is black.
-        let black = Ink::Black.at(Light::Standard);
-        let list = draw(&market(status, &[Price]).seen(), Light::Standard).shapes;
-        let is = |it: &&Shape| matches!(it, Shape::Rect { line: Some((_, c)), .. } if *c == black);
-        assert_eq!(list.iter().filter(is).count(), usize::from(buy == 2));
-        // The answer above says the same, in the colour.
+        // In the list the only line is the one that is picked. The answer says the same.
         let list = market(status, &[Price]);
-        assert_eq!(frames(&list), usize::from(buy == 2));
-        assert_eq!(colours(&list, "55 SCU")[0] == caution, buy == 2);
+        assert_eq!(frames(&list), 0);
+        for amount in ["55", "55 SCU"] {
+            assert_eq!(colours(&list, amount)[0] == caution, buy == 2, "{amount}");
+        }
     }
-    // Of the others on the first page of the list, the amount is in a colour and has a frame.
+    // Of the others on the first page of the list, the amount is in the same colour.
     let list = stand(sc::PG_COMMODITY).prices(|_| (), &[]);
     let offers = list.trade.goods.offers();
     let amber = |amount: &str| colours(&list, amount).contains(&caution);
     let scarce: Vec<_> = offers[1..11].iter().filter(|it| it.scarce).collect();
     assert!(!scarce.is_empty() && scarce.len() < 10);
     assert!(scarce.iter().all(|it| amber(&crate::modern::figures::short(it.amount.unwrap()))));
-    assert_eq!(frames(&list), scarce.len());
+    assert_eq!(frames(&list), 0);
 }
 
 /// The words for what the player has chosen.
@@ -1014,16 +1009,20 @@ fn the_choices_are_said_as_they_are() {
     assert!(place(&[Expand]).starts_with("1/") && place(&[down, Expand]).starts_with("2/"));
     let picked = |keys: &[_]| {
         let stand = trde(keys);
-        let key = Ink::Key.at(Light::Standard);
-        let line = |shape: &Shape| match shape {
-            Shape::Rect { y, w, h, fill: Some(it), .. } if *it == key && *w > 400.0 => {
-                Some((*y, *h))
-            }
-            _ => None,
+        let shapes = draw(&stand.seen(), Light::Standard).shapes;
+        let filled = |ink: Ink| {
+            let ink = ink.at(Light::Standard);
+            shapes.iter().filter_map(move |shape| match shape {
+                Shape::Rect { x, y, w, h, fill: Some(it), .. } if *it == ink => {
+                    Some([*x, *y, *w, *h])
+                }
+                _ => None,
+            })
         };
-        let lines: Vec<_> =
-            draw(&stand.seen(), Light::Standard).shapes.iter().filter_map(line).collect();
-        let [(y, h)] = lines[..] else { panic!("{lines:?}") };
+        let lines: Vec<_> = filled(Ink::Chosen).collect();
+        let [[x, y, _, h]] = lines[..] else { panic!("{lines:?}") };
+        // Its bright edge is right beside it.
+        assert!(filled(Ink::Key).any(|it| it == [x - 8.0, y, 8.0, h]));
         let name = &stand.trade.goods.offers()[keys.len()].name;
         // The answer has it too, above the list.
         let start = &name.to_uppercase()[..5];

@@ -23,7 +23,7 @@ fn fitting(size: f64, least: f64, text: &str, room: f64) -> Type {
 }
 
 /// How much of it there is, at the right end of the line of the name. `title` says what
-/// that is. In a frame if it is `scarce`. Gives the room that is left for the name.
+/// that is. In amber if it is `scarce`. Gives the room that is left for the name.
 pub fn amount(
     g: &mut Pen,
     y: f64,
@@ -34,12 +34,7 @@ pub fn amount(
 ) -> f64 {
     let style = words(NAME).ink(if scarce { Ink::Caution } else { Ink::Data }).right();
     let wide = style.width(text);
-    let mut x = right - wide - 8.0;
-    if scarce {
-        // Up to the edge of the list, as far as the selected line.
-        g.frame([right - wide - 7.0, y - 14.0, wide + 14.0, 28.0], 2.0, Ink::Caution);
-        x -= 6.0;
-    }
+    let x = right - wide - 8.0;
     g.text(right, y, text, style);
     let dim = words(NAME).ink(Ink::Dim).right();
     g.text(x, y, title, dim);

@@ -73,7 +73,7 @@ A thin line at the edge joins buttons that belong together. Some groups also hav
 Each color has one job.
 
 - **White** is for what your ship reports.
-- **Blue** is for buttons, and for the line you have picked in a list.
+- **Blue** is for buttons. The line you have picked in a list is dark blue, with a light blue edge.
 - **Gray** is for names, and for things that matter less.
 - **Green** means go. You see it when the quantum drive is ready, and when a gun that you are using can fire.
 - **Yellow** tells you to take a look.
@@ -287,7 +287,7 @@ The line you have picked is shown in full at the top. You see the name of the or
 - **SELL** is the best place to sell the ore.
 - **REFINE** is the best place to refine it, with the bonus on the right. The [advanced guide](advanced-guide.md#ore-prices-and-refineries) explains the bonus.
 
-A bonus below zero is yellow. It has no frame. Frames are for shops that want almost no more.
+A bonus below zero is yellow.
 
 The ore list has 10 lines on a page. The bottom right corner says which page you are on. If UEX has no prices for ore, you see **NO ORE PRICES** in place of the list.
 
@@ -321,7 +321,7 @@ The line you have picked is shown in full at the top. The large number is the pr
 The list below works as in Classic, with 11 lines on a page.
 
 - **SELL AT** or **BUY AT** is the shop. The letter after it is the star system. If you have picked a star system, the letter goes away, and the shop names get more room.
-- **DMND** and **STOCK** are made short. **9.2K** means about 9,200. A yellow frame means that there is almost none left, or that the shop wants almost no more. On the line you have picked, that frame is black.
+- **DMND** and **STOCK** are made short. **9.2K** means about 9,200. A yellow number means that there is almost none left, or that the shop wants almost no more.
 - **PRICE** is written in full, up to 99,999,999. Above that, an **M** means millions. The **M** has no color of its own here.
 - A dot at the end of a name means that the name was too long. Pick that line to read the whole name at the top.
 
