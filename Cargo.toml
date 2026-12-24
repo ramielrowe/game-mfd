@@ -6,6 +6,11 @@ description = "Software-defined controller for WinWing MFDs (Star Citizen et al.
 license = "MIT"
 publish = false
 
+[features]
+# Panels, screens and a game that aren't there, to try the app without any of them. Nothing
+# changes until the environment asks for it. See `tools/session.sh`.
+rehearsal = []
+
 [dependencies]
 bevy = { version = "0.16", default-features = false, features = [
     "bevy_window",

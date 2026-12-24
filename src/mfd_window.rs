@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 use tracing::{info, warn};
-use bevy::window::{Monitor, WindowPosition, WindowResolution};
+use bevy::window::{WindowPosition, WindowResolution};
 
 use crate::buttons::ButtonKind;
 use crate::canvas::Canvas;
@@ -16,6 +16,43 @@ use crate::{futuristic, modern};
 
 const MFD_WIDTH: u32 = 768;
 const MFD_HEIGHT: u32 = 1024;
+
+/// A monitor, whichever way it was found.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Monitor {
+    pub name: Option<String>,
+    /// Its top left corner on the desktop, in pixels.
+    pub place: [i32; 2],
+    /// Width and height in pixels.
+    pub size: [u32; 2],
+    pub scale: f64,
+}
+
+/// The monitors that are MFDs, in the order of their numbers.
+///
+/// With the feature `rehearsal`, `GAME_MFD_SCREENS=<n>` takes the first monitor for `n`
+/// MFDs beside each other.
+pub fn mfd_screens(all: &[Monitor]) -> Vec<Monitor> {
+    #[cfg(feature = "rehearsal")]
+    if let Ok(count) = std::env::var("GAME_MFD_SCREENS") {
+        let count = count.parse().expect("GAME_MFD_SCREENS is a number");
+        return all.first().map_or(Vec::new(), |first| split(first, count));
+    }
+    let is_mfd = |monitor: &&Monitor| monitor.size == [MFD_WIDTH, MFD_HEIGHT];
+    all.iter().filter(is_mfd).cloned().collect()
+}
+
+/// `count` MFDs beside each other on this monitor.
+#[cfg(any(test, feature = "rehearsal"))]
+fn split(monitor: &Monitor, count: u32) -> Vec<Monitor> {
+    let [x, y] = monitor.place;
+    let part = |i| Monitor {
+        place: [x + (i * MFD_WIDTH) as i32, y],
+        size: [MFD_WIDTH, MFD_HEIGHT],
+        ..monitor.clone()
+    };
+    (0..count).map(part).collect()
+}
 
 /// Marker placed on the MFD window entity itself. It brings along what each MFD
 /// keeps for itself, for whichever design is on.
@@ -34,7 +71,7 @@ pub struct MfdsSpawned(pub bool);
 /// spawns one Bevy window per MFD and flags itself complete.
 pub fn discover_and_spawn_mfds(
     mut commands: Commands,
-    monitors: Query<&Monitor>,
+    monitors: Query<&bevy::window::Monitor>,
     mut spawned: ResMut<MfdsSpawned>,
 ) {
     if spawned.0 {
@@ -57,12 +94,19 @@ pub fn discover_and_spawn_mfds(
         );
     }
 
-    let is_mfd = |monitor: &Monitor| {
-        monitor.physical_width == MFD_WIDTH && monitor.physical_height == MFD_HEIGHT
-    };
-    let count = monitors.iter().filter(|monitor| is_mfd(monitor)).count() as u32;
+    let all: Vec<_> = monitors
+        .iter()
+        .map(|monitor| Monitor {
+            name: monitor.name.clone(),
+            place: monitor.physical_position.to_array(),
+            size: [monitor.physical_width, monitor.physical_height],
+            scale: monitor.scale_factor,
+        })
+        .collect();
+    let screens = mfd_screens(&all);
+    let count = screens.len() as u32;
     let mut index = 0u32;
-    for monitor in monitors.iter().filter(|monitor| is_mfd(monitor)) {
+    for monitor in screens {
         index += 1;
 
         // Undecorated windowed mode positioned exactly on the MFD monitor.
@@ -72,10 +116,7 @@ pub fn discover_and_spawn_mfds(
         let window = Window {
             title: format!("MFD{index}"),
             resolution: WindowResolution::new(MFD_WIDTH as f32, MFD_HEIGHT as f32),
-            position: WindowPosition::At(IVec2::new(
-                monitor.physical_position.x,
-                monitor.physical_position.y,
-            )),
+            position: WindowPosition::At(monitor.place.into()),
             decorations: false,
             resizable: false,
             ..default()
@@ -113,4 +154,33 @@ pub fn init_page_for(index: u32) -> Page {
     Page::new()
         .with(claim_slot(index), ButtonKind::MfdConfig { label: format!("MFD{index}") })
         .with(9, ButtonKind::Exit { label: "EXIT".into() })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn monitor(name: &str, place: [i32; 2], size: [u32; 2]) -> Monitor {
+        Monitor { name: Some(name.into()), place, size, scale: 1.25 }
+    }
+
+    #[test]
+    fn only_monitors_of_the_right_size_are_mfds_and_they_keep_their_order() {
+        let size = [768, 1024];
+        let right = monitor("right", [2560, 0], size);
+        let left = monitor("left", [-768, 40], size);
+        let game = monitor("game", [0, 0], [2560, 1440]);
+        let turned = monitor("turned", [0, 1440], [1024, 768]);
+        let all = [right.clone(), game.clone(), left.clone(), turned];
+        assert_eq!(mfd_screens(&all), [right, left]);
+        assert_eq!(mfd_screens(&[game]), []);
+        assert_eq!(mfd_screens(&[]), []);
+    }
+
+    #[test]
+    fn one_monitor_can_stand_in_for_several_mfds() {
+        let parts = split(&monitor("all", [100, 20], [2560, 1440]), 3);
+        let places = [[100, 20], [868, 20], [1636, 20]];
+        assert_eq!(parts, places.map(|place| monitor("all", place, [768, 1024])));
+    }
 }

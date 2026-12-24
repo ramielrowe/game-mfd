@@ -39,6 +39,9 @@ use crate::seen::{Common, Seen, Shown};
 use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
+#[cfg(any(test, feature = "rehearsal"))]
+mod rehearsal;
+
 pub const WINWING_VENDOR_ID: u16 = 0x4098;
 
 /// The single HID report id we expect to carry MFD bezel button state.
@@ -408,6 +411,22 @@ fn start_winwing_threads(
           vjoy: Res<VJoyOutput>,
           telemetry: Res<Telemetry>,
           snapshots: Res<FastPathSnapshots>| {
+        #[cfg(feature = "rehearsal")]
+        if let Some(scripts) = rehearsal::scripts() {
+            info!("Rehearsal with {} panel(s)", scripts.len());
+            let start = Instant::now();
+            for (i, script) in scripts.into_iter().enumerate() {
+                let path = format!("rehearsal {i}");
+                let id = WinwingDeviceId { vendor_id: WINWING_VENDOR_ID, product_id: 0, path };
+                let entity = commands.spawn(Name::new(id.path.clone())).id();
+                entities.map.insert(id.clone(), entity);
+                let outputs = GameOutputs { vjoy: vjoy.handle(), telemetry: telemetry.handle() };
+                let (tx, snapshots) = (tx.clone(), snapshots.clone());
+                let read = rehearsal::reader(script, start);
+                thread::spawn(move || read_loop(read, id, tx, outputs, snapshots));
+            }
+            return;
+        }
         let api = match HidApi::new() {
             Ok(api) => api,
             Err(e) => {
@@ -466,15 +485,7 @@ fn start_winwing_threads(
     }
 }
 
-/// Per-device read loop. Blocks on `device.read`, filters to the MFD's button
-/// report id (`0x01`), and diffs consecutive button reports to extract per-bit
-/// press/release events.
-///
-/// For bezel slots that map to a vJoy or game-action button on the device's
-/// current page (per `snapshots`), this drives the game *directly from this
-/// thread* — so press latency is independent of the Bevy frame rate. The
-/// event is still forwarded on `tx` for the (now cosmetic, allowed-to-lag)
-/// on-screen highlight.
+/// Opens a device and reads it until it is gone.
 fn run_device_thread(
     path: std::ffi::CString,
     id: WinwingDeviceId,
@@ -497,12 +508,30 @@ fn run_device_thread(
         }
     };
     info!("WinWing HID opened: {:?}", id);
+    read_loop(|buf| device.read(buf).map_err(|e| e.to_string()), id, tx, outputs, snapshots);
+}
 
+/// Per-device read loop. Blocks on `read`, filters to the MFD's button
+/// report id (`0x01`), and diffs consecutive button reports to extract per-bit
+/// press/release events. `read` puts one report into the buffer and gives its length.
+///
+/// For bezel slots that map to a vJoy or game-action button on the device's
+/// current page (per `snapshots`), this drives the game *directly from this
+/// thread* — so press latency is independent of the Bevy frame rate. The
+/// event is still forwarded on `tx` for the (now cosmetic, allowed-to-lag)
+/// on-screen highlight.
+fn read_loop(
+    mut read: impl FnMut(&mut [u8]) -> Result<usize, String>,
+    id: WinwingDeviceId,
+    tx: Sender<WinwingEvent>,
+    outputs: GameOutputs,
+    snapshots: FastPathSnapshots,
+) {
     let mut buf = [0u8; 128];
     let mut panel = Panel::default();
 
     loop {
-        let n = match device.read(&mut buf) {
+        let n = match read(&mut buf) {
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
