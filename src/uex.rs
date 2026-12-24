@@ -4,8 +4,8 @@
 //! terminals, commodities, and every terminal's buy and sell prices. This module
 //! owns:
 //!
-//! 1. the serde data model ([`Terminal`], [`Commodity`], [`CommodityPricesAll`])
-//!    and the joined [`TerminalCommodity`];
+//! 1. the serde data model ([`Terminal`], [`Commodity`], [`CommodityPricesAll`],
+//!    [`RefineryYield`]), the joined [`TerminalCommodity`], and the [`Refineries`];
 //! 2. [`feed`], which keeps the data up to date in the background;
 //! 3. the [`UexData`] resource that the results land in, and
 //!    [`UexData::best_prices`], which the tables in [`crate::trade`] are made from.
@@ -14,6 +14,7 @@
 //! [`UexStatus::NoKey`] says so.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::thread;
 use std::time::SystemTime;
 
@@ -89,6 +90,38 @@ pub struct CommodityPricesAll {
     pub container_sizes: String,
     pub commodity_name: String,
     pub terminal_name: String,
+}
+
+/// What one refinery makes of one ore, compared with what is usual.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct RefineryYield {
+    /// The ore as it is mined, not what it is refined into.
+    pub id_commodity: i64,
+    pub id_terminal: i64,
+    /// More than usual, or less if negative. UEX's documentation names no unit.
+    #[serde(deserialize_with = "de_flex_string")]
+    pub value: String,
+    /// `Refinement Processing - Pyro Gateway (Stanton)`
+    pub terminal_name: String,
+    pub star_system_name: String,
+}
+
+impl RefineryYield {
+    /// `None` if there is no number. A 0 is one.
+    fn bonus(&self) -> Option<i64> {
+        self.value.trim().parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| v.round() as i64)
+    }
+
+    /// The place, without what is the same for all and without the star system.
+    fn place(&self) -> &str {
+        let name = self.terminal_name.trim();
+        let place = match name.split_once(" - ") {
+            Some((kind, place)) if kind.starts_with("Refinement") => place,
+            _ => name,
+        };
+        place.strip_suffix(&format!(" ({})", self.star_system_name)).unwrap_or(place)
+    }
 }
 
 /// For flags that a missing field must not turn off.
@@ -194,33 +227,36 @@ fn parse_price(s: &str) -> i64 {
     s.trim().parse::<f64>().map(|v| v as i64).unwrap_or(0)
 }
 
-/// Corrects the flags that say what is mined.
+/// Each ore that is linked to what it is refined into, by their ids.
 ///
-/// UEX sets `is_mineral` on only some of the ores, and `is_refined` not on all
-/// that are refined: Stileron and Riccite are missing from the first, Ouratite
-/// from both. What does hold is that an ore is raw, can be refined and is linked
-/// to what it is refined into, though either of the two can carry the link.
-fn mark_ores(commodities: &mut [Commodity]) {
+/// An ore is raw, can be refined and is linked to what it is refined into, though
+/// either of the two can carry the link.
+fn ore_links(commodities: &[Commodity]) -> Vec<(i64, i64)> {
     let scrap = |c: &Commodity| c.kind.eq_ignore_ascii_case("scrap");
     let ores: HashMap<i64, i64> = commodities
         .iter()
         .filter(|c| c.is_raw != 0 && c.is_refinable != 0 && !scrap(c))
         .map(|c| (c.id, c.id_parent))
         .collect();
-    let refined: HashSet<i64> = commodities
-        .iter()
-        .filter(|c| c.is_raw == 0 && !scrap(c))
-        .filter(|c| ores.contains_key(&c.id_parent) || ores.values().any(|p| *p == c.id))
-        .map(|c| c.id)
-        .collect();
-    let mined: HashSet<i64> = commodities
-        .iter()
-        .filter(|c| refined.contains(&c.id))
-        .map(|c| c.id_parent)
-        .chain(ores.iter().filter(|(_, parent)| refined.contains(parent)).map(|(id, _)| *id))
-        .chain(refined.iter().copied())
-        .filter(|id| ores.contains_key(id) || refined.contains(id))
-        .collect();
+    let mut links = Vec::new();
+    for refined in commodities.iter().filter(|c| c.is_raw == 0 && !scrap(c)) {
+        let linked = |(ore, parent): (&i64, &i64)| {
+            (refined.id_parent == *ore || *parent == refined.id).then_some((*ore, refined.id))
+        };
+        links.extend(ores.iter().filter_map(linked));
+    }
+    links
+}
+
+/// Corrects the flags that say what is mined, by the [`ore_links`].
+///
+/// UEX sets `is_mineral` on only some of the ores, and `is_refined` not on all
+/// that are refined: Stileron and Riccite are missing from the first, Ouratite
+/// from both.
+fn mark_ores(commodities: &mut [Commodity]) {
+    let links = ore_links(commodities);
+    let refined: HashSet<i64> = links.iter().map(|(_, refined)| *refined).collect();
+    let mined: HashSet<i64> = links.iter().flat_map(|(ore, refined)| [*ore, *refined]).collect();
     for c in commodities {
         c.is_refined_ore = refined.contains(&c.id);
         if c.is_refined_ore {
@@ -270,6 +306,58 @@ fn join(
             })
         })
         .collect()
+}
+
+/// A refinery, and what it makes of an ore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refinery {
+    /// Without its star system, which some have in their name. There is a Pyro Gateway in
+    /// Stanton and one in Nyx.
+    pub place: String,
+    pub system: String,
+    /// How much more than usual, or less if negative.
+    pub bonus: i64,
+}
+
+/// What the refineries make of the ores, as far as UEX knows.
+#[derive(Debug, Clone, Default)]
+pub struct Refineries {
+    /// By the name of what the ore becomes.
+    known: HashMap<String, Vec<Refinery>>,
+}
+
+impl Refineries {
+    /// Puts the rows together. Those of a closed terminal are left out.
+    fn new(yields: &[RefineryYield], terminals: &[Terminal], commodities: &[Commodity]) -> Self {
+        let closed: HashSet<i64> =
+            terminals.iter().filter(|t| t.is_available == 0).map(|t| t.id).collect();
+        let names: HashMap<i64, &str> = commodities.iter().map(|c| (c.id, c.name.as_str())).collect();
+        let links = ore_links(commodities);
+        let mut refineries = Self::default();
+        for row in yields.iter().filter(|row| !closed.contains(&row.id_terminal)) {
+            let Some(bonus) = row.bonus() else { continue };
+            for (_, refined) in links.iter().filter(|(ore, _)| *ore == row.id_commodity) {
+                refineries.add(names[refined], row.place(), &row.star_system_name, bonus);
+            }
+        }
+        refineries
+    }
+
+    /// Notes what a refinery makes of the ore that becomes `refined`. Should two ores
+    /// become the same, the lower figure counts, so that it never promises too much.
+    pub fn add(&mut self, refined: &str, place: &str, system: &str, bonus: i64) {
+        let known = self.known.entry(refined.into()).or_default();
+        match known.iter_mut().find(|it| (it.place.as_str(), it.system.as_str()) == (place, system)) {
+            Some(it) => it.bonus = it.bonus.min(bonus),
+            None => known.push(Refinery { place: place.into(), system: system.into(), bonus }),
+        }
+    }
+
+    /// Every refinery that something is known about for what is `refined`, in no
+    /// particular order.
+    pub fn of(&self, refined: &str) -> &[Refinery] {
+        self.known.get(refined).map_or(&[], Vec::as_slice)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -386,6 +474,8 @@ impl CommodityFilter {
 #[derive(Resource, Default)]
 pub struct UexData {
     pub terminal_commodities: Vec<TerminalCommodity>,
+    /// `None` until they are fetched, which can fail while the prices are fine.
+    pub refineries: Option<Arc<Refineries>>,
     /// When the prices were fetched.
     pub fetched: Option<SystemTime>,
     pub status: UexStatus,
@@ -469,9 +559,10 @@ fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
     loop {
         let status = match updates.0.try_recv() {
             Ok(update) => {
-                if let Some((rows, fetched)) = update.data {
-                    data.terminal_commodities = rows;
-                    data.fetched = Some(fetched);
+                if let Some(new) = update.data {
+                    data.terminal_commodities = new.prices;
+                    data.refineries = new.refineries;
+                    data.fetched = Some(new.fetched);
                 }
                 update.status
             }
@@ -593,7 +684,9 @@ mod tests {
         let now = SystemTime::now();
         let failed = UexStatus::Failed(Failure::NoConnection);
         let send = |data, status| tx.send(feed::Update { data, status }).unwrap();
-        send(Some((vec![row("x", (0, 0), (0, 0))], now)), UexStatus::Ready);
+        let prices = vec![row("x", (0, 0), (0, 0))];
+        let refineries = Some(Arc::default());
+        send(Some(feed::Fetched { prices, refineries, fetched: now }), UexStatus::Ready);
         send(None, failed);
         let state = |app: &mut App| {
             app.update();
@@ -601,6 +694,7 @@ mod tests {
             (data.terminal_commodities.len(), data.fetched, data.status)
         };
         assert_eq!(state(&mut app), (1, Some(now), failed));
+        assert!(app.world().resource::<UexData>().refineries.is_some());
         drop(tx);
         assert_eq!(state(&mut app), (1, Some(now), UexStatus::Failed(Failure::UexError)));
         assert_eq!(state(&mut app).0, 1);
@@ -668,5 +762,103 @@ mod tests {
         assert_eq!(ids(|c| c.is_refined_ore), [1, 3]);
         assert_eq!(ids(|c| c.is_refined == 1), [1, 3]);
         assert_eq!(ids(|c| c.is_mineral == 1), [1, 2, 3, 4]);
+    }
+
+    /// Rows as UEX sent them, without the fields that nothing here reads.
+    const YIELDS: &str = r#"[
+        {"id_commodity":14,"id_terminal":244,"value":12,
+        "terminal_name":"Refinement Processing - MIC-L5","star_system_name":"Stanton"},
+        {"id_commodity":14,"id_terminal":788,"value":8,
+        "terminal_name":"Refinement Center - Levski","star_system_name":"Nyx"},
+        {"id_commodity":34,"id_terminal":254,"value":-6,
+        "terminal_name":"Refinement Processing - Pyro Gateway (Stanton)","star_system_name":"Stanton"},
+        {"id_commodity":34,"id_terminal":775,"value":-3,
+        "terminal_name":"Refinement Center - Pyro Gateway (Nyx)","star_system_name":"Nyx"},
+        {"id_commodity":125,"id_terminal":788,"value":10,
+        "terminal_name":"Refinement Center - Levski","star_system_name":"Nyx"}]"#;
+
+    fn yields() -> Vec<RefineryYield> {
+        serde_json::from_str(YIELDS).unwrap()
+    }
+
+    /// Bexalite's raw form names what it becomes. Gold names its ore.
+    fn ores() -> [Commodity; 4] {
+        let ore = |id, id_parent, name: &str| Commodity {
+            id,
+            id_parent,
+            name: name.into(),
+            is_raw: 1,
+            is_refinable: 1,
+            ..Default::default()
+        };
+        let refined = |ore| Commodity { is_raw: 0, is_refinable: 0, ..ore };
+        [
+            ore(14, 15, "Bexalite (Raw)"),
+            refined(ore(15, 0, "Bexalite")),
+            ore(34, 0, "Gold (Ore)"),
+            refined(ore(33, 34, "Gold")),
+        ]
+    }
+
+    /// Place, star system and bonus of each refinery for what is `refined`.
+    fn known<'a>(all: &'a Refineries, refined: &str) -> Vec<(&'a str, &'a str, i64)> {
+        let it = all.of(refined).iter();
+        it.map(|r| (r.place.as_str(), r.system.as_str(), r.bonus)).collect()
+    }
+
+    #[test]
+    fn refineries_are_linked_to_what_the_ore_becomes() {
+        let all = Refineries::new(&yields(), &[], &ores());
+        assert_eq!(known(&all, "Bexalite"), [("MIC-L5", "Stanton", 12), ("Levski", "Nyx", 8)]);
+        let gold = [("Pyro Gateway", "Stanton", -6), ("Pyro Gateway", "Nyx", -3)];
+        assert_eq!(known(&all, "Gold"), gold);
+        // Nothing is noted for the ore itself, nor for ice, which isn't in the list.
+        assert!(all.of("Gold (Ore)").is_empty());
+        assert_eq!(all.known.len(), 2);
+    }
+
+    #[test]
+    fn a_closed_refinery_is_left_out() {
+        let closed = Terminal { id: 788, is_available: 0, ..Default::default() };
+        let open = Terminal { id: 244, is_available: 1, ..Default::default() };
+        let all = Refineries::new(&yields(), &[closed, open], &ores());
+        assert_eq!(known(&all, "Bexalite"), [("MIC-L5", "Stanton", 12)]);
+    }
+
+    /// A 0 says that the refinery is as good as usual. Nothing says nothing.
+    #[test]
+    fn a_zero_is_known_and_a_gap_is_not() {
+        let bonus = |value: serde_json::Value| {
+            let row = serde_json::json!({"id_commodity": 34, "value": value, "terminal_name": "X"});
+            let row: RefineryYield = serde_json::from_value(row).unwrap();
+            Refineries::new(&[row], &[], &ores()).of("Gold").first().map(|it| it.bonus)
+        };
+        assert_eq!(bonus(0.into()), Some(0));
+        assert_eq!(bonus("-5".into()), Some(-5));
+        assert_eq!(bonus(2.6.into()), Some(3));
+        assert_eq!([serde_json::Value::Null, "".into(), "?".into()].map(bonus), [None; 3]);
+        let none: RefineryYield = serde_json::from_str("{}").unwrap();
+        assert_eq!(none.bonus(), None);
+    }
+
+    #[test]
+    fn a_refinery_is_named_by_its_place_alone() {
+        let place = |name: &str, system: &str| {
+            let (terminal_name, star_system_name) = (name.into(), system.into());
+            RefineryYield { terminal_name, star_system_name, ..Default::default() }.place().to_string()
+        };
+        assert_eq!(place("Refinement Center - Checkmate", "Pyro"), "Checkmate");
+        assert_eq!(place("Refinement Processing - Nyx Gateway (Pyro)", "Pyro"), "Nyx Gateway");
+        // Whatever else UEX may call one stays whole.
+        assert_eq!(place("Refinery - Shubin (Deep)", "Stanton"), "Refinery - Shubin (Deep)");
+    }
+
+    #[test]
+    fn of_two_ores_that_become_the_same_the_lower_figure_counts() {
+        let mut all = Refineries::default();
+        for bonus in [4, -2, 7] {
+            all.add("Gold", "Levski", "Nyx", bonus);
+        }
+        assert_eq!(known(&all, "Gold"), [("Levski", "Nyx", -2)]);
     }
 }

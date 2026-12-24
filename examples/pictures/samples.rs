@@ -1,6 +1,7 @@
 //! A ship, a player and prices to draw. All of the figures are made up, and so is
 //! what is sold where.
 
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use game_mfd::ship::{
@@ -8,7 +9,7 @@ use game_mfd::ship::{
     QuantumPhase, Reading, Readouts, SeatMode, ShipState, Stores, Warning,
 };
 use game_mfd::uex::{
-    Commodity, CommodityPricesAll, Terminal, TerminalCommodity, UexData, UexStatus,
+    Commodity, CommodityPricesAll, Refineries, Terminal, TerminalCommodity, UexData, UexStatus,
 };
 
 /// A ship in good order, with everything reported and the pilot in `mode`.
@@ -236,6 +237,67 @@ const TERMINALS: &[(&str, &str, &str, i64, i64)] = &[
     ("Levski", "Nyx", "", 32, 93),
 ];
 
+/// Place and star system of the refineries, with invented figures below.
+const REFINERIES: [(&str, &str); 20] = [
+    ("ARC-L1", "Stanton"),
+    ("ARC-L2", "Stanton"),
+    ("ARC-L4", "Stanton"),
+    ("CRU-L1", "Stanton"),
+    ("HUR-L1", "Stanton"),
+    ("HUR-L2", "Stanton"),
+    ("MIC-L1", "Stanton"),
+    ("MIC-L2", "Stanton"),
+    ("MIC-L5", "Stanton"),
+    ("Nyx Gateway", "Stanton"),
+    ("Pyro Gateway", "Stanton"),
+    ("Terra Gateway", "Stanton"),
+    ("Levski", "Nyx"),
+    ("Pyro Gateway", "Nyx"),
+    ("Stanton Gateway", "Nyx"),
+    ("Checkmate", "Pyro"),
+    ("Nyx Gateway", "Pyro"),
+    ("Orbituary", "Pyro"),
+    ("Ruin Station", "Pyro"),
+    ("Stanton Gateway", "Pyro"),
+];
+
+/// Not known.
+const NO: i64 = i64::MIN;
+
+/// What each of them makes of an ore. Nothing is known about those that aren't here.
+#[rustfmt::skip]
+const BONUSES: &[(&str, [i64; 20])] = &[
+    ("Quantainium", [ 4, NO,  3,  4, NO,  1, NO,  2,  6, NO,  3, NO,  5,  1,  1,  1,  1,  1,  1,  1]),
+    ("Bexalite",    [NO,  3, NO, -5, -2, NO, NO,  8, 11, NO, -5, NO,  7, -2, -2, -2, -2, -2, -2, -2]),
+    ("Taranite",    [NO, NO, NO, NO, NO, NO, NO, NO,  4, NO, NO,  2,  9, NO, NO, NO, NO, NO,  0, NO]),
+    ("Borase",      [NO,  2, NO, NO,  1, NO, NO, -3,  9, NO, NO, NO,  8,  1,  1,  1,  1,  1,  1,  1]),
+    ("Gold",        [NO,  6, -4, -5, -3,  2,  2,  8, NO, NO, -5,  1,  4, -3, -3, -3, -3, -3, -3, -3]),
+    ("Laranite",    [ 7, -6,  2, NO,  2,  5, NO,  3, NO,  3, -6, NO,  8,  2,  2,  2,  2,  2,  2,  2]),
+    ("Agricium",    [NO, NO, -4, NO, -7, -1,  7, NO, NO, NO, NO,  7,  7, -7, -7, -7, -7, -7, -7, -7]),
+    ("Hephaestanite", [NO, NO, NO, 3, NO, NO, -1, NO, NO, NO, NO, NO, 6, NO, NO, NO, NO,  2,  2, NO]),
+    ("Beryl",       [ 3, NO, NO, NO,  1, NO, NO, NO,  5, NO, NO, NO,  9,  1,  1,  1,  1,  1,  1,  1]),
+    ("Tungsten",    [-5, -4, NO,  6, NO, NO, -2, NO,  4, NO, NO,  1,  7, NO, NO, NO, -5, -5, -5, -5]),
+    ("Titanium",    [NO, NO,  2, NO, NO, NO, NO,  4, NO, NO, NO, NO,  7, NO, NO, NO, -1, -1, -1, -1]),
+    ("Iron",        [ 1, NO, NO,  2, -5, NO, NO, NO,  8,  1,  2, NO,  8, -5, -5, -5, -5, -5, -5, -5]),
+    ("Quartz",      [NO, NO, NO, NO, NO, -8, NO, NO, NO, -3, NO, NO, -2, NO, NO, NO, NO, NO, NO, NO]),
+    ("Corundum",    [-4, -3, -9,  7, -5,  2,  3,  6, NO, -4,  7,  1,  8, -5, -5, -5, -5, -5, -5, -5]),
+    ("Copper",      [NO, 10, NO,  3, NO,  2,  4, NO, NO,  5, NO,  2,  6, -6, -6, -6, -6, -6, -6, -6]),
+    ("Aluminum",    [ 5, NO, NO,  9, -4, NO, NO,  2, NO, NO,  4, NO,  7, -4, -4, -4, -4, -4, -4, -4]),
+    ("Lindinium",   [NO, NO, NO, NO, NO, NO, NO, NO,  6, NO, NO, NO,  3, NO, NO, NO, NO, NO, NO, NO]),
+];
+
+/// What the refineries make of the ores.
+pub fn refineries() -> Refineries {
+    let mut all = Refineries::default();
+    for (ore, bonuses) in BONUSES {
+        let known = REFINERIES.iter().zip(bonuses).filter(|(_, bonus)| **bonus != NO);
+        for ((place, system), bonus) in known {
+            all.add(ore, place, system, *bonus);
+        }
+    }
+    all
+}
+
 /// Prices for the whole list, as they were fetched a few minutes ago. Not
 /// everything is traded everywhere.
 pub fn prices() -> UexData {
@@ -286,5 +348,10 @@ pub fn prices() -> UexData {
         }
     }
     let fetched = Some(SystemTime::now() - Duration::from_secs(190));
-    UexData { terminal_commodities: rows, fetched, status: UexStatus::Ready }
+    UexData {
+        terminal_commodities: rows,
+        refineries: Some(Arc::new(refineries())),
+        fetched,
+        status: UexStatus::Ready,
+    }
 }

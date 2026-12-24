@@ -623,6 +623,7 @@ fn gold() -> crate::uex::UexData {
     tc.commodity.name = "Gold".into();
     tc.commodity.is_refined_ore = true;
     UexData {
+        refineries: None,
         terminal_commodities: vec![tc],
         fetched: Some(std::time::SystemTime::now()),
         status: UexStatus::Ready,

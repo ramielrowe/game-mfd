@@ -2,6 +2,7 @@
 //! that the design was accepted as, and is compared with its picture. `x-` are states
 //! that no board shows, and the rest is for the guide.
 
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use game_mfd::actions;
@@ -1010,7 +1011,12 @@ fn prices() -> UexData {
         }
     }
     let fetched = Some(SystemTime::now() - Duration::from_secs(190));
-    UexData { terminal_commodities: rows, fetched, status: UexStatus::Ready }
+    UexData {
+        terminal_commodities: rows,
+        refineries: Some(Arc::new(samples::refineries())),
+        fetched,
+        status: UexStatus::Ready,
+    }
 }
 
 /// Terminal, star system, planet, and the largest box it takes.

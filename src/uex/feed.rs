@@ -3,9 +3,13 @@
 //! Each list is fetched again only once UEX's own cache time for it is over, and
 //! a failure never throws away what was fetched before. After a failure the
 //! next try comes soon, then ever later, so a UEX outage isn't made worse.
+//!
+//! What the refineries make of the ores is an extra. If only that fails, the prices go on
+//! as if nothing were wrong, and it has tries of its own.
 
 use std::error::Error;
 use std::fmt;
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -14,7 +18,9 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use tracing::{info, warn};
 
-use super::{Commodity, CommodityPricesAll, Terminal, TerminalCommodity, join};
+use super::{
+    Commodity, CommodityPricesAll, Refineries, RefineryYield, Terminal, TerminalCommodity, join,
+};
 
 /// API base; every endpoint is `{API_BASE}/{name}/`.
 pub const API_BASE: &str = "https://api.uexcorp.space/2.0";
@@ -23,6 +29,7 @@ pub const API_BASE: &str = "https://api.uexcorp.space/2.0";
 const PRICES_KEEP: Duration = Duration::from_secs(30 * 60);
 const COMMODITIES_KEEP: Duration = Duration::from_secs(60 * 60);
 const TERMINALS_KEEP: Duration = Duration::from_secs(12 * 60 * 60);
+const YIELDS_KEEP: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Waits after one failure, two in a row, and so on; the last one repeats.
 const RETRY_AFTER: [Duration; 5] = [
@@ -97,9 +104,19 @@ pub enum Failure {
 
 /// What the thread sends after each attempt.
 pub struct Update {
-    /// The joined rows and when their prices were fetched, if any list is new.
-    pub data: Option<(Vec<TerminalCommodity>, SystemTime)>,
+    /// Everything, if any list is new.
+    pub data: Option<Fetched>,
+    /// How the prices are. It says nothing about the refineries.
     pub status: UexStatus,
+}
+
+/// The lists, put together.
+pub struct Fetched {
+    pub prices: Vec<TerminalCommodity>,
+    /// `None` until their list has been fetched.
+    pub refineries: Option<Arc<Refineries>>,
+    /// When the prices were fetched.
+    pub fetched: SystemTime,
 }
 
 struct FetchError {
@@ -113,6 +130,11 @@ struct FetchError {
 impl FetchError {
     fn new(failure: Failure, detail: impl Into<String>) -> Self {
         Self { failure, detail: detail.into(), retry_after: None }
+    }
+
+    /// How long to leave UEX alone because it asked.
+    fn asked_for(&self) -> Duration {
+        self.retry_after.unwrap_or_default().min(MAX_RETRY_AFTER)
     }
 }
 
@@ -170,6 +192,38 @@ impl<T: DeserializeOwned> List<T> {
         self.rows = client.get(self.endpoint, key)?;
         self.fetched = Some(now);
         Ok(true)
+    }
+}
+
+/// The failed attempts in a row, and when to try again.
+#[derive(Default)]
+struct Retry {
+    failures: usize,
+    /// The last failure, and how long to wait after it.
+    pause: Option<(SystemTime, Duration)>,
+}
+
+impl Retry {
+    /// Notes a failure. Gives how long to wait.
+    fn after(&mut self, error: &FetchError, now: SystemTime) -> Duration {
+        let step = self.failures.min(RETRY_AFTER.len() - 1);
+        self.failures += 1;
+        // Asking again soon won't make a rejected key any better.
+        let wait = match error.failure {
+            Failure::KeyRejected => RETRY_AFTER[RETRY_AFTER.len() - 1],
+            _ => RETRY_AFTER[step].max(error.asked_for()),
+        };
+        self.pause = Some((now, wait));
+        wait
+    }
+
+    /// How much longer to wait. With the clock set back there is no telling, so then it is
+    /// over.
+    fn left(&self, now: SystemTime) -> Duration {
+        let left = |(since, wait): (SystemTime, Duration)| {
+            Some(wait.saturating_sub(now.duration_since(since).ok()?))
+        };
+        self.pause.and_then(left).unwrap_or_default()
     }
 }
 
@@ -282,8 +336,9 @@ pub struct Feed<K> {
     prices: List<CommodityPricesAll>,
     terminals: List<Terminal>,
     commodities: List<Commodity>,
-    /// Failed attempts since the last good one.
-    failures: usize,
+    yields: List<RefineryYield>,
+    retry: Retry,
+    yields_retry: Retry,
     /// Whether fetched lists have yet to be passed on.
     pending: bool,
     /// The key of the last attempt.
@@ -299,7 +354,9 @@ impl<K: Fn() -> Option<String>> Feed<K> {
             prices: List::new("commodities_prices_all", PRICES_KEEP),
             terminals: List::new("terminals", TERMINALS_KEEP),
             commodities: List::new("commodities", COMMODITIES_KEEP),
-            failures: 0,
+            yields: List::new("refineries_yields", YIELDS_KEEP),
+            retry: Retry::default(),
+            yields_retry: Retry::default(),
             pending: false,
             used: None,
         }
@@ -313,35 +370,64 @@ impl<K: Fn() -> Option<String>> Feed<K> {
             return (Update { data: None, status: UexStatus::NoKey }, KEY_POLL);
         };
         let result = self.fetch(&key, now);
+        // If the prices failed, the refineries most likely would as well.
+        let yields = result.is_ok().then(|| self.fetch_yields(&key, now));
         // New prices are worth having even if another list is an old one.
         let complete = !self.terminals.rows.is_empty() && !self.commodities.rows.is_empty();
         let data = (self.pending && complete).then(|| {
             self.pending = false;
-            let rows = join(&self.prices.rows, &self.terminals.rows, &self.commodities.rows);
-            info!("UEX: {} prices", rows.len());
-            (rows, self.prices.fetched.unwrap_or(now))
+            let prices = join(&self.prices.rows, &self.terminals.rows, &self.commodities.rows);
+            info!("UEX: {} prices", prices.len());
+            Fetched {
+                prices,
+                refineries: self.refineries(),
+                fetched: self.prices.fetched.unwrap_or(now),
+            }
         });
         match result {
             Ok(()) => {
-                self.failures = 0;
+                self.retry = Retry::default();
                 let next = [
                     self.prices.good_for(now),
                     self.terminals.good_for(now),
                     self.commodities.good_for(now),
+                    self.yields.good_for(now).max(self.yields_retry.left(now)),
                 ];
                 let wait = next.into_iter().min().unwrap_or_default().max(SLACK);
-                (Update { data, status: UexStatus::Ready }, wait)
+                // Whichever list it asked for, UEX is to be left alone.
+                let asked = yields.unwrap_or_default();
+                (Update { data, status: UexStatus::Ready }, wait.max(asked))
             }
             Err(e) => {
-                let step = self.failures.min(RETRY_AFTER.len() - 1);
-                self.failures += 1;
-                // Asking again soon won't make a rejected key any better.
-                let wait = match e.failure {
-                    Failure::KeyRejected => RETRY_AFTER[RETRY_AFTER.len() - 1],
-                    _ => RETRY_AFTER[step].max(e.retry_after.unwrap_or_default().min(MAX_RETRY_AFTER)),
-                };
+                let wait = self.retry.after(&e, now);
                 warn!("UEX: update failed, next try in {} min. {e}", wait.as_secs() / 60);
                 (Update { data, status: UexStatus::Failed(e.failure) }, wait)
+            }
+        }
+    }
+
+    fn refineries(&self) -> Option<Arc<Refineries>> {
+        self.yields.fetched?;
+        let Self { yields, terminals, commodities, .. } = self;
+        Some(Arc::new(Refineries::new(&yields.rows, &terminals.rows, &commodities.rows)))
+    }
+
+    /// Brings the refineries up to date, unless they are waiting for another try. Gives how
+    /// long UEX asked to be left alone, if it did.
+    fn fetch_yields(&mut self, key: &str, now: SystemTime) -> Duration {
+        if self.yields_retry.left(now) > SLACK {
+            return Duration::ZERO;
+        }
+        match self.yields.update(&self.client, key, now) {
+            Ok(new) => {
+                self.pending |= new;
+                self.yields_retry = Retry::default();
+                Duration::ZERO
+            }
+            Err(e) => {
+                let wait = self.yields_retry.after(&e, now);
+                warn!("UEX: no refineries, next try in {} min. {e}", wait.as_secs() / 60);
+                e.asked_for()
             }
         }
     }
@@ -387,6 +473,7 @@ fn sleep(wait: Duration, done: impl Fn() -> bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::uex::Refinery;
     use std::collections::HashMap;
     use std::io::{BufRead, BufReader, Write};
     use std::net::TcpListener;
@@ -407,6 +494,7 @@ mod tests {
             fake.reply("commodities_prices_all", PRICES);
             fake.reply("terminals", TERMINALS);
             fake.reply("commodities", COMMODITIES);
+            fake.reply("refineries_yields", YIELDS);
             let listener = TcpListener::bind("127.0.0.1:0").unwrap();
             let base = format!("http://{}", listener.local_addr().unwrap());
             let server = fake.clone();
@@ -453,7 +541,27 @@ mod tests {
         {"id_terminal":2,"commodity_name":"Gold","terminal_name":"Closed","price_sell":99,"status_sell":1}]}"#;
     const TERMINALS: &str = r#"{"status":"ok","data":[
         {"id":1,"nickname":null,"planet_name":null,"orbit_name":"Delamar"},{"id":2,"is_available":0}]}"#;
-    const COMMODITIES: &str = r#"{"status":"ok","data":[{"id":1,"name":"Gold","is_sellable":1}]}"#;
+    const COMMODITIES: &str = r#"{"status":"ok","data":[{"id":1,"name":"Gold","is_sellable":1},
+        {"id":34,"id_parent":1,"name":"Gold (Ore)","is_raw":1,"is_refinable":1}]}"#;
+    /// Two of the rows that UEX really sent, with all of their fields.
+    const YIELDS: &str = r#"{"status":"ok","http_code":200,"message":"","data":[
+        {"id":58,"id_commodity":34,"id_star_system":68,"id_planet":190,"id_orbit":340,
+        "id_moon":0,"id_space_station":18,"id_city":0,"id_outpost":0,"id_poi":0,
+        "id_terminal":243,"id_report":1043891,"value":9,"value_week":9,"value_month":9,
+        "date_added":1707151718,"date_modified":1792166429,"commodity_name":"Gold (Ore)",
+        "star_system_name":"Stanton","planet_name":"MicroTech",
+        "orbit_name":"microTech Lagrange Point 2","moon_name":null,
+        "space_station_name":"MIC-L2 Long Forest Station","city_name":null,
+        "outpost_name":null,"poi_name":null,
+        "terminal_name":"Refinement Processing - MIC-L2"},
+        {"id":181,"id_commodity":34,"id_star_system":55,"id_planet":0,"id_orbit":397,
+        "id_moon":0,"id_space_station":56,"id_city":0,"id_outpost":0,"id_poi":0,
+        "id_terminal":817,"id_report":1048756,"value":-3,"value_week":-3,"value_month":-3,
+        "date_added":1763585763,"date_modified":1792501269,"commodity_name":"Gold (Ore)",
+        "star_system_name":"Nyx","planet_name":null,
+        "orbit_name":"Stanton Gateway (Nyx system)","moon_name":null,
+        "space_station_name":"Stanton Gateway (Nyx)","city_name":null,"outpost_name":null,
+        "poi_name":null,"terminal_name":"Refinement Center - Stanton Gateway (Nyx)"}]}"#;
 
     fn minutes(n: u64) -> Duration {
         Duration::from_secs(n * 60)
@@ -465,18 +573,24 @@ mod tests {
         let start = SystemTime::now();
         let (update, wait) = feed.step(start);
         assert_eq!((update.status, wait), (UexStatus::Ready, minutes(30)));
-        let (rows, fetched) = update.data.unwrap();
+        let Fetched { prices: rows, fetched, .. } = update.data.unwrap();
         assert_eq!(fetched, start);
         let shops: Vec<_> = rows.iter().map(|r| r.prices.terminal_name.as_str()).collect();
         assert_eq!(shops, ["A"], "not the closed one");
-        assert_eq!(uex.asked(), ["commodities_prices_all", "terminals", "commodities"]);
+        let all = ["commodities_prices_all", "terminals", "commodities", "refineries_yields"];
+        assert_eq!(uex.asked(), all);
 
         feed.step(start + minutes(30));
         assert_eq!(uex.asked(), ["commodities_prices_all"]);
         feed.step(start + minutes(60));
         assert_eq!(uex.asked(), ["commodities_prices_all", "commodities"]);
         feed.step(start + minutes(12 * 60));
-        assert_eq!(uex.asked().len(), 3);
+        assert_eq!(uex.asked(), all[..3]);
+        // The refineries are asked for once a day.
+        feed.step(start + minutes(24 * 60 - 30));
+        assert!(!uex.asked().contains(&all[3].to_string()));
+        feed.step(start + minutes(24 * 60));
+        assert_eq!(uex.asked(), ["commodities_prices_all", "terminals", "refineries_yields"]);
     }
 
     #[test]
@@ -498,8 +612,8 @@ mod tests {
         uex.reply("terminals", TERMINALS);
         let (update, wait) = feed.step(now);
         // The prices were fetched on the first attempt, 6 seconds ago.
-        assert_eq!((update.data.unwrap().0.len(), wait), (1, minutes(30) - Duration::from_secs(6)));
-        assert_eq!(uex.asked(), ["terminals", "commodities"]);
+        assert_eq!((update.data.unwrap().prices.len(), wait), (1, minutes(30) - Duration::from_secs(6)));
+        assert_eq!(uex.asked(), ["terminals", "commodities", "refineries_yields"]);
     }
 
     #[test]
@@ -511,11 +625,81 @@ mod tests {
         let later = start + minutes(60);
         let (update, _) = feed.step(later);
         assert_eq!(update.status, UexStatus::Failed(Failure::UexError));
-        assert_eq!(update.data.map(|(rows, at)| (rows.len(), at)), Some((1, later)));
+        assert_eq!(update.data.map(|new| (new.prices.len(), new.fetched)), Some((1, later)));
 
         // Back again 18 minutes on: the prices are due 12 minutes after that.
         uex.reply("commodities", COMMODITIES);
         assert_eq!(feed.step(later + minutes(18)).1, minutes(12));
+    }
+
+    /// What the refineries in `update` make of gold.
+    fn gold(update: Update) -> Option<Vec<Refinery>> {
+        Some(update.data?.refineries?.of("Gold").to_vec())
+    }
+
+    #[test]
+    fn without_the_refineries_the_prices_are_as_good_as_ever() {
+        let (uex, mut feed) = FakeUex::start();
+        uex.reply_with("refineries_yields", 503, "", "down");
+        let start = SystemTime::now();
+        let (update, wait) = feed.step(start);
+        assert_eq!((update.status, wait), (UexStatus::Ready, minutes(1)));
+        assert_eq!(update.data.as_ref().unwrap().prices.len(), 1);
+        assert_eq!(gold(update), None);
+        assert_eq!(uex.asked().len(), 4);
+
+        // They are tried again ever later, and nothing else is.
+        let mut now = start;
+        let mut waits = Vec::new();
+        for wait in [1, 2, 5, 10] {
+            now += minutes(wait);
+            let (update, wait) = feed.step(now);
+            assert_eq!(update.status, UexStatus::Ready);
+            assert!(update.data.is_none(), "nothing is new");
+            assert_eq!(uex.asked(), ["refineries_yields"]);
+            waits.push(wait);
+        }
+        // The last is 30 minutes, but the prices are due 12 minutes from now.
+        assert_eq!(waits, [2, 5, 10, 12].map(minutes));
+        now += minutes(12);
+        let (update, wait) = feed.step(now);
+        assert_eq!(uex.asked(), ["commodities_prices_all"], "the refineries aren't due yet");
+        assert_eq!((update.status, wait), (UexStatus::Ready, minutes(18)));
+        assert_eq!(update.data.unwrap().prices.len(), 1);
+
+        // Back again.
+        uex.reply("refineries_yields", YIELDS);
+        let update = feed.step(now + minutes(18)).0;
+        let known = [("MIC-L2", "Stanton", 9), ("Stanton Gateway", "Nyx", -3)];
+        let known = known.map(|(place, system, bonus)| {
+            Refinery { place: place.into(), system: system.into(), bonus }
+        });
+        assert_eq!(gold(update), Some(known.to_vec()));
+
+        // What was fetched stays when the next day brings nothing.
+        uex.reply_with("refineries_yields", 503, "", "");
+        let update = feed.step(now + minutes(25 * 60)).0;
+        assert_eq!((update.status, gold(update)), (UexStatus::Ready, Some(known.to_vec())));
+    }
+
+    /// One request at a time, and none that will most likely fail.
+    #[test]
+    fn the_refineries_wait_for_the_prices() {
+        let (uex, mut feed) = FakeUex::start();
+        uex.reply_with("commodities_prices_all", 503, "", "");
+        let update = feed.step(SystemTime::now()).0;
+        assert_eq!(update.status, UexStatus::Failed(Failure::UexError));
+        assert_eq!(uex.asked(), ["commodities_prices_all"]);
+    }
+
+    /// The limit is on all requests together.
+    #[test]
+    fn if_the_refineries_are_too_many_requests_everything_waits() {
+        let (uex, mut feed) = FakeUex::start();
+        uex.reply_with("refineries_yields", 429, "retry-after: 7200\r\n", "");
+        let (update, wait) = feed.step(SystemTime::now());
+        assert_eq!((update.status, wait), (UexStatus::Ready, minutes(120)));
+        assert_eq!(update.data.unwrap().prices.len(), 1);
     }
 
     #[test]
@@ -526,7 +710,7 @@ mod tests {
         uex.asked();
         let (update, wait) = feed.step(start - minutes(300));
         assert_eq!((update.status, wait), (UexStatus::Ready, minutes(30)));
-        assert_eq!(uex.asked().len(), 3);
+        assert_eq!(uex.asked().len(), 4);
     }
 
     #[test]

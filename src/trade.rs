@@ -5,11 +5,14 @@
 //! a [`Trade`] of its own, which SWAP hands over together with the page.
 
 use std::cmp::Reverse;
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::prelude::*;
 
-use crate::uex::{AggMode, Commodity, CommodityFilter, TerminalCommodity, UexData, UexStatus};
+use crate::uex::{
+    AggMode, Commodity, CommodityFilter, Refineries, Refinery, TerminalCommodity, UexData, UexStatus,
+};
 
 /// The box sizes to choose from, in SCU, after "any".
 pub const SIZES: [i64; 7] = [32, 24, 16, 8, 4, 2, 1];
@@ -193,6 +196,8 @@ pub struct Trade {
     pub(crate) filter: CommodityFilter,
     pub(crate) goods: List,
     pub(crate) ore: List,
+    /// What the refineries make of the ores. `None` if that isn't loaded.
+    pub(crate) refineries: Option<Arc<Refineries>>,
     /// Where each of [`SALVAGED`] can be sold, best first, whatever the filters.
     pub(crate) salvaged: [Vec<Offer>; 2],
     /// Whether the pilot has put the ore prices away.
@@ -230,6 +235,17 @@ pub struct Market {
     pub buy: Vec<Offer>,
 }
 
+/// Where to refine an ore.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refining<'a> {
+    /// The app has no figures of the refineries, for any ore.
+    NotLoaded,
+    /// UEX has none for this ore.
+    NotKnown,
+    /// In the best one. So many are as good, with this one.
+    Best(&'a Refinery, usize),
+}
+
 /// What matters most about a [`Market`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deal<'a> {
@@ -261,6 +277,7 @@ impl Default for Trade {
             filter: CommodityFilter::default(),
             goods: List::default(),
             ore: List::default(),
+            refineries: None,
             salvaged: Default::default(),
             ores_hidden: false,
             expanded: false,
@@ -329,6 +346,20 @@ impl Trade {
     /// Whether the pilot has put `panel` away.
     pub fn hides(&self, panel: Panel) -> bool {
         panel == Panel::Ore && self.ores_hidden
+    }
+
+    /// The best refinery for the ore that `offer` is about. Of equal ones it is one in the
+    /// star system where the ore sells best, as the way from there is short. Then the names
+    /// settle it.
+    pub fn refining(&self, offer: &Offer) -> Refining<'_> {
+        let Some(refineries) = &self.refineries else { return Refining::NotLoaded };
+        let known = refineries.of(&offer.name);
+        let rank = |it: &Refinery| {
+            (Reverse(it.bonus), it.system != offer.system, it.system.clone(), it.place.clone())
+        };
+        known.iter().min_by_key(|it| rank(it)).map_or(Refining::NotKnown, |best| {
+            Refining::Best(best, known.iter().filter(|it| it.bonus == best.bonus).count())
+        })
     }
 
     /// Turns the list on `panel` `pages` pages of `lines` on, or back if negative.
@@ -449,6 +480,7 @@ impl Trade {
         self.goods.refill(best_offers(uex, &filter), self.expanded);
         let ores = CommodityFilter { refined_ore: true, ..Default::default() };
         self.ore.refill(best_offers(uex, &ores), false);
+        self.refineries = uex.refineries.clone();
         self.salvaged = SALVAGED.map(|commodity| {
             offers(uex, commodity, &CommodityFilter::default(), AggMode::BestSellPrice)
         });
@@ -641,6 +673,7 @@ pub(crate) mod tests {
                 row("Tin", "Stanton", "Hurston", 100),
                 row("Wax", "Pyro", "Bloom", 50),
             ],
+            refineries: None,
             fetched: Some(std::time::SystemTime::now()),
             status: UexStatus::Ready,
         }
@@ -658,8 +691,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// UEX's levels: 1 is empty and 7 is full, so little is left to buy at 2, and
-    /// little more is wanted at 6.
     #[test]
     fn a_deal_is_the_margin_or_the_only_price_there_is() {
         let at = |price| Offer { price, ..offers(0..1).remove(0) };
@@ -675,6 +706,8 @@ pub(crate) mod tests {
         assert_eq!(market(&[], &[]).deal(), Deal::None);
     }
 
+    /// UEX's levels: 1 is empty and 7 is full, so little is left to buy at 2, and
+    /// little more is wanted at 6.
     #[test]
     fn scarce_is_nearly_empty_or_nearly_full() {
         let scarce = |level: i64, agg| {
@@ -721,6 +754,43 @@ pub(crate) mod tests {
         let prices = |offers: &[Offer]| offers.iter().map(|o| o.price).collect::<Vec<_>>();
         assert_eq!(prices(&trade.salvaged[0]), [900, 800], "best first");
         assert_eq!(prices(&trade.salvaged[1]), [300]);
+    }
+
+    #[test]
+    fn the_best_refinery_is_one_near_the_shop_if_several_are_as_good() {
+        let mut refineries = Refineries::default();
+        for (place, system, bonus) in [
+            ("Pyro Gateway", "Nyx", 5),
+            ("Checkmate", "Pyro", -2),
+            ("Terra Gateway", "Stanton", 5),
+            ("Levski", "Nyx", 5),
+            ("MIC-L5", "Stanton", 5),
+        ] {
+            refineries.add("Gold", place, system, bonus);
+        }
+        refineries.add("Tin", "Orbituary", "Pyro", -8);
+        refineries.add("Wax", "ARC-L1", "Stanton", 0);
+        let uex = UexData { refineries: Some(Arc::new(refineries)), ..data() };
+        let mut trade = Trade::default();
+        let best = |trade: &Trade, name: &str, system: &str| {
+            let it = Offer { name: name.into(), system: system.into(), ..offers(0..1).remove(0) };
+            match trade.refining(&it) {
+                Refining::Best(it, equal) => Ok((it.place.clone(), it.bonus, equal)),
+                Refining::NotKnown => Err("not known"),
+                Refining::NotLoaded => Err("not loaded"),
+            }
+        };
+        assert_eq!(best(&trade, "Gold", "Stanton"), Err("not loaded"));
+        trade.fill(&uex);
+        assert_eq!(best(&trade, "Gold", "Stanton"), Ok(("MIC-L5".into(), 5, 4)));
+        // There are none as good in Pyro, so the names decide.
+        for system in ["Nyx", "Pyro"] {
+            assert_eq!(best(&trade, "Gold", system), Ok(("Levski".into(), 5, 4)));
+        }
+        // The best can be bad, and a 0 is known.
+        assert_eq!(best(&trade, "Tin", "Stanton"), Ok(("Orbituary".into(), -8, 1)));
+        assert_eq!(best(&trade, "Wax", "Stanton"), Ok(("ARC-L1".into(), 0, 1)));
+        assert_eq!(best(&trade, "Iron", "Stanton"), Err("not known"));
     }
 
     #[test]
