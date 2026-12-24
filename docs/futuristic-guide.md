@@ -411,7 +411,7 @@ The last three need a [long press](#buttons-you-need-to-hold).
 
 ### Checking for problems
 
-When all is well, the page says **All systems normal**. When a system has a problem, you see a box for it instead. The box has the name of the system on the left, and the problem on the right. Yellow is a small problem. Red is a serious one. A gray box means that the system is off.
+When all is well, the page says **All systems normal**. On a ship with fewer systems, it says how many are normal. When a system has a problem, you see a box for it instead. The box has the name of the system on the left, and the problem on the right. Yellow is a small problem. Red is a serious one. A gray box means that the system is off.
 
 <p align="center">
   <img src="images/futuristic/faults.png" width="49%" alt="The Ship page with four boxes below the ship. Power is short and Coolers are weak, both in yellow. Thrusters are out, in red. Drive is off, in gray.">
@@ -423,7 +423,7 @@ Here is what the words mean.
 
 - **Weak** means that a part is not working well.
 - **Misfire** means that a part is misfiring.
-- **Out** means that a part has stopped working.
+- **Out** means that a part has stopped working. The **Drive** can also say this while it hands control back to your ship.
 - **Hot** means that a part is too hot. It flashes.
 - **Off** means that you have turned the system off.
 - **Short** is about **Power**. Your ship does not make enough of it. If **Power** is **Out**, it makes none.

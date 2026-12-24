@@ -177,8 +177,41 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::super::pen::wide;
     use super::*;
+    use crate::canvas::Shape;
+
+    /// The words can be read on their box, and only a serious one ever goes dark.
+    #[test]
+    fn a_box_has_the_colours_of_its_warning() {
+        for l in [&NIGHT, &DAY] {
+            for dark in [false, true] {
+                let hot = if dark { l.bad_dim } else { l.bad };
+                for (warning, plate, on) in [
+                    (Warning::Off, l.plate, [l.quiet, l.ink]),
+                    (Warning::Minor, l.warn, [l.on_warn; 2]),
+                    (Warning::MinorFlashing, l.warn, [l.on_warn; 2]),
+                    (Warning::Major, l.bad, [l.on_bad; 2]),
+                    (Warning::MajorFlashing, hot, [l.on_bad; 2]),
+                ] {
+                    let now = Duration::from_millis(if dark { 600 } else { 0 });
+                    let mut pen = Pen::new(l, l.ground, now);
+                    system(&mut pen, &SYSTEMS[0], warning);
+                    let [Shape::Rect { fill, .. }, words @ ..] = &pen.picture.shapes[..] else {
+                        panic!("{warning:?} has no box");
+                    };
+                    let colors = words.iter().map(|words| match words {
+                        Shape::Text { runs, .. } => runs[0].color,
+                        other => panic!("{other:?}"),
+                    });
+                    assert_eq!(*fill, Some(plate), "{warning:?}");
+                    assert_eq!(colors.collect::<Vec<_>>(), on, "{warning:?}");
+                }
+            }
+        }
+    }
 
     /// The name and the word of a box never come close to each other.
     #[test]
