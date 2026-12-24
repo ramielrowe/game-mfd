@@ -1,0 +1,515 @@
+//! The sentences and words that a player acts on, written out.
+
+use super::*;
+use crate::actions::*;
+use crate::canvas::Shape;
+use crate::input::{HoldPrompt, HoldStage};
+use crate::ship::{
+    Boost, Flight, MasterMode, Place, Player, Quantum, QuantumPhase as Phase, Reading,
+};
+use crate::telemetry::CONFIRM_SETTLE;
+
+const MS: fn(u64) -> Duration = Duration::from_millis;
+
+/// Whether all of these are on the screen, and none of the others.
+fn check(stand: &Stand, name: &str, says: &[&str], never: &[&str]) {
+    let texts: Vec<_> = said(stand).into_iter().map(|it| it.text).collect();
+    for text in says {
+        assert!(texts.iter().any(|it| it == text), "{name} doesn't say {text}: {texts:?}");
+    }
+    for text in never {
+        assert!(!texts.iter().any(|it| it == text), "{name} says {text}");
+    }
+}
+
+/// Everything that is said in the centre during a hold.
+fn centre(stand: &Stand) -> Vec<String> {
+    let inside = |it: &Text| it.x0 > 100.0 && it.x1 < 668.0 && it.y0 > 230.0 && it.y1 < 520.0;
+    // A legend at the side reaches in, but doesn't begin there.
+    let middle = |it: &Text| ((it.x0 + it.x1) / 2.0 - 384.0).abs() < 1.0;
+    said(stand).into_iter().filter(|it| inside(it) && middle(it)).map(|it| it.text).collect()
+}
+
+#[test]
+fn a_hold_has_its_own_title_and_says_what_letting_go_does() {
+    for (page, slot, action, title, note, let_go) in [
+        (sc::PG_SHIP_OPS, 9, EJECT, "EJECT", None, "CANCEL"),
+        (sc::PG_SHIP_OPS, 4, SELF_DESTRUCT, "SELF DESTRUCT", None, "CANCEL"),
+        (sc::PG_NAV_OPS, 10, LEAVE_SEAT, "SHIP SEAT EXIT", None, "CANCEL"),
+        (
+            sc::PG_UTIL_OPS,
+            9,
+            JETTISON_VOLATILE,
+            "JETTISON CARGO",
+            Some("ONLY THE VOLATILE CARGO"),
+            "CANCEL",
+        ),
+        (sc::PG_SHIP_OPS, 11, ALL_POWER, "ALL POWER OFF", None, "TURN ALL ON"),
+        (sc::PG_SHIP_OPS, 12, SHIELD_POWER, "SHIELD POWER OFF", None, "TURN ON"),
+        (sc::PG_SHIP_OPS, 13, ENGINE_POWER, "ENGINE POWER OFF", None, "TURN ON"),
+        (sc::PG_SHIP_OPS, 14, WEAPON_POWER, "WEAPON POWER OFF", None, "TURN ON"),
+    ] {
+        let held = |time| Stand::new(page, SeatMode::Mining).hold(slot, action, time);
+        let mut says = vec!["KEEP HOLDING".to_string(), title.into()];
+        says.extend(note.map(String::from));
+        says.push(format!("LET GO TO {let_go}"));
+        assert_eq!(centre(&held(MS(500))), says);
+        assert_eq!(centre(&held(MS(2_000))), [title, "STAND BY"]);
+        for (outcome, result, why) in [
+            (Outcome::Accepted, "SENT", "CHECK YOUR SHIP"),
+            (Outcome::NotConnected, "NOT SENT", "NO CONNECTION"),
+            (Outcome::TooSoon, "NOT SENT", "TOO SOON"),
+            (Outcome::Refused, "NOT SENT", "GAME REFUSED"),
+            (Outcome::NoAnswer, "NO ANSWER", "MAY HAVE BEEN SENT"),
+        ] {
+            let ended = held(MS(2_000)).ended(outcome, MS(500));
+            assert_eq!(centre(&ended), [title, result, why]);
+        }
+        if let_go == "CANCEL" {
+            let ended = held(MS(500)).ended(Outcome::Cancelled, MS(500));
+            assert_eq!(centre(&ended), [title, "CANCELLED", "NOTHING WAS SENT"]);
+        }
+    }
+    let close = Stand::new(PageId::ROOT, SeatMode::Flight).hold_to_close(10, MS(500));
+    assert_eq!(centre(&close), ["KEEP HOLDING", "CLOSE APP", "LET GO TO CANCEL"]);
+}
+
+/// Between letting go and the answer.
+#[test]
+fn a_hold_that_was_let_go_early_is_not_said_to_go_on() {
+    let let_go = |action, held| {
+        let mut stand = Stand::new(sc::PG_SHIP_OPS, SeatMode::Flight).hold(4, action, held);
+        let prompt = stand.held.prompt.take().unwrap();
+        let stage = HoldStage::Due { at: stand.now };
+        stand.held = Default::default();
+        stand.held.prompt = Some(HoldPrompt { stage, ..prompt });
+        stand
+    };
+    assert_eq!(centre(&let_go(SELF_DESTRUCT, MS(700))), ["SELF DESTRUCT"]);
+    // A tap that turns the power on leaves the page as it is.
+    let page = |stand: &Stand| draw(&stand.seen(), Light::Standard);
+    let calm = Stand::new(sc::PG_SHIP_OPS, SeatMode::Flight);
+    assert!(page(&let_go(SHIELD_POWER, MS(200))) == page(&calm));
+}
+
+/// The widths of the boxes at the bezel on the left that fill during a hold.
+fn filled_stripes(stand: &Stand) -> Vec<f32> {
+    let shapes = draw(&stand.seen(), Light::Standard).shapes;
+    let bar = |shape: &Shape| match shape {
+        Shape::Rect { x: 20.0, y, w: 12.0, h, fill: Some(_), .. } if *y == 589.0 => Some(*h),
+        _ => None,
+    };
+    shapes.iter().filter_map(bar).collect()
+}
+
+#[test]
+fn a_hold_fills_the_stripes_of_its_own_button_only() {
+    let held = |ms| Stand::new(sc::PG_SHIP_OPS, SeatMode::Flight).hold(4, SELF_DESTRUCT, MS(ms));
+    let [short, long] = [500, 1_000].map(|ms| filled_stripes(&held(ms)));
+    assert!(short.len() == 1 && long.len() == 1 && short[0] < long[0], "{short:?} {long:?}");
+    // On another page this is another button. The hold goes on, and so does its bar.
+    let mut elsewhere = held(1_000);
+    elsewhere.page = CurrentPage::Registered(sc::PG_BINDS);
+    assert_eq!(filled_stripes(&elsewhere), [0.0; 0]);
+    assert!(says(&elsewhere, "SELF DESTRUCT") && says(&elsewhere, "LET GO TO CANCEL"));
+}
+
+#[test]
+fn the_stripes_of_a_hold_and_its_bar_fill_together() {
+    let bar = |ms| {
+        let stand = Stand::new(sc::PG_SHIP_OPS, SeatMode::Flight).hold(4, SELF_DESTRUCT, MS(ms));
+        let shapes = draw(&stand.seen(), Light::Standard).shapes;
+        let bar = |shape: &Shape| match shape {
+            Shape::Rect { x: 240.0, y: 368.0, w, fill: Some(_), .. } => Some(*w / 288.0),
+            _ => None,
+        };
+        shapes.iter().find_map(bar).unwrap_or(0.0)
+    };
+    assert_eq!(bar(0), 0.0);
+    // The hold and the moment after it that is needed to be sure.
+    let whole = (CONFIRM_HOLD + CONFIRM_SETTLE).as_millis() as f32;
+    for ms in [400, 800, 1_200] {
+        assert!((bar(ms) - ms as f32 / whole).abs() < 0.03, "{} at {ms}", bar(ms));
+    }
+}
+
+#[test]
+fn an_alert_means_what_the_game_means() {
+    use Warning::*;
+    for (name, warning, means) in [
+        ("PROX", Minor, "CLOSING"),
+        ("PROX", Major, "IMPACT"),
+        ("MISL", Minor, "LOCKING"),
+        ("MISL", Major, "LOCKED"),
+        ("MISL", MajorFlashing, "INBOUND"),
+        ("HIT", MajorFlashing, "FIRED AT"),
+        ("SHLD", MinorFlashing, "MISFIRE"),
+        ("SHLD", Major, "DOWN"),
+        ("SHLD", MajorFlashing, "TOO HOT"),
+    ] {
+        let stand = stand(PageId::EMPTY).ship(|ship| {
+            ship.readouts.warnings.retain(|(it, _)| *it == name);
+            ship.readouts.warnings[0].1 = warning;
+        });
+        let words: Vec<_> = said(&stand).into_iter().map(|it| it.text).collect();
+        assert_eq!(words, [name, means]);
+    }
+    for (percent, words) in
+        [(31, &[][..]), (30, &["FUEL", "LOW"]), (16, &["FUEL", "LOW"]), (15, &["FUEL", "CRITICAL"])]
+    {
+        let stand = stand(PageId::EMPTY).ship(|ship| {
+            ship.readouts.flight.as_mut().unwrap().hydrogen_fuel = Some(percent);
+        });
+        let said: Vec<_> = said(&stand).into_iter().map(|it| it.text).collect();
+        assert_eq!(said, words, "{percent}");
+    }
+}
+
+#[test]
+fn a_light_means_what_the_game_means() {
+    use Warning::*;
+    for (name, warning, means) in [
+        ("PWR", Minor, "TOO LOW"),
+        ("PWR", Major, "NO POWER"),
+        ("PWR", MinorFlashing, "MISFIRE"),
+        ("PWR", MajorFlashing, "TOO HOT"),
+        ("THR", Minor, "DEGRADED"),
+        ("THR", Major, "FAILED"),
+        ("WPN", Off, "OFF"),
+        ("WPN", MinorFlashing, "MISFIRE"),
+        ("SHLD", Minor, "ONE DOWN"),
+        ("SHLD", Major, "DOWN"),
+        ("COOL", Major, "FAILED"),
+        ("QDRV", Minor, "BOOST FAIL"),
+        ("QDRV", Major, "FAILED"),
+        ("QDRV", MajorFlashing, "BREAKING"),
+    ] {
+        let stand = stand(sc::PG_SHIP_OPS).ship(|ship| {
+            for light in &mut ship.readouts.warnings {
+                light.1 = if light.0 == name { warning } else { Nominal };
+            }
+        });
+        // On the line of the light and in the same frame.
+        let texts = said(&stand);
+        let light =
+            texts.iter().find(|it| it.text == name && it.y0 > 448.0 && it.x1 < 640.0).unwrap();
+        let beside = texts.iter().find(|it| {
+            (it.y1 - light.y1).abs() < 6.0 && it.x0 > light.x1 && it.x1 < light.x0 + 254.0
+        });
+        assert_eq!(beside.map(|it| it.text.as_str()), Some(means), "{name} {warning:?}");
+    }
+    for (warning, means) in [(Minor, "TARGETED"), (Major, "HOSTILE")] {
+        let stand = stand(sc::PG_WEAPON_OPS).ship(|ship| {
+            let radar = ship.readouts.warnings.iter_mut().find(|(name, _)| *name == "RADR");
+            radar.unwrap().1 = warning;
+        });
+        check(&stand, "the radar", &["RADR", means], &[]);
+    }
+}
+
+/// What NAV says about the next press of QD is what that press does.
+#[test]
+fn nav_tells_the_next_step_of_a_trip() {
+    const ALL: [&str; 6] =
+        ["PRESS QD FOR", "QUANTUM MODE", "FLIGHT MODE", "PRESS QD", "TO GO", "TO ABORT"];
+    let (flight, quantum) = (SeatMode::Flight, SeatMode::Quantum);
+    let to = Some("Hurston");
+    for (phase, mode, to, hero, asks, does) in [
+        (
+            Phase::Spooling,
+            flight,
+            None,
+            "SPOOLING",
+            &["PRESS QD FOR", "QUANTUM MODE"][..],
+            Some(QUANTUM_MODE),
+        ),
+        (Phase::Spooling, quantum, None, "SPOOLING", &[], None),
+        (
+            Phase::Spooled,
+            flight,
+            None,
+            "WARM",
+            &["PRESS QD FOR", "QUANTUM MODE"],
+            Some(QUANTUM_MODE),
+        ),
+        (Phase::Spooled, quantum, None, "NO DESTINATION", &[], None),
+        (Phase::Spooled, quantum, to, "DRIVE WARM", &[], None),
+        (Phase::Calibrating, quantum, to, "CALIBRATING", &[], None),
+        (Phase::Ready, quantum, to, "READY", &["PRESS QD", "TO GO"], Some(QUANTUM_GO)),
+        (Phase::Aligning, quantum, to, "ALIGN", &["PRESS QD", "TO ABORT"], Some(QUANTUM_GO)),
+        (Phase::Traveling, quantum, to, "ARRIVE IN", &["PRESS QD", "TO ABORT"], Some(QUANTUM_GO)),
+        (
+            Phase::Cooldown,
+            quantum,
+            None,
+            "COOLING",
+            &["PRESS QD FOR", "FLIGHT MODE"],
+            Some(FLIGHT_MODE),
+        ),
+        (Phase::Cooldown, flight, None, "COOLING", &[], None),
+    ] {
+        let stand = Stand::new(sc::PG_NAV_OPS, mode).ship(|ship| {
+            ship.controls.quantum = Reading::Is(phase);
+            ship.readouts.quantum = Some(Quantum {
+                spool: 71,
+                calibration: 38,
+                destination: to.map(Into::into),
+                eta_seconds: Some(134),
+                metres: None,
+            });
+        });
+        let name = format!("{phase:?}, {mode:?}");
+        let never: Vec<_> = ALL.into_iter().filter(|text| !asks.contains(text)).collect();
+        check(&stand, &name, &[&[hero][..], asks].concat(), &never);
+        if let Some(does) = does {
+            assert_eq!(quantum_step(&stand.ship.controls), Some(does), "{name}");
+        }
+        // The larger figure is the one that is waited for.
+        let size =
+            |text: &str| said(&stand).iter().find(|it| it.text == text).map(|it| it.y1 - it.y0);
+        match hero {
+            "SPOOLING" => assert!(size("71") > Some(60.0), "{name}"),
+            "DRIVE WARM" | "CALIBRATING" => {
+                assert!(size("38") > Some(60.0) && size("71") < Some(30.0), "{name}");
+            }
+            "ARRIVE IN" => assert!(size("2:14") > Some(50.0), "{name}"),
+            _ => {}
+        }
+    }
+}
+
+#[test]
+fn a_page_says_that_there_is_no_data_only_when_there_is_none() {
+    const NO_DATA: &str = "NO DATA";
+    let nothing = |page| stand(page).ship(|ship| *ship = ShipState::default());
+    let pages = [
+        sc::PG_NAV_OPS,
+        sc::PG_FLIGHT_CONTROLS,
+        sc::PG_WEAPON_OPS,
+        sc::PG_SHIP_OPS,
+        sc::PG_PLAYER_OPS,
+    ];
+    for page in pages {
+        assert!(says(&nothing(page), NO_DATA) && !says(&stand(page), NO_DATA), "{page:?}");
+    }
+    // A player of whom nothing is known, and a number of shields that there isn't.
+    let nobody = Player {
+        health: None,
+        oxygen: None,
+        food: None,
+        water: None,
+        breathable: None,
+        crime_stat: None,
+        place: None,
+    };
+    let empty = nobody.clone();
+    let player = nothing(sc::PG_PLAYER_OPS).ship(|ship| ship.readouts.player = Some(empty));
+    assert!(says(&player, NO_DATA));
+    let known = Player { crime_stat: Some(0), ..nobody };
+    let player = nothing(sc::PG_PLAYER_OPS).ship(|ship| ship.readouts.player = Some(known));
+    check(&player, "a crime stat", &["CRIME", "0"], &[NO_DATA]);
+    for (faces, none) in [(1, false), (2, false), (3, true), (4, false), (5, true)] {
+        let ship = nothing(sc::PG_SHIP_OPS).ship(|it| it.readouts.shield_faces = vec![50; faces]);
+        assert_eq!(says(&ship, NO_DATA), none, "{faces} shields");
+    }
+    // A trip without a flight.
+    let trip = stand(sc::PG_NAV_OPS).ship(|ship| ship.readouts.flight = None);
+    check(&trip, "a trip", &["TO", "HURSTON", "DISTANCE", "42.0 GM"], &[NO_DATA]);
+}
+
+#[test]
+fn the_figures_of_the_flight_have_their_own_names() {
+    let flight = Flight {
+        speed: 211,
+        altitude: Some(4_321),
+        climb: Some(-17),
+        radar_altitude: Some(652),
+        heading: 123,
+        hydrogen_fuel: Some(71),
+        quantum_fuel: Some(62),
+        boost: Some(Boost { reserve: 53, low: false }),
+        g: Some((-14, 65)),
+    };
+    let stand = |page, climb, altitude| {
+        let flight = Flight { climb: Some(climb), altitude, ..flight.clone() };
+        self::stand(page).ship(|ship| {
+            ship.controls.master_mode = Reading::Is(MasterMode::Nav);
+            ship.readouts.flight = Some(flight);
+        })
+    };
+    let nav = stand(sc::PG_NAV_OPS, -17, Some(4_321));
+    let texts = said(&nav);
+    let at =
+        |text: &str| texts.iter().find(|it| it.text == text).unwrap_or_else(|| panic!("{text}"));
+    // Each stands beside its name or below it.
+    for (name, figure) in [
+        ("SPD M/S", "211"),
+        ("ALT M", "4,321"),
+        ("GROUND M", "652"),
+        ("CLIMB", "-17 M/S"),
+        ("H2", "71"),
+        ("QF", "62"),
+        ("BOOST", "53"),
+    ] {
+        let (name, figure) = (at(name), at(figure));
+        assert!((figure.x0 - name.x0).abs() < 170.0 && figure.y1 >= name.y1 - 6.0, "{name:?}");
+        assert!(figure.y1 - name.y1 < 160.0, "{name:?} {figure:?}");
+    }
+    assert!(says(&nav, "123"));
+    assert!(says(&stand(sc::PG_NAV_OPS, 0, Some(1)), "+0 M/S"));
+    // Without an up there is no climbing.
+    assert!(!says(&stand(sc::PG_NAV_OPS, 5, None), "CLIMB"));
+    let cntl = stand(sc::PG_FLIGHT_CONTROLS, 0, None);
+    check(&cntl, "CNTL", &["G NOW", "-1.4", "G PEAK", "6.5", "SPEED", "211 M/S"], &[]);
+    let unknown = cntl.ship(|ship| ship.readouts.flight.as_mut().unwrap().g = None);
+    assert_eq!(said(&unknown).iter().filter(|it| it.text == "- -").count(), 2);
+}
+
+/// The figure round the ship is that of the shield on that side.
+#[test]
+fn each_shield_is_on_its_own_side() {
+    let stand = stand(sc::PG_SHIP_OPS).ship(|ship| {
+        // Front, back, left and right.
+        ship.readouts.shield_faces = vec![91, 82, 73, 64];
+        ship.readouts.hull = Some(55);
+    });
+    let texts = said(&stand);
+    let place = |text: &str| {
+        let it = texts.iter().find(|it| it.text == text).unwrap();
+        ((it.x0 + it.x1) / 2.0, (it.y0 + it.y1) / 2.0)
+    };
+    let hull = place("55");
+    let (front, back, left, right) = (place("91"), place("82"), place("73"), place("64"));
+    assert!(front.1 < hull.1 && back.1 > hull.1 && left.0 < hull.0 && right.0 > hull.0);
+    assert!(front.0 == 384.0 && back.0 == 384.0 && left.1 == right.1);
+}
+
+#[test]
+fn a_player_on_foot_is_told_the_truth() {
+    let plyr = |breathable, law: Option<&str>, armistice| {
+        let law = law.map(String::from);
+        stand(sc::PG_PLAYER_OPS).ship(|ship| {
+            ship.readouts.player = Some(Player {
+                health: Some(91),
+                oxygen: Some(82),
+                food: Some(73),
+                water: Some(64),
+                breathable: Some(breathable),
+                crime_stat: Some(3),
+                place: Some(Place { law, armistice }),
+            });
+        })
+    };
+    let safe = plyr(true, Some("Hurston Dynamics"), true);
+    check(&safe, "good air", &["SAFE", "YES", "HURSTON DYNAMICS", "3"], &["UNSAFE", "NO"]);
+    let bad = plyr(false, None, false);
+    check(&bad, "bad air", &["UNSAFE", "NO", "NONE"], &["SAFE", "YES"]);
+    check(&plyr(true, Some(""), false), "a law without a name", &["UNKNOWN"], &["NONE"]);
+    // Each figure below its name.
+    let texts = said(&safe);
+    let at = |text: &str| texts.iter().find(|it| it.text == text).unwrap();
+    for (name, figure) in [("HEALTH", "91"), ("O2", "82"), ("FOOD", "73"), ("WATER", "64")] {
+        let (name, figure) = (at(name), at(figure));
+        assert!((name.x0 - figure.x0).abs() < 220.0 && (name.y1 - figure.y1).abs() < 45.0);
+        assert!((name.x0 < 384.0) == (figure.x0 < 384.0), "{name:?} {figure:?}");
+    }
+    let unnamed = stand(sc::PG_PLAYER_OPS)
+        .ship(|ship| ship.readouts.contract.as_mut().unwrap().title = " ".into());
+    check(&unnamed, "a contract", &["CONTRACT", "UNNAMED"], &[]);
+}
+
+/// How the guns are, and how many of those in the group fire.
+#[test]
+fn wpn_counts_only_the_guns_that_fire() {
+    let stand = stand(sc::PG_WEAPON_OPS).ship(|ship| {
+        let stores = ship.readouts.stores.as_mut().unwrap();
+        let gun = |selected, powered, ready| crate::ship::Gun {
+            name: "Omnisky III Cannon".into(),
+            selected,
+            powered,
+            ready,
+        };
+        stores.guns = vec![
+            gun(true, true, true),
+            gun(true, false, true),
+            gun(true, true, false),
+            gun(false, true, true),
+        ];
+        (stores.decoys, stores.noise) = (Some(17), Some(5));
+    });
+    check(&stand, "WPN", &["1 OF 3 READY", "OFF", "RDY", "DECOY", "17", "NOISE", "5"], &[]);
+    assert_eq!(said(&stand).iter().filter(|it| it.text == "RDY").count(), 2);
+}
+
+/// Whatever the game sends, a picture has only so much in it.
+#[test]
+fn no_value_makes_a_picture_without_an_end() {
+    let long = "Wide ".repeat(20_000);
+    let far =
+        [i32::MIN, i32::MIN + 1, -10_000, -9_999, -1, 0, 9_999, 10_000, i32::MAX - 1, i32::MAX];
+    let mut most = 0;
+    let mut look = |stand: Stand| {
+        let shapes = draw(&stand.seen(), Light::Standard).shapes;
+        most = most.max(shapes.len());
+        for text in texts(&shapes) {
+            let short: String = text.text.chars().take(210).collect();
+            assert_eq!(short, text.text, "at {:.0}, {:.0}", text.x0, text.y1);
+        }
+    };
+    for phase in [Phase::Standby, Phase::Traveling, Phase::Calibrating] {
+        for (i, metres) in far.into_iter().enumerate() {
+            let space = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX, -1.0][i % 5];
+            look(stand(sc::PG_NAV_OPS).ship(|ship| {
+                ship.controls.quantum = Reading::Is(phase);
+                ship.readouts.flight = Some(Flight {
+                    speed: metres,
+                    altitude: Some(metres),
+                    climb: Some(metres),
+                    radar_altitude: (i % 2 == 0).then_some(metres),
+                    heading: [0, 359, 360, 40_000, u16::MAX][i % 5],
+                    hydrogen_fuel: Some(u8::MAX),
+                    quantum_fuel: Some(u8::MAX),
+                    boost: Some(Boost { reserve: u8::MAX, low: true }),
+                    g: Some((metres, metres)),
+                });
+                ship.readouts.quantum = Some(Quantum {
+                    spool: u8::MAX,
+                    calibration: u8::MAX,
+                    destination: Some(long.clone()),
+                    eta_seconds: Some(u32::MAX),
+                    metres: Some(space),
+                });
+            }));
+        }
+    }
+    look(stand(sc::PG_FLIGHT_CONTROLS).ship(|ship| {
+        let flight = ship.readouts.flight.as_mut().unwrap();
+        (flight.speed, flight.g) = (i32::MIN, Some((i32::MIN, i32::MAX)));
+    }));
+    look(stand(sc::PG_WEAPON_OPS).ship(|ship| {
+        let stores = ship.readouts.stores.as_mut().unwrap();
+        stores.guns = vec![stores.guns[0].clone(); 50_000];
+        stores.guns[0].name = long.clone();
+        stores.group = long.clone();
+        (stores.decoys, stores.noise) = (Some(u32::MAX), Some(u32::MAX));
+        (ship.readouts.shield_level, ship.readouts.hull) = (Some(u8::MAX), Some(u8::MAX));
+    }));
+    look(stand(sc::PG_WEAPON_OPS).ship(|ship| {
+        let stores = ship.readouts.stores.as_mut().unwrap();
+        stores.guns.truncate(2);
+        (stores.guns[0].name, stores.guns[1].name) =
+            ("W".repeat(90_000), format!("{} Cannon", "W".repeat(90_000)));
+    }));
+    look(stand(sc::PG_SHIP_OPS).ship(|ship| {
+        ship.readouts.shield_faces = vec![u8::MAX; 50_000];
+        ship.readouts.hull = Some(u8::MAX);
+    }));
+    look(stand(sc::PG_PLAYER_OPS).ship(|ship| {
+        let player = ship.readouts.player.as_mut().unwrap();
+        (player.health, player.crime_stat) = (Some(u8::MAX), Some(u32::MAX));
+        player.place = Some(Place { law: Some(long.clone()), armistice: true });
+        let contract = ship.readouts.contract.as_mut().unwrap();
+        (contract.title, contract.seconds_left) = (long.clone(), Some(u32::MAX));
+    }));
+    assert!((60..400).contains(&most), "{most}");
+}

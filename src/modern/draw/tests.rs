@@ -12,6 +12,8 @@ use crate::telemetry::Outcome;
 
 mod cases;
 mod faults;
+mod kept;
+mod said;
 
 use cases::{PAGES, every_case};
 use faults::{Text, faults, shape_box, texts};

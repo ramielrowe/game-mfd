@@ -1,0 +1,812 @@
+init
+  as it is
+   9  EXIT [push] -> close the app
+  19  MFD1 [page] -> claim
+root
+  as it is
+   5  GAMES [page] -> open games
+   9  SYS [page] -> open sys
+  10  EXIT [push] -> close the app
+games
+  as it is
+   0  STAR CITIZEN [page] -> resume
+   7  ROOT [page] -> open root
+sys
+  as it is
+   5  BLK [page] -> open empty
+   7  ROOT [page] -> open root
+   9  TEST [page] -> open test
+  14  DESIGN MODERN [unknown of 1] -> next design
+  no other design
+  14  dark
+test
+  as it is
+   0  TGL0 [off] -> try
+   1  TGL1 [off] -> try
+   2  TGL2 [off] -> try
+   3  TGL3 [off] -> try
+   4  TGL4 [off] -> try
+   5  TGL5 [off] -> try
+   6  TGL6 [off] -> try
+   7  TGL7 [off] -> try
+   8  TGL8 [off] -> try
+   9  TGL9 [off] -> try
+  10  MMT10 [push] -> try
+  11  MMT11 [push] -> try
+  12  MMT12 [push] -> try
+  13  MMT13 [push] -> try
+  14  MMT14 [push] -> try
+  15  MMT15 [push] -> try
+  16  MMT16 [push] -> try
+  17  MMT17 [push] -> try
+  18  MMT18 [push] -> try
+  19  MMT19 [push] -> try
+empty
+star_citizen
+  as it is
+   0  NAV [this page] -> open star_citizen_nav_ops
+   1  SHIP [page] -> open star_citizen_ship_ops
+   2  PLYR [page] -> open star_citizen_player_ops
+   4  BINDS [page] -> open star_citizen_binds
+   5  SWAP [push] -> swap
+   6  NAV [this page] -> format 1
+   7  SHIP [page] -> format 2
+   8  PLYR [page] -> format 3
+  10  GAMES [page] -> open games
+  12  TRDE [page] -> open star_citizen_commodity
+  13  UTIL [page] -> open star_citizen_util_ops
+  14  WPN [page] -> open star_citizen_weapon_ops
+  one MFD
+   5  dark
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_nav_ops
+  as it is
+   0  GEAR UP [1 of 2] -> v_deploy_landing_system
+   1  WINGS [push] -> v_transform_cycle
+   2  VTOL OFF [1 of 2] -> v_vtol_on
+   3  JUMP [push] -> vjoy 96
+   4  LIGHTS [on] -> v_lights_off
+   5  SWAP [push] -> swap
+   6  NAV [this page] -> format 1
+   7  SHIP [page] -> format 2
+   8  PLYR [page] -> format 3
+  10  SHIP SEAT [hold] -> v_emergency_exit, after 1.5s
+  11  LOAD AREA [push] -> v_atc_loading_area_request
+  12  DOCK REQUEST [push] -> v_toggle_docking_request
+  13  ATC [push] -> v_atc_request
+  14  FLIGHT READY [push] -> v_flightready
+  15  CNTL [page] -> open star_citizen_flight_controls
+  16  MASTER SCM [1 of 2] -> v_master_mode_set_nav
+  17  MODE FLT [page] -> open star_citizen_seat_mode
+  18  QD STBY [push] -> v_master_mode_set_nav
+  19  MAP [push] -> v_starmap
+  on
+   0  GEAR DOWN [2 of 2] -> v_retract_landing_system
+   1  WINGS OUT [2 of 2] -> v_transform_retract
+   2  VTOL ON [2 of 2] -> v_vtol_off
+  off
+   1  WINGS IN [1 of 2] -> v_transform_deploy
+   4  LIGHTS [off] -> v_lights_on
+  moving
+   0  GEAR MOVING [moving of 2] -> v_toggle_landing_system
+   1  WINGS MOVING [moving of 2] -> v_transform_cycle
+   2  VTOL MOVING [moving of 2] -> v_vtol_toggle
+  not known
+   0  GEAR - - [unknown of 2] -> v_toggle_landing_system
+   2  VTOL - - [unknown of 2] -> v_vtol_toggle
+   4  LIGHTS [unknown] -> v_lights
+  not fitted
+   0  dark
+   1  dark
+   2  dark
+   4  dark
+  Inactive
+  17  MODE NONE [page] -> open star_citizen_seat_mode
+  Guns
+  17  MODE GUNS [page] -> open star_citizen_seat_mode
+  Turret
+  17  MODE TRRT [page] -> open star_citizen_seat_mode
+  Missile
+  17  MODE MSL [page] -> open star_citizen_seat_mode
+  Scan
+  17  MODE SCAN [page] -> open star_citizen_seat_mode
+  Mining
+  17  MODE MINE [page] -> open star_citizen_seat_mode
+  Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  Refuel
+  17  MODE RFUEL [page] -> open star_citizen_seat_mode
+  Salvage
+  17  MODE SALV [page] -> open star_citizen_seat_mode
+  mode not known, after salvage
+  17  MODE - - [page] -> open star_citizen_seat_mode
+  scanning
+  17  MODE SCAN [page] -> open star_citizen_seat_mode
+  master Nav
+  16  MASTER NAV [2 of 2] -> v_master_mode_set_scm
+  master Stealth
+  16  MASTER STEALTH [unknown of 2] -> v_master_mode_set_scm
+  master Smp
+  16  MASTER SMP [unknown of 2] -> v_master_mode_set_scm
+  master not known
+  16  MASTER - - [unknown of 2] -> v_master_mode_cycle
+  drive Is(Off), Flight
+  18  QD OFF [push] -> v_toggle_qdrive_engagement
+  drive Is(Off), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD OFF [push] -> v_toggle_qdrive_engagement
+  drive Is(Standby), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  drive Is(Spooling), Flight
+  18  QD SPOOL [push] -> v_set_quantum_mode
+  drive Is(Spooling), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD SPOOL [push] -> v_toggle_qdrive_engagement
+  drive Is(Spooled), Flight
+  18  QD WARM [push] -> v_set_quantum_mode
+  drive Is(Spooled), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD WARM [push] -> v_toggle_qdrive_engagement
+  drive Is(Calibrating), Flight
+  18  QD CAL [push] -> v_toggle_qdrive_engagement
+  drive Is(Calibrating), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD CAL [push] -> v_toggle_qdrive_engagement
+  drive Is(Ready), Flight
+  18  QD GO [push, green] -> v_toggle_qdrive_engagement
+  drive Is(Ready), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD GO [push, green] -> v_toggle_qdrive_engagement
+  drive Is(Aligning), Flight
+  18  QD ABORT [push] -> v_toggle_qdrive_engagement
+  drive Is(Aligning), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD ABORT [push] -> v_toggle_qdrive_engagement
+  drive Is(Traveling), Flight
+  18  QD ABORT [push] -> v_toggle_qdrive_engagement
+  drive Is(Traveling), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD ABORT [push] -> v_toggle_qdrive_engagement
+  drive Is(Cooldown), Flight
+  18  QD COOL [push] -> v_toggle_qdrive_engagement
+  drive Is(Cooldown), Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD COOL [push] -> v_set_flight_mode
+  drive Unknown, Flight
+  18  QD - - [push] -> v_toggle_qdrive_engagement
+  drive Unknown, Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  QD - - [push] -> v_toggle_qdrive_engagement
+  drive NotFitted, Flight
+  18  dark
+  drive NotFitted, Quantum
+  17  MODE QT [page] -> open star_citizen_seat_mode
+  18  dark
+  one MFD
+   5  dark
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_flight_controls
+  as it is
+   0  COUPLED [on] -> v_ifcs_vector_decoupling_toggle
+   1  STABILITY [on] -> v_ifcs_stability_toggle
+   2  COMMAND [off] -> v_ifcs_command_on
+   3  ESP [on] -> v_ifcs_toggle_esp
+   4  LIGHT AMP [off] -> v_light_amplification_on
+   5  SWAP [push] -> swap
+   6  NAV [this page] -> format 1
+   7  SHIP [page] -> format 2
+   8  PLYR [page] -> format 3
+  10  PROX ASSIST [off] -> v_ifcs_proximity_assist_toggle
+  11  CRUISE [off] -> v_ifcs_throttle_swap_mode
+  12  LIMIT down [push] -> v_ifcs_speed_limiter_down, while it is down
+  13  LIMIT up [push] -> v_ifcs_speed_limiter_up, while it is down
+  14  SPEED LIMIT [off] -> v_ifcs_speed_limiter_toggle
+  15  CNTL [this page] -> open star_citizen_nav_ops
+  16  G RESET [push] -> v_ifcs_reset_gmeter_max
+  17  G SAFE [on] -> v_ifcs_toggle_gforce_safety
+  18  WIND COMP [on] -> v_ifcs_wind_compensation_toggle
+  19  GRAVITY COMP [on] -> v_ifcs_gravity_compensation_toggle
+  on
+   2  COMMAND [on] -> v_ifcs_command_off
+   4  LIGHT AMP [on] -> v_light_amplification_off
+  10  PROX ASSIST [on] -> v_ifcs_proximity_assist_toggle
+  11  CRUISE [on] -> v_ifcs_throttle_swap_mode
+  14  SPEED LIMIT [on] -> v_ifcs_speed_limiter_toggle
+  off
+   0  COUPLED [off] -> v_ifcs_vector_decoupling_toggle
+   1  STABILITY [off] -> v_ifcs_stability_toggle
+   3  ESP [off] -> v_ifcs_toggle_esp
+  17  G SAFE [off] -> v_ifcs_toggle_gforce_safety
+  18  WIND COMP [off] -> v_ifcs_wind_compensation_toggle
+  19  GRAVITY COMP [off] -> v_ifcs_gravity_compensation_toggle
+  not known
+   0  COUPLED [unknown] -> v_ifcs_vector_decoupling_toggle
+   1  STABILITY [unknown] -> v_ifcs_stability_toggle
+   2  COMMAND [unknown] -> v_ifcs_command_toggle
+   3  ESP [unknown] -> v_ifcs_toggle_esp
+   4  LIGHT AMP [unknown] -> v_light_amplification_toggle
+  10  PROX ASSIST [unknown] -> v_ifcs_proximity_assist_toggle
+  11  CRUISE [unknown] -> v_ifcs_throttle_swap_mode
+  14  SPEED LIMIT [unknown] -> v_ifcs_speed_limiter_toggle
+  17  G SAFE [unknown] -> v_ifcs_toggle_gforce_safety
+  18  WIND COMP [unknown] -> v_ifcs_wind_compensation_toggle
+  19  GRAVITY COMP [unknown] -> v_ifcs_gravity_compensation_toggle
+  not fitted
+   0  dark
+   1  dark
+   2  dark
+   3  dark
+   4  dark
+  10  dark
+  11  dark
+  14  dark
+  17  dark
+  18  dark
+  19  dark
+  one MFD
+   5  dark
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_seat_mode
+  as it is
+   0  FLT [this page] -> v_set_flight_mode, open star_citizen_nav_ops
+   1  GUNS [page] -> v_set_guns_mode, open star_citizen_nav_ops
+   2  SCAN [page] -> v_set_scan_mode, open star_citizen_nav_ops
+   3  MINE [page] -> v_set_mining_mode, open star_citizen_nav_ops
+   4  SALV [page] -> v_set_salvage_mode, open star_citizen_nav_ops
+   5  SWAP [push] -> swap
+   6  NAV [this page] -> format 1
+   7  SHIP [page] -> format 2
+   8  PLYR [page] -> format 3
+  10  TURRET 3 [page] -> v_enter_remote_turret_3, open star_citizen_nav_ops
+  11  TURRET 2 [page] -> v_enter_remote_turret_2, open star_citizen_nav_ops
+  12  TURRET 1 [page] -> v_enter_remote_turret_1, open star_citizen_nav_ops
+  13  RFUEL [page] -> v_set_refuel_mode, open star_citizen_nav_ops
+  14  QT [page] -> v_set_quantum_mode, open star_citizen_nav_ops
+  17  MODE FLT [this page] -> open star_citizen_nav_ops
+  Inactive
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+  17  MODE NONE [this page] -> open star_citizen_nav_ops
+  Guns
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+   1  GUNS [this page] -> v_set_guns_mode, open star_citizen_nav_ops
+  17  MODE GUNS [this page] -> open star_citizen_nav_ops
+  Turret
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+  17  MODE TRRT [this page] -> open star_citizen_nav_ops
+  Missile
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+  17  MODE MSL [this page] -> open star_citizen_nav_ops
+  Scan
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+   2  SCAN [this page] -> v_set_scan_mode, open star_citizen_nav_ops
+  17  MODE SCAN [this page] -> open star_citizen_nav_ops
+  Mining
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+   3  MINE [this page] -> v_set_mining_mode, open star_citizen_nav_ops
+  17  MODE MINE [this page] -> open star_citizen_nav_ops
+  Quantum
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+  14  QT [this page] -> v_set_quantum_mode, open star_citizen_nav_ops
+  17  MODE QT [this page] -> open star_citizen_nav_ops
+  Refuel
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+  13  RFUEL [this page] -> v_set_refuel_mode, open star_citizen_nav_ops
+  17  MODE RFUEL [this page] -> open star_citizen_nav_ops
+  Salvage
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+   4  SALV [this page] -> v_set_salvage_mode, open star_citizen_nav_ops
+  17  MODE SALV [this page] -> open star_citizen_nav_ops
+  mode not known, after salvage
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+  17  MODE - - [this page] -> open star_citizen_nav_ops
+  scanning
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_nav_ops
+   2  SCAN [this page] -> v_set_scan_mode, open star_citizen_nav_ops
+  17  MODE SCAN [this page] -> open star_citizen_nav_ops
+  one MFD
+   5  dark
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_weapon_ops
+  as it is
+   0  TARGET up [push] -> vjoy 86
+   1  TARGET down [push] -> vjoy 87
+   2  RESET [push] -> vjoy 88
+   3  PIPPER LEAD GROUP [1 of 4] -> v_weapon_pip_combination_type_set_single
+   4  PREC LINE [on] -> v_weapon_pip_prec_line_off
+   5  SWAP [push] -> swap
+   6  WPN [this page] -> format 1
+   7  UTIL [page] -> format 2
+   8  TRDE [page] -> format 3
+   9  EJECT [hold] -> v_eject, after 1.5s
+  11  EVEN SPLIT [push] -> vjoy 57
+  12  SHIELD MAX [push] -> vjoy 52
+  13  ENG MAX [push] -> vjoy 49
+  14  WPN MAX [push] -> vjoy 55
+  15  HAIL [push] -> v_target_hail
+  16  MASTER SCM [1 of 2] -> v_master_mode_set_nav
+  17  MODE FLT [page] -> open star_citizen_weapon_seat_mode
+  18  STAGGER [on] -> v_weapon_staggered_fire_off
+  19  GIMBAL FREE [1 of 2] -> v_weapon_gimbals_state_set_locked
+  on
+   3  PIPPER LAG EACH GUN [3 of 4] -> v_weapon_pip_combination_type_set_combined_weapon_group
+  19  GIMBAL FIXED [2 of 2] -> v_weapon_gimbals_state_set_unlocked
+  off
+   4  PREC LINE [off] -> v_weapon_pip_prec_line_on
+  18  STAGGER [off] -> v_weapon_staggered_fire_on
+  not known
+   3  PIPPER - - - - [unknown of 4] -> v_weapon_pip_toggle_lead_lag
+   4  PREC LINE [unknown] -> v_weapon_pip_prec_line_toggle
+  18  STAGGER [unknown] -> v_weapon_staggered_fire_toggle
+  19  GIMBAL - - [unknown of 2] -> v_weapon_gimbals_state_toggle
+  not fitted
+   3  PIPPER - - - - [unknown of 4] -> v_weapon_pip_toggle_lead_lag
+   4  dark
+  18  dark
+  19  dark
+  lag false, each true
+   3  PIPPER LEAD EACH GUN [2 of 4] -> v_weapon_pip_set_lag
+  lag true, each true
+   3  PIPPER LAG EACH GUN [3 of 4] -> v_weapon_pip_combination_type_set_combined_weapon_group
+  lag true, each false
+   3  PIPPER LAG GROUP [4 of 4] -> v_weapon_pip_set_lead
+  Inactive
+  17  MODE NONE [page] -> open star_citizen_weapon_seat_mode
+  Guns
+  17  MODE GUNS [page] -> open star_citizen_weapon_seat_mode
+  Turret
+  17  MODE TRRT [page] -> open star_citizen_weapon_seat_mode
+  Missile
+  17  MODE MSL [page] -> open star_citizen_weapon_seat_mode
+  Scan
+  17  MODE SCAN [page] -> open star_citizen_weapon_seat_mode
+  Mining
+  17  MODE MINE [page] -> open star_citizen_weapon_seat_mode
+  Quantum
+  17  MODE QT [page] -> open star_citizen_weapon_seat_mode
+  Refuel
+  17  MODE RFUEL [page] -> open star_citizen_weapon_seat_mode
+  Salvage
+  17  MODE SALV [page] -> open star_citizen_weapon_seat_mode
+  mode not known, after salvage
+  17  MODE - - [page] -> open star_citizen_weapon_seat_mode
+  scanning
+  17  MODE SCAN [page] -> open star_citizen_weapon_seat_mode
+  master Nav
+  16  MASTER NAV [2 of 2] -> v_master_mode_set_scm
+  master Stealth
+  16  MASTER STEALTH [unknown of 2] -> v_master_mode_set_scm
+  master Smp
+  16  MASTER SMP [unknown of 2] -> v_master_mode_set_scm
+  master not known
+  16  MASTER - - [unknown of 2] -> v_master_mode_cycle
+  one MFD
+   5  dark
+   6  NAV [page] -> format 1
+   7  WPN [this page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_weapon_seat_mode
+  as it is
+   0  FLT [this page] -> v_set_flight_mode, open star_citizen_weapon_ops
+   1  GUNS [page] -> v_set_guns_mode, open star_citizen_weapon_ops
+   2  SCAN [page] -> v_set_scan_mode, open star_citizen_weapon_ops
+   3  MINE [page] -> v_set_mining_mode, open star_citizen_weapon_ops
+   4  SALV [page] -> v_set_salvage_mode, open star_citizen_weapon_ops
+   5  SWAP [push] -> swap
+   6  WPN [this page] -> format 1
+   7  UTIL [page] -> format 2
+   8  TRDE [page] -> format 3
+  10  TURRET 3 [page] -> v_enter_remote_turret_3, open star_citizen_weapon_ops
+  11  TURRET 2 [page] -> v_enter_remote_turret_2, open star_citizen_weapon_ops
+  12  TURRET 1 [page] -> v_enter_remote_turret_1, open star_citizen_weapon_ops
+  13  RFUEL [page] -> v_set_refuel_mode, open star_citizen_weapon_ops
+  14  QT [page] -> v_set_quantum_mode, open star_citizen_weapon_ops
+  17  MODE FLT [this page] -> open star_citizen_weapon_ops
+  Inactive
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+  17  MODE NONE [this page] -> open star_citizen_weapon_ops
+  Guns
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+   1  GUNS [this page] -> v_set_guns_mode, open star_citizen_weapon_ops
+  17  MODE GUNS [this page] -> open star_citizen_weapon_ops
+  Turret
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+  17  MODE TRRT [this page] -> open star_citizen_weapon_ops
+  Missile
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+  17  MODE MSL [this page] -> open star_citizen_weapon_ops
+  Scan
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+   2  SCAN [this page] -> v_set_scan_mode, open star_citizen_weapon_ops
+  17  MODE SCAN [this page] -> open star_citizen_weapon_ops
+  Mining
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+   3  MINE [this page] -> v_set_mining_mode, open star_citizen_weapon_ops
+  17  MODE MINE [this page] -> open star_citizen_weapon_ops
+  Quantum
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+  14  QT [this page] -> v_set_quantum_mode, open star_citizen_weapon_ops
+  17  MODE QT [this page] -> open star_citizen_weapon_ops
+  Refuel
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+  13  RFUEL [this page] -> v_set_refuel_mode, open star_citizen_weapon_ops
+  17  MODE RFUEL [this page] -> open star_citizen_weapon_ops
+  Salvage
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+   4  SALV [this page] -> v_set_salvage_mode, open star_citizen_weapon_ops
+  17  MODE SALV [this page] -> open star_citizen_weapon_ops
+  mode not known, after salvage
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+  17  MODE - - [this page] -> open star_citizen_weapon_ops
+  scanning
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_weapon_ops
+   2  SCAN [this page] -> v_set_scan_mode, open star_citizen_weapon_ops
+  17  MODE SCAN [this page] -> open star_citizen_weapon_ops
+  one MFD
+   5  dark
+   6  NAV [page] -> format 1
+   7  WPN [this page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_ship_ops
+  as it is
+   0  DOORS CLOSED [1 of 2] -> v_open_all_doors
+   1  LOCKS LOCKED [2 of 2] -> v_unlock_all_doors
+   4  SELF DEST [hold] -> v_self_destruct, after 1.5s
+   5  SWAP [push] -> swap
+   6  NAV [page] -> format 1
+   7  SHIP [this page] -> format 2
+   8  PLYR [page] -> format 3
+   9  EJECT [hold] -> v_eject, after 1.5s
+  11  ALL PWR [hold, on] -> v_power_set_off, after 1s, or v_power_set_on
+  12  SHIELD PWR [hold, on] -> v_power_set_shields_off, after 1s, or v_power_set_shields_on
+  13  ENG PWR [hold, on] -> v_power_set_thrusters_off, after 1s, or v_power_set_thrusters_on
+  14  WPN PWR [hold, on] -> v_power_set_weapons_off, after 1s, or v_power_set_weapons_on
+  on
+   0  DOORS OPEN [2 of 2] -> v_close_all_doors
+  off
+   1  LOCKS UNLOCKED [1 of 2] -> v_lock_all_doors
+  11  ALL PWR [hold, off] -> v_power_set_off, after 1s, or v_power_set_on
+  12  SHIELD PWR [hold, off] -> v_power_set_shields_off, after 1s, or v_power_set_shields_on
+  13  ENG PWR [hold, off] -> v_power_set_thrusters_off, after 1s, or v_power_set_thrusters_on
+  14  WPN PWR [hold, off] -> v_power_set_weapons_off, after 1s, or v_power_set_weapons_on
+  not known
+   0  DOORS - - [unknown of 2] -> v_toggle_all_doors
+   1  LOCKS - - [unknown of 2] -> v_toggle_all_doorlocks
+  11  ALL PWR [hold, unknown] -> v_power_set_off, after 1s, or v_power_set_on
+  12  SHIELD PWR [hold, unknown] -> v_power_set_shields_off, after 1s, or v_power_set_shields_on
+  13  ENG PWR [hold, unknown] -> v_power_set_thrusters_off, after 1s, or v_power_set_thrusters_on
+  14  WPN PWR [hold, unknown] -> v_power_set_weapons_off, after 1s, or v_power_set_weapons_on
+  not fitted
+   0  dark
+   1  dark
+  11  ALL PWR [hold, unknown] -> v_power_set_off, after 1s, or v_power_set_on
+  12  SHIELD PWR [hold, unknown] -> v_power_set_shields_off, after 1s, or v_power_set_shields_on
+  13  ENG PWR [hold, unknown] -> v_power_set_thrusters_off, after 1s, or v_power_set_thrusters_on
+  14  WPN PWR [hold, unknown] -> v_power_set_weapons_off, after 1s, or v_power_set_weapons_on
+  one MFD
+   5  dark
+   7  WPN [page] -> format 2
+   8  SHIP [this page] -> format 3
+star_citizen_util_ops
+  as it is
+   5  SWAP [push] -> swap
+   6  WPN [page] -> format 1
+   7  UTIL [this page] -> format 2
+   8  TRDE [page] -> format 3
+   9  S-J [hold] -> v_jettison_volatile_cargo, after 1.5s
+  13  LINE down [push] -> prices: Down(Ore)
+  14  LINE up [push] -> prices: Up(Ore)
+  16  ORES [on] -> prices: Ores
+  17  MODE FLT [page] -> open star_citizen_util_seat_mode
+  18  LIGHTS [on] -> v_lights_off
+  19  PING [push] -> v_invoke_ping
+  off
+  18  LIGHTS [off] -> v_lights_on
+  not known
+  18  LIGHTS [unknown] -> v_lights
+  not fitted
+  18  dark
+  Inactive
+  17  MODE NONE [page] -> open star_citizen_util_seat_mode
+  Guns
+  17  MODE GUNS [page] -> open star_citizen_util_seat_mode
+  Turret
+   0  LASER TYPE [push] -> v_toggle_mining_laser_type
+   1  MOD 1 [push] -> v_mining_use_consumable1
+   2  MOD 2 [push] -> v_mining_use_consumable2
+   3  MOD 3 [push] -> v_mining_use_consumable3
+  10  PERM MOD [push] -> v_mining_use_permanent_modifier
+  17  MODE TRRT [page] -> open star_citizen_util_seat_mode
+  Missile
+  17  MODE MSL [page] -> open star_citizen_util_seat_mode
+  Scan
+   0  FOCUS up [push] -> v_inc_scan_focus_level
+   1  FOCUS down [push] -> v_dec_scan_focus_level
+   2  SCAN [push] -> v_scanning_trigger_scan, for 5s
+  17  MODE SCAN [page] -> open star_citizen_util_seat_mode
+  Mining
+   0  LASER TYPE [push] -> v_toggle_mining_laser_type
+   1  MOD 1 [push] -> v_mining_use_consumable1
+   2  MOD 2 [push] -> v_mining_use_consumable2
+   3  MOD 3 [push] -> v_mining_use_consumable3
+  10  PERM MOD [push] -> v_mining_use_permanent_modifier
+  17  MODE MINE [page] -> open star_citizen_util_seat_mode
+  Quantum
+  17  MODE QT [page] -> open star_citizen_util_seat_mode
+  Refuel
+  17  MODE RFUEL [page] -> open star_citizen_util_seat_mode
+  Salvage
+   0  LEFT HEAD [push] -> v_salvage_focus_left
+   1  LEFT MOD [push] -> v_salvage_cycle_modifiers_left
+   2  SPACING up [push] -> v_salvage_increase_beam_spacing
+   3  SPACING down [push] -> v_salvage_decrease_beam_spacing
+   4  HEAD AIM [push] -> v_salvage_toggle_gimbal_mode
+   9  ALL HEADS [push] -> v_salvage_focus_all_heads
+  10  STRUCT MOD [push] -> v_salvage_cycle_modifiers_structural
+  11  DISINTEGRATE [push] -> v_salvage_focus_disintegrate
+  12  FRACTURE [push] -> v_salvage_focus_fracture
+  13  RIGHT MOD [push] -> v_salvage_cycle_modifiers_right
+  14  RIGHT HEAD [push] -> v_salvage_focus_right
+  15  HEAD MOD [push] -> v_salvage_cycle_modifiers_focused
+  16  SPACING AXIS [push] -> v_salvage_toggle_beam_spacing_axis
+  17  MODE SALV [page] -> open star_citizen_util_seat_mode
+  mode not known, after salvage
+   0  LEFT HEAD [push] -> v_salvage_focus_left
+   1  LEFT MOD [push] -> v_salvage_cycle_modifiers_left
+   2  SPACING up [push] -> v_salvage_increase_beam_spacing
+   3  SPACING down [push] -> v_salvage_decrease_beam_spacing
+   4  HEAD AIM [push] -> v_salvage_toggle_gimbal_mode
+  10  STRUCT MOD [push] -> v_salvage_cycle_modifiers_structural
+  11  DISINTEGRATE [push] -> v_salvage_focus_disintegrate
+  12  FRACTURE [push] -> v_salvage_focus_fracture
+  13  RIGHT MOD [push] -> v_salvage_cycle_modifiers_right
+  14  RIGHT HEAD [push] -> v_salvage_focus_right
+  15  HEAD MOD [push] -> v_salvage_cycle_modifiers_focused
+  16  SPACING AXIS [push] -> v_salvage_toggle_beam_spacing_axis
+  17  MODE - - [page] -> open star_citizen_util_seat_mode
+  scanning
+   0  FOCUS up [push] -> v_inc_scan_focus_level
+   1  FOCUS down [push] -> v_dec_scan_focus_level
+   2  SCAN 4 SEC [push] -> v_scanning_trigger_scan, for 5s
+  17  MODE SCAN [page] -> open star_citizen_util_seat_mode
+  pressed [Ores]
+  13  dark
+  14  dark
+  16  ORES [off] -> prices: Ores
+  no prices
+  13  dark
+  14  dark
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_util_seat_mode
+  as it is
+   0  FLT [this page] -> v_set_flight_mode, open star_citizen_util_ops
+   1  GUNS [page] -> v_set_guns_mode, open star_citizen_util_ops
+   2  SCAN [page] -> v_set_scan_mode, open star_citizen_util_ops
+   3  MINE [page] -> v_set_mining_mode, open star_citizen_util_ops
+   4  SALV [page] -> v_set_salvage_mode, open star_citizen_util_ops
+   5  SWAP [push] -> swap
+   6  WPN [page] -> format 1
+   7  UTIL [this page] -> format 2
+   8  TRDE [page] -> format 3
+  10  TURRET 3 [page] -> v_enter_remote_turret_3, open star_citizen_util_ops
+  11  TURRET 2 [page] -> v_enter_remote_turret_2, open star_citizen_util_ops
+  12  TURRET 1 [page] -> v_enter_remote_turret_1, open star_citizen_util_ops
+  13  RFUEL [page] -> v_set_refuel_mode, open star_citizen_util_ops
+  14  QT [page] -> v_set_quantum_mode, open star_citizen_util_ops
+  17  MODE FLT [this page] -> open star_citizen_util_ops
+  Inactive
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+  17  MODE NONE [this page] -> open star_citizen_util_ops
+  Guns
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+   1  GUNS [this page] -> v_set_guns_mode, open star_citizen_util_ops
+  17  MODE GUNS [this page] -> open star_citizen_util_ops
+  Turret
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+  17  MODE TRRT [this page] -> open star_citizen_util_ops
+  Missile
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+  17  MODE MSL [this page] -> open star_citizen_util_ops
+  Scan
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+   2  SCAN [this page] -> v_set_scan_mode, open star_citizen_util_ops
+  17  MODE SCAN [this page] -> open star_citizen_util_ops
+  Mining
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+   3  MINE [this page] -> v_set_mining_mode, open star_citizen_util_ops
+  17  MODE MINE [this page] -> open star_citizen_util_ops
+  Quantum
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+  14  QT [this page] -> v_set_quantum_mode, open star_citizen_util_ops
+  17  MODE QT [this page] -> open star_citizen_util_ops
+  Refuel
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+  13  RFUEL [this page] -> v_set_refuel_mode, open star_citizen_util_ops
+  17  MODE RFUEL [this page] -> open star_citizen_util_ops
+  Salvage
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+   4  SALV [this page] -> v_set_salvage_mode, open star_citizen_util_ops
+  17  MODE SALV [this page] -> open star_citizen_util_ops
+  mode not known, after salvage
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+  17  MODE - - [this page] -> open star_citizen_util_ops
+  scanning
+   0  FLT [page] -> v_set_flight_mode, open star_citizen_util_ops
+   2  SCAN [this page] -> v_set_scan_mode, open star_citizen_util_ops
+  17  MODE SCAN [this page] -> open star_citizen_util_ops
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_commodity
+  as it is
+   0  LINE up [push] -> prices: Up(Goods)
+   1  LINE down [push] -> prices: Down(Goods)
+   2  SCU ANY [1 of 8] -> prices: Size
+   5  SWAP [push] -> swap
+   6  WPN [page] -> format 1
+   7  UTIL [page] -> format 2
+   8  TRDE [this page] -> format 3
+   9  RESET [push] -> prices: Reset
+  15  FILTERS NONE [page] -> open star_citizen_commodity_control
+  16  PLANETS ALL [page] -> prices: Planets { open: false }
+  17  DETAIL [page] -> prices: Expand
+  18  SYSTEM ALL [1 of 4] -> prices: System
+  19  BEST SELL [1 of 2] -> prices: Price
+  pressed [Price]
+  19  BEST BUY [2 of 2] -> prices: Price
+  pressed [Size, Size]
+   2  SCU 24 [3 of 8] -> prices: Size
+  pressed [Expand]
+  17  DETAIL [this page] -> prices: Expand
+  pressed [System]
+  18  SYSTEM STANTON [2 of 4] -> prices: System
+  pressed [System, System, Place(1), Place(1)]
+  16  PLANETS 5 OF 6 [page] -> prices: Planets { open: false }
+  18  SYSTEM PYRO [3 of 4] -> prices: System
+  pressed [System, System, System]
+  18  SYSTEM NYX [4 of 4] -> prices: System
+  pressed [Mineral, Raw, Raw, Illegal, Harvest, Buyable]
+   0  dark
+   1  dark
+  15  FILTERS 5 [page] -> open star_citizen_commodity_control
+  17  dark
+  no prices
+   0  dark
+   1  dark
+  17  dark
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_commodity_control
+  as it is
+   0  MINERAL ANY [1 of 3] -> prices: Mineral
+   1  REFINED ANY [1 of 3] -> prices: Refined
+   2  RAW ANY [1 of 3] -> prices: Raw
+   3  HARVEST ANY [1 of 3] -> prices: Harvest
+   4  ILLEGAL ANY [1 of 3] -> prices: Illegal
+   5  SWAP [push] -> swap
+   6  WPN [page] -> format 1
+   7  UTIL [page] -> format 2
+   8  TRDE [this page] -> format 3
+   9  RESET [push] -> prices: Reset
+  14  BUYABLE ANY [1 of 3] -> prices: Buyable
+  15  FILTERS NONE [this page] -> open star_citizen_commodity
+  16  PLANETS ALL [page] -> prices: Planets { open: false }
+  18  SYSTEM ALL [1 of 4] -> prices: System
+  19  BEST SELL [1 of 2] -> prices: Price
+  pressed [Price]
+  14  dark
+  19  BEST BUY [2 of 2] -> prices: Price
+  pressed [System]
+  18  SYSTEM STANTON [2 of 4] -> prices: System
+  pressed [System, System, Place(1), Place(1)]
+  16  PLANETS 5 OF 6 [page] -> prices: Planets { open: false }
+  18  SYSTEM PYRO [3 of 4] -> prices: System
+  pressed [System, System, System]
+  18  SYSTEM NYX [4 of 4] -> prices: System
+  pressed [Mineral, Raw, Raw, Illegal, Harvest, Buyable]
+   0  MINERAL ONLY [2 of 3] -> prices: Mineral
+   2  RAW OMIT [3 of 3] -> prices: Raw
+   3  HARVEST ONLY [2 of 3] -> prices: Harvest
+   4  ILLEGAL ONLY [2 of 3] -> prices: Illegal
+  14  BUYABLE ONLY [2 of 3] -> prices: Buyable
+  15  FILTERS 5 [this page] -> open star_citizen_commodity
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_commodity_planets
+  as it is
+   5  SWAP [push] -> swap
+   6  WPN [page] -> format 1
+   7  UTIL [page] -> format 2
+   8  TRDE [this page] -> format 3
+   9  RESET [push] -> prices: Reset
+  15  FILTERS NONE [page] -> open star_citizen_commodity_control
+  16  PLANETS ALL [this page] -> prices: Planets { open: true }
+  18  SYSTEM ALL [1 of 4] -> prices: System
+  19  BEST SELL [1 of 2] -> prices: Price
+  pressed [Price]
+  19  BEST BUY [2 of 2] -> prices: Price
+  pressed [System]
+   0  ARCCORP ANY [1 of 3] -> prices: Place(0)
+   1  CRUSADER ANY [1 of 3] -> prices: Place(1)
+   2  HURSTON ANY [1 of 3] -> prices: Place(2)
+   3  MICROTECH ANY [1 of 3] -> prices: Place(3)
+  18  SYSTEM STANTON [2 of 4] -> prices: System
+  pressed [System, System, Place(1), Place(1)]
+   0  PYRO I ANY [1 of 3] -> prices: Place(0)
+   1  MONOX OMIT [3 of 3] -> prices: Place(1)
+   2  BLOOM ANY [1 of 3] -> prices: Place(2)
+   3  PYRO IV ANY [1 of 3] -> prices: Place(3)
+   4  PYRO V ANY [1 of 3] -> prices: Place(4)
+  14  TERMINUS ANY [1 of 3] -> prices: Place(5)
+  16  PLANETS 5 OF 6 [this page] -> prices: Planets { open: true }
+  18  SYSTEM PYRO [3 of 4] -> prices: System
+  pressed [System, System, System]
+   0  DELAMAR ANY [1 of 3] -> prices: Place(0)
+  18  SYSTEM NYX [4 of 4] -> prices: System
+  pressed [Mineral, Raw, Raw, Illegal, Harvest, Buyable]
+  15  FILTERS 5 [page] -> open star_citizen_commodity_control
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_player_ops
+  as it is
+   0  HELMET [push] -> toggleEquipHelmet
+   1  VISOR WIPE [push] -> visor_wipe
+   2  GUN MODE [push] -> vjoy 95
+   4  LIGHT [push] -> toggle_flashlight
+   5  SWAP [push] -> swap
+   6  NAV [page] -> format 1
+   7  SHIP [page] -> format 2
+   8  PLYR [this page] -> format 3
+  10  PLAY SEAT [push] -> vjoy 76
+  11  PIT WHEEL [push] -> vjoy 82
+  13  HEAD RESET [push] -> headtrack_recenter_device
+  14  HEAD TRACK [push] -> headtrack_enabled
+  15  RESPAWN [push] -> vjoy 75
+  17  INVENTORY [push] -> pc_pit_inventory
+  18  MOBI GLAS [push] -> mobiglas
+  19  MAP [push] -> v_starmap
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_binds
+  as it is
+   0  49 ENG MAX [push] -> vjoy 49
+   1  52 SHIELD MAX [push] -> vjoy 52
+   2  55 WPN MAX [push] -> vjoy 55
+   3  57 EVEN SPLIT [push] -> vjoy 57
+   4  96 JUMP [push] -> vjoy 96
+   5  SWAP [push] -> swap
+   6  NAV [this page] -> format 1
+   7  SHIP [page] -> format 2
+   8  PLYR [page] -> format 3
+  10  75 RESPAWN [push] -> vjoy 75
+  11  95 GUN MODE [push] -> vjoy 95
+  12  88 TARGET RESET [push] -> vjoy 88
+  13  87 TARGET - [push] -> vjoy 87
+  14  86 TARGET + [push] -> vjoy 86
+  15  82 PIT WHEEL [push] -> vjoy 82
+  17  76 PLAY SEAT [push] -> vjoy 76
+  one MFD
+   5  dark
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
