@@ -487,7 +487,7 @@ Each line is one kind of goods, at the best place for it. The highest price is a
 - **Wants** is how much the shop still wants, in SCU.
 - **Has** is how much the shop has left. You see it when you are buying.
 - A **dash** means that UEX does not know the amount.
-- **Low** in yellow means that the shop has almost none left, or wants almost no more.
+- A number on **yellow** means that the shop has almost none left, or wants almost no more.
 
 If you look at every system, a letter after the place tells you which one it is in. **S** is Stanton, **P** is Pyro, and **N** is Nyx.
 

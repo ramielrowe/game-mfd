@@ -1106,6 +1106,32 @@ fn the_colour_runs_as_far_as_the_hold_has_come() {
     }
 }
 
+/// Almost none left: the number alone, with amber behind it. The other amounts have none.
+#[test]
+fn a_scarce_amount_stands_alone_on_amber() {
+    use crate::trade::TradeKey::*;
+    let ambers = |stand: &Stand| {
+        let picture = draw(&stand.seen(), &State::default());
+        let amber = Some(NIGHT.warn);
+        let is_amber = |shape: &&Shape| matches!(shape, Shape::Rect { fill, .. } if *fill == amber);
+        picture.shapes.iter().filter(is_amber).count()
+    };
+    for (level, plates) in [(1, 0), (5, 0), (6, 11)] {
+        for (scu, word) in [("0", "–"), ("9170", "9,170")] {
+            let all = |uex: &mut UexData| {
+                for tc in &mut uex.terminal_commodities {
+                    (tc.prices.status_sell, tc.prices.scu_sell) = (level, scu.into());
+                }
+            };
+            let stand = Stand::new(TRADE, SeatMode::Flight).prices(all, &[]);
+            assert_eq!(words_of(&stand).iter().filter(|text| *text == word).count(), 11);
+            assert_eq!(ambers(&stand), plates, "level {level}, {scu} SCU");
+            let stand = Stand::new(TRADE, SeatMode::Flight).prices(all, &[Expand]);
+            assert_eq!(ambers(&stand) > 0, plates > 0, "details, level {level}, {scu} SCU");
+        }
+    }
+}
+
 /// Let go halfway, a hold still waits for the answer. The page is back at once, and says
 /// nothing of a hold that came to nothing.
 #[test]

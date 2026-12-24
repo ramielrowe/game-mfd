@@ -805,6 +805,18 @@ fn long_names() -> Vec<Scene> {
     vec![
         real("x-TradeReal", TRADE, &[]),
         real("x-TradeRealLong", TRADE, &down(1)),
+        // The line you are on has almost no demand left.
+        real("x-TradeRealLow", TRADE, &down(3)),
+        real("x-TradeRealLowDay", TRADE, &down(3)).day(),
+        // Almost none, and UEX doesn't know how many.
+        real("x-TradeRealLowDash", TRADE, &[]).stand(|stand| {
+            let unknown = |uex: &mut UexData| {
+                for tc in uex.terminal_commodities.iter_mut().step_by(2) {
+                    (tc.prices.status_sell, tc.prices.scu_sell) = (6, "0".into());
+                }
+            };
+            stand.prices(unknown, &[])
+        }),
         real("x-TradeRealBuy", TRADE, &[Price]),
         real("x-TradeRealHides", TRADE, &hides).day(),
         real("x-TradeRealOnly", TRADE, &every),

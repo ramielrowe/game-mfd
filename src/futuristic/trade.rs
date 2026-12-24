@@ -217,16 +217,11 @@ pub fn place(offer: &Offer) -> String {
 
 /// How much there is.
 fn amount(offer: &Offer) -> String {
-    match offer.amount {
-        None if offer.scarce => "Low".into(),
-        None => "–".into(),
-        Some(amount) if offer.scarce => format!("Low {}", grouped(amount)),
-        Some(amount) => grouped(amount),
-    }
+    offer.amount.map_or("–".into(), grouped)
 }
 
-/// How much there is, right of a place. Almost none left: the word says it, and the amber
-/// behind it.
+/// How much there is, right of a place. If that is almost nothing, it stands on amber. No
+/// word says so: the room is for the place.
 fn put_amount(pen: &mut Pen, x: f64, y: f64, offer: &Offer, color: Rgb) {
     let l = pen.l;
     let text = amount(offer);
@@ -312,12 +307,8 @@ fn list(pen: &mut Pen, trade: &Trade, on: &Offer) {
             true => offer.system.chars().next().map_or(String::new(), |c| format!(", {c}")),
             false => String::new(),
         };
-        let beside = match (every_system, offer.scarce) {
-            (false, _) => 18.0,
-            // The letter takes room too, and there is more to read than before.
-            (true, false) => 38.0,
-            (true, true) => 44.0,
-        };
+        // The letter takes room too.
+        let beside = if every_system { 38.0 } else { 18.0 };
         let room = columns[2] - columns[1] - wide(&amount(offer), ROW) - beside;
         let at = fit(&place(offer), room, SMALL) + &system;
         pen.put(words(columns[1], top, at, SMALL, quiet));
