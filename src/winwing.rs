@@ -691,16 +691,44 @@ pub fn update_fast_path_snapshots(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::bench::{self, MfdId, Part, device};
     use crate::buttons::{ButtonKind, Face};
     use crate::f16::Page;
-    use crate::input::BoundJoystick;
-    use crate::mfd_window::MfdWindow;
+    use crate::f16::formats::Formats;
     use crate::ship::Reading;
     use crate::telemetry::Command;
     use std::time::Duration;
     use tokio::sync::mpsc::UnboundedReceiver;
+
+    /// Makes `app` one that hears of what is sent here, as if the panels had sent it.
+    pub(crate) fn connect(app: &mut App) -> Sender<WinwingEvent> {
+        let (events, rx) = unbounded();
+        app.insert_resource(WinwingChannel(rx)).init_resource::<WinwingEntities>();
+        events
+    }
+
+    /// Adds what stands in for this device, as the start of the app does.
+    pub(crate) fn add_panel(app: &mut App, device: WinwingDeviceId) -> PanelId {
+        let panel = app.world_mut().spawn(Name::new(device.path.clone())).id();
+        app.world_mut().resource_mut::<WinwingEntities>().map.insert(device, panel);
+        panel
+    }
+
+    /// One MFD in use, of which only the way of its buttons to the panel is there.
+    fn one_mfd(registry: PageRegistry, page: PageId) -> (bench::Bench, WinwingDeviceId, MfdId) {
+        let mut app = bench::Bench::new(registry, &[Part::Snapshots]);
+        let device = device("p");
+        let panel = app.add_panel(device.clone());
+        let mfd = add_mfd(&mut app, 1, page, panel);
+        (app, device, mfd)
+    }
+
+    fn add_mfd(app: &mut bench::Bench, index: u32, page: PageId, panel: PanelId) -> MfdId {
+        let page = CurrentPage::Registered(page);
+        app.add_mfd(index, page, Page::new(), Formats::default(), Some(panel))
+    }
 
     const LIGHTS: GameAction = GameAction::tap("v_lights");
 
@@ -776,36 +804,24 @@ mod tests {
         });
         registry.register(PAGE, Page::new().with(3, live));
         registry.register(PageId::EMPTY, Page::new());
-        let mut app = App::new();
-        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let panel = app.world_mut().spawn_empty().id();
-        app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
-            .init_resource::<FastPathSnapshots>()
-            .init_resource::<Ship>()
-            .init_resource::<Design>()
-            .init_resource::<Designs>()
-            .init_resource::<Time<Real>>()
-            .add_systems(Update, update_fast_path_snapshots);
-        let bound = BoundJoystick { panel, name: "x".into() };
-        let window = app.world_mut().spawn((MfdWindow { index: 1 }, CurrentPage::Registered(PAGE), bound)).id();
-        let sends = |app: &mut App| {
+        let (mut app, device, mfd) = one_mfd(registry, PAGE);
+        let panel = app.bound(mfd).unwrap();
+        let sends = |app: &mut bench::Bench| {
             app.update();
-            let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            let map = app.snapshots().map.read().unwrap();
             map[&device].slots.outputs.get(&3).copied()
         };
         let tap = |name| Some(GameOutput::Action(GameAction::tap(name)));
         assert_eq!(sends(&mut app), tap("v_lights_on"));
         // Binding again starts it off without any other change.
-        app.world().resource::<FastPathSnapshots>().map.write().unwrap().clear();
-        app.world_mut().entity_mut(window).remove::<BoundJoystick>();
+        app.snapshots().map.write().unwrap().clear();
+        app.unbind(mfd);
         app.update();
-        app.world_mut().entity_mut(window).insert(BoundJoystick { panel, name: "x".into() });
+        app.bind(mfd, panel);
         assert_eq!(sends(&mut app), tap("v_lights_on"));
-        app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
+        app.ship().controls.lights = Reading::Is(true);
         assert_eq!(sends(&mut app), tap("v_lights_off"));
-        *app.world_mut().get_mut::<CurrentPage>(window).unwrap() =
-            CurrentPage::Registered(PageId::EMPTY);
+        app.set_page(mfd, CurrentPage::Registered(PageId::EMPTY));
         assert_eq!(sends(&mut app), None);
     }
 
@@ -1130,33 +1146,20 @@ mod tests {
     #[test]
     fn a_running_scan_sends_nothing_in_the_new_designs() {
         use crate::f16::star_citizen::PG_UTIL_OPS;
-        use crate::input::{Held, Scan};
+        use crate::input::Scan;
         use crate::ship::SeatMode;
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
-        let mut app = App::new();
-        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let panel = app.world_mut().spawn_empty().id();
-        app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
-            .init_resource::<FastPathSnapshots>()
-            .init_resource::<Ship>()
-            .init_resource::<Design>()
-            .init_resource::<Designs>()
-            .init_resource::<Time<Real>>()
-            .add_systems(Update, update_fast_path_snapshots);
-        app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Scan);
-        let bound = BoundJoystick { panel, name: "x".into() };
-        let page = CurrentPage::Registered(PG_UTIL_OPS);
-        let window = app.world_mut().spawn((MfdWindow { index: 1 }, page, bound)).id();
+        let (mut app, device, mfd) = one_mfd(registry, PG_UTIL_OPS);
+        app.ship().controls.seat_mode = Some(SeatMode::Scan);
         let scan = Scan { since: Duration::ZERO, until: actions::SCAN_HOLD };
         let mut scans = Vec::new();
         for design in [Design::Classic, Design::Modern] {
             for running in [None, Some(scan)] {
-                app.insert_resource(design);
-                app.world_mut().get_mut::<Held>(window).unwrap().scan = running;
+                app.set_design(design);
+                app.held_mut(mfd).scan = running;
                 app.update();
-                let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+                let map = app.snapshots().map.read().unwrap();
                 let outputs = &map[&device].slots.outputs;
                 assert!(outputs.contains_key(&0), "the others stay");
                 scans.push(outputs.values().any(|o| *o == GameOutput::Action(actions::SCAN)));
@@ -1169,29 +1172,17 @@ mod tests {
     fn the_snapshot_is_written_only_when_it_is_another_one() {
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
-        let mut app = App::new();
-        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let panel = app.world_mut().spawn_empty().id();
-        app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
-            .init_resource::<FastPathSnapshots>()
-            .init_resource::<Ship>()
-            .init_resource::<Design>()
-            .init_resource::<Designs>()
-            .init_resource::<Time<Real>>()
-            .add_systems(Update, update_fast_path_snapshots);
-        let bound = BoundJoystick { panel, name: "x".into() };
-        let page = CurrentPage::Registered(crate::f16::star_citizen::PG_NAV_OPS);
-        app.world_mut().spawn((MfdWindow { index: 1 }, page, bound));
+        let page = crate::f16::star_citizen::PG_NAV_OPS;
+        let (mut app, device, _) = one_mfd(registry, page);
         // A map that was replaced is somewhere else in memory.
-        let place = |app: &mut App| {
+        let place = |app: &mut bench::Bench| {
             app.update();
-            let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            let map = app.snapshots().map.read().unwrap();
             std::ptr::from_ref(&map[&device]) as usize
         };
         let first = place(&mut app);
         assert_eq!([place(&mut app), place(&mut app)], [first; 2]);
-        app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
+        app.ship().controls.lights = Reading::Is(true);
         assert_ne!(place(&mut app), first);
     }
 
@@ -1200,27 +1191,14 @@ mod tests {
     fn a_change_of_anything_in_the_snapshot_is_passed_on() {
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
-        let mut app = App::new();
-        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let panels = [1, 2].map(|_| app.world_mut().spawn_empty().id());
-        app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panels[0])]) })
-            .init_resource::<FastPathSnapshots>()
-            .init_resource::<Ship>()
-            .init_resource::<Design>()
-            .init_resource::<Designs>()
-            .init_resource::<Time<Real>>()
-            .add_systems(Update, update_fast_path_snapshots);
-        let bound = |i: usize| BoundJoystick { panel: panels[i], name: format!("{i}") };
-        let page = CurrentPage::Registered(PageId::ROOT);
-        let window = app.world_mut().spawn((MfdWindow { index: 1 }, page, bound(0))).id();
-        let now = |app: &mut App| {
+        let (mut app, device, mfd) = one_mfd(registry, PageId::ROOT);
+        let now = |app: &mut bench::Bench| {
             app.update();
-            let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            let map = app.snapshots().map.read().unwrap();
             (map[&device].page, map[&device].slots.rests.clone())
         };
-        let show = |app: &mut App, page| {
-            *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(page);
+        let show = |app: &mut bench::Bench, page| {
+            app.set_page(mfd, CurrentPage::Registered(page));
         };
         assert_eq!(now(&mut app).0, PageId::ROOT);
         // Neither page sends anything.
@@ -1228,11 +1206,12 @@ mod tests {
         assert_eq!(now(&mut app).0, PageId::SYS);
 
         // The key to swap rests, and comes with the second MFD.
-        app.insert_resource(Design::Futuristic);
+        app.set_design(Design::Futuristic);
         show(&mut app, futuristic::ALL_PAGES);
         let (page_now, alone) = now(&mut app);
         assert!(page_now == futuristic::ALL_PAGES && !alone.contains(&10));
-        app.world_mut().spawn((MfdWindow { index: 2 }, page, bound(1)));
+        let second = app.add_panel(bench::device("second"));
+        add_mfd(&mut app, 2, PageId::ROOT, second);
         let with_swap = &alone | &HashSet::from([10]);
         assert_eq!(now(&mut app), (futuristic::ALL_PAGES, with_swap));
     }
@@ -1249,56 +1228,42 @@ mod tests {
         assert_eq!(bench.press(3).sent, None);
         bench.release(3);
 
-        let panel = Entity::PLACEHOLDER;
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
-        let mut app = App::new();
-        app.insert_resource(registry)
-            .insert_resource(WinwingEntities { map: HashMap::from([(bench.id.clone(), panel)]) })
-            .insert_resource(bench.snapshots.clone())
-            .init_resource::<Ship>()
-            .init_resource::<Design>()
-            .init_resource::<Designs>()
-            .init_resource::<Time<Real>>()
-            .add_systems(Update, update_fast_path_snapshots);
-        let bound = BoundJoystick { panel, name: "x".into() };
-        let page = CurrentPage::Registered(crate::f16::star_citizen::PG_NAV_OPS);
-        app.world_mut().spawn((MfdWindow { index: 1 }, page, bound));
+        let mut app = bench::Bench::new(registry, &[Part::Snapshots]);
+        app.set_snapshots(bench.snapshots.clone());
+        let panel = app.add_panel(bench.id.clone());
+        add_mfd(&mut app, 1, crate::f16::star_citizen::PG_NAV_OPS, panel);
         app.update();
         assert!((0..20).any(|slot| bench.press(slot).sent.is_some()));
     }
 
     #[test]
     fn the_screen_hears_of_a_press_that_was_resting() {
-        let (tx, rx) = unbounded();
-        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
-        let mut app = App::new();
-        let panel = app.world_mut().spawn_empty().id();
-        app.insert_resource(WinwingChannel(rx))
-            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), panel)]) })
-            .add_event::<MfdInput>()
-            .add_systems(Update, drain_winwing_events);
+        let device = device("p");
+        let mut app = bench::Bench::new(PageRegistry::default(), &[Part::Panels]);
+        app.add_panel(device.clone());
         for (pressed, resting) in [(true, false), (true, true), (false, false)] {
             let raw_button_id = SIDE_BUTTONS[3];
             let (device, page, sent) = (device.clone(), None, None);
             let alone = true;
             let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
-            tx.send(WinwingEvent::Button(event)).unwrap();
+            app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
         for raw_button_id in CONTROLS {
             let (device, page, sent) = (device.clone(), None, None);
             let (pressed, alone, resting) = (true, true, false);
             let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
-            tx.send(WinwingEvent::Button(event)).unwrap();
+            app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
         for alone in [true, false] {
             let (device, page, sent) = (device.clone(), None, None);
             let (raw_button_id, pressed, resting) = (SIDE_BUTTONS[4], true, false);
             let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
-            tx.send(WinwingEvent::Button(event)).unwrap();
+            app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
         app.update();
-        let mut events: Vec<_> = app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect();
+        let mut events = app.inputs();
         // Whether it is the only one that is down goes along.
         assert!(matches!(
             events.split_off(3 + CONTROLS.len())[..],
@@ -1323,62 +1288,38 @@ mod tests {
 
     /// Two MFDs in use as in the app: the read thread, the pages behind it, and the prices.
     struct Cockpit {
-        app: App,
-        windows: [Entity; 2],
+        app: bench::Bench,
+        windows: [MfdId; 2],
         panels: [(Panel, WinwingDeviceId, Vec<u8>); 2],
         outputs: GameOutputs,
         commands: UnboundedReceiver<Command>,
-        events: Sender<WinwingEvent>,
     }
 
     impl Cockpit {
         /// Both in Mining mode, the first on `page` and the second on the next.
         fn new(design: Design, pages: [PageId; 2]) -> Self {
-            use crate::input::{ClaimedJoysticks, handle_mfd_input};
-            use crate::telemetry::ConfirmResult;
             let mut registry = PageRegistry::default();
             f16::builtin::register_all(&mut registry);
-            let (events, rx) = unbounded();
-            let mut app = App::new();
-            app.insert_resource(registry)
-                .insert_resource(design)
-                .insert_resource(Designs::of(crate::design::tests::ALL_READY))
-                .insert_resource(WinwingChannel(rx))
-                .insert_resource(crate::samples::prices())
-                .init_resource::<FastPathSnapshots>()
-                .init_resource::<ClaimedJoysticks>()
-                .init_resource::<Ship>()
-                .init_resource::<Time<Real>>()
-                .add_event::<MfdInput>()
-                .add_event::<ConfirmResult>()
-                .add_event::<AppExit>()
-                .add_systems(Update, (
-                    drain_winwing_events,
-                    handle_mfd_input,
-                    update_fast_path_snapshots,
-                    crate::trade::fill_lists,
-                ).chain());
-            app.world_mut().resource_mut::<Ship>().0 = crate::samples::ship(SeatMode::Mining);
-            let mut map = HashMap::new();
+            let parts = [Part::Panels, Part::Input, Part::Snapshots, Part::Lists];
+            let mut app = bench::Bench::new(registry, &parts);
+            app.set_design(design);
+            app.set_designs(Designs::of(crate::design::tests::ALL_READY));
+            *app.uex() = crate::samples::prices();
+            *app.ship() = crate::samples::ship(SeatMode::Mining);
             let mut panels = Vec::new();
             let windows = [0, 1].map(|i| {
-                let path = format!("{i}");
-                let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: path.clone() };
-                let panel = app.world_mut().spawn(Name::new(path.clone())).id();
-                map.insert(device.clone(), panel);
+                let device = device(&format!("{i}"));
+                let panel = app.add_panel(device.clone());
                 panels.push((Panel::default(), device, vec![BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0]));
-                let bound = BoundJoystick { panel, name: path };
                 let page = CurrentPage::Registered(pages[i as usize]);
-                let init = f16::InitPage(Page::new());
                 // WPN, UTIL and TRDE.
-                let mut row = f16::formats::Formats::at_start(2, 2);
+                let mut row = Formats::at_start(2, 2);
                 row.come_back(pages[i as usize]);
-                app.world_mut().spawn((MfdWindow { index: i + 1 }, page, bound, init, row)).id()
+                app.add_mfd(i + 1, page, Page::new(), row, Some(panel))
             });
-            app.insert_resource(WinwingEntities { map });
             let (outputs, commands) = outputs();
             let Ok(panels) = panels.try_into() else { panic!("there are two") };
-            let mut cockpit = Self { app, windows, panels, outputs, commands, events };
+            let mut cockpit = Self { app, windows, panels, outputs, commands };
             for i in [0, 1] {
                 cockpit.report(i, Duration::ZERO);
             }
@@ -1389,10 +1330,9 @@ mod tests {
         /// Reads the buttons of an MFD, `later` than now.
         fn report(&mut self, mfd: usize, later: Duration) {
             let (panel, device, report) = &mut self.panels[mfd];
-            let snapshots = self.app.world().resource::<FastPathSnapshots>();
             let now = Instant::now() + later;
-            for event in panel.report(device, report, now, &self.outputs, snapshots) {
-                self.events.send(WinwingEvent::Button(event)).unwrap();
+            for event in panel.report(device, report, now, &self.outputs, self.app.snapshots()) {
+                self.app.presses.send(WinwingEvent::Button(event)).unwrap();
             }
         }
 
@@ -1416,13 +1356,13 @@ mod tests {
         }
 
         fn page(&self, mfd: usize) -> PageId {
-            let page = self.app.world().get::<CurrentPage>(self.windows[mfd]).unwrap();
-            let CurrentPage::Registered(page) = *page else { panic!("it has a page") };
+            let page = self.app.page(self.windows[mfd]);
+            let CurrentPage::Registered(page) = page else { panic!("it has a page") };
             page
         }
 
         fn trade(&self, mfd: usize) -> &crate::trade::Trade {
-            self.app.world().get(self.windows[mfd]).unwrap()
+            self.app.trade(self.windows[mfd])
         }
     }
 
@@ -1527,9 +1467,7 @@ mod tests {
         for (design, _, list) in ORE_PAGES {
             let slot = if design == Design::Futuristic { 11 } else { 9 };
             let mut cockpit = Cockpit::new(design, [list; 2]);
-            let held = |cockpit: &Cockpit| {
-                cockpit.app.world().get::<crate::input::Held>(cockpit.windows[0]).unwrap().prompt
-            };
+            let held = |cockpit: &Cockpit| cockpit.app.held(cockpit.windows[0]).prompt;
             cockpit.tap(15, 0);
             cockpit.tap(15, 0);
             assert_eq!(cockpit.slot(slot, true, 450), [], "{design:?}");
@@ -1545,7 +1483,7 @@ mod tests {
     fn what_sends_something_rests_whichever_way_the_page_was_left() {
         /// A slot that sends something on `page`, but not on the way out.
         fn sender(cockpit: &Cockpit, not: u8) -> u8 {
-            let map = cockpit.app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            let map = cockpit.app.snapshots().map.read().unwrap();
             let outputs = &map[&cockpit.panels[0].1].slots.outputs;
             let sends = |slot: &u8| matches!(outputs.get(slot), Some(GameOutput::Action(_)));
             (0..20).find(|slot| sends(slot) && *slot != not).unwrap()
@@ -1611,9 +1549,9 @@ mod tests {
     fn the_page_of_one_ore_stays_through_a_change_of_mode_and_of_design() {
         let mut cockpit = Cockpit::new(Design::Classic, [PageId::SYS, sc::PG_UTIL_OPS]);
         let second = cockpit.windows[1];
-        *cockpit.app.world_mut().get_mut(second).unwrap() = CurrentPage::Registered(sc::PG_UTIL_ORE);
+        cockpit.app.set_page(second, CurrentPage::Registered(sc::PG_UTIL_ORE));
         {
-            let mut trade = cockpit.app.world_mut().get_mut::<crate::trade::Trade>(second).unwrap();
+            let trade = cockpit.app.trade_mut(second);
             for key in [
                 crate::trade::TradeKey::OneOre { open: false },
                 crate::trade::TradeKey::SellAt { up: false },
@@ -1628,12 +1566,12 @@ mod tests {
         };
         let before = lines(&cockpit);
         assert_eq!(before, ("Quantainium".into(), 1, 1));
-        cockpit.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Salvage);
+        cockpit.app.ship().controls.seat_mode = Some(SeatMode::Salvage);
         for page in [sc::PG_UTIL_ORE, fp::ORE, sc::PG_UTIL_ORE] {
             cockpit.tap(Design::SLOT, 0);
             assert_eq!((cockpit.page(1), lines(&cockpit)), (page, before.clone()));
             // In another design it is the same page, so nothing has been left.
-            let map = cockpit.app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            let map = cockpit.app.snapshots().map.read().unwrap();
             assert_eq!(map[&cockpit.panels[1].1].left, None);
         }
     }
@@ -1647,13 +1585,13 @@ mod tests {
             cockpit.tap(16, 0);
             assert_eq!((cockpit.tap(15, 0), cockpit.page(0)), (vec![], list), "{design:?}");
             cockpit.tap(16, 0);
-            cockpit.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode =
+            cockpit.app.ship().controls.seat_mode =
                 Some(SeatMode::Salvage);
             cockpit.app.update();
             assert_eq!(cockpit.tap(15, 0).len(), 2, "{design:?}: the head");
             assert_eq!(cockpit.page(0), list);
-            cockpit.app.insert_resource(crate::uex::UexData::default());
-            cockpit.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode =
+            *cockpit.app.uex() = crate::uex::UexData::default();
+            cockpit.app.ship().controls.seat_mode =
                 Some(SeatMode::Mining);
             cockpit.app.update();
             assert_eq!((cockpit.tap(15, 0), cockpit.page(0)), (vec![], list), "{design:?}");

@@ -34,16 +34,15 @@ use std::path::Path;
 use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::*;
-use crate::canvas::Canvas;
-use crate::design::{draw_pictures, tests::ALL_READY};
-use crate::f16::{InitPage, formats::Formats};
-use crate::input::{ClaimedJoysticks, handle_mfd_input, update_prompts};
-use crate::mfd_window::{MfdWindow, init_page_for};
+use crate::bench::{Bench, MfdId, Part, device};
+use crate::design::tests::ALL_READY;
+use crate::f16::formats::Formats;
+use crate::mfd_window::init_page_for;
 use crate::modern::kept::hash;
 use crate::samples;
 use crate::ship::{SeatMode, ShipState};
 use crate::telemetry::{Command, ConfirmResult, Outcome};
-use crate::uex::{Failure, UexData, UexStatus};
+use crate::uex::{Failure, UexStatus};
 
 /// So much time goes by in a line.
 const STEP: Duration = Duration::from_millis(100);
@@ -56,12 +55,11 @@ struct Played {
 }
 
 struct Session {
-    app: App,
-    windows: [Entity; 2],
+    app: Bench,
+    windows: [MfdId; 2],
     panels: [Played; 2],
     outputs: GameOutputs,
     commands: UnboundedReceiver<Command>,
-    events: Sender<WinwingEvent>,
     /// The session has a clock of its own, which begins here.
     start: Instant,
     now: Duration,
@@ -77,44 +75,22 @@ impl Session {
     fn new(design: Design) -> Self {
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
-        let (events, rx) = unbounded();
-        let mut app = App::new();
-        app.insert_resource(registry)
-            .insert_resource(design)
-            .insert_resource(Designs::of(ALL_READY))
-            .insert_resource(WinwingChannel(rx))
-            .insert_resource(samples::prices())
-            .init_resource::<FastPathSnapshots>()
-            .init_resource::<ClaimedJoysticks>()
-            .init_resource::<Ship>()
-            .init_resource::<Time<Real>>()
-            .add_event::<MfdInput>()
-            .add_event::<ConfirmResult>()
-            .add_event::<AppExit>()
-            .add_systems(
-                Update,
-                (
-                    drain_winwing_events,
-                    update_prompts,
-                    handle_mfd_input,
-                    update_fast_path_snapshots,
-                    crate::trade::fill_lists,
-                    draw_pictures,
-                )
-                    .chain(),
-            );
-        app.world_mut().resource_mut::<Ship>().0 = samples::ship(SeatMode::Flight);
-        let mut map = HashMap::new();
+        let parts = [
+            Part::Panels, Part::Prompts, Part::Input, Part::Snapshots, Part::Lists, Part::Draw,
+        ];
+        let mut app = Bench::new(registry, &parts);
+        app.set_design(design);
+        app.set_designs(Designs::of(ALL_READY));
+        *app.uex() = samples::prices();
+        *app.ship() = samples::ship(SeatMode::Flight);
         let panels = [0, 1].map(|i| {
-            let id = WinwingDeviceId { vendor_id: 1, product_id: 2, path: format!("{i}") };
-            map.insert(id.clone(), app.world_mut().spawn(Name::new(format!("{i}"))).id());
+            let id = device(&format!("{i}"));
+            app.add_panel(id.clone());
             Played { panel: Panel::default(), id, report: [BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0] }
         });
-        app.insert_resource(WinwingEntities { map });
         let windows = [1, 2].map(|index| {
-            let init = InitPage(init_page_for(index));
             let row = Formats::at_start(index, 2);
-            app.world_mut().spawn((MfdWindow { index }, CurrentPage::Init, init, row)).id()
+            app.add_mfd(index, CurrentPage::Init, init_page_for(index), row, None)
         });
         let (telemetry, commands) = TelemetryHandle::recording();
         let mut session = Self {
@@ -123,7 +99,6 @@ impl Session {
             panels,
             outputs: GameOutputs { vjoy: VJoyHandle::unavailable(), telemetry },
             commands,
-            events,
             start: Instant::now(),
             now: Duration::ZERO,
             pressed: HashMap::new(),
@@ -137,44 +112,17 @@ impl Session {
         session
     }
 
-    fn snapshots(&self) -> &FastPathSnapshots {
-        self.app.world().resource()
-    }
-
-    fn ship(&mut self) -> &mut ShipState {
-        &mut self.app.world_mut().resource_mut::<Ship>().into_inner().0
-    }
-
-    /// Whether the app was told to close in the last frame.
-    fn closed(&mut self) -> bool {
-        self.app.world_mut().resource_mut::<Events<AppExit>>().drain().count() > 0
-    }
-
-    fn page(&self, mfd: usize) -> CurrentPage {
-        *self.app.world().get(self.windows[mfd]).unwrap()
-    }
-
-    fn picture(&self, mfd: usize) -> &crate::canvas::Picture {
-        &self.app.world().get::<Canvas>(self.windows[mfd]).unwrap().0
-    }
-
     /// One frame of the app, with what the game has to say.
     fn frame(&mut self, answers: Vec<ConfirmResult>) {
-        let mut time = Time::<Real>::default();
-        time.advance_to(self.now);
-        self.app.insert_resource(time);
-        self.app.world_mut().send_event_batch(answers);
-        self.app.update();
-    }
-
-    fn set_prices(&mut self, uex: UexData) {
-        self.app.insert_resource(uex);
+        for answer in answers {
+            self.app.answer(answer);
+        }
+        self.app.at(self.now.as_millis() as u64);
     }
 
     /// Reads the panel of an MFD.
     fn report(&mut self, mfd: usize) {
         let now = self.start + self.now;
-        let snapshots = self.app.world().resource::<FastPathSnapshots>();
         let Played { panel, id, report } = &mut self.panels[mfd];
         // How long a button was down is judged by the real clock. A little less than it
         // was, so that it makes no difference how fast the test runs.
@@ -184,13 +132,13 @@ impl Session {
                 sent.at = Instant::now() - held.saturating_sub(STEP / 2);
             }
         }
-        for mut event in panel.report(id, report, now, &self.outputs, snapshots) {
+        for mut event in panel.report(id, report, now, &self.outputs, self.app.snapshots()) {
             if let Some(sent) = &mut event.sent {
                 self.pressed.insert(sent.press, self.now);
                 // The app takes it for a press of this frame.
                 sent.at += Duration::from_secs(3600);
             }
-            self.events.send(WinwingEvent::Button(event)).unwrap();
+            self.app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
     }
 
@@ -201,23 +149,21 @@ impl Session {
         ];
         if let Some(mode) = what.strip_prefix("ship=") {
             let mode = modes.into_iter().find(|it| format!("{it:?}") == mode);
-            *self.ship() = mode.map_or(ShipState::default(), samples::ship);
+            *self.app.ship() = mode.map_or(ShipState::default(), samples::ship);
             return;
         }
         match what {
-            "warnings" if self.ship().linked => return samples::all_warnings(self.ship()),
-            "faults" if self.ship().linked => return samples::faults(self.ship()),
+            "warnings" if self.app.ship().linked => return samples::all_warnings(self.app.ship()),
+            "faults" if self.app.ship().linked => return samples::faults(self.app.ship()),
             "warnings" | "faults" => return,
-            "prices" => return self.set_prices(samples::prices()),
+            "prices" => return *self.app.uex() = samples::prices(),
             "buyers" => {
                 let mut uex = samples::prices();
                 samples::buyers(&mut uex, 5);
-                return self.set_prices(uex);
+                return *self.app.uex() = uex;
             }
             "limited" => {
-                self.app.world_mut().resource_mut::<UexData>().status =
-                    UexStatus::Failed(Failure::RateLimited);
-                return;
+                return self.app.uex().status = UexStatus::Failed(Failure::RateLimited);
             }
             _ => {}
         }
@@ -225,7 +171,7 @@ impl Session {
         let mfd: usize = mfd.parse().unwrap();
         if what == "x" {
             std::mem::take(&mut self.panels[mfd].panel).unplugged(&self.outputs);
-            self.events.send(WinwingEvent::Gone(self.panels[mfd].id.clone())).unwrap();
+            self.app.presses.send(WinwingEvent::Gone(self.panels[mfd].id.clone())).unwrap();
             return;
         }
         let (way, raw) = what.split_at(1);
@@ -272,11 +218,12 @@ impl Session {
         let answers = self.game(&mut out);
         self.frame(answers);
         for mfd in [0, 1] {
-            let page = match self.page(mfd) {
+            let page = match self.app.page(self.windows[mfd]) {
                 CurrentPage::Init => "init",
                 CurrentPage::Registered(page) => page.0.trim_start_matches("star_citizen_"),
             };
-            let shown = format!("{page}/{:08x}", hash(&format!("{:?}", self.picture(mfd))) as u32);
+            let picture = self.app.picture(self.windows[mfd]);
+            let shown = format!("{page}/{:08x}", hash(&format!("{picture:?}")) as u32);
             let slots = self.slots(mfd);
             for (now, told, mark) in [(shown, 0, ':'), (slots, 1, '=')] {
                 if self.told[mfd][told] != now {
@@ -285,7 +232,7 @@ impl Session {
                 }
             }
         }
-        if self.closed() {
+        if self.app.closed_now() {
             out.push_str(" EXIT");
         }
         out
@@ -295,7 +242,7 @@ impl Session {
     /// they rest, that is put on the clock of the session.
     fn slots(&mut self, mfd: usize) -> String {
         let now = self.start + self.now;
-        let snapshots = self.snapshots().clone();
+        let snapshots = self.app.snapshots().clone();
         let mut map = snapshots.map.write().unwrap();
         let Some(device) = map.get_mut(&self.panels[mfd].id) else { return "nothing".into() };
         if device.left != self.left[mfd] {

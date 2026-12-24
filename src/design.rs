@@ -173,11 +173,12 @@ pub fn draw_pictures(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::canvas::{Picture, paint, show_pictures};
+    use crate::bench::{self, MfdId, Part, device};
+    use crate::canvas::{Picture, paint};
     use crate::f16::formats::Formats;
-    use crate::f16::{self, CurrentPage, InitPage, Page, star_citizen as sc};
-    use crate::input::{self, BoundJoystick};
-    use crate::mfd_window::MfdWindow;
+    use crate::f16::{self, CurrentPage, Page, star_citizen as sc};
+    use crate::input::MfdInput;
+    use crate::winwing::PanelId;
 
     /// All three, as they will be once the new ones are finished.
     pub(crate) const ALL_READY: &[Design] = &Design::ALL;
@@ -302,37 +303,25 @@ pub(crate) mod tests {
     /// Two MFDs in the app as it is, from the presses to the pictures. Only the
     /// panels, the game and the graphics card are missing.
     struct Bench {
-        app: App,
-        windows: [Entity; 2],
-        panels: [Entity; 2],
+        app: bench::Bench,
+        windows: [MfdId; 2],
+        panels: [PanelId; 2],
     }
 
     impl Bench {
         fn new() -> Self {
             let mut registry = PageRegistry::default();
             f16::builtin::register_all(&mut registry);
-            let mut app = App::new();
-            app.add_plugins((MinimalPlugins, AssetPlugin::default()))
-                .init_asset::<Image>()
-                .insert_resource(registry)
-                .insert_resource(Designs::of(ALL_READY))
-                .init_resource::<Design>()
-                .init_resource::<Ship>()
-                .init_resource::<input::ClaimedJoysticks>()
-                .add_event::<input::MfdInput>()
-                .add_systems(
-                    Update,
-                    (input::handle_mfd_input, draw_pictures, show_pictures).chain(),
-                );
-            let panels = [1, 2].map(|i| app.world_mut().spawn(Name::new(format!("mfd{i}"))).id());
+            let mut app = bench::Bench::new(registry, &[Part::Input, Part::Draw, Part::Show]);
+            app.set_designs(Designs::of(ALL_READY));
+            let panels = [1, 2].map(|i| app.add_panel(device(&format!("mfd{i}"))));
             let pages = [PageId::SYS, sc::PG_COMMODITY];
             let windows = [0, 1].map(|i| {
-                let bound = BoundJoystick { panel: panels[i], name: format!("mfd{}", i + 1) };
-                let page = CurrentPage::Registered(pages[i]);
-                let window = MfdWindow { index: i as u32 + 1 };
-                let mut row = Formats::at_start(window.index, 2);
+                let index = i as u32 + 1;
+                let mut row = Formats::at_start(index, 2);
                 row.come_back(pages[i]);
-                app.world_mut().spawn((window, page, InitPage(Page::new()), row, bound)).id()
+                let page = CurrentPage::Registered(pages[i]);
+                app.add_mfd(index, page, Page::new(), row, Some(panels[i]))
             });
             app.update();
             Self { app, windows, panels }
@@ -341,23 +330,21 @@ pub(crate) mod tests {
         /// Presses the DESIGN key on the first MFD.
         fn switch(&mut self) -> Design {
             let (panel, slot) = (self.panels[0], Design::SLOT);
-            let press = input::MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None };
-            self.app.world_mut().send_event(press);
-            self.app.update();
-            self.app.world_mut().send_event(input::MfdInput::SlotReleased { panel, slot });
-            self.app.update();
-            *self.app.world().resource::<Design>()
+            let press = MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None };
+            self.app.send(press).update();
+            self.app.send(MfdInput::SlotReleased { panel, slot }).update();
+            self.app.design()
         }
 
-        fn get<T: Component + Clone>(&self, mfd: usize) -> T {
-            self.app.world().get::<T>(self.windows[mfd]).unwrap().clone()
+        fn canvases(&self) -> [Picture; 2] {
+            self.windows.map(|mfd| self.app.picture(mfd).clone())
         }
 
         /// The pictures of both, after a look at the images: there is one on each screen,
         /// and it is what its window has to show.
         fn pictures(&mut self) -> [Picture; 2] {
-            let pictures = [0, 1].map(|mfd| self.get::<Canvas>(mfd).0);
-            let world = self.app.world_mut();
+            let pictures = self.canvases();
+            let world = self.app.world();
             let mut nodes = world.query::<&ImageNode>();
             let handles: Vec<_> = nodes.iter(world).map(|node| node.image.clone()).collect();
             let images = world.resource::<Assets<Image>>();
@@ -373,7 +360,7 @@ pub(crate) mod tests {
     #[test]
     fn a_switch_goes_all_the_way_to_the_screen_and_back() {
         let mut bench = Bench::new();
-        let pages = |bench: &Bench| [0, 1].map(|mfd| bench.get::<CurrentPage>(mfd));
+        let pages = |bench: &Bench| bench.windows.map(|mfd| bench.app.page(mfd));
         let (before, classic) = (pages(&bench), bench.pictures());
         for _ in 0..2 {
             assert!(classic[0] != classic[1], "each MFD has its own page");
@@ -401,18 +388,16 @@ pub(crate) mod tests {
             if design != Design::Classic {
                 assert_eq!(bench.switch(), design);
             }
-            let canvas = |bench: &Bench| [0, 1].map(|mfd| bench.get::<Canvas>(mfd));
-            let before = canvas(&bench);
+            let before = bench.canvases();
             let panel = bench.panels[1];
             let press = |bench: &mut Bench, button| {
-                bench.app.world_mut().send_event(button);
-                bench.app.update();
+                bench.app.send(button).update();
             };
-            press(&mut bench, input::MfdInput::DayPressed { panel });
-            let day = canvas(&bench);
+            press(&mut bench, MfdInput::DayPressed { panel });
+            let day = bench.canvases();
             assert!(day[0] == before[0] && day[1] != before[1], "{design:?}");
-            press(&mut bench, input::MfdInput::NightPressed { panel });
-            assert!(canvas(&bench) == before);
+            press(&mut bench, MfdInput::NightPressed { panel });
+            assert!(bench.canvases() == before);
         }
     }
 }

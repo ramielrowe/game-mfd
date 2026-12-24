@@ -39,6 +39,9 @@ pub mod uex;
 pub mod vjoy;
 pub mod winwing;
 
+#[cfg(test)]
+mod bench;
+
 // The ship, the prices and the MFDs of `examples/pictures`, for the tests of the designs.
 #[cfg(test)]
 extern crate self as game_mfd;

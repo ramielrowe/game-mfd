@@ -514,8 +514,10 @@ async fn watch_ship(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::bench::{Bench, Part};
+    use crate::f16::PageRegistry;
     use crate::ship::Reading;
     use sc_telemetry_mock::{AfterFrames, MockServer};
     use tonic::Code;
@@ -523,6 +525,15 @@ mod tests {
         FrameHeader, TelemetryStreamResponse, VehicleFlight, VehicleFlightInstruments, VehicleFrame,
         VehicleState, WeaponsFrame, WeaponsSettings,
     };
+
+    /// Connects `app` to a game that has the ship as it is set here.
+    pub(crate) fn connect(app: &mut App) -> watch::Sender<ShipState> {
+        let (commands, _) = mpsc::unbounded_channel();
+        let (ship_tx, ship) = watch::channel(ShipState::default());
+        let (_, results) = crossbeam_channel::unbounded();
+        app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results });
+        ship_tx
+    }
 
     const WAIT: Duration = Duration::from_secs(5);
     const LIGHTS: GameAction = GameAction::tap("v_lights");
@@ -878,23 +889,12 @@ mod tests {
 
     #[test]
     fn a_button_state_shows_at_once_but_figures_are_throttled() {
-        let (commands, _command_rx) = mpsc::unbounded_channel();
-        let (ship_tx, ship) = watch::channel(ShipState::default());
-        let (_results_tx, results) = crossbeam_channel::unbounded();
-        let mut app = App::new();
-        app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results })
-            .init_resource::<Ship>()
-            .init_resource::<Time<Real>>()
-            .add_event::<ConfirmResult>()
-            .add_systems(Update, update_ship);
+        let mut app = Bench::new(PageRegistry::default(), &[Part::Ship]);
+        let mut now = 0;
         let mut step = |millis, change: &dyn Fn(&mut ShipState)| {
-            ship_tx.send_modify(|s| change(s));
-            let now = app.world().resource::<Time<Real>>().elapsed() + Duration::from_millis(millis);
-            let mut time = Time::<Real>::default();
-            time.advance_to(now);
-            app.insert_resource(time);
-            app.update();
-            app.world().resource::<Ship>().0.clone()
+            app.game.send_modify(|s| change(s));
+            now += millis;
+            app.at(now).ship().clone()
         };
 
         assert_eq!(step(1000, &|s| s.readouts.hull = Some(90)).readouts.hull, Some(90));

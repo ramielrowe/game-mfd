@@ -4,16 +4,15 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use bevy::prelude::World;
-
 use crate::actions::*;
+use crate::bench::Bench;
 use crate::buttons::{GameAction, GameOutput, Press};
 use crate::canvas::{Align, Picture, Shape, drawn_width};
 use crate::f16::formats::Formats;
 use crate::f16::star_citizen as sc;
-use crate::f16::{CurrentPage, PageId};
+use crate::f16::{CurrentPage, Page, PageId, PageRegistry};
 use crate::input::HoldStage;
-use crate::seen::{Ask, Mine, Seen};
+use crate::seen::{Ask, Seen};
 use crate::ship::*;
 use crate::stand::Stand;
 use crate::telemetry::Outcome;
@@ -996,22 +995,16 @@ fn the_fifth_button_has_the_page_that_was_picked() {
 /// Does these deeds on an MFD that has `page` and `trade`, one after the other. What is
 /// left of it, and what the last one asks.
 fn after(page: PageId, trade: Trade, deeds: &[Deed]) -> (PageId, Trade, State, Ask) {
-    let mut world = World::new();
-    let parts = (CurrentPage::Registered(page), trade, Formats::default(), State::default());
-    let mfd = world.spawn(parts).id();
+    let mut bench = Bench::new(PageRegistry::default(), &[]);
+    let page = CurrentPage::Registered(page);
+    let mfd = bench.add_mfd(1, page, Page::new(), Formats::default(), None);
+    *bench.trade_mut(mfd) = trade;
     let mut ask = Ask::Nothing;
     for deed in deeds {
-        let mut query =
-            world.query::<(&mut CurrentPage, &mut Trade, &mut Formats, &mut State)>();
-        let (page, trade, formats, futuristic) = query.get_mut(&mut world, mfd).unwrap();
-        ask = super::act(*deed, &mut Mine { page, trade, formats, futuristic });
+        ask = super::act(*deed, &mut bench.mine(mfd));
     }
-    let mfd = world.entity(mfd);
-    let CurrentPage::Registered(page) = *mfd.get::<CurrentPage>().unwrap() else {
-        panic!("it has a page");
-    };
-    let (trade, my) = (mfd.get::<Trade>().unwrap(), mfd.get::<State>().unwrap());
-    (page, trade.clone(), my.clone(), ask)
+    let CurrentPage::Registered(page) = bench.page(mfd) else { panic!("it has a page") };
+    (page, bench.trade(mfd).clone(), bench.futuristic(mfd).clone(), ask)
 }
 
 #[test]

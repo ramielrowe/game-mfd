@@ -1,24 +1,22 @@
-use std::time::Duration;
-
-use bevy::prelude::*;
+use bevy::math::Vec2;
 
 use super::centre::{ALERT_WIDTH, ALERTS_GAP, ALERTS_TOP};
 use super::layout::{Horizontal, Vertical, slot_position};
 use super::pen::{BLACK, CHAR, INSIDE, LINE, text_width};
 use super::settings::{ColorClass, MfdSettings};
+use crate::bench::{Bench, MfdId, Part, device};
 use crate::buttons::{ButtonKind, Face, GameAction, GameOutput};
-use crate::canvas::{Canvas, Picture, Rgb, Seg, Shape};
-use crate::design::{Design, Designs, draw_pictures};
+use crate::canvas::{Picture, Rgb, Seg, Shape};
+use crate::design::{Design, Designs};
 use crate::f16::formats::{FormatKey, Formats};
 use crate::f16::star_citizen::*;
-use crate::f16::{self, CurrentPage, InitPage, Page, PageId, PageRegistry};
-use crate::input::{BoundJoystick, MfdInput};
-use crate::mfd_window::MfdWindow;
+use crate::f16::{self, CurrentPage, Page, PageId, PageRegistry};
+use crate::input::MfdInput;
 use crate::ship::{ALERTS, Controls, Flight, Reading, SeatMode, Warning};
-use crate::telemetry::{ConfirmResult, Outcome, Ship, TelemetryHandle};
+use crate::telemetry::{ConfirmResult, Outcome, TelemetryHandle};
 use crate::trade::tests::offers;
-use crate::trade::{Panel, Trade};
-use crate::winwing::SentAction;
+use crate::trade::Panel;
+use crate::winwing::{PanelId, SentAction};
 
 mod kept;
 
@@ -118,81 +116,47 @@ fn label(picture: &Picture, slot: u8) -> Option<Label> {
     picture.shapes.iter().find_map(arrow)
 }
 
-fn shown(app: &mut App, window: Entity, slot: u8) -> Option<(String, bool)> {
+fn shown(app: &mut Bench, window: MfdId, slot: u8) -> Option<(String, bool)> {
     label(&picture(app, window), slot).map(|label| (label.text, label.lit))
 }
 
 /// Everything written on the screen of one window, line by line. The labels are there as
 /// a whole too.
-fn texts(app: &mut App, window: Entity) -> Vec<String> {
+fn texts(app: &mut Bench, window: MfdId) -> Vec<String> {
     let picture = picture(app, window);
     let lines = written(&picture).into_iter().map(|text| text.text);
     let labels = (0..20).filter_map(|slot| label(&picture, slot)).map(|label| label.text);
     lines.chain(labels).collect()
 }
 
-fn picture(app: &mut App, window: Entity) -> Picture {
-    app.update();
-    app.world().get::<Canvas>(window).unwrap().0.clone()
+fn picture(app: &mut Bench, window: MfdId) -> Picture {
+    app.update().picture(window).clone()
 }
 
 /// The pages of `registry` on one window, and the MFD that drives it.
-fn app_with(registry: PageRegistry, page: PageId) -> (App, Entity) {
-    let mut app = App::new();
-    app.insert_resource(registry)
-        .init_resource::<Ship>()
-        .init_resource::<Design>()
-        .init_resource::<Designs>()
-        .init_resource::<crate::uex::UexData>()
-        .init_resource::<Time<Real>>()
-        .init_resource::<crate::input::ClaimedJoysticks>()
-        .add_event::<MfdInput>()
-        .add_event::<ConfirmResult>()
-        .add_event::<AppExit>()
-        .add_systems(
-            Update,
-            (
-                crate::input::update_prompts,
-                crate::input::handle_mfd_input,
-                crate::trade::fill_lists,
-                draw_pictures,
-            )
-                .chain(),
-        );
+fn app_with(registry: PageRegistry, page: PageId) -> (Bench, MfdId) {
+    let parts = [Part::Prompts, Part::Input, Part::Lists, Part::Draw];
+    let mut app = Bench::new(registry, &parts);
     let window = add_mfd(&mut app, page);
     (app, window)
 }
 
 /// The real pages.
-fn game(page: PageId) -> (App, Entity) {
+fn game(page: PageId) -> (Bench, MfdId) {
     let mut registry = PageRegistry::default();
     f16::builtin::register_all(&mut registry);
     app_with(registry, page)
 }
 
-fn add_mfd(app: &mut App, page: PageId) -> Entity {
-    let panel = app.world_mut().spawn(Name::new("mfd")).id();
-    let window = MfdWindow { index: 1 };
-    let bound = BoundJoystick { panel, name: "mfd".into() };
-    let page = CurrentPage::Registered(page);
-    let of_window = (window, page, InitPage(Page::new()), Formats::default(), bound);
-    app.world_mut().spawn(of_window).id()
+fn add_mfd(app: &mut Bench, page: PageId) -> MfdId {
+    let name = format!("mfd{}", app.mfds().len() + 1);
+    let panel = app.add_panel(device(&name));
+    app.add_mfd(1, CurrentPage::Registered(page), Page::new(), Formats::default(), Some(panel))
 }
 
-fn at_time(app: &mut App, millis: u64) {
-    let mut time = Time::<Real>::default();
-    time.advance_to(Duration::ZERO);
-    time.advance_to(Duration::from_millis(millis));
-    app.insert_resource(time);
-}
-
-fn ship(app: &mut App) -> Mut<'_, Ship> {
-    app.world_mut().resource_mut::<Ship>()
-}
-
-fn set_fuel(app: &mut App, percent: u8) {
+fn set_fuel(app: &mut Bench, percent: u8) {
     let flight = Flight { hydrogen_fuel: Some(percent), ..Default::default() };
-    ship(app).0.readouts.flight = Some(flight);
+    app.ship().readouts.flight = Some(flight);
 }
 
 fn color(class: ColorClass) -> Rgb {
@@ -218,44 +182,36 @@ fn a_live_button_is_redrawn_when_the_ship_changes() {
     assert_eq!(shown(&mut app, window, 3), None);
     assert_eq!(shown(&mut app, window, 7), Some(("WPN".into(), false)));
     for on in [true, false] {
-        ship(&mut app).0.controls.lights = Reading::Is(on);
+        app.ship().controls.lights = Reading::Is(on);
         assert_eq!(shown(&mut app, window, 3), Some(("LIGHTS".into(), on)));
     }
-    let formats = &mut *app.world_mut().get_mut::<Formats>(window).unwrap();
-    formats.press(FormatKey::Slot(1), CurrentPage::Registered(PAGE));
+    app.formats_mut(window).press(FormatKey::Slot(1), CurrentPage::Registered(PAGE));
     assert_eq!(shown(&mut app, window, 7), Some(("WPN".into(), true)));
 }
 
 /// A design draws in every frame, but nothing is painted for a picture like the last one.
 #[test]
 fn a_page_that_stays_as_it_is_is_not_a_change() {
-    #[derive(Resource, Default)]
-    struct Changes(usize);
     for page in [PageId::SYS, PG_ROOT, PG_NAV_OPS, PG_SHIP_OPS, PG_COMMODITY] {
         let (mut app, _) = game(page);
-        app.init_resource::<Changes>().add_systems(
-            Last,
-            |canvases: Query<(), Changed<Canvas>>, mut changes: ResMut<Changes>| {
-                changes.0 += canvases.iter().count();
-            },
-        );
-        ship(&mut app).0 = crate::samples::ship(SeatMode::Flight);
-        app.insert_resource(crate::samples::prices());
+        *app.ship() = crate::samples::ship(SeatMode::Flight);
+        *app.uex() = crate::samples::prices();
         for millis in 0..1_000 {
-            at_time(&mut app, millis * 7);
-            ship(&mut app).set_changed();
+            app.set_clock(millis * 7);
+            // Whoever takes the ship to write to it has changed it, for Bevy.
+            app.ship();
             app.update();
         }
-        assert_eq!(app.world().resource::<Changes>().0, 1, "{page:?}");
+        assert_eq!(app.new_pictures(), 1, "{page:?}");
     }
 }
 
 #[test]
 fn the_design_key_shows_only_when_there_is_a_choice() {
     let (mut app, window) = game(PageId::SYS);
-    app.insert_resource(Designs::of(&[Design::Classic]));
+    app.set_designs(Designs::of(&[Design::Classic]));
     assert_eq!(shown(&mut app, window, Design::SLOT), None);
-    app.insert_resource(Designs::of(crate::design::tests::ALL_READY));
+    app.set_designs(Designs::of(crate::design::tests::ALL_READY));
     let label = "DESIGN\nCLASSIC".to_string();
     assert_eq!(shown(&mut app, window, Design::SLOT), Some((label, false)));
 }
@@ -291,7 +247,7 @@ fn alerts_have_a_place_and_a_colour_of_their_own() {
 
     let (mut app, window) = game(PG_NAV_OPS);
     let mut look = |warning| {
-        ship(&mut app).0.readouts.warnings = vec![("MISL", warning)];
+        app.ship().readouts.warnings = vec![("MISL", warning)];
         light(&picture(&mut app, window), "MISL")
     };
     let (red, yellow) = (color(ColorClass::Negative), color(ColorClass::Highlight));
@@ -306,9 +262,9 @@ fn alerts_have_a_place_and_a_colour_of_their_own() {
 fn a_launched_missile_flashes_and_a_lock_does_not() {
     let (mut app, window) = game(PG_NAV_OPS);
     let mut looks = |warning, times: &[u64]| -> Vec<Look> {
-        ship(&mut app).0.readouts.warnings = vec![("MISL", warning)];
+        app.ship().readouts.warnings = vec![("MISL", warning)];
         let look = |millis: &u64| {
-            at_time(&mut app, *millis);
+            app.set_clock(*millis);
             light(&picture(&mut app, window), "MISL")
         };
         times.iter().map(look).collect()
@@ -331,7 +287,7 @@ fn a_launched_missile_flashes_and_a_lock_does_not() {
 fn a_pair_that_changes_with_the_mode_is_captioned_only_then() {
     let (mut app, window) = game(PG_UTIL_OPS);
     let mut captioned = |mode| {
-        ship(&mut app).0.controls.seat_mode = Some(mode);
+        app.ship().controls.seat_mode = Some(mode);
         let shown = texts(&mut app, window);
         ["FOCUS", "SPACE"].map(|caption| shown.contains(&caption.to_string()))
     };
@@ -346,7 +302,7 @@ fn a_missile_warning_comes_and_goes_on_every_page() {
     for page in [PG_WEAPON_OPS, PG_COMMODITY, PG_BINDS, PG_ROOT, PageId::SYS] {
         let (mut app, window) = game(page);
         let mut warned = |state| {
-            ship(&mut app).0.readouts.warnings = vec![("THR", Warning::Major), ("MISL", state)];
+            app.ship().readouts.warnings = vec![("THR", Warning::Major), ("MISL", state)];
             let shown = texts(&mut app, window);
             assert!(!shown.contains(&"THR".to_string()), "only urgent ones");
             shown.contains(&"MISL".to_string())
@@ -369,7 +325,7 @@ fn a_missile_warning_comes_and_goes_on_every_page() {
 #[test]
 fn a_list_ends_above_the_alerts() {
     let (mut app, window) = game(PG_COMMODITY);
-    app.insert_resource(gold());
+    *app.uex() = gold();
     set_fuel(&mut app, 10);
     let all = written(&picture(&mut app, window));
     let line = |words| all.iter().find(|text| text.text == words).unwrap();
@@ -382,7 +338,7 @@ fn a_list_ends_above_the_alerts() {
 fn the_weapon_page_draws_the_radar_light() {
     let (mut app, window) = game(PG_WEAPON_OPS);
     assert!(!texts(&mut app, window).contains(&"RADR".to_string()));
-    ship(&mut app).0.readouts.warnings = vec![(crate::ship::RADAR, Warning::Nominal)];
+    app.ship().readouts.warnings = vec![(crate::ship::RADAR, Warning::Nominal)];
     assert!(texts(&mut app, window).contains(&"RADR".to_string()));
 }
 
@@ -392,7 +348,7 @@ fn every_alert_keeps_its_place() {
     let (mut app, window) = game(PG_NAV_OPS);
     let mut place = |name: &str, lit: &[&'static str]| {
         set_fuel(&mut app, if lit.contains(&"FUEL") { 10 } else { 100 });
-        ship(&mut app).0.readouts.warnings =
+        app.ship().readouts.warnings =
             lit.iter().map(|name| (*name, Warning::Major)).collect();
         let all = written(&picture(&mut app, window));
         let text = all.iter().find(|text| text.text == name).unwrap();
@@ -459,7 +415,7 @@ fn the_compass_turns_the_heading_to_the_top() {
     let (mut app, window) = game(PG_NAV_OPS);
     let mut north = |heading, figure: &str| {
         let flight = Flight { heading, hydrogen_fuel: Some(80), ..Default::default() };
-        ship(&mut app).0.readouts.flight = Some(flight);
+        app.ship().readouts.flight = Some(flight);
         let picture = picture(&mut app, window);
         let all = written(&picture);
         let middle_of = |words: &str| {
@@ -508,7 +464,7 @@ fn no_gauges_leave_no_hole_above_the_compass() {
     let (mut app, window) = game(PG_NAV_OPS);
     let mut compass = |hydrogen_fuel| {
         let flight = Flight { heading: 42, hydrogen_fuel, ..Default::default() };
-        ship(&mut app).0.readouts.flight = Some(flight);
+        app.ship().readouts.flight = Some(flight);
         let all = written(&picture(&mut app, window));
         all.iter().find(|text| text.text == "042").unwrap().base
     };
@@ -539,49 +495,49 @@ fn a_page_that_classic_does_not_have_stays_black() {
 #[test]
 fn the_start_screen_has_no_alerts() {
     let (mut app, window) = game(PG_NAV_OPS);
-    ship(&mut app).0.readouts.warnings = vec![("MISL", Warning::Major)];
+    app.ship().readouts.warnings = vec![("MISL", Warning::Major)];
     assert!(texts(&mut app, window).contains(&"MISL".to_string()));
-    app.world_mut().entity_mut(window).insert(CurrentPage::Init);
+    app.set_page(window, CurrentPage::Init);
     assert!(!texts(&mut app, window).contains(&"MISL".to_string()));
 }
 
 #[test]
 fn swap_shows_on_every_mfd_while_there_are_two() {
     let (mut app, first) = game(PG_NAV_OPS);
-    let has_swap = |app: &mut App, window| texts(app, window).contains(&"SWAP".to_string());
+    let has_swap = |app: &mut Bench, window| texts(app, window).contains(&"SWAP".to_string());
     assert!(!has_swap(&mut app, first));
     let second = add_mfd(&mut app, PG_NAV_OPS);
     assert!(has_swap(&mut app, first) && has_swap(&mut app, second));
     let panel = panel_of(&app, second);
-    app.world_mut().send_event(MfdInput::Unplugged { panel });
+    app.send(MfdInput::Unplugged { panel });
     assert!(!has_swap(&mut app, first));
 }
 
-fn panel_of(app: &App, window: Entity) -> Entity {
-    app.world().get::<BoundJoystick>(window).unwrap().panel
+fn panel_of(app: &Bench, window: MfdId) -> PanelId {
+    app.bound(window).unwrap()
 }
 
-fn press(app: &mut App, window: Entity, slot: u8, sent: Option<SentAction>) {
-    let CurrentPage::Registered(page) = *app.world().get(window).unwrap() else { panic!("no page") };
+fn press(app: &mut Bench, window: MfdId, slot: u8, sent: Option<SentAction>) {
+    let CurrentPage::Registered(page) = app.page(window) else { panic!("no page") };
     let panel = panel_of(app, window);
     let press = MfdInput::SlotPressed { panel, slot, alone: true, page: Some(page), sent };
-    app.world_mut().send_event(press);
+    app.send(press);
 }
 
-fn let_go(app: &mut App, window: Entity, slot: u8) {
+fn let_go(app: &mut Bench, window: MfdId, slot: u8) {
     let panel = panel_of(app, window);
-    app.world_mut().send_event(MfdInput::SlotReleased { panel, slot });
+    app.send(MfdInput::SlotReleased { panel, slot });
 }
 
-fn press_and_let_go(app: &mut App, window: Entity, slot: u8) {
+fn press_and_let_go(app: &mut Bench, window: MfdId, slot: u8) {
     press(app, window, slot, None);
     let_go(app, window, slot);
 }
 
 /// What the button at `slot` sends right now, as if the read thread had sent it.
-fn output(app: &App, page: PageId, slot: u8, handle: &TelemetryHandle) -> Option<SentAction> {
-    let controls: Controls = app.world().resource::<Ship>().0.controls;
-    let button = app.world().resource::<PageRegistry>().get(page).unwrap().get(slot).unwrap();
+fn output(app: &mut Bench, page: PageId, slot: u8, handle: &TelemetryHandle) -> Option<SentAction> {
+    let controls: Controls = app.ship().controls;
+    let button = app.registry().get(page).unwrap().get(slot).unwrap();
     button.output(&controls).map(|output| {
         let GameOutput::Action(action) = output else { panic!("{slot} isn't an action") };
         SentAction { press: handle.press(action), action, at: std::time::Instant::now() }
@@ -591,9 +547,9 @@ fn output(app: &App, page: PageId, slot: u8, handle: &TelemetryHandle) -> Option
 #[test]
 fn the_prompt_says_what_letting_go_does_only_while_it_does() {
     let (mut app, window) = game(PG_SHIP_OPS);
-    let sent = output(&app, PG_SHIP_OPS, 4, &TelemetryHandle::recording().0).unwrap();
-    let centre = |app: &mut App, millis| {
-        at_time(app, millis);
+    let sent = output(&mut app, PG_SHIP_OPS, 4, &TelemetryHandle::recording().0).unwrap();
+    let centre = |app: &mut Bench, millis| {
+        app.set_clock(millis);
         let all = texts(app, window);
         let lines = ["LET GO TO", "CANCEL", "STAND BY", "REL", "COMMAND SENT", "NO DATA"];
         all.into_iter().filter(|t| lines.contains(&t.as_str())).collect::<Vec<_>>()
@@ -603,7 +559,7 @@ fn the_prompt_says_what_letting_go_does_only_while_it_does() {
     assert_eq!(centre(&mut app, 5000), ["LET GO TO", "CANCEL"]);
     assert_eq!(centre(&mut app, 6600), ["STAND BY"]);
     let result = ConfirmResult { press: sent.press, outcome: Outcome::Accepted };
-    app.world_mut().send_event(result);
+    app.answer(result);
     assert_eq!(centre(&mut app, 6700), ["REL", "COMMAND SENT"]);
     assert_eq!(centre(&mut app, 8800), ["NO DATA"]);
 }
@@ -642,16 +598,12 @@ fn golds(count: usize) -> crate::uex::UexData {
     uex
 }
 
-fn trade(app: &mut App, window: Entity) -> Mut<'_, Trade> {
-    app.world_mut().get_mut::<Trade>(window).unwrap()
-}
-
 #[test]
 fn the_commodity_page_shows_what_its_own_buttons_select() {
     let (mut app, window) = game(PG_COMMODITY);
     assert!(texts(&mut app, window).contains(&"LOADING".to_string()));
-    app.insert_resource(gold());
-    let has = |app: &mut App, wanted: &[&str]| {
+    *app.uex() = gold();
+    let has = |app: &mut Bench, wanted: &[&str]| {
         let shown = texts(app, window);
         for text in wanted {
             assert!(shown.iter().any(|s| s.trim() == *text), "{text} not in {shown:?}");
@@ -660,9 +612,9 @@ fn the_commodity_page_shows_what_its_own_buttons_select() {
     has(&mut app, &["BEST\nSELL", "LINE", "DMND", "GOLD", "PYRO GATEWAY", "N", "40", "31,000"]);
     has(&mut app, &["PG 1/1", "FETCHED 0 MIN AGO"]);
     // A warning has a place of its own, and hides nothing.
-    ship(&mut app).0.readouts.warnings = vec![("MISL", Warning::Major)];
+    app.ship().readouts.warnings = vec![("MISL", Warning::Major)];
     has(&mut app, &["MISL", "GOLD", "31,000", "PG 1/1"]);
-    ship(&mut app).0.readouts.warnings.clear();
+    app.ship().readouts.warnings.clear();
     press_and_let_go(&mut app, window, 19);
     has(&mut app, &["BEST\nBUY", "STOCK", "250K", "29,000"]);
     press_and_let_go(&mut app, window, 17);
@@ -670,11 +622,11 @@ fn the_commodity_page_shows_what_its_own_buttons_select() {
     press_and_let_go(&mut app, window, 17);
     app.update();
     // The arrows move the line down and up again.
-    trade(&mut app, window).list_mut(Panel::Goods).unwrap().refill(offers(0..5), false);
+    app.trade_mut(window).list_mut(Panel::Goods).unwrap().refill(offers(0..5), false);
     for (slot, line) in [(1, 1), (1, 2), (0, 1)] {
         press_and_let_go(&mut app, window, slot);
         app.update();
-        assert_eq!(trade(&mut app, window).list(Panel::Goods).unwrap().line(), line);
+        assert_eq!(app.trade(window).list(Panel::Goods).unwrap().line(), line);
     }
 }
 
@@ -682,12 +634,12 @@ fn the_commodity_page_shows_what_its_own_buttons_select() {
 #[test]
 fn the_pages_below_the_prices_go_back_up_with_the_same_button() {
     let (mut app, window) = game(PG_COMMODITY);
-    app.insert_resource(gold());
+    *app.uex() = gold();
     for (slot, below) in [(15, PG_COMMODITY_CONTROL), (16, PG_COMMODITY_PLANETS)] {
         for to in [below, PG_COMMODITY] {
             press_and_let_go(&mut app, window, slot);
             app.update();
-            let page = *app.world().get::<CurrentPage>(window).unwrap();
+            let page = app.page(window);
             assert_eq!(page, CurrentPage::Registered(to));
             let lit = shown(&mut app, window, slot).unwrap().1;
             assert_eq!(lit, to == below, "highlighted while open");
@@ -699,12 +651,12 @@ fn the_pages_below_the_prices_go_back_up_with_the_same_button() {
 #[test]
 fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
     let (mut app, window) = game(PG_UTIL_OPS);
-    app.insert_resource(golds(5));
+    *app.uex() = golds(5);
     app.update();
     let telemetry = TelemetryHandle::recording().0;
-    let mode = |app: &mut App, mode| ship(app).0.controls.seat_mode = Some(mode);
+    let mode = |app: &mut Bench, mode| app.ship().controls.seat_mode = Some(mode);
     // Pressed in one mode and let go in another. Gives what was sent.
-    let work = |app: &mut App, slot, [down, up]: [SeatMode; 2]| {
+    let work = |app: &mut Bench, slot, [down, up]: [SeatMode; 2]| {
         mode(app, down);
         let sent = output(app, PG_UTIL_OPS, slot, &telemetry);
         press(app, window, slot, sent);
@@ -714,8 +666,8 @@ fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
         app.update();
         sent.map(|sent| sent.action.name)
     };
-    let lines = |app: &mut App| {
-        let trade = trade(app, window);
+    let lines = |app: &mut Bench| {
+        let trade = app.trade(window);
         [Panel::Ore, Panel::Goods].map(|panel| trade.list(panel).unwrap().line())
     };
     let (mining, salvage) = (SeatMode::Mining, SeatMode::Salvage);
@@ -741,32 +693,32 @@ fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
 #[test]
 fn a_button_hides_the_ore_prices_and_shows_them_again() {
     let (mut app, window) = game(PG_UTIL_OPS);
-    app.insert_resource(golds(99));
-    ship(&mut app).0.controls.seat_mode = Some(SeatMode::Mining);
+    *app.uex() = golds(99);
+    app.ship().controls.seat_mode = Some(SeatMode::Mining);
     app.update();
     let panel = panel_of(&app, window);
-    let toggle = |app: &mut App| {
+    let toggle = |app: &mut Bench| {
         press(app, window, 16, None);
         app.update();
         let_go(app, window, 16);
         app.update();
     };
     // The button is lit, the list is there, and the page that GAIN leads to.
-    let state = |app: &mut App| {
-        app.world_mut().send_event(MfdInput::GainDownPressed { panel });
+    let state = |app: &mut Bench| {
+        app.send(MfdInput::GainDownPressed { panel });
         app.update();
         let all = texts(app, window);
         let list = ["REFINED ORE", "LINE"].map(|text| all.contains(&text.to_string()));
-        let trade = trade(app, window);
+        let trade = app.trade(window);
         let page = trade.list(Panel::Ore).unwrap().page(super::trade_text::LINES);
         (shown(app, window, 16).unwrap(), list, page)
     };
     assert_eq!(state(&mut app), (("ORES".into(), true), [true; 2], 1));
     toggle(&mut app);
     assert_eq!(state(&mut app), (("ORES".into(), false), [false; 2], 1));
-    ship(&mut app).0.controls.seat_mode = Some(SeatMode::Salvage);
+    app.ship().controls.seat_mode = Some(SeatMode::Salvage);
     assert_eq!(shown(&mut app, window, 16), Some(("AXIS".into(), false)));
-    ship(&mut app).0.controls.seat_mode = Some(SeatMode::Mining);
+    app.ship().controls.seat_mode = Some(SeatMode::Mining);
     toggle(&mut app);
     assert_eq!(state(&mut app), (("ORES".into(), true), [true; 2], 2));
 }
@@ -774,9 +726,9 @@ fn a_button_hides_the_ore_prices_and_shows_them_again() {
 #[test]
 fn the_ore_prices_make_way_for_the_salvage_tools() {
     let (mut app, window) = game(PG_UTIL_OPS);
-    app.insert_resource(gold());
+    *app.uex() = gold();
     let mut has_ore = |mode| {
-        ship(&mut app).0.controls.seat_mode = Some(mode);
+        app.ship().controls.seat_mode = Some(mode);
         let shown = texts(&mut app, window);
         ["REFINED ORE", "GOLD", "LINE"].map(|text| shown.contains(&text.to_string()))
     };
@@ -787,7 +739,7 @@ fn the_ore_prices_make_way_for_the_salvage_tools() {
 #[test]
 fn a_button_is_outlined_while_it_is_held() {
     let (mut app, window) = game(PG_NAV_OPS);
-    let outlined = |app: &mut App| -> Vec<u8> {
+    let outlined = |app: &mut Bench| -> Vec<u8> {
         let picture = picture(app, window);
         let outlined = |slot: &u8| label(&picture, *slot).is_some_and(|label| label.outlined);
         (0..20).filter(outlined).collect()
@@ -805,6 +757,6 @@ fn star_citizen_on_the_games_page_goes_back_to_the_last_format() {
     let (mut app, window) = game(PageId::GAMES);
     press_and_let_go(&mut app, window, 0);
     app.update();
-    let last = app.world().get::<Formats>(window).unwrap().current();
-    assert_eq!(*app.world().get::<CurrentPage>(window).unwrap(), CurrentPage::Registered(last));
+    let last = app.formats(window).current();
+    assert_eq!(app.page(window), CurrentPage::Registered(last));
 }

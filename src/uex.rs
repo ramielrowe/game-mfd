@@ -623,8 +623,22 @@ fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use crate::bench::{Bench, Part};
+    use crate::f16::PageRegistry;
+    pub(crate) use feed::Update as NewPrices;
+
+    /// Makes `app` one that takes in what is sent here, as if it came from UEX.
+    pub(crate) fn connect(app: &mut App) -> crossbeam_channel::Sender<NewPrices> {
+        let (tx, rx) = unbounded();
+        app.insert_resource(UexUpdates(rx));
+        tx
+    }
+
+    pub(crate) fn add_system(app: &mut App, part: Part) -> &mut App {
+        app.add_systems(Update, receive_updates.in_set(part))
+    }
 
     /// One terminal's row, in the shape the API sends.
     fn row(terminal: &str, buy: (i64, i64), sell: (i64, i64)) -> TerminalCommodity {
@@ -720,25 +734,21 @@ mod tests {
 
     #[test]
     fn updates_replace_only_what_they_bring_and_a_dead_thread_shows() {
-        let (tx, rx) = unbounded();
-        let mut app = App::new();
-        app.init_resource::<UexData>()
-            .insert_resource(UexUpdates(rx))
-            .add_systems(Update, receive_updates);
+        let mut app = Bench::new(PageRegistry::default(), &[Part::Prices]);
         let now = SystemTime::now();
         let failed = UexStatus::Failed(Failure::NoConnection);
-        let send = |data, status| tx.send(feed::Update { data, status }).unwrap();
+        let tx = app.prices.take().unwrap();
+        let send = |data, status| tx.send(NewPrices { data, status }).unwrap();
         let prices = vec![row("x", (0, 0), (0, 0))];
         let refineries = Some(Arc::default());
         send(Some(feed::Fetched { prices, refineries, fetched: now }), UexStatus::Ready);
         send(None, failed);
-        let state = |app: &mut App| {
-            app.update();
-            let data = app.world().resource::<UexData>();
+        let state = |app: &mut Bench| {
+            let data = app.update().uex();
             (data.terminal_commodities.len(), data.fetched, data.status)
         };
         assert_eq!(state(&mut app), (1, Some(now), failed));
-        assert!(app.world().resource::<UexData>().refineries.is_some());
+        assert!(app.uex().refineries.is_some());
         drop(tx);
         assert_eq!(state(&mut app), (1, Some(now), UexStatus::Failed(Failure::UexError)));
         assert_eq!(state(&mut app).0, 1);
