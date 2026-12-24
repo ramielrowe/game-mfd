@@ -411,20 +411,28 @@ The last three need a [long press](#buttons-you-need-to-hold).
 
 ### Checking for problems
 
-When all is well, the page says **All systems normal**. When something is wrong, you see a list of your systems instead. The one with the problem has a box around it. A yellow dot is a small problem. Red is a serious one.
+When all is well, the page says **All systems normal**. When a system has a problem, you see a box for it instead. The box has the name of the system on the left, and the problem on the right. Yellow is a small problem. Red is a serious one. A gray box means that the system is off.
+
+<p align="center">
+  <img src="images/futuristic/faults.png" width="49%" alt="The Ship page with four boxes below the ship. Power is short and Coolers are weak, both in yellow. Thrusters are out, in red. Drive is off, in gray.">
+</p>
+
+You only see the systems that need a look. The ones that are fine have no box. Each system always shows up in the same place, so you soon learn where to look.
 
 Here is what the words mean.
 
 - **Weak** means that a part is not working well.
 - **Misfire** means that a part is misfiring.
 - **Out** means that a part has stopped working.
-- **Hot** and **too hot** mean that a part is too hot.
+- **Hot** means that a part is too hot. It flashes.
 - **Off** means that you have turned the system off.
-- **Power short** means that your ship does not make enough power. **No power** means that it makes none.
-- **Shield unit out** means that one of your shield generators has stopped working. The others still do.
-- **Drive boost out** means that a quantum boost has failed. **Drive breaking** means that the drive is falling apart.
+- **Short** is about **Power**. Your ship does not make enough of it. If **Power** is **Out**, it makes none.
+- **1 out** is about **Shields**. One of your shield generators has stopped working. The others still do.
+- **Down** is about **Shields** too. All of them are down.
+- **No boost** is about the **Drive**. A quantum boost has failed.
+- **Breaking** is about the **Drive** too. It is falling apart. This one flashes.
 
-If your shields have a worse problem than that, you see it in the [warnings](#warnings) instead.
+If your shields misfire, get too hot, or go down, you also see it in the [warnings](#warnings).
 
 ## Work
 

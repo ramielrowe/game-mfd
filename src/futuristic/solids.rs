@@ -211,14 +211,11 @@ pub fn tank(pen: &mut Pen, x: f64, y: f64, name: &str, percent: Option<u8>, leve
 /// The most that a row of [`fault`] needs beside its words.
 pub const FAULT_AROUND: f64 = 36.0;
 
-/// One row of a list that says what is wrong, 34 px high. Small: an amber dot. Serious:
-/// a red row. Off: a hollow dot. In order: only its name, quietly, in the same place.
+/// A row that says what is wrong, 34 px high. Small: an amber dot. Serious: a red row.
+/// Off: a hollow dot.
 pub fn fault(pen: &mut Pen, x: f64, y: f64, w: f64, text: &str, warning: Warning) {
     let l = pen.l;
     let say = |pen: &mut Pen, kind, color| pen.put(words(x + 24.0, y + 5.0, text, kind, color));
-    if warning == Warning::Nominal {
-        return say(pen, ROW, l.quiet);
-    }
     let bad = matches!(warning, Warning::Major | Warning::MajorFlashing);
     let row = match warning {
         Warning::MajorFlashing => pen.flash(l.bad, l.bad_dim),

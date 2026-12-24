@@ -108,36 +108,36 @@ fight, a gun, powered true, ready true, in the group false: 24 | 12 / Decoys | N
 fight, a gun, powered true, ready true, in the group true: 24 | 12 / Decoys | Noise / Group 1 / lit(Gun) | lit(Ready)
 fight, 12 guns: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready / M6A Laser Cannon | Ready / M6A Laser Cannon | Ready / M6A Laser Cannon | Wait / M6A Laser Cannon | Off / and 3 more
 fight, no guns: 24 | 12 / Decoys | Noise / No guns
-ship, PWR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power off | Drive / Thrusters | Coolers / Weapons | Shields
-ship, PWR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber dot Power short | Drive / Thrusters | Coolers / Weapons | Shields
-ship, PWR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber dot Power misfire | Drive / Thrusters | Coolers / Weapons | Shields
-ship, PWR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(No power) | Drive / Thrusters | Coolers / Weapons | Shields
-ship, PWR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Power too hot) | Drive / Thrusters | Coolers / Weapons | Shields
-ship, THR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters off | Coolers / Weapons | Shields
-ship, THR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / amber dot Thruster weak | Coolers / Weapons | Shields
-ship, THR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / amber dot Thruster misfire | Coolers / Weapons | Shields
-ship, THR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / red(Thruster out) | Coolers / Weapons | Shields
-ship, THR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / red(Thruster hot) | Coolers / Weapons | Shields
-ship, WPN Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / Weapons off | Shields
-ship, WPN Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / amber dot Weapon weak | Shields
-ship, WPN MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / amber dot Weapon misfire | Shields
-ship, WPN Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / red(Weapon out) | Shields
-ship, WPN MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / red(Weapon hot) | Shields
-ship, QDRV Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive off / Thrusters | Coolers / Weapons | Shields
-ship, QDRV Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | amber dot Drive boost out / Thrusters | Coolers / Weapons | Shields
-ship, QDRV MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | amber dot Drive boost out / Thrusters | Coolers / Weapons | Shields
-ship, QDRV Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | red(Drive out) / Thrusters | Coolers / Weapons | Shields
-ship, QDRV MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | red(Drive breaking) / Thrusters | Coolers / Weapons | Shields
-ship, COOL Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers off / Weapons | Shields
-ship, COOL Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | amber dot Cooler weak / Weapons | Shields
-ship, COOL MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | amber dot Cooler weak / Weapons | Shields
-ship, COOL Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | red(Cooler out) / Weapons | Shields
-ship, COOL MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | red(Cooler out) / Weapons | Shields
-ship, SHLD Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / Weapons | Shields off
-ship, SHLD Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / Weapons | amber dot Shield unit out
-ship, SHLD MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Shield fault)
-ship, SHLD Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(No shields)
-ship, SHLD MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Shields hot)
+ship, PWR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Off
+ship, PWR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Power) | amber(Short)
+ship, PWR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Power) | amber(Misfire)
+ship, PWR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Power) | red(Out)
+ship, PWR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Power) | red(Hot)
+ship, THR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Thrusters | Off
+ship, THR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Thrusters) | amber(Weak)
+ship, THR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Thrusters) | amber(Misfire)
+ship, THR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Thrusters) | red(Out)
+ship, THR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Thrusters) | red(Hot)
+ship, WPN Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Weapons | Off
+ship, WPN Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Weapons) | amber(Weak)
+ship, WPN MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Weapons) | amber(Misfire)
+ship, WPN Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Weapons) | red(Out)
+ship, WPN MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Weapons) | red(Hot)
+ship, QDRV Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Drive | Off
+ship, QDRV Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Drive) | amber(No boost)
+ship, QDRV MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Drive) | amber(No boost)
+ship, QDRV Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Drive) | red(Out)
+ship, QDRV MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Drive) | red(Breaking)
+ship, COOL Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Coolers | Off
+ship, COOL Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Coolers) | amber(Weak)
+ship, COOL MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Coolers) | amber(Weak)
+ship, COOL Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Coolers) | red(Out)
+ship, COOL MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Coolers) | red(Out)
+ship, SHLD Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Shields | Off
+ship, SHLD Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Shields) | amber(1 out)
+ship, SHLD MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Shields) | amber(Misfire) / amber(Shield fault)
+ship, SHLD Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Shields) | red(Down) / red(No shields)
+ship, SHLD MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Shields) | red(Hot) / red(Shields hot)
 ship, hull 60: Front / 91 / Left | Right / 73 | 60 | 64 / Hull / Back / 82 / All systems normal
 ship, hull 45: Front / 91 / Left | Right / 73 | 45 | 64 / amber(Hull low) / Back / 82
 ship, hull 5: Front / 91 / Left | Right / 73 | 5 | 64 / Hull low / Back / 82

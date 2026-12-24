@@ -10,7 +10,7 @@ use crate::ship::{ALERTS, Reading, Readouts, Warning};
 use super::keys::{Bar, Key, Keys};
 use super::look::*;
 use super::pen::{Pen, words};
-use super::solids::{self, fault};
+use super::solids;
 
 pub const KEY: f64 = 174.0;
 
@@ -51,43 +51,51 @@ fn power(name: &'static str, state: Reading<bool>, hold: bool, action: GameActio
     Some(Key::toggle(name, Bar::of(state)?).sends(sends))
 }
 
-/// One of the ship's systems: its light, its column and row, its name, and the words for
-/// a small fault, a small one that flashes, a serious one, and one that flashes. An
-/// empty one is told by an alert, which every page shows.
+/// One of the ship's systems: its light, its column and row, its name, and the word for
+/// a small fault, a small one that flashes, a serious one, and one that flashes.
 type System = (&'static str, usize, usize, &'static str, [&'static str; 4]);
 
 /// The worst to lose is at the top.
 const SYSTEMS: [System; 6] = [
-    ("PWR", 0, 0, "Power", ["Power short", "Power misfire", "No power", "Power too hot"]),
-    ("THR", 0, 1, "Thrusters", ["Thruster weak", "Thruster misfire", "Thruster out", "Thruster hot"]),
-    ("WPN", 0, 2, "Weapons", ["Weapon weak", "Weapon misfire", "Weapon out", "Weapon hot"]),
-    ("QDRV", 1, 0, "Drive", ["Drive boost out", "Drive boost out", "Drive out", "Drive breaking"]),
-    ("COOL", 1, 1, "Coolers", ["Cooler weak", "Cooler weak", "Cooler out", "Cooler out"]),
-    ("SHLD", 1, 2, "Shields", ["Shield unit out", "", "", ""]),
+    ("PWR", 0, 0, "Power", ["Short", "Misfire", "Out", "Hot"]),
+    ("THR", 0, 1, "Thrusters", ["Weak", "Misfire", "Out", "Hot"]),
+    ("WPN", 0, 2, "Weapons", ["Weak", "Misfire", "Out", "Hot"]),
+    ("QDRV", 1, 0, "Drive", ["No boost", "No boost", "Out", "Breaking"]),
+    ("COOL", 1, 1, "Coolers", ["Weak", "Weak", "Out", "Out"]),
+    ("SHLD", 1, 2, "Shields", ["1 out", "Misfire", "Down", "Hot"]),
 ];
 
-/// As soon as one is wrong, all six are there: the healthy ones quiet, so that a missing
-/// one is never a riddle. Each has its own place, so that a pilot learns where to look.
-/// If all that is wrong is told by an alert, there is nothing to list.
-fn systems(pen: &mut Pen, readouts: &Readouts, y: f64) {
-    let known: Vec<_> = SYSTEMS.iter().filter_map(|s| Some((s, readouts.light(s.0)?.1))).collect();
-    let said = |(system, warning): &(&System, Warning)| match warning {
-        Warning::Nominal => system.3.to_string(),
-        Warning::Off => format!("{} off", system.3),
-        Warning::Minor => system.4[0].into(),
-        Warning::MinorFlashing => system.4[1].into(),
-        Warning::Major => system.4[2].into(),
-        Warning::MajorFlashing => system.4[3].into(),
+/// The box of a system, and how far its words stay from its ends.
+const BOX: (f64, f64) = (197.0, 36.0);
+const BOX_IN: f64 = 10.0;
+
+/// A system that is not in order: its name on the left, and what it has on the right.
+/// Coloured like an alert, but one that is off is no fault.
+fn system(pen: &mut Pen, system: &System, warning: Warning) {
+    let l = pen.l;
+    let (_, column, row, name, [small, small_flashing, serious, serious_flashing]) = *system;
+    let bad = (l.on_bad, l.on_bad);
+    let (says, plate, (name_on, on)) = match warning {
+        Warning::Nominal => return,
+        Warning::Off => ("Off", l.plate, (l.quiet, l.ink)),
+        Warning::Minor => (small, l.warn, (l.on_warn, l.on_warn)),
+        // Amber never flashes.
+        Warning::MinorFlashing => (small_flashing, l.warn, (l.on_warn, l.on_warn)),
+        Warning::Major => (serious, l.bad, bad),
+        Warning::MajorFlashing => (serious_flashing, pen.flash(l.bad, l.bad_dim), bad),
     };
-    if known.iter().any(|known| known.1 != Warning::Nominal && !said(known).is_empty()) {
-        for known in known {
-            let ((_, column, row, ..), text) = (known.0, said(&known));
-            if !text.is_empty() {
-                let x = [184.0, 386.0][*column];
-                fault(pen, x, y + *row as f64 * 39.0, 198.0, &text, known.1);
-            }
-        }
-        return;
+    let (x, y) = ([184.0, 387.0][column], 514.0 + row as f64 * 42.0);
+    pen.block([x, y, BOX.0, BOX.1], 8.0, plate);
+    pen.put(words(x + BOX_IN, y + 6.0, name, SMALL, name_on));
+    pen.put(words(x + BOX.0 - BOX_IN, y + 6.0, says, SMALL.strong(), on).right());
+}
+
+/// Only what is not in order has a box. Each has its own place, whatever the others do,
+/// so that a pilot learns where to look.
+fn systems(pen: &mut Pen, readouts: &Readouts) {
+    let known: Vec<_> = SYSTEMS.iter().filter_map(|s| Some((s, readouts.light(s.0)?.1))).collect();
+    if known.iter().any(|(_, warning)| *warning != Warning::Nominal) {
+        return known.into_iter().for_each(|(of, warning)| system(pen, of, warning));
     }
     // Good news only when there is no bad news anywhere. Low fuel is no fault and can last
     // for an hour, so the line stays beside it, but not when it is critical.
@@ -101,7 +109,7 @@ fn systems(pen: &mut Pen, readouts: &Readouts, y: f64) {
             1 => "1 system normal".to_string(),
             count => format!("{count} systems normal"),
         };
-        pen.put(words(CENTRE, y + 40.0, count, SAY, pen.l.ink).center());
+        pen.put(words(CENTRE, 552.0, count, SAY, pen.l.ink).center());
     }
 }
 
@@ -164,5 +172,22 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
         pen.put(words(cx, cy - 26.0, hull.to_string(), HULL, on).center());
         pen.put(words(cx, cy + below + 2.0, name, LABEL.strong(), name_on).center());
     }
-    systems(pen, readouts, 512.0);
+    systems(pen, readouts);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::pen::wide;
+    use super::*;
+
+    /// The name and the word of a box never come close to each other.
+    #[test]
+    fn a_name_and_its_word_fit_into_a_box() {
+        for (_, _, _, name, says) in SYSTEMS {
+            for says in says.into_iter().chain(["Off"]) {
+                let gap = BOX.0 - 2.0 * BOX_IN - wide(name, SMALL) - wide(says, SMALL.strong());
+                assert!(gap >= 8.0, "{name} {says}: {gap}");
+            }
+        }
+    }
 }

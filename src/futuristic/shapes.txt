@@ -301,14 +301,11 @@ ship, faults and serious alerts, lit: keys 174 and 174 long
   ink 12x124 at 488,228
   mid path in 189x172 at 290,197
   ink path in 189x150 at 290,219
-  bad 198x34 at 184,512
-  white 10x10 at 192,524
-  bad 198x34 at 184,551
-  white 10x10 at 192,563
-  plate 198x34 at 184,590
-  hollow 10x10 at 192,602, edge mid
-  plate 198x34 at 386,551
-  warn 10x10 at 394,563
+  bad 197x36 at 184,514
+  bad 197x36 at 184,556
+  plate 197x36 at 184,598
+  warn 197x36 at 387,556
+  bad 197x36 at 387,598
   bad 141x32 at 21,673
   bad 141x32 at 167,673
   bad 141x32 at 313,673
@@ -326,14 +323,11 @@ ship, faults and serious alerts, dark: keys 174 and 174 long
   ink 12x124 at 488,228
   mid path in 189x172 at 290,197
   ink path in 189x150 at 290,219
-  bad 198x34 at 184,512
-  white 10x10 at 192,524
-  bad_dim 198x34 at 184,551
-  white 10x10 at 192,563
-  plate 198x34 at 184,590
-  hollow 10x10 at 192,602, edge mid
-  plate 198x34 at 386,551
-  warn 10x10 at 394,563
+  bad 197x36 at 184,514
+  bad_dim 197x36 at 184,556
+  plate 197x36 at 184,598
+  warn 197x36 at 387,556
+  bad 197x36 at 387,598
   bad_dim 141x32 at 21,673
   bad_dim 141x32 at 167,673
   bad_dim 141x32 at 313,673
