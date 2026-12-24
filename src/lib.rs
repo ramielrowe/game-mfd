@@ -3,10 +3,12 @@
 //! The Bevy app is split into focused modules:
 //! - [`settings`]: per-MFD color palette + font state.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
+//! - [`actions`]: what the buttons can send to the game.
 //! - [`formats`]: the F-16 style row of three pages per MFD, and SWAP.
 //! - [`pages`]: page registry, current-page state, built-in pages.
 //! - [`layout`]: pixel positions for the 20 bezel slots on a 768x768 UI area.
 //! - [`limits`]: from where on a percentage is low or critical.
+//! - [`prompts`]: the words shown during a hold.
 //! - [`readout`]: the live status text in the centre of a page.
 //! - [`render`]: per-window camera + UI root and page rebuild on changes.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
@@ -19,6 +21,7 @@
 
 use bevy::prelude::*;
 
+pub mod actions;
 pub mod buttons;
 pub mod formats;
 pub mod input;
@@ -26,6 +29,7 @@ pub mod layout;
 pub mod limits;
 pub mod mfd_window;
 pub mod pages;
+pub mod prompts;
 pub mod readout;
 pub mod render;
 pub mod settings;

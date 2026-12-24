@@ -508,7 +508,6 @@ async fn watch_ship(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buttons::Prompt;
     use crate::ship::Reading;
     use sc_telemetry_mock::{AfterFrames, MockServer};
     use tonic::Code;
@@ -522,8 +521,7 @@ mod tests {
     const HOLD: Duration = Duration::from_millis(600);
 
     const fn confirm(name: &'static str, tap: Option<&'static str>) -> GameAction {
-        let prompt = Prompt { heading: "", title: "", let_go: "" };
-        GameAction { name, press: Press::Confirm { hold: HOLD, prompt, tap } }
+        GameAction { name, press: Press::Confirm { hold: HOLD, tap } }
     }
 
     /// A frame where the gimbals are locked or free, or with no weapons part.

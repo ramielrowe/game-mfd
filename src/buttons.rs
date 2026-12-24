@@ -73,8 +73,6 @@ pub enum Press {
     /// nothing.
     Confirm {
         hold: Duration,
-        /// Shown on the MFD while the button is held.
-        prompt: Prompt,
         tap: Option<&'static str>,
     },
     /// Held in the game for a small step on press, then for as long as the button
@@ -84,17 +82,6 @@ pub enum Press {
     /// holdable action that builds up. The API can't end a hold early, so letting
     /// go does nothing.
     HoldFor(Duration),
-}
-
-/// What takes over the screen while a [`Press::Confirm`] button is held.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Prompt {
-    /// The F-16 page this stands in for, e.g. `E-J`.
-    pub heading: &'static str,
-    /// What will happen.
-    pub title: &'static str,
-    /// What letting go early does.
-    pub let_go: &'static str,
 }
 
 /// A named action in the game's telemetry API — see [`crate::telemetry`].

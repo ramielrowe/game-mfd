@@ -1,79 +1,31 @@
 //! The pages that control the game.
 //!
-//! Most buttons trigger a named game action through the telemetry API
-//! ([`crate::telemetry`]). The API has no action for the rest, so those drive a
-//! `VBUTTON_*` virtual joystick button, which the player binds in the game.
-
-use std::time::Duration;
+//! What the buttons send is in [`crate::actions`]; here is where they are, what
+//! they say and what the pages show.
 
 use super::*;
-use crate::buttons::{Face, GameAction, Press, Prompt};
+use crate::actions::*;
+use crate::buttons::{Face, GameAction};
 use crate::limits::Level;
 use crate::readout::{Gauge, Line};
 use crate::ship::{
     Controls, Deploy, MasterMode, QuantumPhase, RADAR, Reading, SYSTEMS, SeatMode, ShipState, Tool,
 };
 
-// vJoy button ids for the controls the telemetry API can't trigger. Numbers
-// match `star_citizen/const.py` and the player's in-game keybinds, so the gaps
-// left by buttons that moved to the API are deliberate.
-pub const VBUTTON_ENGINE_MAX: u32 = 49;
-pub const VBUTTON_SHIELDS_MAX: u32 = 52;
-pub const VBUTTON_WEAPONS_MAX: u32 = 55;
-pub const VBUTTON_POWER_RESET: u32 = 57;
-pub const VBUTTON_RESPAWN: u32 = 75;
-pub const VBUTTON_PLAYER_EXIT_SEAT: u32 = 76;
-pub const VBUTTON_PIT_MENU: u32 = 82;
-pub const VBUTTON_TGT_CYCLE_ALL_FORWARD: u32 = 86;
-pub const VBUTTON_TGT_CYCLE_ALL_BACK: u32 = 87;
-pub const VBUTTON_TGT_CYCLE_ALL_RESET: u32 = 88;
-pub const VBUTTON_GUN_MODE: u32 = 95;
-/// The game's "Jump Drive - Request Jump", for jump points. Quantum travel is
-/// started with QD.
-pub const VBUTTON_JUMP: u32 = 96;
-
 fn vjoy(label: &str, vbutton: u32) -> ButtonKind {
     ButtonKind::VJoy { label: label.into(), vbutton }
 }
 
-/// A button that triggers the game action `name` when pressed.
-fn action(label: &str, name: &'static str) -> ButtonKind {
-    ButtonKind::GameAction { label: label.into(), action: GameAction::tap(name) }
+/// A button that triggers the same game action whatever the state.
+fn action(label: &str, action: GameAction) -> ButtonKind {
+    ButtonKind::GameAction { label: label.into(), action }
 }
 
-/// How long a button that can't be undone must be held.
-const CONFIRM_HOLD: Duration = Duration::from_millis(1500);
+// Faces of the `ButtonKind::Live` buttons. With no state to go on they show the
+// bare label.
 
-/// The action `name`, sent only after a long press, for what can't be undone.
-/// `heading` and `title` show while it is held.
-fn confirmed(name: &'static str, heading: &'static str, title: &'static str) -> GameAction {
-    let prompt = Prompt { heading, title, let_go: "CANCEL" };
-    GameAction { name, press: Press::Confirm { hold: CONFIRM_HOLD, prompt, tap: None } }
-}
-
-/// An [`action`] that needs a long press (see [`confirmed`]).
-fn guarded_action(
-    label: &str,
-    name: &'static str,
-    heading: &'static str,
-    title: &'static str,
-) -> ButtonKind {
-    ButtonKind::GameAction { label: label.into(), action: confirmed(name, heading, title) }
-}
-
-// Faces of the `ButtonKind::Live` buttons. Each picks the action from the state
-// it shows, so a quick second press can't undo the first the way a toggle would.
-// With no state to go on they show the bare label and fall back to the toggle.
-
-/// The actions that set something one way or the other, and the one that flips it.
-struct Actions {
-    on: &'static str,
-    off: &'static str,
-    toggle: &'static str,
-}
-
-fn face(label: impl Into<String>, highlighted: bool, name: &'static str) -> Option<Face> {
-    let action = Some(GameAction::tap(name));
+fn face(label: impl Into<String>, highlighted: bool, action: GameAction) -> Option<Face> {
+    let action = Some(action);
     Some(Face { label: label.into(), highlighted, action, goes_to: None, caption: None })
 }
 
@@ -84,77 +36,46 @@ pub(super) fn link(label: impl Into<String>, highlighted: bool, destination: Pag
     Some(Face { label, highlighted, action: None, goes_to, caption: None })
 }
 
-/// A [`face`] whose action needs a long press (see [`confirmed`]).
-fn guarded(
-    label: &str,
-    name: &'static str,
-    heading: &'static str,
-    title: &'static str,
-) -> Option<Face> {
-    let action = Some(confirmed(name, heading, title));
-    face(label, false, name).map(|face| Face { action, ..face })
-}
-
 /// Something that is on or off, highlighted while on.
-fn switch(label: &str, state: Reading<bool>, actions: Actions) -> Option<Face> {
-    match state {
-        Reading::NotFitted => None,
-        Reading::Unknown => face(label, false, actions.toggle),
-        Reading::Is(on) => face(label, on, if on { actions.off } else { actions.on }),
-    }
+fn switch(label: &str, state: Reading<bool>, actions: Switch) -> Option<Face> {
+    face(label, state == Reading::Is(true), actions.press(state)?)
 }
 
 /// A choice of two named settings, showing the current one under the label.
-/// `words` are for true and false; `on` in `actions` selects true.
-fn choice(label: &str, state: Reading<bool>, words: [&str; 2], actions: Actions) -> Option<Face> {
-    match state {
-        Reading::NotFitted => None,
-        Reading::Unknown => face(label, false, actions.toggle),
-        Reading::Is(true) => face(format!("{label}\n{}", words[0]), false, actions.off),
-        Reading::Is(false) => face(format!("{label}\n{}", words[1]), false, actions.on),
-    }
+/// `words` are for on and off.
+fn choice(label: &str, state: Reading<bool>, words: [&str; 2], actions: Switch) -> Option<Face> {
+    let word = match state {
+        Reading::Is(on) => Some(words[usize::from(!on)]),
+        _ => None,
+    };
+    face(two_lines(label, word), false, actions.press(state)?)
 }
 
 /// A moving part. `words` are for deployed and retracted.
-fn part(label: &str, state: Reading<Deploy>, words: [&str; 2], actions: Actions) -> Option<Face> {
-    let state = match state {
-        // Between the two there is no opposite to send.
-        Reading::Is(Deploy::Moving) => return face(format!("{label}\nMOVE"), false, actions.toggle),
-        Reading::Is(Deploy::Deployed) => Reading::Is(true),
-        Reading::Is(Deploy::Retracted) => Reading::Is(false),
-        Reading::NotFitted => Reading::NotFitted,
-        Reading::Unknown => Reading::Unknown,
-    };
-    choice(label, state, words, actions)
+fn part(label: &str, state: Reading<Deploy>, words: [&str; 2], actions: Switch) -> Option<Face> {
+    let face = choice(label, deployed(state), words, actions)?;
+    let moving = state == Reading::Is(Deploy::Moving);
+    Some(if moving { Face { label: format!("{label}\nMOVE"), ..face } } else { face })
 }
 
 fn gear(c: &Controls) -> Option<Face> {
-    let actions = Actions {
-        on: "v_deploy_landing_system",
-        off: "v_retract_landing_system",
-        toggle: "v_toggle_landing_system",
-    };
-    part("GEAR", c.gear, ["DN", "UP"], actions)
+    part("GEAR", c.gear, ["DN", "UP"], GEAR)
 }
 
 fn wings(c: &Controls) -> Option<Face> {
-    let actions =
-        Actions { on: "v_transform_deploy", off: "v_transform_retract", toggle: "v_transform_cycle" };
-    part("WING", c.wings, ["OUT", "IN"], actions)
+    part("WING", c.wings, ["OUT", "IN"], WINGS)
 }
 
 fn vtol(c: &Controls) -> Option<Face> {
-    let actions = Actions { on: "v_vtol_on", off: "v_vtol_off", toggle: "v_vtol_toggle" };
-    part("VTOL", c.vtol, ["ON", "OFF"], actions)
+    part("VTOL", c.vtol, ["ON", "OFF"], VTOL)
 }
 
 fn lights(c: &Controls) -> Option<Face> {
-    let actions = Actions { on: "v_lights_on", off: "v_lights_off", toggle: "v_lights" };
-    switch("LIGHTS", c.lights, actions)
+    switch("LIGHTS", c.lights, LIGHTS)
 }
 
 fn eject() -> ButtonKind {
-    guarded_action("EJECT", "v_eject", "HOLD", "EJECT")
+    action("EJECT", EJECT)
 }
 
 /// Shown in place of figures the game isn't sending.
@@ -171,17 +92,16 @@ pub(super) fn nav_page() -> Page {
         .with(2, ButtonKind::Live(vtol))
         .with(3, vjoy("JUMP", VBUTTON_JUMP))
         .with(4, ButtonKind::Live(lights))
-        // The game gets you up at once, also in flight, so it takes a hold.
-        .with(10, guarded_action("SHIP\nSEAT", "v_emergency_exit", "HOLD", "SHIP SEAT EXIT"))
-        .with(11, action("LOAD\nAREA", "v_atc_loading_area_request"))
-        .with(12, action("DOCK\nREQ", "v_toggle_docking_request"))
-        .with(13, action("ATC", "v_atc_request"))
-        .with(14, action("RDY", "v_flightready"))
+        .with(10, action("SHIP\nSEAT", LEAVE_SEAT))
+        .with(11, action("LOAD\nAREA", LOADING_AREA))
+        .with(12, action("DOCK\nREQ", DOCKING))
+        .with(13, action("ATC", ATC))
+        .with(14, action("RDY", FLIGHT_READY))
         .with(15, page_select("CNTL", PG_FLIGHT_CONTROLS))
         .with(16, ButtonKind::Live(master_mode))
         .with(17, mode::<Nav>())
         .with(18, ButtonKind::Live(quantum_drive))
-        .with(19, action("MAP", "v_starmap"))
+        .with(19, action("MAP", STAR_MAP))
         .with_readout(nav_readout)
 }
 
@@ -193,47 +113,34 @@ fn two_lines(label: &str, value: Option<&str>) -> String {
 }
 
 fn master_mode(c: &Controls) -> Option<Face> {
-    let (word, name) = match c.master_mode {
-        Reading::NotFitted => return None,
-        Reading::Unknown => (None, "v_master_mode_cycle"),
-        Reading::Is(MasterMode::Nav) => (Some("NAV"), "v_master_mode_set_scm"),
-        Reading::Is(MasterMode::Scm) => (Some("SCM"), "v_master_mode_set_nav"),
-        // Cycling does nothing from SMP, and also goes to SCM from stealth.
-        Reading::Is(MasterMode::Stealth) => (Some("STLTH"), "v_master_mode_set_scm"),
-        Reading::Is(MasterMode::Smp) => (Some("SMP"), "v_master_mode_set_scm"),
+    let word = match c.master_mode {
+        Reading::Is(MasterMode::Nav) => Some("NAV"),
+        Reading::Is(MasterMode::Scm) => Some("SCM"),
+        Reading::Is(MasterMode::Stealth) => Some("STLTH"),
+        Reading::Is(MasterMode::Smp) => Some("SMP"),
+        Reading::NotFitted | Reading::Unknown => None,
     };
-    face(two_lines("MSTR", word), false, name)
+    face(two_lines("MSTR", word), false, crate::actions::master_mode(c)?)
 }
 
-/// The drive's status, and the next step of a quantum trip: NAV, quantum mode,
-/// go, and flight mode again. The steps before and after the trip set a mode, so
-/// that a second press can't undo them. The one that starts the trip aborts it
-/// during ALGN and TRVL, so one press must never send that twice.
+/// The drive's status, and the next step of a quantum trip.
 fn quantum_drive(c: &Controls) -> Option<Face> {
     use QuantumPhase as Phase;
-    const GO: &str = "v_toggle_qdrive_engagement";
-    let phase = match c.quantum {
-        Reading::NotFitted => return None,
-        Reading::Unknown => return face("QD", false, GO),
-        Reading::Is(phase) => phase,
+    let word = match c.quantum {
+        Reading::NotFitted | Reading::Unknown => None,
+        Reading::Is(phase) => Some(match phase {
+            Phase::Off => "OFF",
+            Phase::Standby => "STBY",
+            Phase::Spooling => "SPOOL",
+            Phase::Spooled => "SPLD",
+            Phase::Calibrating => "CAL",
+            Phase::Ready => "RDY",
+            Phase::Aligning => "ALGN",
+            Phase::Traveling => "TRVL",
+            Phase::Cooldown => "COOL",
+        }),
     };
-    // Setting quantum mode may take the player out of a turret.
-    let sure = !matches!(c.seat_mode, None | Some(SeatMode::Turret));
-    let in_quantum_mode = c.seat_mode == Some(SeatMode::Quantum);
-    let (word, name) = match phase {
-        Phase::Off => ("OFF", GO),
-        Phase::Standby => ("STBY", "v_master_mode_set_nav"),
-        Phase::Spooling | Phase::Spooled => {
-            let word = if phase == Phase::Spooled { "SPLD" } else { "SPOOL" };
-            (word, if sure && !in_quantum_mode { "v_set_quantum_mode" } else { GO })
-        }
-        Phase::Calibrating => ("CAL", GO),
-        Phase::Ready => ("RDY", GO),
-        Phase::Aligning => ("ALGN", GO),
-        Phase::Traveling => ("TRVL", GO),
-        Phase::Cooldown => ("COOL", if in_quantum_mode { "v_set_flight_mode" } else { GO }),
-    };
-    face(two_lines("QD", Some(word)), false, name)
+    face(two_lines("QD", word), false, quantum_step(c)?)
 }
 
 fn seat_mode_word(c: &Controls) -> Option<&'static str> {
@@ -336,60 +243,31 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
 /// to share its page, and mostly set once.
 ///
 /// Highlighted means switched on, even while the ship holds the setting back.
-/// These send the toggle, which works from the game's own value: PROX changes a
-/// setting that isn't the reported one on some ships.
 pub(super) fn flight_controls_page() -> Page {
-    fn setting(label: &str, state: Reading<bool>, toggle: &'static str) -> Option<Face> {
-        switch(label, state, Actions { on: toggle, off: toggle, toggle })
-    }
-    let faster = GameAction { name: "v_ifcs_speed_limiter_up", press: Press::Repeat };
-    let slower = GameAction { name: "v_ifcs_speed_limiter_down", press: Press::Repeat };
     format_row(Page::new())
         // Left: how the ship answers to the stick.
-        .with(0, ButtonKind::Live(|c| {
-            setting("CPLD", c.coupled, "v_ifcs_vector_decoupling_toggle")
-        }))
-        .with(1, ButtonKind::Live(|c| setting("STAB", c.stability, "v_ifcs_stability_toggle")))
-        .with(2, ButtonKind::Live(|c| {
-            // The game's own toggle sets this to the opposite of STAB.
-            let actions = Actions {
-                on: "v_ifcs_command_on",
-                off: "v_ifcs_command_off",
-                toggle: "v_ifcs_command_toggle",
-            };
-            switch("CMD", c.command_behaviour, actions)
-        }))
-        .with(3, ButtonKind::Live(|c| setting("ESP", c.esp, "v_ifcs_toggle_esp")))
+        .with(0, ButtonKind::Live(|c| switch("CPLD", c.coupled, COUPLED)))
+        .with(1, ButtonKind::Live(|c| switch("STAB", c.stability, STABILITY)))
+        .with(2, ButtonKind::Live(|c| switch("CMD", c.command_behaviour, COMMAND_BEHAVIOUR)))
+        .with(3, ButtonKind::Live(|c| switch("ESP", c.esp, ESP)))
         .with(4, ButtonKind::Live(|c| {
-            // Not a flight setting, and reported plainly.
-            let actions = Actions {
-                on: "v_light_amplification_on",
-                off: "v_light_amplification_off",
-                toggle: "v_light_amplification_toggle",
-            };
-            switch("LT\nAMP", c.light_amplification, actions)
+            switch("LT\nAMP", c.light_amplification, LIGHT_AMPLIFICATION)
         }))
         // Right: how fast it goes.
-        .with(10, ButtonKind::Live(|c| {
-            setting("PROX", c.proximity_assist, "v_ifcs_proximity_assist_toggle")
-        }))
-        .with(11, ButtonKind::Live(|c| setting("CRUIS", c.cruise, "v_ifcs_throttle_swap_mode")))
+        .with(10, ButtonKind::Live(|c| switch("PROX", c.proximity_assist, PROXIMITY_ASSIST)))
+        .with(11, ButtonKind::Live(|c| switch("CRUIS", c.cruise, CRUISE)))
         // Arrowheads, unlike the triangles of a step, are for holding down. The
         // font has no wedge that points down.
-        .with(12, ButtonKind::GameAction { label: "V".into(), action: slower })
-        .with(13, ButtonKind::GameAction { label: "Λ".into(), action: faster })
-        .with(14, ButtonKind::Live(|c| {
-            setting("SPD\nLIM", c.speed_limiter, "v_ifcs_speed_limiter_toggle")
-        }))
+        .with(12, action("V", SPEED_LIMIT_DOWN))
+        .with(13, action("Λ", SPEED_LIMIT_UP))
+        .with(14, ButtonKind::Live(|c| switch("SPD\nLIM", c.speed_limiter, SPEED_LIMITER)))
         .with(15, ButtonKind::Live(|_| link("CNTL", true, PG_NAV_OPS)))
         // Top: what pulls at the ship.
-        .with(16, action("G\nRST", "v_ifcs_reset_gmeter_max"))
-        .with(17, ButtonKind::Live(|c| setting("G\nSAFE", c.g_safe, "v_ifcs_toggle_gforce_safety")))
-        .with(18, ButtonKind::Live(|c| {
-            setting("WIND", c.wind_compensation, "v_ifcs_wind_compensation_toggle")
-        }))
+        .with(16, action("G\nRST", G_METER_RESET))
+        .with(17, ButtonKind::Live(|c| switch("G\nSAFE", c.g_safe, G_SAFE)))
+        .with(18, ButtonKind::Live(|c| switch("WIND", c.wind_compensation, WIND_COMPENSATION)))
         .with(19, ButtonKind::Live(|c| {
-            setting("G\nCOMP", c.gravity_compensation, "v_ifcs_gravity_compensation_toggle")
+            switch("G\nCOMP", c.gravity_compensation, GRAVITY_COMPENSATION)
         }))
         .with_readout(|ship| {
             let Some(flight) = &ship.readouts.flight else { return no_data() };
@@ -440,39 +318,39 @@ pub(super) fn seat_mode_page<A: AboveModes>() -> Page {
         c: &Controls,
         label: &str,
         mode: SeatMode,
-        name: &'static str,
+        action: GameAction,
     ) -> Option<Face> {
-        let face = face(label, c.seat_mode == Some(mode), name)?;
+        let face = face(label, c.seat_mode == Some(mode), action)?;
         Some(Face { goes_to: Some(A::PAGE), ..face })
     }
     /// A remote turret. The game doesn't say which one the player is in.
-    fn turret<A: AboveModes>(label: &str, name: &'static str) -> Option<Face> {
-        Some(Face { goes_to: Some(A::PAGE), ..face(label, false, name)? })
+    fn turret<A: AboveModes>(label: &str, action: GameAction) -> Option<Face> {
+        Some(Face { goes_to: Some(A::PAGE), ..face(label, false, action)? })
     }
     format_row(Page::new())
         .with(0, ButtonKind::Live(|c| {
-            pick::<A>(c, "FLT", SeatMode::Flight, "v_set_flight_mode")
+            pick::<A>(c, "FLT", SeatMode::Flight, FLIGHT_MODE)
         }))
         .with(1, ButtonKind::Live(|c| {
-            pick::<A>(c, "GUNS", SeatMode::Guns, "v_set_guns_mode")
+            pick::<A>(c, "GUNS", SeatMode::Guns, GUNS_MODE)
         }))
         .with(2, ButtonKind::Live(|c| {
-            pick::<A>(c, "SCAN", SeatMode::Scan, "v_set_scan_mode")
+            pick::<A>(c, "SCAN", SeatMode::Scan, SCAN_MODE)
         }))
         .with(3, ButtonKind::Live(|c| {
-            pick::<A>(c, "MINE", SeatMode::Mining, "v_set_mining_mode")
+            pick::<A>(c, "MINE", SeatMode::Mining, MINING_MODE)
         }))
         .with(4, ButtonKind::Live(|c| {
-            pick::<A>(c, "SALV", SeatMode::Salvage, "v_set_salvage_mode")
+            pick::<A>(c, "SALV", SeatMode::Salvage, SALVAGE_MODE)
         }))
-        .with(10, ButtonKind::Live(|_| turret::<A>("TRRT 3", "v_enter_remote_turret_3")))
-        .with(11, ButtonKind::Live(|_| turret::<A>("TRRT 2", "v_enter_remote_turret_2")))
-        .with(12, ButtonKind::Live(|_| turret::<A>("TRRT 1", "v_enter_remote_turret_1")))
+        .with(10, ButtonKind::Live(|_| turret::<A>("TRRT 3", TURRET_3)))
+        .with(11, ButtonKind::Live(|_| turret::<A>("TRRT 2", TURRET_2)))
+        .with(12, ButtonKind::Live(|_| turret::<A>("TRRT 1", TURRET_1)))
         .with(13, ButtonKind::Live(|c| {
-            pick::<A>(c, "RFUEL", SeatMode::Refuel, "v_set_refuel_mode")
+            pick::<A>(c, "RFUEL", SeatMode::Refuel, REFUEL_MODE)
         }))
         .with(14, ButtonKind::Live(|c| {
-            pick::<A>(c, "QT", SeatMode::Quantum, "v_set_quantum_mode")
+            pick::<A>(c, "QT", SeatMode::Quantum, QUANTUM_MODE)
         }))
         .with(17, ButtonKind::Live(|c| {
             link(two_lines("MODE", seat_mode_word(c)), true, A::PAGE)
@@ -483,62 +361,23 @@ pub(super) fn seat_mode_page<A: AboveModes>() -> Page {
 /// self-destruct, in the bottom corners.
 pub(super) fn ship_page() -> Page {
     format_row(Page::new())
-        .with(0, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_open_all_doors",
-                off: "v_close_all_doors",
-                toggle: "v_toggle_all_doors",
-            };
-            choice("DOOR", c.doors_open, ["OPEN", "CLSD"], actions)
-        }))
-        .with(1, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_lock_all_doors",
-                off: "v_unlock_all_doors",
-                toggle: "v_toggle_all_doorlocks",
-            };
-            choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], actions)
-        }))
-        .with(4, guarded_action("SELF\nDEST", "v_self_destruct", "E-J", "SELF DESTRUCT"))
+        .with(0, ButtonKind::Live(|c| choice("DOOR", c.doors_open, ["OPEN", "CLSD"], DOORS)))
+        .with(1, ButtonKind::Live(|c| choice("LOCKS", c.doors_locked, ["LKD", "UNLK"], LOCKS)))
+        .with(4, action("SELF\nDEST", SELF_DESTRUCT))
         .with(9, eject())
         // 10 is blank, as on WPN. Each power switch from 12 on is where WPN has
         // the MAX button of the same system.
-        .with(11, ButtonKind::Live(|c| {
-            let (on, off) = ("v_power_set_on", "v_power_set_off");
-            power("ALL", c.all_power, on, off, "ALL POWER OFF", "TURN ALL ON")
-        }))
-        .with(12, ButtonKind::Live(|c| {
-            let (on, off) = ("v_power_set_shields_on", "v_power_set_shields_off");
-            power("SHLD", c.shields, on, off, "SHIELD POWER OFF", "TURN ON")
-        }))
-        .with(13, ButtonKind::Live(|c| {
-            let (on, off) = ("v_power_set_thrusters_on", "v_power_set_thrusters_off");
-            power("ENG", c.engines, on, off, "ENGINE POWER OFF", "TURN ON")
-        }))
-        .with(14, ButtonKind::Live(|c| {
-            let (on, off) = ("v_power_set_weapons_on", "v_power_set_weapons_off");
-            power("WPN", c.weapons, on, off, "WEAPON POWER OFF", "TURN ON")
-        }))
+        .with(11, ButtonKind::Live(|c| power("ALL", c.all_power, ALL_POWER)))
+        .with(12, ButtonKind::Live(|c| power("SHLD", c.shields, SHIELD_POWER)))
+        .with(13, ButtonKind::Live(|c| power("ENG", c.engines, ENGINE_POWER)))
+        .with(14, ButtonKind::Live(|c| power("WPN", c.weapons, WEAPON_POWER)))
         .with_readout(ship_readout)
 }
 
-/// On with a tap, off with a hold, whatever state is shown. A press meant for WPN,
-/// which has other buttons here, then never turns anything off. And a ship that
-/// lacks one of the power groups never reports all of them on, but can still be
-/// turned off.
-fn power(
-    label: &str,
-    state: Reading<bool>,
-    on: &'static str,
-    off: &'static str,
-    title: &'static str,
-    let_go: &'static str,
-) -> Option<Face> {
-    let prompt = Prompt { heading: "HOLD", title, let_go };
-    let press = Press::Confirm { hold: Duration::from_secs(1), prompt, tap: Some(on) };
-    let action = Some(GameAction { name: off, press });
-    let highlighted = state == Reading::Is(true);
-    Some(Face { label: format!("{label}\nPWR"), highlighted, action, goes_to: None, caption: None })
+/// A power switch, which shows also on a ship that lacks one of the power groups
+/// (see [`power_off`]).
+fn power(label: &str, state: Reading<bool>, action: GameAction) -> Option<Face> {
+    face(format!("{label}\nPWR"), state == Reading::Is(true), action)
 }
 
 /// The hull with the shields around it, each on its own side, and the lights of
@@ -581,26 +420,21 @@ fn ship_readout(ship: &ShipState) -> Vec<Line> {
     lines
 }
 
-/// How long one press of SCAN holds the game's scan control, which must stay
-/// held until the scan is complete. How long that takes isn't known: too long
-/// only delays the next scan, while too short would never finish one.
-const SCAN_HOLD: Duration = Duration::from_secs(5);
-
 /// `UtilOpsPage` — the mining, salvage or scanning tools, whichever are in use,
 /// and the ore prices. In any other mode there are no tools to show; while the
 /// mode is unknown, or a turret, which may be a mining one, the last tools stay.
 pub(super) fn util_page() -> Page {
-    fn tool(c: &Controls, tool: Tool, label: &str, name: &'static str) -> Option<Face> {
-        face(label, false, name).filter(|_| c.tool() == Some(tool))
+    fn tool(c: &Controls, tool: Tool, label: &str, action: GameAction) -> Option<Face> {
+        face(label, false, action).filter(|_| c.tool() == Some(tool))
     }
-    fn mining(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
-        tool(c, Tool::Mining, label, name)
+    fn mining(c: &Controls, label: &str, action: GameAction) -> Option<Face> {
+        tool(c, Tool::Mining, label, action)
     }
-    fn salvage(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
-        tool(c, Tool::Salvage, label, name)
+    fn salvage(c: &Controls, label: &str, action: GameAction) -> Option<Face> {
+        tool(c, Tool::Salvage, label, action)
     }
-    fn scan(c: &Controls, label: &str, name: &'static str) -> Option<Face> {
-        tool(c, Tool::Scan, label, name)
+    fn scan(c: &Controls, label: &str, action: GameAction) -> Option<Face> {
+        tool(c, Tool::Scan, label, action)
     }
     /// The upper button of a pair, naming what they change.
     fn pair(caption: &'static str, face: Option<Face>) -> Option<Face> {
@@ -610,63 +444,59 @@ pub(super) fn util_page() -> Page {
         // With salvage heads, what belongs to the left one is on the left and to
         // the right one on the right, each head above its modules.
         .with(0, ButtonKind::Live(|c| {
-            mining(c, "HEAD", "v_toggle_mining_laser_type")
-                .or_else(|| salvage(c, "LEFT", "v_salvage_focus_left"))
-                .or_else(|| pair("FOCUS", scan(c, "▲", "v_inc_scan_focus_level")))
+            mining(c, "HEAD", MINING_HEAD)
+                .or_else(|| salvage(c, "LEFT", SALVAGE_LEFT))
+                .or_else(|| pair("FOCUS", scan(c, "▲", SCAN_FOCUS_UP)))
         }))
         .with(1, ButtonKind::Live(|c| {
-            mining(c, "MOD1", "v_mining_use_consumable1")
-                .or_else(|| salvage(c, "L\nMOD", "v_salvage_cycle_modifiers_left"))
-                .or_else(|| scan(c, "▼", "v_dec_scan_focus_level"))
+            mining(c, "MOD1", MINING_MODULES[0])
+                .or_else(|| salvage(c, "L\nMOD", SALVAGE_LEFT_MODULE))
+                .or_else(|| scan(c, "▼", SCAN_FOCUS_DOWN))
         }))
         .with(2, ButtonKind::Live(|c| {
-            mining(c, "MOD2", "v_mining_use_consumable2")
-                .or_else(|| pair("SPACE", salvage(c, "▲", "v_salvage_increase_beam_spacing")))
-                .or_else(|| {
-                    let name = "v_scanning_trigger_scan";
-                    let action = GameAction { name, press: Press::HoldFor(SCAN_HOLD) };
-                    scan(c, "SCAN", name).map(|face| Face { action: Some(action), ..face })
-                })
+            mining(c, "MOD2", MINING_MODULES[1])
+                .or_else(|| pair("SPACE", salvage(c, "▲", SALVAGE_WIDER)))
+                .or_else(|| scan(c, "SCAN", SCAN))
         }))
         .with(3, ButtonKind::Live(|c| {
-            mining(c, "MOD3", "v_mining_use_consumable3")
-                .or_else(|| salvage(c, "▼", "v_salvage_decrease_beam_spacing"))
+            mining(c, "MOD3", MINING_MODULES[2])
+                .or_else(|| salvage(c, "▼", SALVAGE_NARROWER))
         }))
-        .with(4, ButtonKind::Live(|c| salvage(c, "AIM", "v_salvage_toggle_gimbal_mode")))
+        .with(4, ButtonKind::Live(|c| salvage(c, "AIM", SALVAGE_AIM)))
         .with(9, ButtonKind::Live(|c| {
             // Volatile cargo comes from mining, so salvage has the slot, but only
             // for certain: the tools shown can be those of the seat before.
-            salvage(c, "ALL\nHEADS", "v_salvage_focus_all_heads")
+            salvage(c, "ALL\nHEADS", SALVAGE_ALL_HEADS)
                 .filter(|_| c.seat_mode == Some(SeatMode::Salvage))
                 .or_else(|| {
-                    guarded("S-J", "v_jettison_volatile_cargo", "S-J", "VOLATILE CARGO")
+                    face("S-J", false, JETTISON_VOLATILE)
                 })
         }))
         .with(10, ButtonKind::Live(|c| {
-            mining(c, "PERM\nMOD", "v_mining_use_permanent_modifier")
-                .or_else(|| salvage(c, "STRUC\nMOD", "v_salvage_cycle_modifiers_structural"))
+            mining(c, "PERM\nMOD", MINING_PERMANENT_MODULE)
+                .or_else(|| salvage(c, "STRUC\nMOD", SALVAGE_STRUCTURAL_MODULE))
         }))
-        .with(11, ButtonKind::Live(|c| salvage(c, "DSNTG", "v_salvage_focus_disintegrate")))
-        .with(12, ButtonKind::Live(|c| salvage(c, "FRACT", "v_salvage_focus_fracture")))
+        .with(11, ButtonKind::Live(|c| salvage(c, "DSNTG", SALVAGE_DISINTEGRATE)))
+        .with(12, ButtonKind::Live(|c| salvage(c, "FRACT", SALVAGE_FRACTURE)))
         .with(13, ButtonKind::LiveOrTrade(
-            |c| salvage(c, "R\nMOD", "v_salvage_cycle_modifiers_right"),
+            |c| salvage(c, "R\nMOD", SALVAGE_RIGHT_MODULE),
             TradeKey::Down(Panel::Ore),
         ))
         .with(14, ButtonKind::LiveOrTrade(
-            |c| salvage(c, "RIGHT", "v_salvage_focus_right"),
+            |c| salvage(c, "RIGHT", SALVAGE_RIGHT),
             TradeKey::Up(Panel::Ore),
         ))
         .with(15, ButtonKind::Live(|c| {
-            salvage(c, "HEAD\nMOD", "v_salvage_cycle_modifiers_focused")
+            salvage(c, "HEAD\nMOD", SALVAGE_HEAD_MODULE)
         }))
         .with(16, ButtonKind::LiveOrTrade(
-            |c| salvage(c, "AXIS", "v_salvage_toggle_beam_spacing_axis"),
+            |c| salvage(c, "AXIS", SALVAGE_AXIS),
             TradeKey::Ores,
         ))
         .with(17, mode::<Util>())
         .with(18, ButtonKind::Live(lights))
         // The radar works in any mode.
-        .with(19, action("PING", "v_invoke_ping"))
+        .with(19, action("PING", PING))
         .with_panel(Panel::Ore)
         .with_panel_when(|c| c.tool() != Some(Tool::Salvage))
 }
@@ -675,18 +505,18 @@ pub(super) fn util_page() -> Page {
 /// any of these controls, so the buttons are plain.
 pub(super) fn player_page() -> Page {
     format_row(Page::new())
-        .with(0, action("HELMET", "toggleEquipHelmet"))
-        .with(1, action("VISOR\nWIPE", "visor_wipe"))
+        .with(0, action("HELMET", HELMET))
+        .with(1, action("VISOR\nWIPE", WIPE_VISOR))
         .with(2, vjoy("GUN\nMODE", VBUTTON_GUN_MODE))
-        .with(4, action("LIGHT", "toggle_flashlight"))
+        .with(4, action("LIGHT", FLASHLIGHT))
         .with(10, vjoy("PLAY\nSEAT", VBUTTON_PLAYER_EXIT_SEAT))
         .with(11, vjoy("PIT", VBUTTON_PIT_MENU))
-        .with(13, action("HEAD\nRST", "headtrack_recenter_device"))
-        .with(14, action("HEAD\nTRACK", "headtrack_enabled"))
+        .with(13, action("HEAD\nRST", HEAD_TRACKING_RESET))
+        .with(14, action("HEAD\nTRACK", HEAD_TRACKING))
         .with(15, vjoy("RESPAWN", VBUTTON_RESPAWN))
-        .with(17, action("INV", "pc_pit_inventory"))
-        .with(18, action("MOBI\nGLAS", "mobiglas"))
-        .with(19, action("MAP", "v_starmap"))
+        .with(17, action("INV", INVENTORY))
+        .with(18, action("MOBI\nGLAS", MOBIGLAS))
+        .with(19, action("MAP", STAR_MAP))
         .with_readout(player_readout)
 }
 
@@ -734,21 +564,16 @@ fn player_readout(ship: &ShipState) -> Vec<Line> {
 }
 
 /// The aiming mark: leading the target or lagging behind it, and one for each gun
-/// or one for the group. The four settings are in an order that changes only one
-/// of the two at a time, so that a press sends one action.
+/// or one for the group.
 fn pip(c: &Controls) -> Option<Face> {
-    let (Reading::Is(lag), Reading::Is(each)) = (c.lag_pips, c.single_pips) else {
-        // Both come in one message, so neither is known.
-        return face("PIP", false, "v_weapon_pip_toggle_lead_lag");
+    let word = match (c.lag_pips, c.single_pips) {
+        (Reading::Is(false), Reading::Is(false)) => Some("LEAD GRP"),
+        (Reading::Is(false), Reading::Is(true)) => Some("LEAD EACH"),
+        (Reading::Is(true), Reading::Is(true)) => Some("LAG EACH"),
+        (Reading::Is(true), Reading::Is(false)) => Some("LAG GRP"),
+        _ => None,
     };
-    // "Single" is a pip for each weapon, not one for all of them.
-    let (word, next) = match (lag, each) {
-        (false, false) => ("LEAD GRP", "v_weapon_pip_combination_type_set_single"),
-        (false, true) => ("LEAD EACH", "v_weapon_pip_set_lag"),
-        (true, true) => ("LAG EACH", "v_weapon_pip_combination_type_set_combined_weapon_group"),
-        (true, false) => ("LAG GRP", "v_weapon_pip_set_lead"),
-    };
-    face(two_lines("PIP", Some(word)), false, next)
+    face(two_lines("PIP", word), false, next_pip(c))
 }
 
 /// `WeaponOpsPage` — everything for a fight: targets and aiming, the capacitor
@@ -761,14 +586,7 @@ pub(super) fn weapon_page() -> Page {
         .with_caption(0, "TGT ALL")
         .with(2, vjoy("TGT\nRST", VBUTTON_TGT_CYCLE_ALL_RESET))
         .with(3, ButtonKind::Live(pip))
-        .with(4, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_weapon_pip_prec_line_on",
-                off: "v_weapon_pip_prec_line_off",
-                toggle: "v_weapon_pip_prec_line_toggle",
-            };
-            switch("PREC", c.precision_lines, actions)
-        }))
+        .with(4, ButtonKind::Live(|c| switch("PREC", c.precision_lines, PRECISION_LINES)))
         .with(9, eject())
         // 10 is blank: it gets the player up on the pages that have a seat button.
         .with(11, vjoy("PWR\nRST", VBUTTON_POWER_RESET))
@@ -776,24 +594,12 @@ pub(super) fn weapon_page() -> Page {
         .with(13, vjoy("ENG\nMAX", VBUTTON_ENGINE_MAX))
         .with(14, vjoy("WPN\nMAX", VBUTTON_WEAPONS_MAX))
         // It calls the target, which is picked here.
-        .with(15, action("HAIL", "v_target_hail"))
+        .with(15, action("HAIL", HAIL))
         .with(16, ButtonKind::Live(master_mode))
         .with(17, mode::<Weapons>())
-        .with(18, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_weapon_staggered_fire_on",
-                off: "v_weapon_staggered_fire_off",
-                toggle: "v_weapon_staggered_fire_toggle",
-            };
-            switch("STGR", c.staggered_fire, actions)
-        }))
+        .with(18, ButtonKind::Live(|c| switch("STGR", c.staggered_fire, STAGGERED_FIRE)))
         .with(19, ButtonKind::Live(|c| {
-            let actions = Actions {
-                on: "v_weapon_gimbals_state_set_locked",
-                off: "v_weapon_gimbals_state_set_unlocked",
-                toggle: "v_weapon_gimbals_state_toggle",
-            };
-            choice("GMBL", c.gimbals_locked, ["FIX", "FREE"], actions)
+            choice("GMBL", c.gimbals_locked, ["FIX", "FREE"], GIMBALS)
         }))
         .with_readout(stores_readout)
 }
@@ -883,8 +689,10 @@ pub(super) fn binds_page() -> Page {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buttons::GameOutput;
+    use crate::buttons::{GameOutput, Press};
+    use crate::prompts::prompt;
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     fn vbuttons<'a>(pages: impl Iterator<Item = &'a mut Page>) -> BTreeSet<u32> {
         pages
@@ -1051,8 +859,8 @@ mod tests {
                 assert_eq!((&*face.label, face.highlighted), (label, state == Reading::Is(true)));
                 let action = face.action.unwrap();
                 assert_eq!(action.name, format!("{name}_off"));
-                let Press::Confirm { hold, tap, prompt } = action.press else { panic!("no hold") };
-                assert_eq!(prompt.title, title);
+                let Press::Confirm { hold, tap } = action.press else { panic!("no hold") };
+                assert_eq!(prompt(action.name).title, title);
                 assert_eq!((hold, tap.unwrap()), (Duration::from_secs(1), &*format!("{name}_on")));
             }
         }
@@ -1098,8 +906,8 @@ mod tests {
                 .filter_map(|(slot, button)| match button {
                     ButtonKind::GameAction { label, action } => {
                         // The prompt has room for more, but must name the same thing.
-                        if let Press::Confirm { prompt, .. } = action.press {
-                            assert_eq!(prompt.title[..2], label[..2]);
+                        if let Press::Confirm { .. } = action.press {
+                            assert_eq!(prompt(action.name).title[..2], label[..2]);
                         }
                         Some((*slot, label.replace('\n', " "), action.name))
                     }

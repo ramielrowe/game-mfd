@@ -591,11 +591,11 @@ fn direct(
                 panic!("{}: nothing to hold at {slot}", scene.name)
             };
             // Reported as a press that takes a day, so that it can't come to its end.
-            let Press::Confirm { prompt, .. } = action.press else {
+            let Press::Confirm { .. } = action.press else {
                 panic!("{}: {} takes no hold", scene.name, action.name)
             };
             let hold = Duration::from_secs(24 * 3600);
-            let press = Press::Confirm { hold, prompt, tap: None };
+            let press = Press::Confirm { hold, tap: None };
             let press = telemetry.handle().press(GameAction { press, ..action });
             *pressed = Some(press);
             // A press from the future counts as one from right now, to the letter.

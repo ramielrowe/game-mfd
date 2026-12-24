@@ -14,7 +14,7 @@ use tracing::{debug, info};
 
 use crate::buttons::{
     ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
-    NIGHT_BUTTON, Press, Prompt, ROOT_BUTTON, slot_for_hid,
+    NIGHT_BUTTON, Press, ROOT_BUTTON, slot_for_hid,
 };
 use crate::formats::{FormatKey, Formats};
 use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
@@ -176,7 +176,8 @@ pub struct Held {
 pub struct HoldPrompt {
     slot: u8,
     press: PressId,
-    pub prompt: Prompt,
+    /// The name of the action that the hold sends.
+    pub action: &'static str,
     /// How long until letting go no longer cancels.
     pub hold: Duration,
     /// When the hold began, on the real-time clock.
@@ -332,12 +333,12 @@ pub fn handle_mfd_input(
                     let page = page.map_or(*mfd.page, CurrentPage::Registered);
                     mfd.held.press(slot, page, sent.is_some());
                     if let Some(SentAction { press, action, at }) = sent
-                        && let Press::Confirm { hold, prompt, .. } = action.press
+                        && let Press::Confirm { hold, .. } = action.press
                     {
                         mfd.held.prompt = Some(HoldPrompt {
                             slot,
                             press,
-                            prompt,
+                            action: action.name,
                             hold: hold + CONFIRM_SETTLE,
                             // The press can be older than this frame.
                             since: now.saturating_sub(at.elapsed()),
@@ -595,8 +596,7 @@ mod tests {
         fn press(&mut self, slot: u8) -> &mut Self {
             let gamepad = self.gamepad;
             let sent = (slot == 0).then(|| {
-                let prompt = Prompt { heading: "E-J", title: "TEST", let_go: "CANCEL" };
-                let press = Press::Confirm { hold: HOLD, prompt, tap: None };
+                let press = Press::Confirm { hold: HOLD, tap: None };
                 let action = GameAction { name: "v_test", press };
                 SentAction { press: self.telemetry.press(action), action, at: Instant::now() }
             });

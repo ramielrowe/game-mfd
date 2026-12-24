@@ -16,6 +16,7 @@ use crate::input::{BoundJoystick, Held, HoldPrompt, HoldStage};
 use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
 use crate::limits::Level;
 use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
+use crate::prompts;
 use crate::readout::{Gauge, Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
@@ -1130,12 +1131,13 @@ fn spawn_prompt(
 ) {
     let color = settings.color(ColorClass::Primary);
     spawn_centre(parent, |c| {
-        let head = [Line::text(prompt.prompt.heading), Line::inverse(prompt.prompt.title), Line::Gap];
+        let words = prompts::prompt(prompt.action);
+        let head = [Line::text(words.heading), Line::inverse(words.title), Line::Gap];
         spawn_lines(c, &head, settings, font);
         match prompt.stage {
             HoldStage::Holding => {
                 spawn_bar(c, color, HoldBar { since: prompt.since, hold: prompt.hold });
-                let help = [Line::text("LET GO TO"), Line::text(prompt.prompt.let_go)];
+                let help = [Line::text("LET GO TO"), Line::text(words.let_go)];
                 spawn_lines(c, &help, settings, font);
             }
             // Let go early: gone again as soon as that is confirmed.

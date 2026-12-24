@@ -539,7 +539,7 @@ pub fn update_fast_path_snapshots(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buttons::{ButtonKind, Face, Prompt};
+    use crate::buttons::{ButtonKind, Face};
     use crate::pages::Page;
     use crate::ship::Reading;
     use crate::telemetry::Command;
@@ -549,9 +549,8 @@ mod tests {
     const LIGHTS: GameAction = GameAction::tap("v_lights");
 
     const fn confirm(name: &'static str) -> GameAction {
-        let prompt = Prompt { heading: "", title: "", let_go: "" };
         let hold = Duration::from_secs(1);
-        GameAction { name, press: Press::Confirm { hold, prompt, tap: None } }
+        GameAction { name, press: Press::Confirm { hold, tap: None } }
     }
 
     fn outputs() -> (GameOutputs, UnboundedReceiver<Command>) {
