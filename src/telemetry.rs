@@ -174,10 +174,27 @@ pub enum Outcome {
 }
 
 impl Telemetry {
-    /// A cloneable handle for threads outside the Bevy schedule.
+    /// A cloneable handle for threads outside the frames.
     pub fn handle(&self) -> TelemetryHandle {
         self.handle.clone()
     }
+}
+
+/// Starts the telemetry thread.
+pub(crate) fn start() -> Telemetry {
+    let (commands, command_rx) = mpsc::unbounded_channel();
+    let (ship_tx, ship) = watch::channel(ShipState::default());
+    let (results_tx, results) = crossbeam_channel::unbounded();
+    thread::Builder::new()
+        .name("sc-telemetry".into())
+        .spawn(move || {
+            match tokio::runtime::Builder::new_current_thread().enable_all().build() {
+                Ok(rt) => rt.block_on(run(GAME_ADDR, read_passphrase, command_rx, ship_tx, results_tx)),
+                Err(e) => warn!("SC telemetry: runtime failed to start: {e}"),
+            }
+        })
+        .expect("spawn sc-telemetry thread");
+    Telemetry { handle: TelemetryHandle::new(commands), ship, results }
 }
 
 /// Starts the telemetry thread and inserts the [`Telemetry`] resource.
@@ -185,61 +202,58 @@ pub struct TelemetryPlugin;
 
 impl Plugin for TelemetryPlugin {
     fn build(&self, app: &mut App) {
-        let (commands, command_rx) = mpsc::unbounded_channel();
-        let (ship_tx, ship) = watch::channel(ShipState::default());
-        let (results_tx, results) = crossbeam_channel::unbounded();
-        thread::Builder::new()
-            .name("sc-telemetry".into())
-            .spawn(move || {
-                match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                    Ok(rt) => rt.block_on(run(GAME_ADDR, read_passphrase, command_rx, ship_tx, results_tx)),
-                    Err(e) => warn!("SC telemetry: runtime failed to start: {e}"),
-                }
-            })
-            .expect("spawn sc-telemetry thread");
-        app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results })
-            .init_resource::<Ship>()
-            .add_event::<ConfirmResult>();
+        app.insert_resource(start()).init_resource::<Ship>().add_event::<ConfirmResult>();
     }
 }
 
-/// Brings [`Ship`] up to date and forwards [`ConfirmResult`]s. `Ship` is marked
-/// changed (and so redrawn) only when something in it is new: buttons and alerts
-/// at once, figures every [`READOUT_INTERVAL`].
+/// When the ship on the pages was last brought up to date.
+#[derive(Debug, Default)]
+pub struct ReadoutClock {
+    last_readout: Duration,
+    last_hit: Option<(Duration, Warning)>,
+}
+
+impl ReadoutClock {
+    /// Brings `ship` up to date with `latest`, only when something in it is new: buttons
+    /// and alerts at once, figures every [`READOUT_INTERVAL`].
+    pub fn update(&mut self, ship: &mut ShipState, mut latest: ShipState, now: Duration) {
+        latest.controls.remember_tool(&ship.controls);
+        latest.remember_trip(ship);
+        if let Some(hit) = latest.readouts.hit_mut() {
+            if hit.is_lit() {
+                self.last_hit = Some((now, *hit));
+            } else if let Some((at, warning)) = self.last_hit
+                && now.saturating_sub(at) < HIT_SHOWN
+            {
+                *hit = warning;
+            }
+        }
+        latest.readouts.steady_fuel(&ship.readouts);
+        if latest == *ship {
+            return;
+        }
+        let due = now.saturating_sub(self.last_readout) >= READOUT_INTERVAL;
+        if due
+            || latest.controls != ship.controls
+            || latest.readouts.alerts() != ship.readouts.alerts()
+        {
+            self.last_readout = now;
+            *ship = latest;
+        }
+    }
+}
+
+/// Brings [`Ship`] up to date and forwards [`ConfirmResult`]s.
 pub fn update_ship(
     telemetry: Res<Telemetry>,
     time: Res<Time<Real>>,
     mut ship: ResMut<Ship>,
     mut results: EventWriter<ConfirmResult>,
-    mut last_readout: Local<Duration>,
-    mut last_hit: Local<Option<(Duration, Warning)>>,
+    mut clock: Local<ReadoutClock>,
 ) {
     results.write_batch(telemetry.results.try_iter());
-
-    let mut latest = telemetry.ship.borrow().clone();
-    latest.controls.remember_tool(&ship.0.controls);
-    latest.remember_trip(&ship.0);
-    if let Some(hit) = latest.readouts.hit_mut() {
-        if hit.is_lit() {
-            *last_hit = Some((time.elapsed(), *hit));
-        } else if let Some((at, warning)) = *last_hit
-            && time.elapsed().saturating_sub(at) < HIT_SHOWN
-        {
-            *hit = warning;
-        }
-    }
-    latest.readouts.steady_fuel(&ship.0.readouts);
-    if latest == ship.0 {
-        return;
-    }
-    let due = time.elapsed().saturating_sub(*last_readout) >= READOUT_INTERVAL;
-    if due
-        || latest.controls != ship.0.controls
-        || latest.readouts.alerts() != ship.0.readouts.alerts()
-    {
-        *last_readout = time.elapsed();
-        ship.0 = latest;
-    }
+    let latest = telemetry.ship.borrow().clone();
+    clock.update(&mut ship.0, latest, time.elapsed());
 }
 
 /// First non-empty passphrase file's first line, if any.

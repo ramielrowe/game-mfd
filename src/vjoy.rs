@@ -126,6 +126,11 @@ pub struct VJoyHandle {
 }
 
 impl VJoyHandle {
+    /// Loads vJoy and takes hold of its device. Without vJoy, the buttons do nothing.
+    pub(crate) fn acquire() -> Self {
+        Self { lib: Arc::new(VJoyLib::acquire()) }
+    }
+
     /// A handle with no device behind it.
     #[cfg(test)]
     pub(crate) fn unavailable() -> Self {
@@ -179,7 +184,6 @@ pub struct VJoyPlugin;
 
 impl Plugin for VJoyPlugin {
     fn build(&self, app: &mut App) {
-        let handle = VJoyHandle { lib: Arc::new(VJoyLib::acquire()) };
-        app.insert_resource(VJoyOutput { handle });
+        app.insert_resource(VJoyOutput { handle: VJoyHandle::acquire() });
     }
 }

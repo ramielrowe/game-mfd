@@ -1,20 +1,15 @@
 //! Raw HID input from WinWing MFDs.
 //!
-//! Bevy's gilrs integration drops `gilrs::Button::Unknown` (everything that
-//! gilrs hasn't classified to a standard gamepad button), so WinWing's 47+ raw
-//! HID button ids never reach our app through the gamepad path. We bypass that
-//! by talking to the devices via `hidapi` directly:
+//! The usual ways to read a gamepad drop most of the 47+ buttons of these panels, so this
+//! talks to the devices via `hidapi`:
 //!
-//! 1. Enumerate all HID devices with vendor id `0x4098` (WinWing).
-//! 2. Mint one Bevy `Entity` per device with a stable `Name`, so the existing
-//!    init-page "claim this controller" flow can bind a Bevy window to a
-//!    WinWing device exactly like it would bind a gamepad.
-//! 3. Open each device in a background thread, filter to HID report id `0x01`
-//!    (the button report — id `0x02` is firmware telemetry we ignore), diff
+//! 1. Enumerate all HID devices with vendor id `0x4098` (WinWing) and add each to
+//!    [`Panels`]. On its start screen, an MFD is bound to one of them.
+//! 2. Open each device in a background thread, filter to HID report id `0x01`
+//!    (the button report; id `0x02` is firmware telemetry we ignore), diff
 //!    consecutive reports to extract per-button press/release transitions.
-//! 4. Forward those transitions through a crossbeam channel into the Bevy
-//!    world; a Bevy system drains it and emits `MfdInput` events that
-//!    `crate::input::handle_mfd_input` already knows how to dispatch.
+//! 3. Forward those transitions through a crossbeam channel. Every frame of the app
+//!    drains it and turns them into the [`MfdInput`]s that the MFDs act on.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -22,7 +17,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
-use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
+use crossbeam_channel::{Receiver, Sender, unbounded};
 use hidapi::HidApi;
 use tracing::{debug, info, warn};
 
@@ -102,31 +97,78 @@ pub enum WinwingEvent {
     Gone(WinwingDeviceId),
 }
 
-/// Channel filled by background read threads, drained by Bevy each frame.
+/// Channel filled by background read threads, drained in each frame.
 #[derive(Resource)]
 pub struct WinwingChannel(pub Receiver<WinwingEvent>);
 
-/// What a panel goes by in the app: the entity that stands in for its device.
-pub type PanelId = Entity;
+/// A panel, by the order in which it was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PanelId(usize);
 
-/// Bevy-side mapping from WinWing device → Bevy entity. The entity stands in
-/// for a "gamepad" in `MfdInput` events so the existing input dispatch in
-/// `crate::input` doesn't need to know about HID specifically.
-#[derive(Resource, Default)]
-pub struct WinwingEntities {
-    map: HashMap<WinwingDeviceId, PanelId>,
+/// All panels that there are.
+#[derive(Resource, Debug, Default)]
+pub struct Panels {
+    devices: Vec<WinwingDeviceId>,
+    /// Those that drive an MFD, or did until they were unplugged.
+    claimed: HashSet<PanelId>,
 }
 
-impl WinwingEntities {
-    pub fn entity_for(&self, id: &WinwingDeviceId) -> Option<PanelId> {
-        self.map.get(id).copied()
+impl Panels {
+    /// Two entries for the same device are the same panel.
+    pub fn add(&mut self, device: WinwingDeviceId) -> PanelId {
+        self.id(&device).unwrap_or_else(|| {
+            self.devices.push(device);
+            PanelId(self.devices.len() - 1)
+        })
     }
 
-    /// Reverse lookup: the WinWing device a Bevy entity stands in for, if any.
-    /// Used by [`update_fast_path_snapshots`] to map a window's `BoundJoystick`
-    /// entity back to the HID device its read thread is keyed on.
-    pub fn device_for(&self, entity: PanelId) -> Option<&WinwingDeviceId> {
-        self.map.iter().find(|&(_, &e)| e == entity).map(|(id, _)| id)
+    pub fn id(&self, device: &WinwingDeviceId) -> Option<PanelId> {
+        self.devices.iter().position(|known| known == device).map(PanelId)
+    }
+
+    pub fn device(&self, id: PanelId) -> &WinwingDeviceId {
+        &self.devices[id.0]
+    }
+
+    pub fn is_claimed(&self, id: PanelId) -> bool {
+        self.claimed.contains(&id)
+    }
+
+    /// Notes that this panel drives an MFD. False if it did already.
+    pub fn claim(&mut self, id: PanelId) -> bool {
+        self.claimed.insert(id)
+    }
+
+    /// What `event` means to the MFDs, if anything. The slots tell when they go down and
+    /// when they are let go. DAY, NIGHT, the knob and GAIN do something only when they are
+    /// let go, as in the Python version.
+    fn input(&self, event: WinwingEvent) -> Option<MfdInput> {
+        let event = match event {
+            WinwingEvent::Button(event) => event,
+            WinwingEvent::Gone(device) => {
+                return self.id(&device).map(|panel| MfdInput::Unplugged { panel });
+            }
+        };
+        let panel = self.id(&event.device)?;
+        let WinwingButtonEvent { raw_button_id: raw, pressed, alone, page, sent, .. } = event;
+        if let Some(slot) = slot_for_hid(raw) {
+            return Some(match pressed {
+                _ if event.resting => MfdInput::SlotRested { panel, slot },
+                true => MfdInput::SlotPressed { panel, slot, alone, page, sent },
+                false => MfdInput::SlotReleased { panel, slot },
+            });
+        }
+        if pressed {
+            return is_button(raw).then_some(MfdInput::ControlPressed { panel });
+        }
+        match raw {
+            DAY_BUTTON => Some(MfdInput::DayPressed { panel }),
+            NIGHT_BUTTON => Some(MfdInput::NightPressed { panel }),
+            ROOT_BUTTON => Some(MfdInput::RootPressed { panel }),
+            GAIN_UP_BUTTON => Some(MfdInput::GainUpPressed { panel }),
+            GAIN_DOWN_BUTTON => Some(MfdInput::GainDownPressed { panel }),
+            _ => None,
+        }
     }
 }
 
@@ -320,7 +362,7 @@ impl Panel {
                 if let Some(slot) = slot_for_hid(raw_button_id) {
                     // Fast path: if this bezel slot maps to a game control on
                     // the device's current page, send it now rather than
-                    // waiting for a Bevy frame to drain the channel. A
+                    // waiting for a frame to drain the channel. A
                     // poisoned lock just skips the fast path: input still
                     // reaches the screen, so a bad lock can't wedge the device.
                     let map = snapshots.map.read().ok();
@@ -374,7 +416,7 @@ struct DeviceFastPathMap {
 }
 
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
-/// drive the game directly, decoupled from the Bevy frame rate.
+/// drive the game directly, decoupled from the frame rate.
 ///
 /// Written by [`update_fast_path_snapshots`] when what a slot does has changed (a
 /// few times a second at most); read by [`read_loop`] on every
@@ -390,104 +432,88 @@ pub struct WinwingPlugin;
 
 impl Plugin for WinwingPlugin {
     fn build(&self, app: &mut App) {
-        let (tx, rx) = unbounded::<WinwingEvent>();
-        app.insert_resource(WinwingChannel(rx));
-        app.init_resource::<WinwingEntities>();
-        app.init_resource::<FastPathSnapshots>();
-        app.add_systems(Startup, start_winwing_threads(tx));
-        app.add_systems(Update, drain_winwing_events);
+        app.init_resource::<Panels>()
+            .init_resource::<FastPathSnapshots>()
+            .add_systems(Startup, start_panels)
+            .add_systems(Update, drain_winwing_events);
     }
 }
 
-/// Startup system: enumerate WinWing HID interfaces, mint a Bevy entity per
-/// device (so each one acts as a "gamepad" for the init-page claim flow), and
-/// spawn a background read thread per device.
-fn start_winwing_threads(
-    tx: Sender<WinwingEvent>,
-) -> impl FnMut(
-    Commands,
-    ResMut<WinwingEntities>,
-    Res<VJoyOutput>,
-    Res<Telemetry>,
-    Res<FastPathSnapshots>,
+fn start_panels(
+    mut commands: Commands,
+    mut panels: ResMut<Panels>,
+    vjoy: Res<VJoyOutput>,
+    telemetry: Res<Telemetry>,
+    snapshots: Res<FastPathSnapshots>,
 ) {
-    move |mut commands: Commands,
-          mut entities: ResMut<WinwingEntities>,
-          vjoy: Res<VJoyOutput>,
-          telemetry: Res<Telemetry>,
-          snapshots: Res<FastPathSnapshots>| {
-        #[cfg(feature = "rehearsal")]
-        if let Some(scripts) = rehearsal::scripts() {
-            info!("Rehearsal with {} panel(s)", scripts.len());
-            let start = Instant::now();
-            for (i, script) in scripts.into_iter().enumerate() {
-                let path = format!("rehearsal {i}");
-                let id = WinwingDeviceId { vendor_id: WINWING_VENDOR_ID, product_id: 0, path };
-                let entity = commands.spawn(Name::new(id.path.clone())).id();
-                entities.map.insert(id.clone(), entity);
-                let outputs = GameOutputs { vjoy: vjoy.handle(), telemetry: telemetry.handle() };
-                let (tx, snapshots) = (tx.clone(), snapshots.clone());
-                let read = rehearsal::reader(script, start);
-                thread::spawn(move || read_loop(read, id, tx, outputs, snapshots));
-            }
-            return;
-        }
-        let api = match HidApi::new() {
-            Ok(api) => api,
-            Err(e) => {
-                warn!("hidapi init failed, no WinWing input: {e}");
-                return;
-            }
-        };
-        let outputs = GameOutputs { vjoy: vjoy.handle(), telemetry: telemetry.handle() };
-        let snapshots = (*snapshots).clone();
+    let outputs = GameOutputs { vjoy: vjoy.handle(), telemetry: telemetry.handle() };
+    commands.insert_resource(WinwingChannel(start(&mut panels, outputs, snapshots.clone())));
+}
 
-        let mut opened = 0;
-        for info in api.device_list() {
-            if info.vendor_id() != WINWING_VENDOR_ID {
-                continue;
-            }
-            let id = WinwingDeviceId {
-                vendor_id: info.vendor_id(),
-                product_id: info.product_id(),
-                path: info.path().to_string_lossy().to_string(),
-            };
-            let product_string = info.product_string().unwrap_or("?").to_string();
-            let serial = info.serial_number().unwrap_or("?").to_string();
-            let usage_page = info.usage_page();
-            let usage = info.usage();
-            info!(
-                "WinWing HID: vendor=0x{:04X} product=0x{:04X} usage_page=0x{:04X} usage=0x{:04X} product_string={:?} serial={:?} path={:?}",
-                id.vendor_id, id.product_id, usage_page, usage, product_string, serial, id.path
-            );
-
-            // One Bevy entity per device. Name is what `handle_mfd_input` uses
-            // as the claim key, so it must be stable and unique per physical
-            // device. (Two MFDs of the same product still have distinct paths.)
-            let entity_name = format!(
-                "WinWing {:04X}:{:04X} @{}",
-                id.vendor_id, id.product_id, id.path
-            );
-            let entity = commands.spawn(Name::new(entity_name)).id();
-            entities.map.insert(id.clone(), entity);
-
-            let path = info.path().to_owned();
-            let id_for_thread = id.clone();
-            let tx = tx.clone();
-            let outputs = outputs.clone();
-            let snapshots = snapshots.clone();
-            thread::Builder::new()
-                .name(format!("winwing-{:04X}", id.product_id))
-                .spawn(move || run_device_thread(path, id_for_thread, tx, outputs, snapshots))
-                .expect("spawn winwing thread");
-            opened += 1;
+/// Looks for the panels, adds them to `panels`, and starts a thread for each that reads
+/// it. The threads tell what is pressed. Without any panel there is nobody to tell.
+fn start(
+    panels: &mut Panels,
+    outputs: GameOutputs,
+    snapshots: FastPathSnapshots,
+) -> Receiver<WinwingEvent> {
+    let (tx, rx) = unbounded();
+    #[cfg(feature = "rehearsal")]
+    if let Some(scripts) = rehearsal::scripts() {
+        info!("Rehearsal with {} panel(s)", scripts.len());
+        let start = Instant::now();
+        for (i, script) in scripts.into_iter().enumerate() {
+            let path = format!("rehearsal {i}");
+            let id = WinwingDeviceId { vendor_id: WINWING_VENDOR_ID, product_id: 0, path };
+            panels.add(id.clone());
+            let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
+            let read = rehearsal::reader(script, start);
+            thread::spawn(move || read_loop(read, id, tx, outputs, snapshots));
         }
-        if opened == 0 {
-            warn!("No WinWing HID devices found (vendor 0x{:04X}).", WINWING_VENDOR_ID);
-        } else {
-            info!("Started {opened} WinWing HID read thread(s).");
-        }
+        return rx;
     }
+    let api = match HidApi::new() {
+        Ok(api) => api,
+        Err(e) => {
+            warn!("hidapi init failed, no WinWing input: {e}");
+            return rx;
+        }
+    };
+
+    let mut opened = 0;
+    for info in api.device_list() {
+        if info.vendor_id() != WINWING_VENDOR_ID {
+            continue;
+        }
+        let id = WinwingDeviceId {
+            vendor_id: info.vendor_id(),
+            product_id: info.product_id(),
+            path: info.path().to_string_lossy().to_string(),
+        };
+        let product_string = info.product_string().unwrap_or("?").to_string();
+        let serial = info.serial_number().unwrap_or("?").to_string();
+        let usage_page = info.usage_page();
+        let usage = info.usage();
+        info!(
+            "WinWing HID: vendor=0x{:04X} product=0x{:04X} usage_page=0x{:04X} usage=0x{:04X} product_string={:?} serial={:?} path={:?}",
+            id.vendor_id, id.product_id, usage_page, usage, product_string, serial, id.path
+        );
+        panels.add(id.clone());
+
+        let path = info.path().to_owned();
+        let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
+        thread::Builder::new()
+            .name(format!("winwing-{:04X}", id.product_id))
+            .spawn(move || run_device_thread(path, id, tx, outputs, snapshots))
+            .expect("spawn winwing thread");
+        opened += 1;
+    }
+    if opened == 0 {
+        warn!("No WinWing HID devices found (vendor 0x{:04X}).", WINWING_VENDOR_ID);
+    } else {
+        info!("Started {opened} WinWing HID read thread(s).");
+    }
+    rx
 }
 
 /// Opens a device and reads it until it is gone.
@@ -522,7 +548,7 @@ fn run_device_thread(
 ///
 /// For bezel slots that map to a vJoy or game-action button on the device's
 /// current page (per `snapshots`), this drives the game *directly from this
-/// thread* — so press latency is independent of the Bevy frame rate. The
+/// thread*, so press latency is independent of the frame rate. The
 /// event is still forwarded on `tx` for the (now cosmetic, allowed-to-lag)
 /// on-screen highlight.
 fn read_loop(
@@ -560,70 +586,14 @@ fn read_loop(
     }
 }
 
-/// Drains queued button transitions and turns them into `MfdInput` events.
-/// Slot bezel buttons (HID raw ids in `SIDE_BUTTONS`) fire press AND release;
-/// DAY/NIGHT/ROOT fire on release only, matching the Python behaviour.
+/// Turns what the panels have sent into [`MfdInput`] events. Once all of their threads
+/// have ended, or if there never was one, nothing comes any more.
 pub fn drain_winwing_events(
     channel: Res<WinwingChannel>,
-    entities: Res<WinwingEntities>,
+    panels: Res<Panels>,
     mut out: EventWriter<MfdInput>,
 ) {
-    loop {
-        let ev = match channel.0.try_recv() {
-            Ok(WinwingEvent::Button(ev)) => ev,
-            Ok(WinwingEvent::Gone(device)) => {
-                if let Some(panel) = entities.entity_for(&device) {
-                    out.write(MfdInput::Unplugged { panel });
-                }
-                continue;
-            }
-            Err(TryRecvError::Empty) => break,
-            Err(TryRecvError::Disconnected) => {
-                warn!("WinWing event channel disconnected — HID threads died.");
-                break;
-            }
-        };
-        let Some(panel) = entities.entity_for(&ev.device) else {
-            continue;
-        };
-
-        if let Some(slot) = slot_for_hid(ev.raw_button_id) {
-            if ev.resting {
-                out.write(MfdInput::SlotRested { panel, slot });
-            } else if ev.pressed {
-                let WinwingButtonEvent { alone, page, sent, .. } = ev;
-                out.write(MfdInput::SlotPressed { panel, slot, alone, page, sent });
-            } else {
-                out.write(MfdInput::SlotReleased { panel, slot });
-            }
-            continue;
-        }
-        if ev.pressed {
-            // DAY/NIGHT/ROOT only fire on release, like Python.
-            if is_button(ev.raw_button_id) {
-                out.write(MfdInput::ControlPressed { panel });
-            }
-            continue;
-        }
-        match ev.raw_button_id {
-            DAY_BUTTON => {
-                out.write(MfdInput::DayPressed { panel });
-            }
-            NIGHT_BUTTON => {
-                out.write(MfdInput::NightPressed { panel });
-            }
-            ROOT_BUTTON => {
-                out.write(MfdInput::RootPressed { panel });
-            }
-            GAIN_UP_BUTTON => {
-                out.write(MfdInput::GainUpPressed { panel });
-            }
-            GAIN_DOWN_BUTTON => {
-                out.write(MfdInput::GainDownPressed { panel });
-            }
-            _ => {}
-        }
-    }
+    out.write_batch(channel.0.try_iter().filter_map(|event| panels.input(event)));
 }
 
 /// Builds the [`FastPathSnapshots`] map that the HID read threads consult on the
@@ -636,7 +606,7 @@ pub fn drain_winwing_events(
 /// the init page has no game controls, and an unbound device can't be keyed.
 pub fn update_fast_path_snapshots(
     snapshots: Res<FastPathSnapshots>,
-    entities: Res<WinwingEntities>,
+    panels: Res<Panels>,
     registry: Res<PageRegistry>,
     ship: Res<Ship>,
     design: Res<Design>,
@@ -656,7 +626,7 @@ pub fn update_fast_path_snapshots(
     };
     for mfd in &windows {
         let Some(bound) = &mfd.bound else { continue };
-        let Some(device) = entities.device_for(bound.panel) else { continue };
+        let device = panels.device(bound.panel);
         let CurrentPage::Registered(id) = *mfd.page else { continue };
         let mut slots = match *design {
             Design::Classic | Design::Modern => {
@@ -705,15 +675,8 @@ pub(crate) mod tests {
     /// Makes `app` one that hears of what is sent here, as if the panels had sent it.
     pub(crate) fn connect(app: &mut App) -> Sender<WinwingEvent> {
         let (events, rx) = unbounded();
-        app.insert_resource(WinwingChannel(rx)).init_resource::<WinwingEntities>();
+        app.insert_resource(WinwingChannel(rx));
         events
-    }
-
-    /// Adds what stands in for this device, as the start of the app does.
-    pub(crate) fn add_panel(app: &mut App, device: WinwingDeviceId) -> PanelId {
-        let panel = app.world_mut().spawn(Name::new(device.path.clone())).id();
-        app.world_mut().resource_mut::<WinwingEntities>().map.insert(device, panel);
-        panel
     }
 
     /// One MFD in use, of which only the way of its buttons to the panel is there.

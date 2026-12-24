@@ -72,7 +72,6 @@ impl Plugin for GameMfdPlugin {
             .insert_resource(designs.load())
             .insert_resource(designs)
             .init_resource::<mfd_window::MfdsSpawned>()
-            .init_resource::<input::ClaimedJoysticks>()
             .add_event::<input::MfdInput>()
             .add_plugins(vjoy::VJoyPlugin)
             .add_plugins(telemetry::TelemetryPlugin)

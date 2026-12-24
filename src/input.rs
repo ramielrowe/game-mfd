@@ -3,7 +3,6 @@
 //! Each MFD claims one of the panels on its init page. After that, only events from the
 //! bound panel drive it.
 
-use std::collections::HashSet;
 use std::time::Duration;
 
 use bevy::ecs::query::QueryData;
@@ -23,19 +22,12 @@ use crate::seen::{self, Ask, Common, Mine, Seen, in_steps};
 use crate::ship::{SeatMode, ShipState};
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::{Panel, Trade};
-use crate::winwing::{PanelId, SentAction};
+use crate::winwing::{PanelId, Panels, SentAction};
 
-/// Tracks which panel names are already bound to an MFD window, so a second
-/// window can't accidentally claim the same physical device.
-#[derive(Resource, Default, Debug)]
-pub struct ClaimedJoysticks(pub HashSet<String>);
-
-/// Records the panel bound to an MFD window once the user has configured it
-/// from the init page.
+/// The panel that drives an MFD, once that has been chosen on its start screen.
 #[derive(Component, Debug, Clone)]
 pub struct BoundJoystick {
     pub panel: PanelId,
-    pub name: String,
 }
 
 /// Translated MFD button event — emitted after we've mapped raw HID button ids
@@ -404,22 +396,17 @@ pub fn handle_mfd_input(
     ship: Res<Ship>,
     mut design: ResMut<Design>,
     designs: Res<Designs>,
-    mut claims: ResMut<ClaimedJoysticks>,
+    mut panels: ResMut<Panels>,
     mut registry: ResMut<PageRegistry>,
     mut commands: Commands,
     mut app_exit: EventWriter<AppExit>,
-    // Their names are the stable claim keys.
-    panels: Query<&Name>,
     mut windows: Query<Mfd>,
 ) {
     let now = time.elapsed();
     for ev in events.read() {
         match *ev {
             MfdInput::SlotPressed { panel, slot, alone, page, sent } => {
-                let device_claimed = panels
-                    .get(panel)
-                    .map(|n| claims.0.contains(n.as_str()))
-                    .unwrap_or(false);
+                let device_claimed = panels.is_claimed(panel);
                 let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
                 let common = Common {
                     ship: &ship.0,
@@ -469,11 +456,10 @@ pub fn handle_mfd_input(
                 }
             }
             MfdInput::ControlPressed { panel } => {
-                stay_open(&mut windows, panel, &panels, &claims, now);
+                stay_open(&mut windows, panel, panels.is_claimed(panel), now);
             }
             MfdInput::SlotReleased { panel, slot } => {
-                let gp_name = panels.get(panel).map(|n| n.as_str().to_string()).unwrap_or_default();
-                let device_claimed = claims.0.contains(&gp_name);
+                let device_claimed = panels.is_claimed(panel);
                 let (mut swap, mut switch) = (None, None);
                 let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
                 for mut mfd in &mut windows {
@@ -513,9 +499,8 @@ pub fn handle_mfd_input(
                     match ask {
                         Ask::Nothing => {}
                         Ask::Claim => {
-                            if page.is_init() && claims.0.insert(gp_name.clone()) {
-                                let name = gp_name.clone();
-                                commands.entity(mfd.entity).insert(BoundJoystick { panel, name });
+                            if page.is_init() && panels.claim(panel) {
+                                commands.entity(mfd.entity).insert(BoundJoystick { panel });
                                 *mfd.page = CurrentPage::Registered(design.home());
                             }
                         }
@@ -563,7 +548,7 @@ pub fn handle_mfd_input(
                 turn_page(panel, &mut windows, &registry, &ship.0, *design, 1, now);
             }
             MfdInput::Unplugged { panel } => {
-                stay_open(&mut windows, panel, &panels, &claims, now);
+                stay_open(&mut windows, panel, panels.is_claimed(panel), now);
                 if let Some(mut mfd) = bound_to(&mut windows, panel) {
                     // No longer an MFD to swap with. A hold's prompt ends by
                     // itself, as the read thread has cancelled the hold.
@@ -577,14 +562,7 @@ pub fn handle_mfd_input(
 
 /// Ends the hold that closes the app on every window that listens to `panel`: the one
 /// it drives, or the start screens if it has none yet.
-fn stay_open(
-    windows: &mut Query<Mfd>,
-    panel: PanelId,
-    panels: &Query<&Name>,
-    claims: &ClaimedJoysticks,
-    now: Duration,
-) {
-    let claimed = panels.get(panel).is_ok_and(|name| claims.0.contains(name.as_str()));
+fn stay_open(windows: &mut Query<Mfd>, panel: PanelId, claimed: bool, now: Duration) {
     for mut mfd in windows {
         if mfd.held.is_closing() && accepts_from(mfd.bound, panel, mfd.page.is_init(), claimed) {
             mfd.held.stop_closing(now);
@@ -712,6 +690,7 @@ mod tests {
     use crate::telemetry::TelemetryHandle;
     use crate::trade::Age;
 
+    use std::collections::HashSet;
     use std::time::Instant;
 
     const PAGE: PageId = PageId("test_page");

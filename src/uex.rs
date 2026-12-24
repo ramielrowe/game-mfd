@@ -575,7 +575,7 @@ fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bo
 }
 
 // ---------------------------------------------------------------------------
-// Bevy plugin.
+// Start and plugin.
 // ---------------------------------------------------------------------------
 
 #[derive(Resource)]
@@ -586,39 +586,56 @@ pub struct UexPlugin;
 
 impl Plugin for UexPlugin {
     fn build(&self, app: &mut App) {
-        let (tx, rx) = unbounded();
-        thread::Builder::new()
-            .name("uex".into())
-            .spawn(move || feed::Feed::new(feed::API_BASE, feed::key_from_file).run(&tx))
-            .expect("spawn uex thread");
         app.init_resource::<UexData>()
-            .insert_resource(UexUpdates(rx))
+            .insert_resource(UexUpdates(start()))
             .add_systems(Update, receive_updates);
     }
 }
 
-/// Takes in what the UEX thread has sent. [`UexData`] counts as changed only if
-/// something did.
-fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
-    loop {
-        let status = match updates.0.try_recv() {
-            Ok(update) => {
-                if let Some(new) = update.data {
-                    data.terminal_commodities = new.prices;
-                    data.refineries = new.refineries;
-                    data.fetched = Some(new.fetched);
+/// Starts the thread that fetches the prices.
+pub(crate) fn start() -> Receiver<feed::Update> {
+    let (tx, rx) = unbounded();
+    thread::Builder::new()
+        .name("uex".into())
+        .spawn(move || feed::Feed::new(feed::API_BASE, feed::key_from_file).run(&tx))
+        .expect("spawn uex thread");
+    rx
+}
+
+impl UexData {
+    /// Takes in what the UEX thread has sent. Whether anything is new, which can be the
+    /// status alone.
+    pub(crate) fn receive(&mut self, updates: &Receiver<feed::Update>) -> bool {
+        let mut new = false;
+        loop {
+            let status = match updates.try_recv() {
+                Ok(update) => {
+                    if let Some(fetched) = update.data {
+                        self.terminal_commodities = fetched.prices;
+                        self.refineries = fetched.refineries;
+                        self.fetched = Some(fetched.fetched);
+                        new = true;
+                    }
+                    update.status
                 }
-                update.status
+                Err(TryRecvError::Empty) => return new,
+                // The thread only ends by a panic, which has been logged.
+                Err(TryRecvError::Disconnected) => UexStatus::Failed(Failure::UexError),
+            };
+            if self.status != status {
+                self.status = status;
+                new = true;
+            } else if updates.is_empty() {
+                return new;
             }
-            Err(TryRecvError::Empty) => return,
-            // The thread only ends by a panic, which has been logged.
-            Err(TryRecvError::Disconnected) => UexStatus::Failed(Failure::UexError),
-        };
-        if data.status != status {
-            data.status = status;
-        } else if updates.0.is_empty() {
-            return;
         }
+    }
+}
+
+/// [`UexData`] counts as changed only if something in it is new.
+fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
+    if data.bypass_change_detection().receive(&updates.0) {
+        data.set_changed();
     }
 }
 

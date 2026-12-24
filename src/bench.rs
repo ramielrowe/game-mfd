@@ -13,7 +13,7 @@ use crate::classic::settings::MfdSettings;
 use crate::design::{self, Design, Designs};
 use crate::f16::formats::Formats;
 use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
-use crate::input::{self, BoundJoystick, ClaimedJoysticks, Held, MfdInput};
+use crate::input::{self, BoundJoystick, Held, MfdInput};
 use crate::mfd_window::MfdWindow;
 use crate::seen::Mine;
 use crate::ship::ShipState;
@@ -85,7 +85,7 @@ impl Bench {
             .init_resource::<Designs>()
             .init_resource::<telemetry::Ship>()
             .init_resource::<UexData>()
-            .init_resource::<ClaimedJoysticks>()
+            .init_resource::<winwing::Panels>()
             .init_resource::<FastPathSnapshots>()
             .init_resource::<Time<Real>>()
             .init_resource::<Closed>()
@@ -123,7 +123,7 @@ impl Bench {
     }
 
     pub(crate) fn add_panel(&mut self, device: WinwingDeviceId) -> PanelId {
-        winwing::tests::add_panel(&mut self.app, device)
+        self.app.world_mut().resource_mut::<winwing::Panels>().add(device)
     }
 
     /// `index` is the number of the MFD, and `init` its start screen. A panel that is
@@ -238,8 +238,7 @@ impl Bench {
     }
 
     pub(crate) fn bind(&mut self, mfd: MfdId, panel: PanelId) {
-        let name = self.name(panel);
-        self.app.world_mut().entity_mut(mfd).insert(BoundJoystick { panel, name });
+        self.app.world_mut().entity_mut(mfd).insert(BoundJoystick { panel });
     }
 
     pub(crate) fn unbind(&mut self, mfd: MfdId) {
@@ -248,12 +247,7 @@ impl Bench {
 
     /// Notes that a panel is in use, as when a start screen has claimed it.
     pub(crate) fn claim(&mut self, panel: PanelId) {
-        let name = self.name(panel);
-        self.app.world_mut().resource_mut::<ClaimedJoysticks>().0.insert(name);
-    }
-
-    fn name(&self, panel: PanelId) -> String {
-        self.app.world().get::<Name>(panel).unwrap().to_string()
+        self.app.world_mut().resource_mut::<winwing::Panels>().claim(panel);
     }
 
     pub(crate) fn held(&self, mfd: MfdId) -> &Held {
