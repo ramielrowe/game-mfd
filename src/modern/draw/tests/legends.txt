@@ -499,6 +499,7 @@ star_citizen_util_ops
    9  S-J [hold] -> v_jettison_volatile_cargo, after 1.5s
   13  LINE down [push] -> prices: Down(Ore)
   14  LINE up [push] -> prices: Up(Ore)
+  15  DETAIL [page] -> prices: OneOre { open: false }
   16  ORES [on] -> prices: Ores
   17  MODE FLT [page] -> open star_citizen_util_seat_mode
   18  LIGHTS [on] -> v_lights_off
@@ -575,10 +576,45 @@ star_citizen_util_ops
   pressed [Ores]
   13  dark
   14  dark
+  15  dark
   16  ORES [off] -> prices: Ores
   no prices
   13  dark
   14  dark
+  15  dark
+  one MFD
+   5  dark
+   6  NAV [this page] -> format 1
+   7  WPN [page] -> format 2
+   8  SHIP [page] -> format 3
+star_citizen_util_ore
+  as it is
+   0  SELL up [push] -> prices: SellAt { up: true }
+   1  SELL down [push] -> prices: SellAt { up: false }
+   3  REFINE up [push] -> prices: RefineAt { up: true }
+   4  REFINE down [push] -> prices: RefineAt { up: false }
+   5  SWAP [push] -> swap
+   6  WPN [page] -> format 1
+   7  UTIL [this page] -> format 2
+   8  TRDE [page] -> format 3
+  15  DETAIL [this page] -> prices: OneOre { open: true }
+  pressed [Down(Ore)]
+   3  dark
+   4  dark
+  no prices
+   0  dark
+   1  dark
+   3  dark
+   4  dark
+  one buyer
+   0  dark
+   1  dark
+  no refinery known
+   3  dark
+   4  dark
+  refineries not loaded
+   3  dark
+   4  dark
   one MFD
    5  dark
    6  NAV [this page] -> format 1

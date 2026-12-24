@@ -264,6 +264,18 @@ fn keys_say_what_they_do() {
         table(&mut text, &format!("{}, after pressing", page.0), &cases, not_tabs);
     }
 
+    let ore = |name, prices: fn(&mut UexData)| {
+        case(name, Stand::new(ORE, SeatMode::Mining).prices(prices, &[]))
+    };
+    let cases = [
+        ore("much to list", |_| ()),
+        ore("one buyer", |uex| crate::samples::buyers(uex, 1)),
+        ore("nothing known", |uex| uex.refineries = Some(Default::default())),
+        ore("not loaded", |uex| uex.refineries = None),
+        ore("no prices", |uex| *uex = UexData::default()),
+    ];
+    table(&mut text, "work, one ore, by what is known", &cases, not_tabs);
+
     let cases = [
         case("the only one", stand(ALL_PAGES).mfd(1, 1)),
         case("1 of 2", stand(ALL_PAGES).mfd(1, 2)),
@@ -417,7 +429,7 @@ fn pages_say_what_the_ship_reports() {
     };
     for page in EVERY_PAGE {
         say(page.0.to_string(), plain(page));
-        if ![TRADE, FILTERS, PLANETS, WORK].contains(&page) {
+        if ![TRADE, FILTERS, PLANETS, WORK, ORE].contains(&page) {
             let lost = plain(page).ship(|ship| *ship = ShipState::default());
             say(format!("{}, no connection", page.0), lost);
         }
@@ -548,6 +560,10 @@ fn pages_say_what_the_ship_reports() {
     }
     let unknown = Stand::new(WORK, SeatMode::Mining).prices(|uex| uex.refineries = None, &[]);
     say("work, without the refineries".into(), unknown);
+    for it in crate::samples::one_ore() {
+        let stand = Stand::new(ORE, SeatMode::Mining).prices(it.prices, &it.keys);
+        say(format!("work, one ore, {}", it.name), stand);
+    }
     for millis in [0, 1_000, 2_500, 4_900, 5_000] {
         let stand = Stand::new(WORK, SeatMode::Scan).scan(Duration::from_millis(millis));
         say(format!("work, {millis} ms after Scan"), stand);

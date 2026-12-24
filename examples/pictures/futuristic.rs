@@ -21,7 +21,7 @@ use game_mfd::uex::{
     Commodity, CommodityPricesAll, Failure, Terminal, TerminalCommodity, UexData, UexStatus,
 };
 
-use crate::samples;
+use crate::samples::{self, OreCase};
 use crate::stand::Stand;
 use crate::{Shot, painted};
 
@@ -655,7 +655,9 @@ fn guide() -> Vec<Scene> {
         board("faults", SHIP).ship(samples::faults),
         board("power-off", SHIP).holding(0, 0.6),
         board("hold", SHIP).holding(10, 0.6),
-        work("mining", SeatMode::Mining).ore(2),
+        work("mining", SeatMode::Mining).ore(4),
+        board("ore-details", ORE).tool(SeatMode::Mining)
+            .stand(|stand| stand.prices(|_| (), &[Down(Panel::Ore); 3])),
         work("scanning", SeatMode::Scan)
             .stand(|stand| stand.scan(actions::SCAN_HOLD.mul_f64(0.45))),
         work("salvage", SeatMode::Salvage),
@@ -682,7 +684,36 @@ fn others() -> Vec<Scene> {
     all.extend(extremes());
     all.extend(long_names());
     all.extend(touched());
+    all.extend(one_ore());
     all
+}
+
+/// With all five alerts, and systems that aren't well.
+fn in_trouble(scene: Scene) -> Scene {
+    let every = [
+        (CRASH, MAJOR), (MISSILE, MAJOR_FLASH), (HIT, MAJOR_FLASH), (SHIELDS, MINOR_FLASH),
+        ("PWR", MAJOR_FLASH), ("THR", MINOR_FLASH), ("WPN", OFF), ("QDRV", MAJOR), ("COOL", MINOR),
+        (RADAR, MAJOR),
+    ];
+    let scene = scene.alerts(&every).near(640, -48, 210);
+    scene.flight(|flight| flight.hydrogen_fuel = Some(9))
+}
+
+/// The page of one ore with much and little to list, and two of them by day.
+fn one_ore() -> Vec<Scene> {
+    let ore = |name, it: &OreCase| {
+        let scene = board(name, ORE).tool(SeatMode::Mining);
+        let scene = scene.stand(|stand| stand.prices(it.prices, &it.keys));
+        if it.alerts { in_trouble(scene) } else { scene }
+    };
+    let all = samples::one_ore();
+    let mut scenes: Vec<_> = all.iter().map(|it| ore(it.name, it)).collect();
+    for (name, like) in [("ore-day", "ore-scarce-and-less"), ("ore-day-end", "ore-at-the-end")] {
+        let it = all.iter().find(|it| it.name == like).expect("there is such a state");
+        scenes.push(ore(name, it).day());
+    }
+    scenes.push(board("ore-down", ORE).stand(|stand| stand.down(4).down(15)));
+    scenes
 }
 
 /// All five alerts, on every page.
@@ -696,14 +727,8 @@ fn crowded() -> Vec<Scene> {
         ("x-AlertsSetUp", SET_UP), ("x-AlertsGame", SWITCH_GAME), ("x-AlertsTest", TEST),
         ("x-AlertsBlank", BLANK),
     ];
-    let every = [
-        (CRASH, MAJOR), (MISSILE, MAJOR_FLASH), (HIT, MAJOR_FLASH), (SHIELDS, MINOR_FLASH),
-        ("PWR", MAJOR_FLASH), ("THR", MINOR_FLASH), ("WPN", OFF), ("QDRV", MAJOR), ("COOL", MINOR),
-        (RADAR, MAJOR),
-    ];
     let mut all: Vec<_> = pages.into_iter().map(|(name, page)| {
-        let scene = board(name, page).tool(SeatMode::Mining).alerts(&every).near(640, -48, 210);
-        scene.flight(|flight| flight.hydrogen_fuel = Some(9)).of_two(2)
+        in_trouble(board(name, page).tool(SeatMode::Mining)).of_two(2)
     }).collect();
     all[0].state = State::default();
     all

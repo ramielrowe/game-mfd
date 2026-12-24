@@ -1286,4 +1286,343 @@ mod tests {
             ]
         ));
     }
+
+    /// Two MFDs in use as in the app: the read thread, the pages behind it, and the prices.
+    struct Cockpit {
+        app: App,
+        windows: [Entity; 2],
+        panels: [(Panel, WinwingDeviceId, Vec<u8>); 2],
+        outputs: GameOutputs,
+        commands: UnboundedReceiver<Command>,
+        events: Sender<WinwingEvent>,
+    }
+
+    impl Cockpit {
+        /// Both in Mining mode, the first on `page` and the second on the next.
+        fn new(design: Design, pages: [PageId; 2]) -> Self {
+            use crate::input::{ClaimedJoysticks, handle_mfd_input};
+            use crate::telemetry::ConfirmResult;
+            let mut registry = PageRegistry::default();
+            f16::builtin::register_all(&mut registry);
+            let (events, rx) = unbounded();
+            let mut app = App::new();
+            app.insert_resource(registry)
+                .insert_resource(design)
+                .insert_resource(Designs::of(crate::design::tests::ALL_READY))
+                .insert_resource(WinwingChannel(rx))
+                .insert_resource(crate::samples::prices())
+                .init_resource::<FastPathSnapshots>()
+                .init_resource::<ClaimedJoysticks>()
+                .init_resource::<Ship>()
+                .init_resource::<Time<Real>>()
+                .add_event::<MfdInput>()
+                .add_event::<ConfirmResult>()
+                .add_event::<AppExit>()
+                .add_systems(Update, (
+                    drain_winwing_events,
+                    handle_mfd_input,
+                    update_fast_path_snapshots,
+                    crate::trade::fill_lists,
+                ).chain());
+            app.world_mut().resource_mut::<Ship>().0 = crate::samples::ship(SeatMode::Mining);
+            let mut map = HashMap::new();
+            let mut panels = Vec::new();
+            let windows = [0, 1].map(|i| {
+                let path = format!("{i}");
+                let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: path.clone() };
+                let gamepad = app.world_mut().spawn(Name::new(path.clone())).id();
+                map.insert(device.clone(), gamepad);
+                panels.push((Panel::default(), device, vec![BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0]));
+                let bound = BoundJoystick { gamepad, name: path };
+                let page = CurrentPage::Registered(pages[i as usize]);
+                let init = f16::InitPage(Page::new());
+                // WPN, UTIL and TRDE.
+                let mut row = f16::formats::Formats::at_start(2, 2);
+                row.come_back(pages[i as usize]);
+                app.world_mut().spawn((MfdWindow { index: i + 1 }, page, bound, init, row)).id()
+            });
+            app.insert_resource(WinwingEntities { map });
+            let (outputs, commands) = outputs();
+            let Ok(panels) = panels.try_into() else { panic!("there are two") };
+            let mut cockpit = Self { app, windows, panels, outputs, commands, events };
+            for i in [0, 1] {
+                cockpit.report(i, Duration::ZERO);
+            }
+            cockpit.app.update();
+            cockpit
+        }
+
+        /// Reads the buttons of an MFD, `later` than now.
+        fn report(&mut self, mfd: usize, later: Duration) {
+            let (panel, device, report) = &mut self.panels[mfd];
+            let snapshots = self.app.world().resource::<FastPathSnapshots>();
+            let now = Instant::now() + later;
+            for event in panel.report(device, report, now, &self.outputs, snapshots) {
+                self.events.send(WinwingEvent::Button(event)).unwrap();
+            }
+        }
+
+        /// Moves a button of the first MFD, `millis` from now. Gives what that sent.
+        fn set(&mut self, raw: u8, down: bool, millis: u64) -> Vec<Command> {
+            let byte = &mut self.panels[0].2[usize::from(raw / 8)];
+            *byte = *byte & !(1 << (raw % 8)) | u8::from(down) << (raw % 8);
+            self.report(0, Duration::from_millis(millis));
+            self.app.update();
+            sent(&mut self.commands)
+        }
+
+        fn slot(&mut self, slot: u8, down: bool, millis: u64) -> Vec<Command> {
+            self.set(SIDE_BUTTONS[usize::from(slot)], down, millis)
+        }
+
+        fn tap(&mut self, slot: u8, millis: u64) -> Vec<Command> {
+            let mut sent = self.slot(slot, true, millis);
+            sent.extend(self.slot(slot, false, millis));
+            sent
+        }
+
+        fn page(&self, mfd: usize) -> PageId {
+            let page = self.app.world().get::<CurrentPage>(self.windows[mfd]).unwrap();
+            let CurrentPage::Registered(page) = *page else { panic!("it has a page") };
+            page
+        }
+
+        fn trade(&self, mfd: usize) -> &crate::trade::Trade {
+            self.app.world().get(self.windows[mfd]).unwrap()
+        }
+    }
+
+    use crate::f16::star_citizen as sc;
+    use crate::futuristic::pages as fp;
+    use crate::ship::SeatMode;
+
+    /// The page of one ore with the list that it belongs to, in every design.
+    const ORE_PAGES: [(Design, PageId, PageId); 3] = [
+        (Design::Classic, sc::PG_UTIL_ORE, sc::PG_UTIL_OPS),
+        (Design::Modern, sc::PG_UTIL_ORE, sc::PG_UTIL_OPS),
+        (Design::Futuristic, fp::ORE, fp::WORK),
+    ];
+
+    /// Sends something in Mining mode on the list, where the page of one ore has a line to
+    /// move: the third module of the head, or the fixed one.
+    const TOOL: u8 = 3;
+
+    #[test]
+    fn the_page_of_one_ore_opens_and_closes_with_one_button_and_sends_nothing() {
+        for (design, ore, list) in ORE_PAGES {
+            let mut cockpit = Cockpit::new(design, [list; 2]);
+            assert_eq!((cockpit.tap(15, 0), cockpit.page(0)), (vec![], ore), "{design:?}");
+            // Nothing on it goes to the game, however long it is held.
+            for slot in (0..5).chain(10..15).chain(16..20).chain([9, 15]) {
+                if slot == 9 && design == Design::Futuristic {
+                    continue; // A page of its own.
+                }
+                assert_eq!(cockpit.slot(slot, true, 5_000), [], "{design:?} {slot}");
+                assert_eq!(cockpit.slot(slot, false, 9_000), [], "{design:?} {slot}");
+                assert_eq!(cockpit.page(0), if slot == 15 { list } else { ore }, "{design:?} {slot}");
+            }
+            assert_eq!((cockpit.page(1), cockpit.trade(1).ore.chosen()), (list, None));
+        }
+    }
+
+    /// The first and second key move one line, the fourth and fifth the other, and GAIN
+    /// goes to the next ore, all in the same frame.
+    #[test]
+    fn the_page_of_one_ore_has_two_lines_and_gain_goes_to_the_next() {
+        for (design, _, list) in ORE_PAGES {
+            let mut cockpit = Cockpit::new(design, [list; 2]);
+            cockpit.tap(15, 0);
+            let state = |cockpit: &Cockpit| {
+                let one = &cockpit.trade(0).one_ore;
+                (one.name.clone(), one.sell.line(), one.refine.line())
+            };
+            let first = state(&cockpit).0;
+            let mut seen = Vec::new();
+            for slot in [1, 1, 4, 0, 4, 4, 3, 2, 10, 14] {
+                cockpit.tap(slot, 0);
+                let (name, sell, refine) = state(&cockpit);
+                assert_eq!(name, first);
+                seen.push((sell, refine));
+            }
+            let still = (1, 2);
+            assert_eq!(
+                seen,
+                [(1, 0), (2, 0), (2, 1), (1, 1), (1, 2), (1, 3), still, still, still, still],
+                "{design:?}",
+            );
+            cockpit.set(GAIN_DOWN_BUTTON, true, 0);
+            cockpit.set(GAIN_DOWN_BUTTON, false, 0);
+            let next = cockpit.trade(0).ore.offers()[1].name.clone();
+            assert_eq!(state(&cockpit), (next.clone(), 0, 0));
+            // Back on the list, that one is selected.
+            cockpit.tap(15, 0);
+            assert_eq!((cockpit.page(0), cockpit.trade(0).ore.line()), (list, 1));
+            cockpit.tap(15, 0);
+            assert_eq!(state(&cockpit), (next, 0, 0));
+        }
+    }
+
+    #[test]
+    fn what_sends_something_rests_after_the_page_of_one_ore() {
+        for (design, _, list) in ORE_PAGES {
+            let mut cockpit = Cockpit::new(design, [list; 2]);
+            assert_eq!(cockpit.tap(TOOL, 0).len(), 2, "{design:?}: it works at first");
+            cockpit.tap(15, 0);
+            assert_eq!(cockpit.tap(TOOL, 0), [], "{design:?}: it moves a line");
+            cockpit.tap(15, 0);
+            assert_eq!(cockpit.page(0), list);
+            assert_eq!(cockpit.tap(TOOL, 0), [], "{design:?}");
+            // A press that begins within the rest does nothing, however long it lasts.
+            assert_eq!(cockpit.slot(TOOL, true, 400), [], "{design:?}");
+            assert_eq!(cockpit.slot(TOOL, false, 5_000), [], "{design:?}");
+            // What only moves about doesn't have to wait.
+            let (up, down) = if design == Design::Futuristic { (0, 1) } else { (14, 13) };
+            let line = cockpit.trade(0).ore.line();
+            cockpit.tap(down, 0);
+            assert_eq!(cockpit.trade(0).ore.line(), line + 1, "{design:?}");
+            cockpit.tap(up, 0);
+            assert_eq!(cockpit.trade(0).ore.line(), line, "{design:?}");
+            assert_eq!(cockpit.tap(TOOL, 510).len(), 2, "{design:?}: it is over");
+        }
+    }
+
+    /// To jettison the cargo takes a hold. If that begins within the rest, it never comes to
+    /// anything.
+    #[test]
+    fn a_hold_that_begins_within_the_rest_does_nothing() {
+        for (design, _, list) in ORE_PAGES {
+            let slot = if design == Design::Futuristic { 11 } else { 9 };
+            let mut cockpit = Cockpit::new(design, [list; 2]);
+            let held = |cockpit: &Cockpit| {
+                cockpit.app.world().get::<crate::input::Held>(cockpit.windows[0]).unwrap().prompt
+            };
+            cockpit.tap(15, 0);
+            cockpit.tap(15, 0);
+            assert_eq!(cockpit.slot(slot, true, 450), [], "{design:?}");
+            assert_eq!(held(&cockpit), None);
+            assert_eq!(cockpit.slot(slot, false, 9_000), [], "{design:?}");
+            assert_eq!(cockpit.slot(slot, true, 9_000).len(), 1, "{design:?}");
+            assert!(held(&cockpit).is_some());
+        }
+    }
+
+    /// Which way out it is makes no difference: the bottom row, the knob, or the other MFD.
+    #[test]
+    fn what_sends_something_rests_whichever_way_the_page_was_left() {
+        /// A slot that sends something on `page`, but not on the way out.
+        fn sender(cockpit: &Cockpit, not: u8) -> u8 {
+            let map = cockpit.app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            let outputs = &map[&cockpit.panels[0].1].slots.outputs;
+            let sends = |slot: &u8| matches!(outputs.get(slot), Some(GameOutput::Action(_)));
+            (0..20).find(|slot| sends(slot) && *slot != not).unwrap()
+        }
+        for (design, ore, list) in ORE_PAGES {
+            // The second MFD shows a page with keys that send something.
+            let other = if design == Design::Futuristic { fp::SHIP } else { sc::PG_SHIP_OPS };
+            for way in 0..3 {
+                let mut cockpit = Cockpit::new(design, [list, other]);
+                cockpit.tap(15, 0);
+                assert_eq!(cockpit.page(0), ore);
+                let slots: &[u8] = match (way, design) {
+                    // The first page of the row.
+                    (0, Design::Futuristic) => &[5],
+                    (0, _) => &[6],
+                    (1, _) => {
+                        cockpit.set(ROOT_BUTTON, true, 0);
+                        cockpit.set(ROOT_BUTTON, false, 0);
+                        assert_ne!(cockpit.page(0), ore);
+                        // From there a tab, or GAMES and then STAR CITIZEN.
+                        if design == Design::Futuristic { &[5] } else { &[5, 0] }
+                    }
+                    // The key to swap is on All pages there, so that page is left already.
+                    (_, Design::Futuristic) => continue,
+                    _ => &[5],
+                };
+                slots.iter().for_each(|slot| _ = cockpit.tap(*slot, 0));
+                assert_ne!(cockpit.page(0), ore, "{design:?} {way}");
+                if way == 2 {
+                    assert_eq!([cockpit.page(0), cockpit.page(1)], [other, ore]);
+                    assert_eq!(cockpit.trade(1).one_ore.name, "Quantainium");
+                }
+                let sender = sender(&cockpit, slots[slots.len() - 1]);
+                assert_eq!(cockpit.tap(sender, 0), [], "{design:?} {way} {sender}");
+                assert!(!cockpit.tap(sender, 510).is_empty(), "{design:?} {way} {sender}");
+            }
+        }
+    }
+
+    /// A key that is still down when the page goes was pressed for the page that is gone.
+    #[test]
+    fn a_key_held_while_the_page_of_one_ore_closes_does_nothing() {
+        for (design, _, list) in ORE_PAGES {
+            let mut cockpit = Cockpit::new(design, [list; 2]);
+            cockpit.tap(15, 0);
+            assert_eq!(cockpit.slot(TOOL, true, 0), []);
+            cockpit.tap(15, 0);
+            assert_eq!(cockpit.page(0), list);
+            let line = cockpit.trade(0).ore.line();
+            // Let go of after the rest.
+            assert_eq!(cockpit.slot(TOOL, false, 2_000), [], "{design:?}");
+            assert_eq!((cockpit.page(0), cockpit.trade(0).ore.line()), (list, line));
+            // The other way round, what was pressed on the list moves no line of the ore.
+            let sent = cockpit.slot(TOOL, true, 2_000);
+            assert_eq!(sent.len(), 1, "{design:?}");
+            cockpit.tap(15, 2_000);
+            assert_eq!(cockpit.slot(TOOL, false, 2_000).len(), 1, "what it sent ends");
+            assert_eq!(cockpit.trade(0).one_ore.refine.line(), 0, "{design:?}");
+        }
+    }
+
+    #[test]
+    fn the_page_of_one_ore_stays_through_a_change_of_mode_and_of_design() {
+        let mut cockpit = Cockpit::new(Design::Classic, [PageId::SYS, sc::PG_UTIL_OPS]);
+        let second = cockpit.windows[1];
+        *cockpit.app.world_mut().get_mut(second).unwrap() = CurrentPage::Registered(sc::PG_UTIL_ORE);
+        {
+            let mut trade = cockpit.app.world_mut().get_mut::<crate::trade::Trade>(second).unwrap();
+            for key in [
+                crate::trade::TradeKey::OneOre { open: false },
+                crate::trade::TradeKey::SellAt { up: false },
+                crate::trade::TradeKey::RefineAt { up: false },
+            ] {
+                trade.press(key);
+            }
+        }
+        let lines = |cockpit: &Cockpit| {
+            let one = &cockpit.trade(1).one_ore;
+            (one.name.clone(), one.sell.line(), one.refine.line())
+        };
+        let before = lines(&cockpit);
+        assert_eq!(before, ("Quantainium".into(), 1, 1));
+        cockpit.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Salvage);
+        for page in [sc::PG_UTIL_ORE, fp::ORE, sc::PG_UTIL_ORE] {
+            cockpit.tap(Design::SLOT, 0);
+            assert_eq!((cockpit.page(1), lines(&cockpit)), (page, before.clone()));
+            // In another design it is the same page, so nothing has been left.
+            let map = cockpit.app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            assert_eq!(map[&cockpit.panels[1].1].left, None);
+        }
+    }
+
+    /// Salvage has the head there, and with the prices hidden there is nothing to open.
+    #[test]
+    fn the_page_of_one_ore_opens_only_from_a_list() {
+        for (design, _, list) in ORE_PAGES {
+            let mut cockpit = Cockpit::new(design, [list; 2]);
+            // The key that hides the prices.
+            cockpit.tap(16, 0);
+            assert_eq!((cockpit.tap(15, 0), cockpit.page(0)), (vec![], list), "{design:?}");
+            cockpit.tap(16, 0);
+            cockpit.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode =
+                Some(SeatMode::Salvage);
+            cockpit.app.update();
+            assert_eq!(cockpit.tap(15, 0).len(), 2, "{design:?}: the head");
+            assert_eq!(cockpit.page(0), list);
+            cockpit.app.insert_resource(crate::uex::UexData::default());
+            cockpit.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode =
+                Some(SeatMode::Mining);
+            cockpit.app.update();
+            assert_eq!((cockpit.tap(15, 0), cockpit.page(0)), (vec![], list), "{design:?}");
+        }
+    }
 }

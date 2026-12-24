@@ -1,6 +1,7 @@
 //! A ship, a player and prices to draw. All of the figures are made up, and so is
 //! what is sold where.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
@@ -8,8 +9,9 @@ use game_mfd::ship::{
     Boost, Contract, Controls, Deploy, Flight, Gun, MasterMode, Place, Player, Quantum,
     QuantumPhase, Reading, Readouts, SeatMode, ShipState, Stores, Warning,
 };
+use game_mfd::trade::{Panel, TradeKey};
 use game_mfd::uex::{
-    Commodity, CommodityPricesAll, Refineries, Terminal, TerminalCommodity, UexData, UexStatus,
+    Commodity, CommodityPricesAll, Failure, Refineries, Terminal, TerminalCommodity, UexData, UexStatus,
 };
 
 /// A ship in good order, with everything reported and the pilot in `mode`.
@@ -373,4 +375,103 @@ pub fn long_ways(uex: &mut UexData) {
         }
     }
     uex.refineries = Some(Arc::new(refineries));
+}
+
+/// What is sold where, and the keys that lead to one line or the other of each list.
+pub struct OreCase {
+    pub name: &'static str,
+    pub prices: fn(&mut UexData),
+    pub keys: Vec<TradeKey>,
+    /// Whether all of the warnings are on.
+    pub alerts: bool,
+}
+
+/// The page of one ore, with much and little to list. They are the same in every design.
+pub fn one_ore() -> Vec<OreCase> {
+    let keys = |ore, sell, refine| {
+        let ore = vec![TradeKey::Down(Panel::Ore); ore];
+        let sell = vec![TradeKey::SellAt { up: false }; sell];
+        let refine = vec![TradeKey::RefineAt { up: false }; refine];
+        [ore, sell, refine].concat()
+    };
+    let case = |name, prices, keys| OreCase { name, prices, keys, alerts: false };
+    let alerts = |it| OreCase { alerts: true, ..it };
+    let same = |_: &mut UexData| ();
+    // Riccite is on line 2, Bexalite on line 3 and Corundum, with nearly all of the refineries
+    // known, on line 15.
+    vec![
+        case("ore-scrolled", same, keys(3, 2, 4)),
+        case("ore-both-far", same, keys(3, 6, 11)),
+        case("ore-at-the-end", same, keys(3, 99, 99)),
+        alerts(case("ore-scarce-and-less", some_scarce, keys(3, 1, 12))),
+        case("ore-tie", same, keys(8, 0, 0)),
+        case("ore-tie-left", same, keys(8, 0, 1)),
+        case("ore-most-known", same, keys(15, 0, 18)),
+        case("ore-two-known", two_known, keys(2, 0, 0)),
+        case("ore-two-known-one-buyer", |uex| {
+            two_known(uex);
+            buyers(uex, 1);
+        }, keys(2, 0, 2)),
+        case("ore-only-less", same, keys(14, 0, 0)),
+        case("ore-nothing-known", same, keys(1, 0, 0)),
+        case("ore-nothing-known-one-buyer", |uex| buyers(uex, 1), keys(1, 0, 0)),
+        alerts(case("ore-nothing-known-many", |uex| buyers(uex, 27), keys(1, 13, 0))),
+        case("ore-many-buyers", |uex| buyers(uex, 27), keys(3, 26, 0)),
+        alerts(case("ore-longest", longest, keys(0, 0, 0))),
+        alerts(case("ore-not-loaded", |uex| uex.refineries = None, keys(0, 0, 0))),
+        case("ore-old", |uex| {
+            uex.fetched = uex.fetched.map(|at| at - Duration::from_secs(47 * 3600));
+            uex.status = UexStatus::Failed(Failure::NoConnection);
+        }, keys(0, 0, 0)),
+        case("ore-no-key", |uex| {
+            *uex = UexData { status: UexStatus::NoKey, ..Default::default() };
+        }, vec![]),
+    ]
+}
+
+/// So many places buy each of the ores. Those that aren't there yet pay less and less.
+pub fn buyers(uex: &mut UexData, count: usize) {
+    let all = std::mem::take(&mut uex.terminal_commodities);
+    let (ores, others): (Vec<_>, Vec<_>) = all.into_iter().partition(|tc| tc.commodity.is_refined_ore);
+    uex.terminal_commodities = others;
+    let names: BTreeSet<_> = ores.iter().map(|tc| tc.commodity.name.clone()).collect();
+    for name in names {
+        let mut rows: Vec<_> = ores.iter().filter(|tc| tc.commodity.name == name).cloned().collect();
+        rows.sort_by_key(|tc| std::cmp::Reverse(tc.sell_price()));
+        let last = rows.last().expect("each ore is sold somewhere").clone();
+        for i in rows.len()..count {
+            let mut row = last.clone();
+            row.prices.terminal_name = format!("Rayari Outpost {}", i + 1);
+            row.prices.price_sell = (last.sell_price() * (100 - i as i64) / 100).to_string();
+            rows.push(row);
+        }
+        rows.truncate(count);
+        uex.terminal_commodities.extend(rows);
+    }
+}
+
+/// Nothing but these two about Riccite.
+fn two_known(uex: &mut UexData) {
+    let mut all = refineries();
+    all.add("Riccite", "Levski", "Nyx", 3);
+    all.add("Riccite", "MIC-L5", "Stanton", 6);
+    uex.refineries = Some(Arc::new(all));
+}
+
+/// Every other place wants almost nothing more.
+fn some_scarce(uex: &mut UexData) {
+    for tc in uex.terminal_commodities.iter_mut().step_by(2) {
+        (tc.prices.status_sell, tc.prices.scu_sell) = (6, "131".into());
+    }
+    for tc in uex.terminal_commodities.iter_mut().skip(1).step_by(2) {
+        tc.prices.status_sell = 1;
+    }
+}
+
+/// The longest names with the highest price that UEX has had for anything.
+fn longest(uex: &mut UexData) {
+    long_ways(uex);
+    for tc in &mut uex.terminal_commodities {
+        (tc.prices.price_sell, tc.prices.scu_sell) = ("34913568".into(), "123456".into());
+    }
 }

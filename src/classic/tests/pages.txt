@@ -203,8 +203,8 @@ weapons 38963ea903c35aef
   [PREC]
   [MISL] (negative)
   SWAP | [WPN] | UTIL | TRDE | EJECT
-mining 2896c26d28e7a382
-  PING | [LIGHTS] | MODE | [ORES]
+mining 8fa286194112c995
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
   HEAD
@@ -231,6 +231,27 @@ mining 2896c26d28e7a382
   MOD
   FETCHED 3 MIN AGO | PG 1/2
   SWAP | WPN | [UTIL] | TRDE | S-J
+ore-details 1ce3f10100b50505
+  EXP
+  BEXALITE | 47,689
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | MIC-L5, STANTON | +11
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [6550] | [47,689]
+  TDD NEW BABBAGE | STANTON | 2620 | 46,763
+  CBD LORVILLE | STANTON | 9170 | 45,837
+  PYRO GATEWAY | STANTON | 7860 | 44,911
+  ORBITUARY | PYRO | - | 43,985
+  REFINE AT  1/20 | YIELD
+  [MIC-L5] | [STANTON] | [+11]
+  MIC-L2 | STANTON | +8
+  LEVSKI | NYX | +7
+  REFINE
+  ARC-L2 | STANTON | +3
+  CHECKMATE | PYRO | -2 (highlight)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
 salvage acb56b387e599318
   PING | [LIGHTS] | MODE | AXIS | HEAD
   SALV | MOD
@@ -245,8 +266,8 @@ salvage acb56b387e599318
   MOD
   ALL
   SWAP | WPN | [UTIL] | TRDE | HEADS
-scanning 766b6d79c391dc63
-  PING | [LIGHTS] | MODE | [ORES]
+scanning bbc643e54f3423a2
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   SCAN
   QUANTAINIUM | 173,040
   SELL | RUIN STATION, PYRO
@@ -568,8 +589,8 @@ x-ship1 f2f021c6f5bae8d4
   SELF
   DEST
   SWAP | NAV | [SHIP] | PLYR | EJECT
-x-util 96f19b965a4091c8
-  PING | [LIGHTS] | MODE | [ORES]
+x-util d09af20533a2f29f
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   FLT
   QUANTAINIUM | 173,040
   SELL | RUIN STATION, PYRO
@@ -590,8 +611,8 @@ x-util 96f19b965a4091c8
   TUNGSTEN | TDD NEW BABBA | S | 694
   FETCHED 3 MIN AGO | PG 1/2
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-util-turret caa45c3a406cfbb9
-  PING | [LIGHTS] | MODE | [ORES]
+x-util-turret 4fa76987a5859ec2
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   TRRT
   QUANTAINIUM | 173,040
   HEAD
@@ -953,8 +974,8 @@ x-f-details 234a37f0f2b968f3
   FETCHED 3 MIN AGO | 4/14
   FUEL (highlight)
   SWAP | WPN | UTIL | [TRDE] | RST
-x-f-mining f8cd962adf84bdee
-  PING | [LIGHTS] | MODE | [ORES]
+x-f-mining a111c89820382393
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
   HEAD
@@ -1479,8 +1500,8 @@ x-planets-one 3f7269d0abbde60f
   FETCHED 3 MIN AGO
   KEY REJECTED
   SWAP | WPN | UTIL | [TRDE] | RST
-x-ores-line 2e3270b1f0145975
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-line ad6cc7fb22cfa8b2
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   ALUMINUM | 344
   HEAD
@@ -1503,8 +1524,8 @@ x-ores-line 2e3270b1f0145975
   MOD
   FETCHED 3 MIN AGO | PG 2/2
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-tie 7a1b744612f9f9dc
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-tie cbf11488ddd8ab2b
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   AGRICIUM | 2,782
   HEAD
@@ -1531,8 +1552,8 @@ x-ores-tie 7a1b744612f9f9dc
   MOD
   FETCHED 3 MIN AGO | PG 1/2
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-unknown 7a8e3f59da201142
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-unknown cbe210c95b080df7
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   STILERON | 145,745
   HEAD
@@ -1559,8 +1580,8 @@ x-ores-unknown 7a8e3f59da201142
   MOD
   FETCHED 3 MIN AGO | PG 1/2
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-negative 236aa35f4c8c627f
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-negative 9492e965818681ce
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUARTZ | 405
   HEAD
@@ -1583,8 +1604,8 @@ x-ores-negative 236aa35f4c8c627f
   MOD
   FETCHED 3 MIN AGO | PG 2/2
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-no-data ad6bb57d00d8d495
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-no-data b6324ec5bc0efbdc
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
   HEAD
@@ -1612,8 +1633,8 @@ x-ores-no-data ad6bb57d00d8d495
   FETCHED 3 MIN AGO | PG 1/2
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-long 084357aa06c4fcd7
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-long 8673d8642e425182
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
   HEAD
@@ -1641,8 +1662,8 @@ x-ores-long 084357aa06c4fcd7
   FETCHED 3 MIN AGO | PG 1/2
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-old eab34716f1227750
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-old 76765779f1d6e295
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
   HEAD
@@ -1679,8 +1700,8 @@ x-ores-hidden e7fd42fa7047b0d5
   PERM
   MOD
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-alert a334ee23c918d75e
-  PING | [LIGHTS] | MODE | [ORES]
+x-ores-alert 7ca61e0e9ae4173d
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   FLT
   QUANTAINIUM | 173,040
   SELL | RUIN STATION, PYRO
@@ -1750,8 +1771,8 @@ x-hold-seat 938cff6648884a0c
   [LIGHTS]
   SEAT
   SWAP | [NAV] | SHIP | PLYR
-x-hold-cargo 57f211a63ecc8c52
-  PING | [LIGHTS] | MODE | [ORES]
+x-hold-cargo 339ce5581a3fc7f1
+  PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   HEAD
   LINE
@@ -2065,3 +2086,396 @@ x-colours5 a761be417320b8f7
   LIGHT
   SEAT
   SWAP | NAV | SHIP | [PLYR]
+ore-colours1 010dee6852e2a5e2
+  EXP
+  BEXALITE | 47,689
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | PYRO GTWY, NYX | -2 (highlight)
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [6550] | [47,689]
+  TDD NEW BABBAGE | STANTON | 2620 | 46,763
+  CBD LORVILLE | STANTON | 9170 | 45,837
+  PYRO GATEWAY | STANTON | 7860 | 44,911
+  ORBITUARY | PYRO | - | 43,985
+  REFINE AT  10/20 | YIELD
+  NYX GATEWAY | PYRO | -2 (highlight)
+  ORBITUARY | PYRO | -2 (highlight)
+  RUIN STATION | PYRO | -2 (highlight)
+  REFINE
+  STANTON GATEWAY | PYRO | -2 (highlight)
+  [PYRO GATEWAY] | [NYX] | -2 (highlight) (cut out)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-colours5 45ba4486d391c226
+  EXP
+  BEXALITE | 47,689
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | PYRO GTWY, NYX | -2 (highlight)
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [6550] | [47,689]
+  TDD NEW BABBAGE | STANTON | 2620 | 46,763
+  CBD LORVILLE | STANTON | 9170 | 45,837
+  PYRO GATEWAY | STANTON | 7860 | 44,911
+  ORBITUARY | PYRO | - | 43,985
+  REFINE AT  10/20 | YIELD
+  NYX GATEWAY | PYRO | -2 (highlight)
+  ORBITUARY | PYRO | -2 (highlight)
+  RUIN STATION | PYRO | -2 (highlight)
+  REFINE
+  STANTON GATEWAY | PYRO | -2 (highlight)
+  [PYRO GATEWAY] | [NYX] | -2 (highlight) (cut out)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-down 4f7e5bbb4820f11f
+  EXP
+  QUANTAINIUM | 173,040
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | MIC-L5, STANTON | +6
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [-] | [173,040]
+  TDD NEW BABBAGE | STANTON | 6550 (highlight) | 169,680
+  CBD LORVILLE | STANTON | 2620 | 166,320
+  PYRO GATEWAY | STANTON | 1310 | 162,960
+  ORBITUARY | PYRO | 3930 (highlight) | 159,600
+  REFINE AT  1/20 | YIELD
+  [MIC-L5] | [STANTON] | [+6]
+  LEVSKI | NYX | +5
+  ARC-L1 | STANTON | +4
+  REFINE
+  CRU-L1 | STANTON | +4
+  ARC-L4 | STANTON | +3
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-scrolled 1435b925afcb7100
+  EXP
+  BEXALITE | 45,837
+  SELL | CBD LORVILLE, STANTON
+  SELL
+  REFINE | CHECKMATE, PYRO | -2 (highlight)
+  SELL AT  3/7 | DMND | PRICE
+  RUIN STATION | PYRO | 6550 | 47,689
+  TDD NEW BABBAGE | STANTON | 2620 | 46,763
+  [CBD LORVILLE] | [STANTON] | [9170] | [45,837]
+  PYRO GATEWAY | STANTON | 7860 | 44,911
+  ORBITUARY | PYRO | - | 43,985
+  REFINE AT  5/20 | YIELD
+  MIC-L5 | STANTON | +11
+  MIC-L2 | STANTON | +8
+  LEVSKI | NYX | +7
+  REFINE
+  ARC-L2 | STANTON | +3
+  [CHECKMATE] | [PYRO] | -2 (highlight) (cut out)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-both-far 0a2766e39814429b
+  EXP
+  BEXALITE | 43,059
+  SELL | LEVSKI, NYX
+  SELL
+  REFINE | HUR-L1, STANTON | -2 (highlight)
+  SELL AT  7/7 | DMND | PRICE
+  HDMS-STANHOPE | STANTON | 1310 (highlight) | 43,522
+  [LEVSKI] | [NYX] | 9170 (highlight) (cut out) | [43,059]
+  REFINE AT  12/20 | YIELD
+  STANTON GATEWAY | NYX | -2 (highlight)
+  [HUR-L1] | [STANTON] | -2 (highlight) (cut out)
+  CRU-L1 | STANTON | -5 (highlight)
+  REFINE
+  PYRO GATEWAY | STANTON | -5 (highlight)
+  ARC-L1 | STANTON | -
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-at-the-end dc769d13812f198b
+  EXP
+  BEXALITE | 43,059
+  SELL | LEVSKI, NYX
+  SELL
+  REFINE | TERRA GTWY, STANTON | -
+  SELL AT  7/7 | DMND | PRICE
+  HDMS-STANHOPE | STANTON | 1310 (highlight) | 43,522
+  [LEVSKI] | [NYX] | 9170 (highlight) (cut out) | [43,059]
+  REFINE AT  20/20 | YIELD
+  ARC-L4 | STANTON | -
+  HUR-L2 | STANTON | -
+  MIC-L1 | STANTON | -
+  REFINE
+  NYX GATEWAY | STANTON | -
+  [TERRA GATEWAY] | [STANTON] | [-]
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-scarce-and-less 8ca112ffd9522432
+  EXP
+  BEXALITE | 46,763
+  SELL | TDD NEW BABBAGE, STANTON
+  SELL
+  REFINE | CRU-L1, STANTON | -5 (highlight)
+  SELL AT  2/7 | DMND | PRICE
+  RUIN STATION | PYRO | 6550 | 47,689
+  [TDD NEW BABBAGE] | [STANTON] | 131 (highlight) (cut out) | [46,763]
+  CBD LORVILLE | STANTON | 9170 | 45,837
+  PYRO GATEWAY | STANTON | 7860 | 44,911
+  ORBITUARY | PYRO | 131 (highlight) | 43,985
+  REFINE AT  13/20 | YIELD
+  STANTON GATEWAY | NYX | -2 (highlight)
+  HUR-L1 | STANTON | -2 (highlight)
+  [CRU-L1] | [STANTON] | -5 (highlight) (cut out)
+  REFINE
+  PYRO GATEWAY | STANTON | -5 (highlight)
+  ARC-L1 | STANTON | -
+  FETCHED 3 MIN AGO
+  [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
+  SWAP | WPN | [UTIL] | TRDE
+ore-tie f468356849e98a10
+  EXP
+  AGRICIUM | 2,782
+  SELL | TDD NEW BABBAGE, STANTON
+  SELL
+  REFINE | MIC-L1, STANTON | 3 AT +7
+  SELL AT  1/8 | DMND | PRICE
+  [TDD NEW BABBAGE] | [STANTON] | [6550] | [2,782]
+  TDD ORISON | STANTON | - | 2,755
+  AREA18 TRADE AND DE | STANTON | 9170 (highlight) | 2,699
+  CHECKMATE | PYRO | 7860 | 2,644
+  ORBITUARY | PYRO | 3930 | 2,617
+  REFINE AT  1/20 | YIELD
+  [MIC-L1] | [STANTON] | [+7]
+  TERRA GATEWAY | STANTON | +7
+  LEVSKI | NYX | +7
+  REFINE
+  HUR-L2 | STANTON | -1 (highlight)
+  ARC-L4 | STANTON | -4 (highlight)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-tie-left 33291d3fdd7570d1
+  EXP
+  AGRICIUM | 2,782
+  SELL | TDD NEW BABBAGE, STANTON
+  SELL
+  REFINE | TERRA GTWY, STANTON | 3 AT +7
+  SELL AT  1/8 | DMND | PRICE
+  [TDD NEW BABBAGE] | [STANTON] | [6550] | [2,782]
+  TDD ORISON | STANTON | - | 2,755
+  AREA18 TRADE AND DE | STANTON | 9170 (highlight) | 2,699
+  CHECKMATE | PYRO | 7860 | 2,644
+  ORBITUARY | PYRO | 3930 | 2,617
+  REFINE AT  2/20 | YIELD
+  MIC-L1 | STANTON | +7
+  [TERRA GATEWAY] | [STANTON] | [+7]
+  LEVSKI | NYX | +7
+  REFINE
+  HUR-L2 | STANTON | -1 (highlight)
+  ARC-L4 | STANTON | -4 (highlight)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-most-known 30668d3c811b2741
+  EXP
+  CORUNDUM | 398
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | ARC-L4, STANTON | -9 (highlight)
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [1310] | [398]
+  TDD NEW BABBAGE | STANTON | 7860 | 390
+  CBD LORVILLE | STANTON | 3930 | 383
+  PYRO GATEWAY | STANTON | 2620 | 375
+  ORBITUARY | PYRO | 5240 | 367
+  REFINE AT  19/20 | YIELD
+  PYRO GATEWAY | NYX | -5 (highlight)
+  STANTON GATEWAY | NYX | -5 (highlight)
+  HUR-L1 | STANTON | -5 (highlight)
+  REFINE
+  [ARC-L4] | [STANTON] | -9 (highlight) (cut out)
+  MIC-L5 | STANTON | -
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-two-known 2ecb2e709f1c1ae4
+  EXP
+  RICCITE | 119,432
+  SELL | TDD NEW BABBAGE, STANTON
+  SELL
+  REFINE | MIC-L5, STANTON | +6
+  SELL AT  1/8 | DMND | PRICE
+  [TDD NEW BABBAGE] | [STANTON] | [3930] | [119,432]
+  TDD ORISON | STANTON | 7860 | 118,250
+  AREA18 TRADE AND DE | STANTON | 6550 (highlight) | 115,885
+  CHECKMATE | PYRO | 5240 | 113,520
+  ORBITUARY | PYRO | 1310 | 112,337
+  REFINE AT  1/20 | YIELD
+  [MIC-L5] | [STANTON] | [+6]
+  LEVSKI | NYX | +3
+  ARC-L1 | STANTON | -
+  REFINE
+  ARC-L2 | STANTON | -
+  ARC-L4 | STANTON | -
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-two-known-one-buyer 38328a01659dddce
+  EXP
+  RICCITE | 119,432
+  SELL | TDD NEW BABBAGE, STANTON
+  REFINE | ARC-L1, STANTON | -
+  SELL AT | DMND | PRICE
+  [TDD NEW BABBAGE] | [STANTON] | [3930] | [119,432]
+  REFINE AT  3/20 | YIELD
+  MIC-L5 | STANTON | +6
+  LEVSKI | NYX | +3
+  [ARC-L1] | [STANTON] | [-]
+  REFINE
+  ARC-L2 | STANTON | -
+  ARC-L4 | STANTON | -
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-only-less 1409aafafd1d2acf
+  EXP
+  QUARTZ | 405
+  SELL | TDD NEW BABBAGE, STANTON
+  SELL
+  REFINE | LEVSKI, NYX | -2 (highlight)
+  SELL AT  1/8 | DMND | PRICE
+  [TDD NEW BABBAGE] | [STANTON] | [9170] | [405]
+  TDD ORISON | STANTON | 2620 | 401
+  AREA18 TRADE AND DE | STANTON | 1310 (highlight) | 392
+  CHECKMATE | PYRO | - | 384
+  ORBITUARY | PYRO | 6550 | 380
+  REFINE AT  1/20 | YIELD
+  [LEVSKI] | [NYX] | -2 (highlight) (cut out)
+  NYX GATEWAY | STANTON | -3 (highlight)
+  HUR-L2 | STANTON | -8 (highlight)
+  REFINE
+  ARC-L1 | STANTON | -
+  ARC-L2 | STANTON | -
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-nothing-known fc749731d0da2d6e
+  EXP
+  STILERON | 145,745
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | NOT KNOWN
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | 9170 (highlight) (cut out) | [145,745]
+  TDD ORISON | STANTON | 9170 | 141,500
+  CBD LORVILLE | STANTON | 1310 (highlight) | 140,085
+  AREA18 TRADE AND DE | STANTON | 7860 | 138,670
+  PYRO GATEWAY | STANTON | - | 137,255
+  CHECKMATE | PYRO | 6550 | 135,840
+  RAT'S NEST | PYRO | 5240 | 130,180
+  REFINE AT | NOT KNOWN
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-nothing-known-one-buyer 8a64a6164c0b5929
+  EXP
+  STILERON | 145,745
+  SELL | RUIN STATION, PYRO
+  REFINE | NOT KNOWN
+  SELL AT | DMND | PRICE
+  [RUIN STATION] | [PYRO] | 9170 (highlight) (cut out) | [145,745]
+  REFINE AT | NOT KNOWN
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-nothing-known-many 09ee2996c2bb52d8
+  EXP
+  STILERON | 113,256
+  SELL | RAYARI OUTPOST 14, PYRO
+  SELL
+  REFINE | NOT KNOWN
+  SELL AT  14/27 | DMND | PRICE
+  RAYARI OUTPOST 12 | PYRO | 5240 | 115,860
+  RAYARI OUTPOST 13 | PYRO | 5240 | 114,558
+  [RAYARI OUTPOST 14] | [PYRO] | [5240] | [113,256]
+  RAYARI OUTPOST 15 | PYRO | 5240 | 111,954
+  RAYARI OUTPOST 16 | PYRO | 5240 | 110,653
+  RAYARI OUTPOST 17 | PYRO | 5240 | 109,351
+  RAYARI OUTPOST 18 | PYRO | 5240 | 108,049
+  RAYARI OUTPOST 19 | PYRO | 5240 | 106,747
+  RAYARI OUTPOST 20 | PYRO | 5240 | 105,445
+  RAYARI OUTPOST 21 | PYRO | 5240 | 104,144
+  RAYARI OUTPOST 22 | PYRO | 5240 | 102,842
+  REFINE AT | NOT KNOWN
+  FETCHED 3 MIN AGO
+  [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
+  SWAP | WPN | [UTIL] | TRDE
+ore-many-buyers 047c0dcb58d6c472
+  EXP
+  BEXALITE | 31,863
+  SELL | RAYARI OUTPOST 27, NYX
+  SELL
+  REFINE | MIC-L5, STANTON | +11
+  SELL AT  27/27 | DMND | PRICE
+  RAYARI OUTPOST 26 | NYX | 9170 (highlight) | 32,294
+  [RAYARI OUTPOST 27] | [NYX] | 9170 (highlight) (cut out) | [31,863]
+  REFINE AT  1/20 | YIELD
+  [MIC-L5] | [STANTON] | [+11]
+  MIC-L2 | STANTON | +8
+  LEVSKI | NYX | +7
+  REFINE
+  ARC-L2 | STANTON | +3
+  CHECKMATE | PYRO | -2 (highlight)
+  FETCHED 3 MIN AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-longest 005e1615be74cc89
+  EXP
+  AGRICIUM | 34,913,568
+  SELL | AREA18 TRADE AND DEVELOPMENT D S
+  SELL
+  REFINE | TERRA GTWY, STANTON | 3 AT +12
+  SELL AT  1/8 | DMND | PRICE
+  [AREA18 TRADE AND DE] | [STANTON] | 123K (highlight) (cut out) | [34.91] | M (second) (cut out)
+  AREA18 TRADE AND DE | STANTON | 123K (highlight) | 34.91 | M (second)
+  AREA18 TRADE AND DE | STANTON | 123K (highlight) | 34.91 | M (second)
+  AREA18 TRADE AND DE | STANTON | 123K (highlight) | 34.91 | M (second)
+  AREA18 TRADE AND DE | STANTON | 123K (highlight) | 34.91 | M (second)
+  REFINE AT  1/3 | YIELD
+  [TERRA GATEWAY] | [STANTON] | [+12]
+  STANTON GATEWAY | NYX | +12
+  STANTON GATEWAY | PYRO | +12
+  REFINE
+  FETCHED 3 MIN AGO
+  [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
+  SWAP | WPN | [UTIL] | TRDE
+ore-not-loaded bd54f2bd2fc14d40
+  EXP
+  QUANTAINIUM | 173,040
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | NO DATA
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [-] | [173,040]
+  TDD NEW BABBAGE | STANTON | 6550 (highlight) | 169,680
+  CBD LORVILLE | STANTON | 2620 | 166,320
+  PYRO GATEWAY | STANTON | 1310 | 162,960
+  ORBITUARY | PYRO | 3930 (highlight) | 159,600
+  HDMS-STANHOPE | STANTON | 5240 | 157,920
+  LEVSKI | NYX | 2620 | 156,240
+  REFINE AT | NO DATA
+  FETCHED 3 MIN AGO
+  [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
+  SWAP | WPN | [UTIL] | TRDE
+ore-old 2743dd42e20ff0f5
+  EXP
+  QUANTAINIUM | 173,040
+  SELL | RUIN STATION, PYRO
+  SELL
+  REFINE | MIC-L5, STANTON | +6
+  SELL AT  1/7 | DMND | PRICE
+  [RUIN STATION] | [PYRO] | [-] | [173,040]
+  TDD NEW BABBAGE | STANTON | 6550 (highlight) | 169,680
+  CBD LORVILLE | STANTON | 2620 | 166,320
+  PYRO GATEWAY | STANTON | 1310 | 162,960
+  ORBITUARY | PYRO | 3930 (highlight) | 159,600
+  REFINE AT  1/20 | YIELD
+  [MIC-L5] | [STANTON] | [+6]
+  LEVSKI | NYX | +5
+  ARC-L1 | STANTON | +4
+  REFINE
+  CRU-L1 | STANTON | +4
+  ARC-L4 | STANTON | +3
+  NO CONNECTION (highlight) | 47 H AGO
+  SWAP | WPN | [UTIL] | TRDE
+ore-no-key fcc6d998a70a14f8
+  EXP
+  NO UEX KEY
+  SWAP | WPN | [UTIL] | TRDE

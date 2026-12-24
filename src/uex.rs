@@ -13,7 +13,7 @@
 //! It needs an API key in `uexkeys.txt`; without one there is no data and
 //! [`UexStatus::NoKey`] says so.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 use std::thread;
 use std::time::SystemTime;
@@ -315,20 +315,37 @@ pub struct Refinery {
     /// Stanton and one in Nyx.
     pub place: String,
     pub system: String,
-    /// How much more than usual, or less if negative.
-    pub bonus: i64,
+    /// How much more than usual, or less if negative. `None` if UEX doesn't know.
+    pub bonus: Option<i64>,
 }
 
 impl Refinery {
-    /// The bonus with its sign, as it is more or less than usual. 0 is neither.
+    /// The bonus with its sign, as it is more or less than usual. 0 is neither. A dash if
+    /// it isn't known.
     pub fn signed(&self) -> String {
-        if self.bonus > 0 { format!("+{}", self.bonus) } else { self.bonus.to_string() }
+        match self.bonus {
+            Some(bonus @ 1..) => format!("+{bonus}"),
+            Some(bonus) => bonus.to_string(),
+            None => "-".into(),
+        }
+    }
+
+    /// Whether less than usual comes out there.
+    pub fn is_poor(&self) -> bool {
+        self.bonus.is_some_and(|bonus| bonus < 0)
+    }
+
+    /// Whether more than usual comes out there.
+    pub fn is_good(&self) -> bool {
+        self.bonus.is_some_and(|bonus| bonus > 0)
     }
 }
 
 /// What the refineries make of the ores, as far as UEX knows.
 #[derive(Debug, Clone, Default)]
 pub struct Refineries {
+    /// The place and star system of each, whatever is known about it.
+    places: BTreeSet<(String, String)>,
     /// By the name of what the ore becomes.
     known: HashMap<String, Vec<Refinery>>,
 }
@@ -342,6 +359,7 @@ impl Refineries {
         let links = ore_links(commodities);
         let mut refineries = Self::default();
         for row in yields.iter().filter(|row| !closed.contains(&row.id_terminal)) {
+            refineries.add_place(row.place(), &row.star_system_name);
             let Some(bonus) = row.bonus() else { continue };
             for (_, refined) in links.iter().filter(|(ore, _)| *ore == row.id_commodity) {
                 refineries.add(names[refined], row.place(), &row.star_system_name, bonus);
@@ -350,9 +368,15 @@ impl Refineries {
         refineries
     }
 
+    fn add_place(&mut self, place: &str, system: &str) {
+        self.places.insert((place.into(), system.into()));
+    }
+
     /// Notes what a refinery makes of the ore that becomes `refined`. Should two ores
     /// become the same, the lower figure counts, so that it never promises too much.
     pub fn add(&mut self, refined: &str, place: &str, system: &str, bonus: i64) {
+        self.add_place(place, system);
+        let bonus = Some(bonus);
         let known = self.known.entry(refined.into()).or_default();
         match known.iter_mut().find(|it| (it.place.as_str(), it.system.as_str()) == (place, system)) {
             Some(it) => it.bonus = it.bonus.min(bonus),
@@ -364,6 +388,19 @@ impl Refineries {
     /// particular order.
     pub fn of(&self, refined: &str) -> &[Refinery] {
         self.known.get(refined).map_or(&[], Vec::as_slice)
+    }
+
+    /// The other refineries, about which nothing is known for what is `refined`.
+    pub fn unknown_for(&self, refined: &str) -> impl Iterator<Item = Refinery> {
+        let known = self.of(refined);
+        let others = self.places.iter().filter(move |(place, system)| {
+            !known.iter().any(|it| (&it.place, &it.system) == (place, system))
+        });
+        others.map(|(place, system)| Refinery {
+            place: place.clone(),
+            system: system.clone(),
+            bonus: None,
+        })
     }
 }
 
@@ -810,7 +847,7 @@ mod tests {
     /// Place, star system and bonus of each refinery for what is `refined`.
     fn known<'a>(all: &'a Refineries, refined: &str) -> Vec<(&'a str, &'a str, i64)> {
         let it = all.of(refined).iter();
-        it.map(|r| (r.place.as_str(), r.system.as_str(), r.bonus)).collect()
+        it.map(|r| (r.place.as_str(), r.system.as_str(), r.bonus.unwrap())).collect()
     }
 
     #[test]
@@ -838,7 +875,7 @@ mod tests {
         let bonus = |value: serde_json::Value| {
             let row = serde_json::json!({"id_commodity": 34, "value": value, "terminal_name": "X"});
             let row: RefineryYield = serde_json::from_value(row).unwrap();
-            Refineries::new(&[row], &[], &ores()).of("Gold").first().map(|it| it.bonus)
+            Refineries::new(&[row], &[], &ores()).of("Gold").first().and_then(|it| it.bonus)
         };
         assert_eq!(bonus(0.into()), Some(0));
         assert_eq!(bonus("-5".into()), Some(-5));

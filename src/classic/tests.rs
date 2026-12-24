@@ -630,6 +630,18 @@ fn gold() -> crate::uex::UexData {
     }
 }
 
+/// Gold under so many names.
+fn golds(count: usize) -> crate::uex::UexData {
+    let mut uex = gold();
+    let one = uex.terminal_commodities.remove(0);
+    uex.terminal_commodities.extend((0..count).map(|i| {
+        let mut tc = one.clone();
+        tc.commodity.name = format!("Gold {i:02}");
+        tc
+    }));
+    uex
+}
+
 fn trade(app: &mut App, window: Entity) -> Mut<'_, Trade> {
     app.world_mut().get_mut::<Trade>(window).unwrap()
 }
@@ -687,11 +699,8 @@ fn the_pages_below_the_prices_go_back_up_with_the_same_button() {
 #[test]
 fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
     let (mut app, window) = game(PG_UTIL_OPS);
-    app.insert_resource(gold());
+    app.insert_resource(golds(5));
     app.update();
-    for panel in [Panel::Ore, Panel::Goods] {
-        trade(&mut app, window).list_mut(panel).unwrap().refill(offers(0..5), false);
-    }
     let telemetry = TelemetryHandle::recording().0;
     let mode = |app: &mut App, mode| ship(app).0.controls.seat_mode = Some(mode);
     // Pressed in one mode and let go in another. Gives what was sent.
@@ -732,10 +741,9 @@ fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
 #[test]
 fn a_button_hides_the_ore_prices_and_shows_them_again() {
     let (mut app, window) = game(PG_UTIL_OPS);
-    app.insert_resource(gold());
+    app.insert_resource(golds(99));
     ship(&mut app).0.controls.seat_mode = Some(SeatMode::Mining);
     app.update();
-    trade(&mut app, window).list_mut(Panel::Ore).unwrap().refill(offers(0..99), false);
     let gamepad = gamepad_of(&app, window);
     let toggle = |app: &mut App| {
         press(app, window, 16, None);

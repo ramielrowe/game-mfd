@@ -672,7 +672,7 @@ mod tests {
         let update = feed.step(now + minutes(18)).0;
         let known = [("MIC-L2", "Stanton", 9), ("Stanton Gateway", "Nyx", -3)];
         let known = known.map(|(place, system, bonus)| {
-            Refinery { place: place.into(), system: system.into(), bonus }
+            Refinery { place: place.into(), system: system.into(), bonus: Some(bonus) }
         });
         assert_eq!(gold(update), Some(known.to_vec()));
 

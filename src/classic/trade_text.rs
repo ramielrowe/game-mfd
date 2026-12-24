@@ -11,7 +11,7 @@
 use crate::classic::readout::Line;
 use crate::classic::settings::ColorClass;
 use crate::trade::{Age, Deal, List, Market, Offer, Panel, Refining, Trade, TradeKey};
-use crate::uex::{AggMode, Failure, UexStatus};
+use crate::uex::{AggMode, Failure, Refinery, UexStatus};
 
 /// Lines on a page of the list.
 pub const LINES: usize = 12;
@@ -20,6 +20,8 @@ pub const LINES: usize = 12;
 const GOODS_WIDTH: usize = 44;
 /// Characters on a line of the ore prices, which have labels on both sides.
 const ORE_WIDTH: usize = 37;
+/// Characters on a line of the page of one ore, which has labels only on the left.
+const ONE_ORE_WIDTH: usize = 41;
 
 /// From one line to the next, in pixels, as every height here.
 pub const ROW: f32 = 29.0;
@@ -34,8 +36,11 @@ const ANSWER_ROW: f32 = 31.0;
 const NOTE: f32 = 581.0;
 pub const LAST: f32 = NOTE + ROW;
 
-/// How many offers the expanded view lists for each direction.
+/// How many offers the expanded view lists for each direction, and how many places the page
+/// of one ore has in each of its lists.
 const OFFERS: usize = 5;
+/// How many places to sell there are on that page if no refinery is.
+const ONLY_SELLING: usize = 11;
 
 /// Text that starts at a column.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -177,6 +182,11 @@ pub fn face(trade: &Trade, key: TradeKey) -> Option<TradeFace> {
     };
     // As on the F-16: the name, with its setting on the line below.
     let set = |name: &str, setting: &str| plain(format!("{name}\n{setting}"));
+    // The upper one of a pair has what they move below it.
+    let arrow = |up: bool, what| {
+        let face = plain(if up { "▲" } else { "▼" }.into())?;
+        Some(TradeFace { caption: up.then_some(what), ..face })
+    };
     let choice = |name: &str, choice: Option<bool>| {
         set(name, choice.map_or("ANY", |only| if only { "ONLY" } else { "OMIT" }))
     };
@@ -205,16 +215,16 @@ pub fn face(trade: &Trade, key: TradeKey) -> Option<TradeFace> {
             AggMode::BestBuyPrice => "BUY",
         }),
         TradeKey::Reset => plain("RST".into()),
-        TradeKey::Up(_) | TradeKey::Down(_) => {
-            let up = matches!(key, TradeKey::Up(_));
-            let face = plain(if up { "▲" } else { "▼" }.into())?;
-            Some(TradeFace { caption: up.then_some("LINE"), ..face })
-        }
+        TradeKey::Up(_) => arrow(true, "LINE"),
+        TradeKey::Down(_) => arrow(false, "LINE"),
         TradeKey::Ores => {
             Some(TradeFace { highlighted: !trade.ores_hidden, ..plain("ORES".into())? })
         }
         TradeKey::Expand if trade.expanded => plain("EXP".into()),
-        TradeKey::Expand => plain("NORM".into()),
+        TradeKey::OneOre { open: true } => plain("EXP".into()),
+        TradeKey::Expand | TradeKey::OneOre { .. } => plain("NORM".into()),
+        TradeKey::SellAt { up } => arrow(up, "SELL"),
+        TradeKey::RefineAt { up } => arrow(up, "REFINE"),
     }
 }
 
@@ -258,6 +268,7 @@ pub fn show(trade: &Trade, panel: Panel) -> Shown {
         Panel::Goods if trade.expanded => Shown::Sheet(market_sheet(trade)),
         Panel::Goods => Shown::Sheet(goods_sheet(trade)),
         Panel::Ore => Shown::Sheet(ore_sheet(trade)),
+        Panel::OneOre => Shown::Sheet(one_ore_sheet(trade)),
         Panel::Planets if trade.planets().is_empty() => {
             Shown::Lines(vec![Line::text("SELECT A SYSTEM"), Line::text("WITH SYS")])
         }
@@ -326,7 +337,7 @@ fn go_to(word: &'static str, offer: &Offer, width: usize) -> AnswerLine {
 
 /// The selected line of a list in full.
 fn list_answer(list: &List, width: usize, word: &'static str) -> Option<Answer> {
-    let on = list.offers().get(list.line())?;
+    let on = list.selected()?;
     Some(Answer {
         name: short_name(&on.name),
         figure: Some(format_thousands(on.price)),
@@ -334,22 +345,30 @@ fn list_answer(list: &List, width: usize, word: &'static str) -> Option<Answer> 
     })
 }
 
-/// The best refinery for an ore. If several are as good, how many.
-fn refine_at(refining: Refining) -> AnswerLine {
-    let (best, equal) = match refining {
-        Refining::NotLoaded => return AnswerLine::new("REFINE", "NO DATA".into()),
-        Refining::NotKnown => return AnswerLine::new("REFINE", "NOT KNOWN".into()),
-        Refining::Best(best, equal) => (best, equal),
+/// Why there is no refinery to name.
+fn no_refinery(refining: Refining) -> Option<&'static str> {
+    match refining {
+        Refining::NotLoaded => Some("NO DATA"),
+        Refining::NotKnown => Some("NOT KNOWN"),
+        Refining::In(..) => None,
+    }
+}
+
+/// A refinery for an ore. If several are as good as the best, how many.
+fn refine_at(refining: Refining, width: usize) -> AnswerLine {
+    let Refining::In(on, equal) = refining else {
+        let why = no_refinery(refining).unwrap_or_default();
+        return AnswerLine::new("REFINE", why.into());
     };
-    let bonus = best.signed();
+    let bonus = on.signed();
     let right = if equal > 1 { format!("{equal} AT {bonus}") } else { bonus };
-    let place = best.place.to_uppercase().replace("GATEWAY", "GTWY");
-    let room = answer_width(ORE_WIDTH) - Answer::PLACES - right.len() - 1;
+    let place = on.place.to_uppercase().replace("GATEWAY", "GTWY");
+    let room = answer_width(width) - Answer::PLACES - right.len() - 1;
     AnswerLine {
         word: "REFINE",
-        text: whereabouts(&place, &best.system.to_uppercase(), room),
+        text: whereabouts(&place, &on.system.to_uppercase(), room),
         right,
-        color: if best.bonus < 0 { ColorClass::Highlight } else { ColorClass::Primary },
+        color: if on.is_poor() { ColorClass::Highlight } else { ColorClass::Primary },
     }
 }
 
@@ -430,8 +449,8 @@ fn goods_page(
 fn ore_sheet(trade: &Trade) -> Sheet {
     let list = &trade.ore;
     let mut answer = list_answer(list, ORE_WIDTH, "SELL");
-    if let (Some(answer), Some(on)) = (&mut answer, list.offers().get(list.line())) {
-        answer.lines.push(refine_at(trade.refining(on)));
+    if let (Some(answer), Some(on)) = (&mut answer, list.selected()) {
+        answer.lines.push(refine_at(trade.refining(on), ORE_WIDTH));
     }
     let mut rows = answer.as_ref().map_or(Vec::new(), |answer| {
         let header = vec![
@@ -443,19 +462,93 @@ fn ore_sheet(trade: &Trade) -> Sheet {
             price_cells(30, offer.price)
         })
     });
-    // There is one line for both, so what is wrong with the updates makes the age shorter.
+    rows.push(last_line(ore_age(trade), ORE_WIDTH, page_text(list)));
+    let empty = list.is_empty().then(|| why_empty(trade));
+    // Clear of the buttons on the left and their captions.
+    Sheet { left: 112.0, width: ORE_WIDTH, answer, rows, empty }
+}
+
+/// How old the prices of the ores are. There is one line for that and for what is wrong with
+/// the updates, which makes it shorter.
+fn ore_age(trade: &Trade) -> Vec<Cell> {
     let age = trade.age.map(age_text).unwrap_or_default();
-    let below = match alert_cell(trade, 0) {
+    match alert_cell(trade, 0) {
         Some(alert) => {
             let age = Cell::new(alert.text.len() + 2, age.trim_start_matches("FETCHED "));
             vec![alert, age]
         }
         None => vec![Cell::new(0, age)],
-    };
-    rows.push(last_line(below, ORE_WIDTH, page_text(list)));
-    let empty = list.is_empty().then(|| why_empty(trade));
-    // Clear of the buttons on the left and their captions.
-    Sheet { left: 112.0, width: ORE_WIDTH, answer, rows, empty }
+    }
+}
+
+/// Everywhere to sell and to refine the selected ore, in two lists that each have their own
+/// line. The answer says where these two are.
+fn one_ore_sheet(trade: &Trade) -> Sheet {
+    let one = &trade.one_ore;
+    let refining = trade.refining_one();
+    let mut answer = list_answer(&one.sell, ONE_ORE_WIDTH, "SELL");
+    let mut rows = Vec::new();
+    if let Some(answer) = &mut answer {
+        answer.lines.push(refine_at(refining, ONE_ORE_WIDTH));
+        let top = answer.below(14.0);
+        let below = top + (OFFERS + 1) as f32 * ROW + 22.0;
+        rows.push(Row::new(top, vec![
+            Cell::new(0, format!("SELL AT{}", line_of(&one.sell))),
+            Cell::right(28, 5, scu_word(AggMode::BestSellPrice)),
+            Cell::right(34, 7, "PRICE"),
+        ]));
+        let count = if one.refine.is_empty() { ONLY_SELLING } else { OFFERS };
+        rows.extend(one.sell.visible(count).enumerate().map(|(i, (offer, selected))| {
+            let mut cells = vec![
+                Cell::new(0, cut(&terminal_text(offer), 19)),
+                Cell::new(20, cut(&system_text(offer), 7)),
+                Cell::right(28, 5, &scu_text(offer.amount.unwrap_or(0))).alert_if(offer.scarce),
+            ];
+            cells.extend(price_cells(34, offer.price));
+            let row = Row::new(top + (i + 1) as f32 * ROW, cells);
+            Row { filled: selected.then_some(ONE_ORE_WIDTH), ..row }
+        }));
+        if let Some(why) = no_refinery(refining) {
+            // Below the places to sell, which have the room of the refineries.
+            let end = rows.last().map_or(top, |row| row.top) + ROW + 12.0;
+            let cells = vec![Cell::new(0, "REFINE AT"), Cell::right(0, ONE_ORE_WIDTH, why)];
+            rows.push(Row::new(end.max(below), cells));
+        } else {
+            rows.extend(refinery_rows(below, &one.refine));
+        }
+    }
+    rows.push(last_line(ore_age(trade), ONE_ORE_WIDTH, None));
+    let empty = one.sell.is_empty().then(|| why_empty(trade));
+    // Clear of the captions on the left. There is nothing on the right.
+    Sheet { left: 126.0, width: ONE_ORE_WIDTH, answer, rows, empty }
+}
+
+/// The list of refineries from `top` on, with what each makes of the ore.
+fn refinery_rows(top: f32, list: &List<Refinery>) -> Vec<Row> {
+    let title = format!("REFINE AT{}", line_of(list));
+    let mut rows = vec![Row::new(top, vec![
+        Cell::new(0, title),
+        Cell::right(34, 7, "YIELD"),
+    ])];
+    rows.extend(list.visible(OFFERS).enumerate().map(|(i, (it, selected))| {
+        let cells = vec![
+            Cell::new(0, cut(&it.place.to_uppercase(), 19)),
+            Cell::new(20, cut(&it.system.to_uppercase(), 7)),
+            Cell::right(34, 7, &it.signed()).alert_if(it.is_poor()),
+        ];
+        // What is less than usual stays yellow, so the fill ends before it.
+        let filled = if it.is_poor() { ONE_ORE_WIDTH - 3 } else { ONE_ORE_WIDTH };
+        Row { filled: selected.then_some(filled), ..Row::new(top + (i + 1) as f32 * ROW, cells) }
+    }));
+    rows
+}
+
+/// Which line of how many it is, behind the title of a list. Nothing for a single one.
+fn line_of<T>(list: &List<T>) -> String {
+    match list.len() {
+        ..=1 => String::new(),
+        all => format!("  {}/{all}", list.line() + 1),
+    }
 }
 
 /// What one earns on the chosen commodity. If it can only be sold or only be bought, the
@@ -891,6 +984,87 @@ mod tests {
         assert_eq!(line(Some(&equal)), good("PYRO GTWY, STANTON|2 AT +8"));
     }
 
+    /// The page of one ore from the samples, after these keys.
+    fn one_ore(change: fn(&mut UexData), keys: &[TradeKey]) -> Trade {
+        let (mut trade, mut uex) = (Trade::default(), crate::samples::prices());
+        change(&mut uex);
+        press(&mut trade, &uex, keys);
+        trade
+    }
+
+    #[test]
+    fn one_ore_has_a_list_to_sell_and_one_to_refine() {
+        let (sell, refine) = (TradeKey::SellAt { up: false }, TradeKey::RefineAt { up: false });
+        let bexalite = [TradeKey::Down(Panel::Ore); 3];
+        let said = |keys: &[TradeKey]| {
+            text(&one_ore(|_| (), &[&bexalite[..], keys].concat()), Panel::OneOre)
+        };
+        let first = said(&[]);
+        assert_eq!(first[..5], [
+            "BEXALITE",
+            "47,689|SELL|RUIN STATION, PYRO",
+            "REFINE|MIC-L5, STANTON|+11",
+            "SELL AT  1/7|DMND|PRICE",
+            "RUIN STATION|PYRO|6550|47,689",
+        ]);
+        assert_eq!((first[9].as_str(), first[10].as_str()), ("REFINE AT  1/20|YIELD", "MIC-L5|STANTON|+11"));
+        assert_eq!(first[14..], ["CHECKMATE|PYRO|-2", "FETCHED 1 MIN AGO"]);
+        // The answer goes along with either line, and the other one stays.
+        let moved = said(&[sell, sell, refine]);
+        assert_eq!(moved[1..4], [
+            "45,837|SELL|CBD LORVILLE, STANTON",
+            "REFINE|MIC-L2, STANTON|+8",
+            "SELL AT  3/7|DMND|PRICE",
+        ]);
+        // On a refinery that nothing is known about, a dash says so.
+        let last = said(&[refine; 19]);
+        assert_eq!(last[2], "REFINE|TERRA GTWY, STANTON|-");
+        assert_eq!(last[1], first[1]);
+    }
+
+    /// One line says why there are no refineries, and the places to sell have their room.
+    #[test]
+    fn without_refineries_there_are_more_places_to_sell() {
+        let many = one_ore(|uex| {
+            uex.refineries = Some(Default::default());
+            crate::samples::buyers(uex, 27);
+        }, &[]);
+        let said = text(&many, Panel::OneOre);
+        assert_eq!(said[2], "REFINE|NOT KNOWN");
+        assert_eq!(said.len(), 3 + 1 + ONLY_SELLING + 2);
+        assert_eq!(said[4 + ONLY_SELLING], "REFINE AT|NOT KNOWN");
+        // Every one of them can be reached.
+        let end = one_ore(|uex| crate::samples::buyers(uex, 27), &[TradeKey::SellAt { up: false }; 26]);
+        assert!(text(&end, Panel::OneOre)[1].contains("RAYARI OUTPOST 27"));
+        let not_loaded = text(&one_ore(|uex| uex.refineries = None, &[]), Panel::OneOre);
+        assert!(not_loaded.contains(&"REFINE AT|NO DATA".to_string()));
+        // A single place has no number, as there is no other to go to.
+        let one = text(&one_ore(|uex| crate::samples::buyers(uex, 1), &[]), Panel::OneOre);
+        assert_eq!(one[3], "SELL AT|DMND|PRICE");
+        let none = show(&one_ore(|uex| *uex = UexData::default(), &[]), Panel::OneOre);
+        let Shown::Sheet(sheet) = none else { panic!("not a sheet") };
+        assert!(sheet.answer.is_none() && sheet.empty.is_some());
+    }
+
+    /// Black on white it would no longer be yellow.
+    #[test]
+    fn the_fill_ends_before_what_a_refinery_takes_away() {
+        let refine = TradeKey::RefineAt { up: false };
+        let fill = |times: usize| {
+            let keys = [&[TradeKey::Down(Panel::Ore); 3][..], &vec![refine; times]].concat();
+            let Shown::Sheet(sheet) = show(&one_ore(|_| (), &keys), Panel::OneOre) else {
+                panic!("not a sheet")
+            };
+            let filled = |row: &&Row| row.filled.is_some();
+            let row = sheet.rows.iter().filter(filled).nth(1).expect("each list has one");
+            let figure = row.cells.last().unwrap();
+            (figure.text.trim().to_string(), figure.color == ColorClass::Highlight, row.filled)
+        };
+        assert_eq!(fill(0), ("+11".into(), false, Some(ONE_ORE_WIDTH)));
+        assert_eq!(fill(4), ("-2".into(), true, Some(ONE_ORE_WIDTH - 3)));
+        assert_eq!(fill(19), ("-".into(), false, Some(ONE_ORE_WIDTH)));
+    }
+
     /// Beside a fault there is no room for the whole sentence.
     #[test]
     fn the_ore_prices_say_what_is_wrong_and_how_old_they_are() {
@@ -1013,10 +1187,17 @@ mod tests {
         for i in 0..20 {
             refineries.add(name, &format!("A Very Long Way From Anything {i}"), "Stanton", -100);
         }
+        trade.one_ore.name = name.into();
+        trade.one_ore.sell.refill(trade.market.sell.clone(), false);
+        trade.one_ore.sell.step(1650);
+        trade.one_ore.refine.refill(refineries.of(name).to_vec(), false);
         trade.refineries = Some(refineries.into());
-        for (panel, expanded, width) in
-            [(Panel::Goods, false, GOODS_WIDTH), (Panel::Goods, true, GOODS_WIDTH), (Panel::Ore, false, ORE_WIDTH)]
-        {
+        for (panel, expanded, width) in [
+            (Panel::Goods, false, GOODS_WIDTH),
+            (Panel::Goods, true, GOODS_WIDTH),
+            (Panel::Ore, false, ORE_WIDTH),
+            (Panel::OneOre, false, ONE_ORE_WIDTH),
+        ] {
             trade.expanded = expanded;
             let Shown::Sheet(sheet) = show(&trade, panel) else { panic!("not a sheet") };
             let lines: Vec<_> = sheet.rows.iter().map(|row| row.top).collect();

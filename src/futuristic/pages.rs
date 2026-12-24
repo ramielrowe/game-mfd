@@ -14,6 +14,8 @@ pub const FIGHT: PageId = PageId("fight");
 pub const FIGHT_SEAT: PageId = PageId("fight, seat mode");
 pub const SHIP: PageId = PageId("ship");
 pub const WORK: PageId = PageId("work");
+/// Where to sell and to refine one ore.
+pub const ORE: PageId = PageId("work, one ore");
 pub const WORK_SEAT: PageId = PageId("work, seat mode");
 pub const TRADE: PageId = PageId("trade");
 pub const FILTERS: PageId = PageId("trade, filters");
@@ -33,7 +35,7 @@ pub fn main_page(page: PageId) -> PageId {
     match page {
         FLIGHT_SETTINGS | FLY_SEAT => FLY,
         FIGHT_SEAT => FIGHT,
-        WORK_SEAT => WORK,
+        ORE | WORK_SEAT => WORK,
         FILTERS | PLANETS => TRADE,
         page => page,
     }
@@ -51,7 +53,7 @@ pub fn is_bare(page: PageId) -> bool {
 
 /// The pages that are kept when the design changes, those of [`crate::f16`] first.
 /// From any other, both ways, it goes to the first page.
-const SAME: [(PageId, PageId); 14] = [
+const SAME: [(PageId, PageId); 15] = [
     (PageId::SYS, ALL_PAGES),
     (sc::PG_NAV_OPS, FLY),
     (sc::PG_FLIGHT_CONTROLS, FLIGHT_SETTINGS),
@@ -60,6 +62,7 @@ const SAME: [(PageId, PageId); 14] = [
     (sc::PG_WEAPON_SEAT_MODE, FIGHT_SEAT),
     (sc::PG_SHIP_OPS, SHIP),
     (sc::PG_UTIL_OPS, WORK),
+    (sc::PG_UTIL_ORE, ORE),
     (sc::PG_UTIL_SEAT_MODE, WORK_SEAT),
     (sc::PG_COMMODITY, TRADE),
     (sc::PG_COMMODITY_CONTROL, FILTERS),

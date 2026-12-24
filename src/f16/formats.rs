@@ -14,7 +14,7 @@ use crate::f16::{CurrentPage, PageId};
 use crate::f16::star_citizen::{
     PG_BINDS, PG_COMMODITY, PG_COMMODITY_CONTROL, PG_COMMODITY_PLANETS, PG_FLIGHT_CONTROLS,
     PG_NAV_OPS, PG_PLAYER_OPS, PG_ROOT, PG_SEAT_MODE, PG_SHIP_OPS, PG_UTIL_OPS,
-    PG_UTIL_SEAT_MODE, PG_WEAPON_OPS, PG_WEAPON_SEAT_MODE,
+    PG_UTIL_ORE, PG_UTIL_SEAT_MODE, PG_WEAPON_OPS, PG_WEAPON_SEAT_MODE,
 };
 
 /// How many formats the bottom row holds.
@@ -66,7 +66,7 @@ fn above(page: PageId) -> PageId {
     match page {
         PG_FLIGHT_CONTROLS | PG_SEAT_MODE => PG_NAV_OPS,
         PG_WEAPON_SEAT_MODE => PG_WEAPON_OPS,
-        PG_UTIL_SEAT_MODE => PG_UTIL_OPS,
+        PG_UTIL_SEAT_MODE | PG_UTIL_ORE => PG_UTIL_OPS,
         PG_COMMODITY_CONTROL | PG_COMMODITY_PLANETS => PG_COMMODITY,
         _ => page,
     }

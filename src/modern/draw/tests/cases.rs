@@ -16,7 +16,7 @@ use crate::telemetry::Outcome;
 use crate::trade::{Panel, TradeKey};
 use crate::uex::{Failure, UexData, UexStatus};
 
-pub const PAGES: [PageId; 20] = [
+pub const PAGES: [PageId; 21] = [
     PageId::INIT,
     PageId::ROOT,
     PageId::GAMES,
@@ -31,6 +31,7 @@ pub const PAGES: [PageId; 20] = [
     sc::PG_WEAPON_SEAT_MODE,
     sc::PG_SHIP_OPS,
     sc::PG_UTIL_OPS,
+    sc::PG_UTIL_ORE,
     sc::PG_UTIL_SEAT_MODE,
     sc::PG_COMMODITY,
     sc::PG_COMMODITY_CONTROL,
@@ -482,9 +483,13 @@ pub fn every_case(mut check: impl FnMut(&str, &Stand)) {
             }
         }
     }
-    for page in
-        [sc::PG_COMMODITY, sc::PG_COMMODITY_CONTROL, sc::PG_COMMODITY_PLANETS, sc::PG_UTIL_OPS]
-    {
+    for page in [
+        sc::PG_COMMODITY,
+        sc::PG_COMMODITY_CONTROL,
+        sc::PG_COMMODITY_PLANETS,
+        sc::PG_UTIL_OPS,
+        sc::PG_UTIL_ORE,
+    ] {
         let mut stand = Stand::new(page, SeatMode::Mining);
         for (name, prices, keys) in markets() {
             stand = stand.prices(prices, &keys);
@@ -499,6 +504,15 @@ pub fn every_case(mut check: impl FnMut(&str, &Stand)) {
             stand = stand.prices(prices, &keys);
             check(&format!("{}: {name}, alerts, buttons down", page.0), &stand);
         }
+    }
+    for it in crate::samples::one_ore() {
+        let mut stand = Stand::new(sc::PG_UTIL_ORE, SeatMode::Mining).prices(it.prices, &it.keys);
+        check(it.name, &stand);
+        alarm(&mut stand.ship, Warning::MajorFlashing, 0);
+        for slot in 0..20 {
+            stand.held.press(slot, stand.page, false);
+        }
+        check(&format!("{}, alerts, buttons down", it.name), &stand);
     }
     // A hold that was begun elsewhere stays in the centre of the next page.
     for page in PAGES {

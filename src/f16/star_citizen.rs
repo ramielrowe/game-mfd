@@ -25,6 +25,8 @@ pub const PG_SEAT_MODE: PageId = PageId("star_citizen_seat_mode");
 pub const PG_WEAPON_SEAT_MODE: PageId = PageId("star_citizen_weapon_seat_mode");
 /// The same menu, one level below UTIL.
 pub const PG_UTIL_SEAT_MODE: PageId = PageId("star_citizen_util_seat_mode");
+/// Where to sell and to refine one ore, one level below UTIL.
+pub const PG_UTIL_ORE: PageId = PageId("star_citizen_util_ore");
 /// Every vJoy button on one page, for binding them in the game.
 pub const PG_BINDS: PageId = PageId("star_citizen_binds");
 /// Commodity prices: the best place to sell or buy each, or everything about one.
@@ -44,6 +46,7 @@ pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_UTIL_SEAT_MODE, ops::seat_mode_page::<ops::Util>());
     reg.register(PG_SHIP_OPS, ops::ship_page());
     reg.register(PG_UTIL_OPS, ops::util_page());
+    reg.register(PG_UTIL_ORE, ore_page());
     reg.register(PG_PLAYER_OPS, ops::player_page());
     reg.register(PG_WEAPON_OPS, ops::weapon_page());
     reg.register(PG_BINDS, ops::binds_page());
@@ -101,6 +104,8 @@ pub fn opened_by(key: TradeKey) -> Option<PageId> {
     match key {
         TradeKey::Planets { open: false } => Some(PG_COMMODITY_PLANETS),
         TradeKey::Planets { open: true } => Some(PG_COMMODITY),
+        TradeKey::OneOre { open: false } => Some(PG_UTIL_ORE),
+        TradeKey::OneOre { open: true } => Some(PG_UTIL_OPS),
         _ => None,
     }
 }
@@ -114,6 +119,20 @@ fn commodity_page() -> Page {
         .with(2, ButtonKind::Trade(TradeKey::Size))
         .with(17, ButtonKind::Trade(TradeKey::Expand))
         .with_panel(Panel::Goods)
+}
+
+/// The selected ore of UTIL. Nothing here goes to the game. Two of its lists have a line to
+/// move, each with its keys beside it, and GAIN goes to the next ore. Some of these keys are
+/// where UTIL has the mining head and its modules, so those rest once this page is left.
+fn ore_page() -> Page {
+    format_row(Page::new())
+        .with(0, ButtonKind::Trade(TradeKey::SellAt { up: true }))
+        .with(1, ButtonKind::Trade(TradeKey::SellAt { up: false }))
+        .with(3, ButtonKind::Trade(TradeKey::RefineAt { up: true }))
+        .with(4, ButtonKind::Trade(TradeKey::RefineAt { up: false }))
+        .with(15, ButtonKind::Trade(TradeKey::OneOre { open: true }))
+        .with_panel(Panel::OneOre)
+        .with_rest_after()
 }
 
 /// The filters by kind. CNTL, highlighted, goes back, as it does from NAV's.

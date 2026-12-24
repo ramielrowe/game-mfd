@@ -864,6 +864,83 @@ fn the_answer_of_an_ore_names_the_best_refinery() {
     assert_eq!(next[next.len() - 2..], ["REFINE", "NOT KNOWN"]);
 }
 
+/// The page of one ore, after these keys. Bexalite is the fourth of the list.
+fn one_ore(change: impl FnOnce(&mut UexData), keys: &[crate::trade::TradeKey]) -> Stand {
+    use crate::trade::{Panel, TradeKey::Down};
+    let keys = [&[Down(Panel::Ore); 3], keys].concat();
+    Stand::new(sc::PG_UTIL_ORE, SeatMode::Mining).prices(change, &keys)
+}
+
+/// The answer names where the two lines are, and each list says how far down its line is.
+#[test]
+fn the_page_of_one_ore_says_where_its_two_lines_are() {
+    use crate::trade::TradeKey::{RefineAt, SellAt};
+    let (sell, refine) = (SellAt { up: false }, RefineAt { up: false });
+    let keys = ["SELL", "REFINE", "DETAIL"];
+    let first = one_ore(|_| (), &[]);
+    check(&first, "the best", &keys, &["LINE"]);
+    check(&first, "the best", &["BEXALITE", "47,689", "PER SCU", "6,550 SCU"], &[]);
+    check(&first, "the best", &["RUIN STATION, PYRO", "MIC-L5, STANTON", "+11"], &[]);
+    check(&first, "the best", &["SELL AT  1/7", "REFINE AT  1/20", "DMND", "PRICE", "YIELD"], &[]);
+    let moved = one_ore(|_| (), &[sell, sell, refine]);
+    check(&moved, "both moved", &["CBD LORVILLE, STANTON", "9,170 SCU", "MIC-L2, STANTON"], &[]);
+    check(&moved, "both moved", &["SELL AT  3/7", "REFINE AT  2/20"], &["RUIN STATION, PYRO"]);
+    // The first of three that are as good, the third, and the one after them.
+    let tie = |times| {
+        let agricium = [crate::trade::TradeKey::Down(crate::trade::Panel::Ore); 5];
+        one_ore(|_| (), &[&agricium[..], &vec![refine; times]].concat())
+    };
+    check(&tie(0), "a tie", &["3 AT +7", "MIC-L1, STANTON"], &[]);
+    check(&tie(2), "a tie", &["3 AT +7", "LEVSKI, NYX"], &[]);
+    check(&tie(3), "below a tie", &["-1", "HUR-L2, STANTON"], &["3 AT +7", "1 AT -1"]);
+}
+
+#[test]
+fn the_page_of_one_ore_says_what_is_missing() {
+    use crate::trade::TradeKey::{RefineAt, SellAt};
+    let nothing = |uex: &mut UexData| uex.refineries = Some(Default::default());
+    let none = one_ore(nothing, &[]);
+    check(&none, "nothing known", &["REFINE AT", "NOT KNOWN", "SELL AT  1/7"], &["YIELD", "NO DATA"]);
+    let not_loaded = one_ore(|uex| uex.refineries = None, &[]);
+    check(&not_loaded, "not loaded", &["REFINE AT", "NO DATA"], &["YIELD", "NOT KNOWN"]);
+    // One that nothing is known about, below all of the others.
+    let last = one_ore(|_| (), &[RefineAt { up: false }; 19]);
+    check(&last, "the last", &["REFINE AT  20/20", "TERRA GATEWAY, STANTON", "-"], &["NOT KNOWN"]);
+    let one = one_ore(|uex| crate::samples::buyers(uex, 1), &[]);
+    check(&one, "one buyer", &["SELL AT", "REFINE AT  1/20"], &["SELL AT  1/1"]);
+    let many = one_ore(|uex| crate::samples::buyers(uex, 27), &[SellAt { up: false }; 26]);
+    check(&many, "many buyers", &["SELL AT  27/27", "RAYARI OUTPOST 27, NYX"], &[]);
+    // A price is whole, however long it is.
+    let dear = one_ore(|uex| {
+        for tc in &mut uex.terminal_commodities {
+            tc.prices.price_sell = "34913568".into();
+        }
+    }, &[]);
+    let whole = said(&dear).into_iter().filter(|it| it.text == "34,913,568").count();
+    assert_eq!(whole, 1 + 5);
+    let empty = one_ore(|uex| *uex = UexData::default(), &[]);
+    check(&empty, "no prices", &["DETAIL"], &["SELL AT", "REFINE AT", "PER SCU", "SELL", "REFINE"]);
+}
+
+/// Less than usual is amber without a frame, and black where the line is.
+#[test]
+fn a_poor_yield_is_amber_unless_the_line_is_on_it() {
+    let refine = crate::trade::TradeKey::RefineAt { up: false };
+    let caution = Ink::Caution.at(Light::Standard);
+    let black = Ink::Black.at(Light::Standard);
+    let seen = |times| colours(&one_ore(|uex| {
+        let mut refineries = crate::uex::Refineries::default();
+        for (place, bonus) in [("Levski", 2), ("Checkmate", -3)] {
+            refineries.add("Bexalite", place, "Nyx", bonus);
+        }
+        uex.refineries = Some(std::sync::Arc::new(refineries));
+    }, &vec![refine; times]), "-3");
+    assert_eq!(seen(0), [caution]);
+    // In the answer it is still amber.
+    let both = seen(1);
+    assert!(both.len() == 2 && both.contains(&caution) && both.contains(&black));
+}
+
 /// The longest place loses its end, and never its star system.
 #[test]
 fn a_long_way_keeps_the_letter_of_its_star_system() {

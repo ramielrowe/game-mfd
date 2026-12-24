@@ -222,7 +222,7 @@ fn amount(offer: &Offer) -> String {
 
 /// How much there is, right of a place. If that is almost nothing, it stands on amber. No
 /// word says so: the room is for the place.
-fn put_amount(pen: &mut Pen, x: f64, y: f64, offer: &Offer, color: Rgb) {
+pub fn put_amount(pen: &mut Pen, x: f64, y: f64, offer: &Offer, color: Rgb) {
     let l = pen.l;
     let text = amount(offer);
     if offer.scarce {

@@ -31,8 +31,8 @@ impl Column {
 #[derive(Default)]
 pub struct Row {
     pub cells: Vec<String>,
-    /// A cell in a colour of its own.
-    pub marked: Option<(usize, Ink)>,
+    /// Cells in a colour of their own.
+    pub marked: Vec<(usize, Ink)>,
     pub selected: bool,
 }
 
@@ -52,7 +52,7 @@ pub fn table(g: &mut Pen, [x, y, w]: [f64; 3], pitch: f64, columns: &[Column], r
             if text.is_empty() {
                 continue;
             }
-            let own = row.marked.filter(|(marked, _)| *marked == k).map(|(_, ink)| ink);
+            let own = row.marked.iter().find(|(marked, _)| *marked == k).map(|(_, ink)| *ink);
             let ink = if row.selected { Ink::Black } else { own.unwrap_or(column.style.ink) };
             let text = column.style.cut(text, column.w);
             g.text(column.at(), middle, &text, column.style.ink(ink));

@@ -161,8 +161,8 @@ pub fn release(button: &mut ButtonKind, sent: bool, controls: &Controls, mfd: &m
         // The button was one for the game when it was pressed.
         ButtonKind::LiveOrTrade(..) | ButtonKind::Trade(_) if sent => {}
         ButtonKind::LiveOrTrade(_, key) | ButtonKind::Trade(key) => {
+            dest = star_citizen::opened_by(*key).filter(|_| mfd.trade.works(*key));
             mfd.trade.press(*key);
-            dest = star_citizen::opened_by(*key);
         }
         ButtonKind::MfdConfig { .. } => return Ask::Claim,
         ButtonKind::Exit { .. } => return Ask::Exit,

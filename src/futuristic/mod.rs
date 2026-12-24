@@ -27,6 +27,7 @@ mod holds;
 pub mod keys;
 mod label;
 mod look;
+mod ore;
 pub mod pages;
 mod pen;
 #[cfg(test)]
@@ -110,6 +111,8 @@ pub fn slots(seen: &Seen, my: &State) -> Slots {
         slots.outputs.extend(key.sends.map(|output| (slot, output)));
         slots.rests.extend(key.rests.then_some(slot));
     }
+    // It has keys to press often, where Work and Fly have some that do something.
+    slots.rest_after = seen.page == CurrentPage::Registered(pages::ORE);
     slots
 }
 
@@ -129,6 +132,9 @@ pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
     match deed {
         Deed::Open(page) => {
             close_details(mfd);
+            if page == pages::ORE {
+                mfd.trade.press(TradeKey::OneOre { open: false });
+            }
             mfd.futuristic.opens(page);
             *mfd.page = CurrentPage::Registered(page);
             Ask::Nothing
@@ -164,6 +170,7 @@ pub fn list(page: PageId, ship: &ShipState, trade: &Trade) -> Option<(Panel, usi
     match page {
         pages::TRADE => Some((Panel::Goods, 11)),
         pages::WORK if !salvage && !trade.hides(Panel::Ore) => Some((Panel::Ore, 9)),
+        pages::ORE => Some((Panel::OneOre, 1)),
         _ => None,
     }
 }

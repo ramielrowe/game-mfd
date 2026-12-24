@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::seen::Seen;
 use crate::ship::{SeatMode, Tool};
-use crate::trade::{Offer, Panel, Refining, TradeKey};
+use crate::trade::{Offer, Panel, Refining, Trade, TradeKey};
 
 use super::super::answer::{self, Way};
 use super::super::figures::{money, short};
@@ -14,25 +14,36 @@ use super::super::lines;
 use super::super::lists::{
     Column, Headline, Missing, Row, footer, headline, price_message, table, why_empty,
 };
-use super::super::look::{ANSWER_REFINE, ANSWER_SELL, Ink, ORES_PITCH, ORES_TOP};
+use super::super::look::{ANSWER_NAME, ANSWER_REFINE, ANSWER_SELL, Ink, ORES_PITCH, ORES_TOP};
 use super::super::pen::{Pen, words};
 use super::prices::{best, initial, terminal};
 use super::{bottom_row, mode, switch};
 
-/// The best refinery for an ore. If several are as good, how many.
-fn refine_at(refining: Refining) -> Way {
+/// A refinery for an ore. If several are as good as the best, how many.
+pub fn refine_at(refining: Refining) -> Way {
     let what = "REFINE";
     let without = |words: &str| Way { what, place: words.into(), system: "", right: None };
-    let (best, equal) = match refining {
+    let (on, equal) = match refining {
         Refining::NotLoaded => return without("NO DATA"),
         Refining::NotKnown => return without("NOT KNOWN"),
-        Refining::Best(best, equal) => (best, equal),
+        Refining::In(on, equal) => (on, equal),
     };
-    let bonus = best.signed();
+    let bonus = on.signed();
     let text = if equal > 1 { format!("{equal} AT {bonus}") } else { bonus };
     // Less than usual is worth a second look, but nothing that has to be framed.
-    let ink = if best.bonus < 0 { Ink::Caution } else { Ink::Data };
-    Way { what, place: best.place.to_uppercase(), system: &best.system, right: Some((text, ink)) }
+    let ink = if on.is_poor() { Ink::Caution } else { Ink::Data };
+    Way { what, place: on.place.to_uppercase(), system: &on.system, right: Some((text, ink)) }
+}
+
+/// Says why there are no ores, in the middle between `ends`.
+pub fn no_ores(g: &mut Pen, ends: [f64; 2], trade: &Trade) {
+    // The choices on TRDE change nothing here.
+    let why = match why_empty(trade, false) {
+        Missing::Nothing => Missing::NoOre,
+        why => why,
+    };
+    price_message(g, (ends[0] + ends[1]) / 2.0, why, "");
+    footer(g, ends, trade, "", "");
 }
 
 /// The ore prices, clear of the legends on both sides.
@@ -42,16 +53,10 @@ fn ores(g: &mut Pen, seen: &Seen) {
     let (x, w) = (148.0, 500.0);
     let ends = [x + 8.0, x + w - 8.0];
     if trade.ore.is_empty() {
-        // The choices on TRDE change nothing here.
-        let why = match why_empty(trade, false) {
-            Missing::Nothing => Missing::NoOre,
-            why => why,
-        };
-        price_message(g, x + w / 2.0, why, "");
-        return footer(g, ends, trade, "", "");
+        return no_ores(g, ends, trade);
     }
-    if let Some(on) = trade.ore.offers().get(trade.ore.line()) {
-        best(g, ends, on, false);
+    if let Some(on) = trade.ore.selected() {
+        best(g, ANSWER_NAME, ends, on, false);
         let shop = Way { what: "SELL", place: terminal(on), system: &on.system, right: None };
         answer::way(g, ends, ANSWER_SELL, shop);
         answer::way(g, ends, ANSWER_REFINE, refine_at(trade.refining(on)));
@@ -155,6 +160,9 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
         g.legend(16, Legend::switch("ORES", Some(!seen.trade.ores_hidden)));
         if seen.trade.works(TradeKey::Up(Panel::Ore)) {
             g.step_pair([14, 13], "LINE", false);
+        }
+        if seen.trade.works(TradeKey::OneOre { open: false }) {
+            g.legend(15, Legend::page("DETAIL", false));
         }
         if !seen.trade.ores_hidden {
             return ores(g, seen);

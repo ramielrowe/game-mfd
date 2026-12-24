@@ -34,6 +34,8 @@ pub enum Panel {
     Goods,
     /// What refined ores sell for.
     Ore,
+    /// Everywhere to sell and to refine one of them.
+    OneOre,
     /// How many commodities the filters select, and the first few of them.
     Summary,
     /// The same, once there is a star system to choose planets in.
@@ -65,6 +67,13 @@ pub enum TradeKey {
     Expand,
     /// Hides the ore prices, or shows them again.
     Ores,
+    /// Opens the page of the selected ore, or goes back if it is `open`. Which page that is
+    /// is up to the design.
+    OneOre { open: bool },
+    /// Moves the selected line of the places to sell that ore.
+    SellAt { up: bool },
+    /// Moves the one of the places to refine it.
+    RefineAt { up: bool },
 }
 
 /// One commodity at one terminal, with the names as UEX writes them.
@@ -84,47 +93,72 @@ pub struct Offer {
 
 /// A list with a selected line, shown a page at a time. How many lines fit on a
 /// page is up to the design.
-#[derive(Debug, Clone, Default)]
-pub struct List {
-    offers: Vec<Offer>,
+#[derive(Debug, Clone)]
+pub struct List<T = Offer> {
+    entries: Vec<T>,
     line: usize,
     /// What the pilot has selected, so that it stays selected when the prices
     /// change. `None` at first: whatever is best.
     chosen: Option<String>,
+    /// What tells an entry from the others.
+    id: fn(&T) -> String,
+}
+
+/// One offer for each commodity.
+impl Default for List {
+    fn default() -> Self {
+        Self::by(|offer| offer.name.clone())
+    }
 }
 
 impl List {
     pub fn offers(&self) -> &[Offer] {
-        &self.offers
+        &self.entries
+    }
+}
+
+impl<T> List<T> {
+    /// An empty one, whose entries differ in their `id`.
+    fn by(id: fn(&T) -> String) -> Self {
+        Self { entries: Vec::new(), line: 0, chosen: None, id }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.offers.is_empty()
+        self.entries.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.entries.len()
     }
 
     pub fn line(&self) -> usize {
         self.line
     }
 
+    /// What is on the selected line.
+    pub fn selected(&self) -> Option<&T> {
+        self.entries.get(self.line)
+    }
+
     pub fn chosen(&self) -> Option<&str> {
         self.chosen.as_deref()
     }
 
-    /// Whether the chosen commodity is in the list, or none is chosen.
+    /// Whether what is chosen is in the list, or nothing is chosen.
     pub fn lists_chosen(&self) -> bool {
-        self.chosen.is_none() || self.chosen == self.offers.get(self.line).map(|o| o.name.clone())
+        self.chosen.is_none() || self.chosen == self.selected().map(self.id)
     }
 
-    /// Replaces the offers. The line stays on what is chosen, wherever that has
+    /// Replaces the entries. The line stays on what is chosen, wherever that has
     /// moved to. If it is gone, the line stays where it was, and forgets what was
     /// chosen unless told to `hold` on to it.
-    pub fn refill(&mut self, offers: Vec<Offer>, hold: bool) {
-        self.offers = offers;
-        let chosen = self.chosen.as_deref();
-        match self.offers.iter().position(|offer| Some(offer.name.as_str()) == chosen) {
+    pub fn refill(&mut self, entries: Vec<T>, hold: bool) {
+        self.entries = entries;
+        let at = |chosen: &String| self.entries.iter().position(|it| (self.id)(it) == *chosen);
+        match self.chosen.as_ref().and_then(at) {
             Some(line) => self.line = line,
             None => {
-                self.line = self.line.min(self.offers.len().saturating_sub(1));
+                self.line = self.line.min(self.entries.len().saturating_sub(1));
                 if !hold {
                     self.chosen = None;
                 }
@@ -132,7 +166,7 @@ impl List {
         }
     }
 
-    /// Goes back to the best offer, whatever that is.
+    /// Goes back to the best, whatever that is.
     pub fn rewind(&mut self) {
         self.line = 0;
         self.chosen = None;
@@ -144,10 +178,10 @@ impl List {
     }
 
     fn go(&mut self, line: usize) {
-        self.line = line.min(self.offers.len().saturating_sub(1));
+        self.line = line.min(self.entries.len().saturating_sub(1));
         // An empty list has nothing else to choose.
-        if let Some(offer) = self.offers.get(self.line) {
-            self.chosen = Some(offer.name.clone());
+        if let Some(entry) = self.selected() {
+            self.chosen = Some((self.id)(entry));
         }
     }
 
@@ -174,13 +208,13 @@ impl List {
 
     /// At least 1.
     pub fn pages(&self, lines: usize) -> usize {
-        self.offers.len().div_ceil(lines).max(1)
+        self.entries.len().div_ceil(lines).max(1)
     }
 
-    /// The offers on this page, each with whether it is selected.
-    pub fn visible(&self, lines: usize) -> impl Iterator<Item = (&Offer, bool)> {
-        let page = self.offers.iter().enumerate().skip(self.page(lines) * lines).take(lines);
-        page.map(|(line, offer)| (offer, line == self.line))
+    /// The entries on this page, each with whether it is selected.
+    pub fn visible(&self, lines: usize) -> impl Iterator<Item = (&T, bool)> {
+        let page = self.entries.iter().enumerate().skip(self.page(lines) * lines).take(lines);
+        page.map(|(line, entry)| (entry, line == self.line))
     }
 }
 
@@ -205,6 +239,8 @@ pub struct Trade {
     /// Whether what is chosen in `goods` is shown expanded.
     pub(crate) expanded: bool,
     pub(crate) market: Market,
+    /// All about the ore that is selected in `ore`.
+    pub(crate) one_ore: OneOre,
     /// Whether anything has changed since the lists were filled.
     stale: bool,
     /// How the updates are going.
@@ -235,6 +271,28 @@ pub struct Market {
     pub buy: Vec<Offer>,
 }
 
+/// Everywhere to sell and to refine one ore, whatever the filters. Each list has a line of
+/// its own.
+#[derive(Debug, Clone)]
+pub struct OneOre {
+    /// As UEX names what it is refined into. Empty without any ore.
+    pub name: String,
+    /// The best price first.
+    pub sell: List,
+    /// The best first, and last those that nothing is known about. Empty if that is all.
+    pub refine: List<Refinery>,
+}
+
+impl OneOre {
+    fn of(name: String) -> Self {
+        Self {
+            name,
+            sell: List::by(|offer| format!("{}, {}", offer.terminal, offer.system)),
+            refine: List::by(|it| format!("{}, {}", it.place, it.system)),
+        }
+    }
+}
+
 /// Where to refine an ore.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refining<'a> {
@@ -242,8 +300,22 @@ pub enum Refining<'a> {
     NotLoaded,
     /// UEX has none for this ore.
     NotKnown,
-    /// In the best one. So many are as good, with this one.
-    Best(&'a Refinery, usize),
+    /// In this one. If it is one of the best, so many are as good, with this one. Else 1.
+    In(&'a Refinery, usize),
+}
+
+/// How the refineries for an ore are sorted, best first. Of equal ones, one in the star
+/// system where the ore sells best goes first, as the way from there is short. Then the
+/// names settle it.
+fn rank<'a>(it: &'a Refinery, near: &str) -> (Reverse<Option<i64>>, bool, &'a str, &'a str) {
+    (Reverse(it.bonus), it.system != near, &it.system, &it.place)
+}
+
+/// `it` with how many of the `known` ones are as good, if it is one of the best.
+fn among<'a>(it: &'a Refinery, known: &[Refinery]) -> Refining<'a> {
+    let best = known.iter().map(|it| it.bonus).max().flatten();
+    let equal = known.iter().filter(|other| it.bonus == best && other.bonus == best).count();
+    Refining::In(it, equal.max(1))
 }
 
 /// What matters most about a [`Market`].
@@ -282,6 +354,7 @@ impl Default for Trade {
             ores_hidden: false,
             expanded: false,
             market: Market::default(),
+            one_ore: OneOre::of(String::new()),
             stale: true,
             status: UexStatus::default(),
             age: None,
@@ -331,7 +404,7 @@ impl Trade {
         match panel {
             Panel::Goods => Some(&self.goods),
             Panel::Ore => Some(&self.ore),
-            Panel::Summary | Panel::Planets => None,
+            Panel::OneOre | Panel::Summary | Panel::Planets => None,
         }
     }
 
@@ -339,7 +412,7 @@ impl Trade {
         match panel {
             Panel::Goods => Some(&mut self.goods),
             Panel::Ore => Some(&mut self.ore),
-            Panel::Summary | Panel::Planets => None,
+            Panel::OneOre | Panel::Summary | Panel::Planets => None,
         }
     }
 
@@ -348,26 +421,30 @@ impl Trade {
         panel == Panel::Ore && self.ores_hidden
     }
 
-    /// The best refinery for the ore that `offer` is about. Of equal ones it is one in the
-    /// star system where the ore sells best, as the way from there is short. Then the names
-    /// settle it.
+    /// The best refinery for the ore that `offer`, the best one, is about.
     pub fn refining(&self, offer: &Offer) -> Refining<'_> {
         let Some(refineries) = &self.refineries else { return Refining::NotLoaded };
         let known = refineries.of(&offer.name);
-        let rank = |it: &Refinery| {
-            (Reverse(it.bonus), it.system != offer.system, it.system.clone(), it.place.clone())
-        };
-        known.iter().min_by_key(|it| rank(it)).map_or(Refining::NotKnown, |best| {
-            Refining::Best(best, known.iter().filter(|it| it.bonus == best.bonus).count())
-        })
+        let best = known.iter().min_by(|a, b| rank(a, &offer.system).cmp(&rank(b, &offer.system)));
+        best.map_or(Refining::NotKnown, |best| among(best, known))
+    }
+
+    /// The refinery that the line on the page of one ore is on.
+    pub fn refining_one(&self) -> Refining<'_> {
+        let Some(refineries) = &self.refineries else { return Refining::NotLoaded };
+        let on = self.one_ore.refine.selected();
+        on.map_or(Refining::NotKnown, |on| among(on, refineries.of(&self.one_ore.name)))
     }
 
     /// Turns the list on `panel` `pages` pages of `lines` on, or back if negative.
-    /// In the expanded view, goes to the next commodity instead. A hidden list
-    /// stays where it is.
+    /// In the expanded view, and on the page of one ore, goes to the next one
+    /// instead. A hidden list stays where it is.
     pub fn turn(&mut self, panel: Panel, pages: i32, lines: usize) {
         if self.hides(panel) {
             return;
+        }
+        if panel == Panel::OneOre {
+            return self.step(Panel::Ore, pages);
         }
         let expanded = self.expanded && panel == Panel::Goods;
         let Some(list) = self.list_mut(panel) else { return };
@@ -376,6 +453,7 @@ impl Trade {
             self.stale = true;
         } else {
             list.turn(pages, lines);
+            self.stale |= panel == Panel::Ore;
         }
     }
 
@@ -383,7 +461,7 @@ impl Trade {
         if let Some(list) = self.list_mut(panel) {
             list.step(by);
         }
-        self.stale |= self.expanded && panel == Panel::Goods;
+        self.stale |= self.expanded || panel == Panel::Ore;
     }
 
     /// Does what `key` stands for.
@@ -405,6 +483,22 @@ impl Trade {
             }
             TradeKey::Ores => {
                 self.ores_hidden = !self.ores_hidden;
+                return;
+            }
+            TradeKey::OneOre { open } => {
+                if !open {
+                    self.ore.choose();
+                    self.one_ore.sell.rewind();
+                    self.one_ore.refine.rewind();
+                }
+                return;
+            }
+            TradeKey::SellAt { up } => {
+                self.one_ore.sell.step(if up { -1 } else { 1 });
+                return;
+            }
+            TradeKey::RefineAt { up } => {
+                self.one_ore.refine.step(if up { -1 } else { 1 });
                 return;
             }
             TradeKey::Expand => {
@@ -463,6 +557,10 @@ impl Trade {
                 !self.hides(panel) && self.list(panel).is_some_and(|list| !list.is_empty())
             }
             TradeKey::Expand => self.expanded || !self.goods.is_empty(),
+            TradeKey::OneOre { open } => open || self.works(TradeKey::Up(Panel::Ore)),
+            // With a single line there is nowhere to go.
+            TradeKey::SellAt { .. } => self.one_ore.sell.len() > 1,
+            TradeKey::RefineAt { .. } => self.one_ore.refine.len() > 1,
             _ => true,
         }
     }
@@ -481,6 +579,7 @@ impl Trade {
         let ores = CommodityFilter { refined_ore: true, ..Default::default() };
         self.ore.refill(best_offers(uex, &ores), false);
         self.refineries = uex.refineries.clone();
+        self.fill_one_ore(uex);
         self.salvaged = SALVAGED.map(|commodity| {
             offers(uex, commodity, &CommodityFilter::default(), AggMode::BestSellPrice)
         });
@@ -494,6 +593,27 @@ impl Trade {
             }
         }
         self.stale = false;
+    }
+
+    /// Everything about the selected ore. With another one, both lines begin at the best.
+    fn fill_one_ore(&mut self, uex: &UexData) {
+        let (name, near) =
+            self.ore.selected().map(|on| (on.name.clone(), on.system.clone())).unwrap_or_default();
+        let everywhere = CommodityFilter::default();
+        let sell = offers(uex, &name, &everywhere, AggMode::BestSellPrice);
+        let mut refine = Vec::new();
+        if let Some(refineries) = &self.refineries
+            && !refineries.of(&name).is_empty()
+        {
+            refine.extend(refineries.of(&name).iter().cloned());
+            refine.extend(refineries.unknown_for(&name));
+            refine.sort_by(|a, b| rank(a, &near).cmp(&rank(b, &near)));
+        }
+        if self.one_ore.name != name {
+            self.one_ore = OneOre::of(name);
+        }
+        self.one_ore.sell.refill(sell, false);
+        self.one_ore.refine.refill(refine, false);
     }
 }
 
@@ -775,7 +895,7 @@ pub(crate) mod tests {
         let best = |trade: &Trade, name: &str, system: &str| {
             let it = Offer { name: name.into(), system: system.into(), ..offers(0..1).remove(0) };
             match trade.refining(&it) {
-                Refining::Best(it, equal) => Ok((it.place.clone(), it.bonus, equal)),
+                Refining::In(it, equal) => Ok((it.place.clone(), it.bonus.unwrap(), equal)),
                 Refining::NotKnown => Err("not known"),
                 Refining::NotLoaded => Err("not loaded"),
             }
@@ -791,6 +911,196 @@ pub(crate) mod tests {
         assert_eq!(best(&trade, "Tin", "Stanton"), Ok(("Orbituary".into(), -8, 1)));
         assert_eq!(best(&trade, "Wax", "Stanton"), Ok(("ARC-L1".into(), 0, 1)));
         assert_eq!(best(&trade, "Iron", "Stanton"), Err("not known"));
+    }
+
+    /// Gold and Tin as ores, with a refinery for each of them that is as good as another,
+    /// and two that nothing is known about.
+    fn ores() -> UexData {
+        let mut refineries = Refineries::default();
+        for (refined, place, system, bonus) in [
+            ("Gold", "Checkmate", "Pyro", -2),
+            ("Gold", "Pyro Gateway", "Nyx", 5),
+            ("Gold", "Pyro Gateway", "Stanton", 5),
+            ("Gold", "ARC-L1", "Stanton", 0),
+            ("Tin", "Levski", "Nyx", 3),
+            ("Tin", "MIC-L5", "Stanton", 3),
+        ] {
+            refineries.add(refined, place, system, bonus);
+        }
+        let mut uex = data();
+        uex.terminal_commodities.extend([
+            row("Gold", "Nyx", "Delamar", 700),
+            row("Gold", "Pyro", "Hurston", 600),
+        ]);
+        for tc in &mut uex.terminal_commodities {
+            tc.commodity.is_refined_ore = tc.commodity.name != "Wax";
+        }
+        uex.refineries = Some(Arc::new(refineries));
+        uex
+    }
+
+    const OPEN: TradeKey = TradeKey::OneOre { open: false };
+    const SELL_DOWN: TradeKey = TradeKey::SellAt { up: false };
+    const REFINE_DOWN: TradeKey = TradeKey::RefineAt { up: false };
+
+    /// Where the two lines are.
+    fn at(trade: &Trade) -> (String, String) {
+        let one = &trade.one_ore;
+        let sell = one.sell.selected().map(|it| format!("{}, {}", it.terminal, it.system));
+        let refine = one.refine.selected().map(|it| format!("{}, {}", it.place, it.system));
+        (sell.unwrap_or_default(), refine.unwrap_or_default())
+    }
+
+    fn both(sell: &str, refine: &str) -> (String, String) {
+        (sell.into(), refine.into())
+    }
+
+    #[test]
+    fn one_ore_has_every_place_the_best_first_and_the_unknown_last() {
+        let (mut trade, uex) = (Trade::default(), ores());
+        // What TRDE looks for is no matter here.
+        press(&mut trade, &uex, &[TradeKey::System, TradeKey::Price, TradeKey::Raw, OPEN]);
+        assert_eq!(trade.one_ore.name, "Gold");
+        let sell: Vec<_> = trade.one_ore.sell.offers().iter().map(|it| it.price).collect();
+        assert_eq!(sell, [1000, 800, 700, 600]);
+        let refine: Vec<_> = trade.one_ore.refine.visible(99)
+            .map(|(it, _)| (it.place.as_str(), it.system.as_str(), it.bonus))
+            .collect();
+        assert_eq!(refine, [
+            // As good as the next, but in the system where Gold sells best.
+            ("Pyro Gateway", "Stanton", Some(5)),
+            ("Pyro Gateway", "Nyx", Some(5)),
+            ("ARC-L1", "Stanton", Some(0)),
+            ("Checkmate", "Pyro", Some(-2)),
+            ("MIC-L5", "Stanton", None),
+            ("Levski", "Nyx", None),
+        ]);
+        assert_eq!(at(&trade), both("Hurston shop, Stanton", "Pyro Gateway, Stanton"));
+    }
+
+    /// How many are as good belongs to the best. Any other has only its own figure.
+    #[test]
+    fn a_refinery_says_how_many_are_as_good_only_if_it_is_one_of_the_best() {
+        let (mut trade, uex) = (Trade::default(), ores());
+        press(&mut trade, &uex, &[OPEN]);
+        let mut seen = Vec::new();
+        for _ in 0..6 {
+            let Refining::In(it, equal) = trade.refining_one() else { panic!("one is known") };
+            seen.push((it.bonus, equal));
+            press(&mut trade, &uex, &[REFINE_DOWN]);
+        }
+        let none = (None, 1);
+        assert_eq!(seen, [(Some(5), 2), (Some(5), 2), (Some(0), 1), (Some(-2), 1), none, none]);
+    }
+
+    #[test]
+    fn both_lines_stay_on_their_place_when_the_prices_change() {
+        let (mut trade, mut uex) = (Trade::default(), ores());
+        press(&mut trade, &uex, &[OPEN, SELL_DOWN, REFINE_DOWN]);
+        let chosen = both("Delamar shop, Nyx", "Pyro Gateway, Nyx");
+        assert_eq!(at(&trade), chosen);
+        // Another place of the same name sells better, and other refineries are better.
+        uex.terminal_commodities.insert(0, row("Gold", "Pyro", "Delamar", 2000));
+        uex.terminal_commodities[0].commodity.is_refined_ore = true;
+        let mut better = Refineries::clone(uex.refineries.as_ref().unwrap());
+        better.add("Gold", "Levski", "Nyx", 9);
+        better.add("Gold", "MIC-L5", "Stanton", 8);
+        uex.refineries = Some(Arc::new(better));
+        press(&mut trade, &uex, &[]);
+        assert_eq!((trade.one_ore.sell.line(), trade.one_ore.refine.line()), (2, 2));
+        assert_eq!(at(&trade), chosen);
+        // A line that has not been moved stays at the best, wherever that is now.
+        press(&mut trade, &uex, &[OPEN]);
+        assert_eq!(at(&trade), both("Delamar shop, Pyro", "Levski, Nyx"));
+        press(&mut trade, &ores(), &[]);
+        assert_eq!(at(&trade), both("Hurston shop, Stanton", "Pyro Gateway, Stanton"));
+        // A place that is gone leaves its line where it was, or at the end.
+        press(&mut trade, &uex, &[SELL_DOWN, SELL_DOWN, SELL_DOWN, SELL_DOWN]);
+        assert_eq!(trade.one_ore.sell.line(), 4);
+        press(&mut trade, &ores(), &[]);
+        assert_eq!(trade.one_ore.sell.line(), 3);
+    }
+
+    #[test]
+    fn the_page_stays_with_its_ore_when_another_becomes_the_best() {
+        let (mut trade, mut uex) = (Trade::default(), ores());
+        press(&mut trade, &uex, &[OPEN]);
+        uex.terminal_commodities.push(row("Tin", "Stanton", "Hurston", 5000));
+        uex.terminal_commodities.last_mut().unwrap().commodity.is_refined_ore = true;
+        press(&mut trade, &uex, &[]);
+        assert_eq!((trade.one_ore.name.as_str(), trade.ore.line()), ("Gold", 1));
+        // Without the page, a line that nobody has moved goes to the new best.
+        let mut trade = Trade::default();
+        press(&mut trade, &ores(), &[]);
+        press(&mut trade, &uex, &[]);
+        assert_eq!(trade.ore.selected().unwrap().name, "Tin");
+    }
+
+    #[test]
+    fn another_ore_begins_at_the_best_again() {
+        let (mut trade, uex) = (Trade::default(), ores());
+        let best = [
+            both("Hurston shop, Stanton", "Pyro Gateway, Stanton"),
+            both("ArcCorp shop, Stanton", "MIC-L5, Stanton"),
+        ];
+        press(&mut trade, &uex, &[OPEN, SELL_DOWN, REFINE_DOWN]);
+        for (turn, name, best) in [(1, "Tin", &best[1]), (1, "Tin", &best[1]), (-1, "Gold", &best[0])] {
+            trade.turn(Panel::OneOre, turn, 1);
+            press(&mut trade, &uex, &[]);
+            assert_eq!((trade.one_ore.name.as_str(), at(&trade)), (name, best.clone()));
+        }
+        // The list has gone along, and opening the same one begins anew as well.
+        assert_eq!(trade.ore.line(), 0);
+        press(&mut trade, &uex, &[SELL_DOWN, REFINE_DOWN]);
+        assert_ne!(at(&trade), best[0]);
+        press(&mut trade, &uex, &[TradeKey::OneOre { open: true }, OPEN]);
+        assert_eq!(at(&trade), best[0]);
+    }
+
+    #[test]
+    fn an_ore_that_is_gone_gives_way_to_the_nearest() {
+        let (mut trade, mut uex) = (Trade::default(), ores());
+        press(&mut trade, &uex, &[TradeKey::Down(Panel::Ore), OPEN, REFINE_DOWN]);
+        assert_eq!(trade.one_ore.name, "Tin");
+        // While it is there, a better one doesn't take its place.
+        uex.terminal_commodities.push(row("Iron", "Pyro", "Bloom", 5000));
+        uex.terminal_commodities.last_mut().unwrap().commodity.is_refined_ore = true;
+        press(&mut trade, &uex, &[]);
+        assert_eq!((trade.one_ore.name.as_str(), trade.one_ore.refine.line()), ("Tin", 1));
+        uex.terminal_commodities.retain(|tc| tc.commodity.name != "Tin");
+        press(&mut trade, &uex, &[]);
+        assert_eq!((trade.one_ore.name.as_str(), trade.one_ore.refine.line()), ("Gold", 0));
+        // Without any there is nothing on the page, and the way back is still there.
+        uex.terminal_commodities.clear();
+        press(&mut trade, &uex, &[]);
+        assert_eq!(at(&trade), both("", ""));
+        assert!(trade.works(TradeKey::OneOre { open: true }) && !trade.works(OPEN));
+        for key in [SELL_DOWN, REFINE_DOWN] {
+            assert!(!trade.works(key));
+            press(&mut trade, &uex, &[key]);
+        }
+    }
+
+    /// With one place there is nowhere to go, and with nothing known there is no list.
+    #[test]
+    fn a_line_has_keys_only_if_it_can_move() {
+        let works = |uex: &UexData, keys: &[TradeKey]| {
+            let mut trade = Trade::default();
+            press(&mut trade, uex, keys);
+            [OPEN, SELL_DOWN, REFINE_DOWN].map(|key| trade.works(key))
+        };
+        let mut uex = ores();
+        assert_eq!(works(&uex, &[]), [true; 3]);
+        assert_eq!(works(&uex, &[TradeKey::Ores]), [false, true, true], "the list is hidden");
+        uex.terminal_commodities.truncate(1);
+        assert_eq!(works(&uex, &[]), [true, false, true]);
+        let known = uex.refineries.replace(Arc::default());
+        assert_eq!(works(&uex, &[]), [true, false, false]);
+        uex.refineries = None;
+        assert_eq!(works(&uex, &[]), [true, false, false]);
+        uex.refineries = known;
+        uex.terminal_commodities.clear();
+        assert_eq!(works(&uex, &[]), [false; 3]);
     }
 
     #[test]

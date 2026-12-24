@@ -11,7 +11,7 @@ use super::look::*;
 use super::pages::*;
 use super::pen::{Pen, wide, words};
 use super::solids::{self, InDisc};
-use super::{State, alerts, fight, fly, foot, holds, seat, settings, setup, ship, trade, work};
+use super::{State, alerts, fight, fly, foot, holds, ore, seat, settings, setup, ship, trade, work};
 
 pub fn draw(seen: &Seen, my: &State) -> Picture {
     // The blank screen is as dark as it gets, by day too.
@@ -46,7 +46,7 @@ pub fn sides(seen: &Seen) -> [f64; 2] {
         SHIP => [ship::KEY; 2],
         SET_UP => [setup::KEY; 2],
         WORK => [work::left_keys(seen), SIDE],
-        TRADE => [SHORT, SIDE],
+        TRADE | ORE => [SHORT, SIDE],
         _ => [SIDE; 2],
     }
 }
@@ -70,6 +70,7 @@ fn middle(pen: &mut Pen, seen: &Seen) {
         FIGHT => fight::middle(pen, seen),
         SHIP => ship::middle(pen, seen),
         WORK => work::middle(pen, seen),
+        ORE => ore::middle(pen, seen),
         TRADE => trade::middle(pen, seen),
         FILTERS => trade::whats_left(pen, seen),
         PLANETS => trade::planets(pen, seen),

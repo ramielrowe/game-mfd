@@ -256,6 +256,7 @@ work, seat mode Flight
   T2 [unknown] Lights (hollow): v_lights
   T2 [not fitted] no key
   T4 Ore prices (on): prices Ores
+  T5 Details (page): opens work, one ore
   L1 Up (up): prices Up(Ore)
   L2 Down (down): prices Down(Ore)
   L3 Mining: v_set_mining_mode, rests
@@ -276,6 +277,7 @@ work, seat mode Mining
   T2 [unknown] Lights (hollow): v_lights
   T2 [not fitted] no key
   T4 Ore prices (on): prices Ores
+  T5 Details (page): opens work, one ore
   L1 Up (up): prices Up(Ore)
   L2 Down (down): prices Down(Ore)
   L3 Laser type: v_toggle_mining_laser_type
@@ -298,6 +300,7 @@ work, seat mode Scan
   T2 [unknown] Lights (hollow): v_lights
   T2 [not fitted] no key
   T4 Ore prices (on): prices Ores
+  T5 Details (page): opens work, one ore
   L1 Up (up): prices Up(Ore)
   L2 Down (down): prices Down(Ore)
   R1 Scan: v_scanning_trigger_scan for 5 s
@@ -331,6 +334,18 @@ work, seat mode Salvage
   B2 Fight (tab): opens fight
   B3 Ship (tab): opens ship
   B4 Work (open): opens all pages
+  B5 On foot (tab): opens on foot
+
+work, one ore
+  T5 Details (open): opens work
+  L1 Up (up): prices SellAt { up: true }
+  L2 Down (down): prices SellAt { up: false }
+  L4 Up (up): prices RefineAt { up: true }
+  L5 Down (down): prices RefineAt { up: false }
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (open): opens work
   B5 On foot (tab): opens on foot
 
 work, seat mode
@@ -554,7 +569,7 @@ work, by the seat mode
   T3 [Salvage] Left head: v_salvage_focus_left
   T4 [others] Ore prices (on): prices Ores
   T4 [Salvage] All heads: v_salvage_focus_all_heads
-  T5 [others] no key
+  T5 [others] Details (page): opens work, one ore
   T5 [Salvage] Right head: v_salvage_focus_right
   L1 [others] Up (up): prices Up(Ore)
   L1 [Salvage] Beams wider (up): v_salvage_increase_beam_spacing
@@ -605,7 +620,7 @@ work, in a turret
   T3 [Salvage before] Left head: v_salvage_focus_left
   T4 [Mining before] Ore prices (on): prices Ores
   T4 [Salvage before] All heads: v_salvage_focus_all_heads
-  T5 [Mining before] no key
+  T5 [Mining before] Details (page): opens work, one ore
   T5 [Salvage before] Right head: v_salvage_focus_right
   L1 [Mining before] Up (up): prices Up(Ore)
   L1 [Salvage before] Beams wider (up): v_salvage_increase_beam_spacing
@@ -630,6 +645,8 @@ work, scanning
   T1 Ping: v_invoke_ping
   T2 Lights (on): v_lights_off
   T4 Ore prices (on): prices Ores
+  T5 [still] Details (page): opens work, one ore
+  T5 [while a scan runs] no key
   L1 [still] Up (up): prices Up(Ore)
   L1 [while a scan runs] no key
   L2 [still] Down (down): prices Down(Ore)
@@ -656,6 +673,8 @@ work, after pressing
   T2 Lights (on): v_lights_off
   T4 [at first; no prices] Ore prices (on): prices Ores
   T4 [Ores] Ore prices (off): prices Ores
+  T5 [at first] Details (page): opens work, one ore
+  T5 [Ores; no prices] no key
   L1 [at first] Up (up): prices Up(Ore)
   L1 [Ores; no prices] no key
   L2 [at first] Down (down): prices Down(Ore)
@@ -749,6 +768,17 @@ trade, planets, after pressing
   R3 [System twice] Pyro V (1 of 3) "Any": prices Place(4)
   R4 [others] no key
   R4 [System twice] Terminus (1 of 3) "Any": prices Place(5)
+
+work, one ore, by what is known
+  T5 Details (open): opens work
+  L1 [others] Up (up): prices SellAt { up: true }
+  L1 [one buyer; no prices] no key
+  L2 [others] Down (down): prices SellAt { up: false }
+  L2 [one buyer; no prices] no key
+  L4 [much to list; one buyer] Up (up): prices RefineAt { up: true }
+  L4 [others] no key
+  L5 [much to list; one buyer] Down (down): prices RefineAt { up: false }
+  L5 [others] no key
 
 all pages, by the MFD
   T1 Switch game (page): opens switch game

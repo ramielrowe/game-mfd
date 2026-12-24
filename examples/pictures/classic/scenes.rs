@@ -16,7 +16,7 @@ use game_mfd::telemetry::Outcome;
 use game_mfd::trade::{Panel, TradeKey};
 use game_mfd::uex::{Failure, UexData, UexStatus};
 
-use crate::samples::{self, guns, light};
+use crate::samples::{self, OreCase, guns, light};
 use crate::stand::Stand;
 
 pub struct Scene {
@@ -144,7 +144,12 @@ pub fn scenes() -> Vec<Scene> {
         let trip = Quantum { spool, calibration, destination, eta_seconds, metres };
         s.readouts.quantum = Some(trip);
     }
-    vec![
+    let ore = |it: OreCase| {
+        let scene = on(it.name, sc::PG_UTIL_ORE, Mining).prices(it.prices).keys(&it.keys);
+        if it.alerts { scene.ship(all_alerts) } else { scene }
+    };
+    let far = [vec![Down(Panel::Ore); 3], vec![RefineAt { up: false }; 9]].concat();
+    let mut scenes = vec![
         on("start", PageId::INIT, Flight),
         on("nav", sc::PG_NAV_OPS, SeatMode::Quantum)
             .ship(|s| trip(s, QuantumPhase::Calibrating, [100, 64], None, None, None)),
@@ -161,6 +166,7 @@ pub fn scenes() -> Vec<Scene> {
         on("player", sc::PG_PLAYER_OPS, Flight),
         on("weapons", sc::PG_WEAPON_OPS, Guns).ship(|s| light(s, "MISL", Warning::Major)),
         on("mining", sc::PG_UTIL_OPS, Mining),
+        on("ore-details", sc::PG_UTIL_ORE, Mining).keys(&[Down(Panel::Ore); 3]),
         on("salvage", sc::PG_UTIL_OPS, Salvage),
         on("scanning", sc::PG_UTIL_OPS, Scan),
         on("prices", sc::PG_COMMODITY, Flight).keys(&third),
@@ -353,7 +359,12 @@ pub fn scenes() -> Vec<Scene> {
         on("x-colours3", sc::PG_NAV_OPS, Flight).palette(3).ship(low_fuel).down(12),
         on("x-colours4", sc::PG_SHIP_OPS, Flight).palette(4).down(13),
         on("x-colours5", sc::PG_PLAYER_OPS, Flight).palette(5),
-    ]
+        on("ore-colours1", sc::PG_UTIL_ORE, Mining).keys(&far).palette(1),
+        on("ore-colours5", sc::PG_UTIL_ORE, Mining).keys(&far).palette(5),
+        on("ore-down", sc::PG_UTIL_ORE, Mining).down(0).down(15),
+    ];
+    scenes.extend(samples::one_ore().into_iter().map(ore));
+    scenes
 }
 
 /// The longest names at the longest place: one that is dear, one that is scarce, and one

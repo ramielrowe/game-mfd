@@ -11,6 +11,7 @@ use super::pen::Pen;
 pub mod app;
 pub mod menu;
 pub mod nav;
+pub mod ore;
 pub mod player;
 pub mod prices;
 pub mod settings;

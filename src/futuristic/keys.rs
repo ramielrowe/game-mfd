@@ -13,7 +13,7 @@ use crate::trade::TradeKey;
 
 use super::State;
 use super::pages::*;
-use super::{fight, fly, foot, seat, settings, setup, ship, trade, work};
+use super::{fight, fly, foot, ore, seat, settings, setup, ship, trade, work};
 
 /// What letting go of a button does in the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -252,6 +252,7 @@ pub fn keys(seen: &Seen, my: &State) -> Keys {
         FIGHT => fight::keys(&mut keys, seen),
         SHIP => ship::keys(&mut keys, seen),
         WORK => work::keys(&mut keys, seen),
+        ORE => ore::keys(&mut keys, seen),
         TRADE => trade::keys(&mut keys, seen),
         FILTERS => trade::filter_keys(&mut keys, seen),
         PLANETS => trade::planet_keys(&mut keys, seen),

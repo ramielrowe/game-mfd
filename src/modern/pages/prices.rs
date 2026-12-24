@@ -148,12 +148,12 @@ fn list_legends(g: &mut Pen, trade: &Trade) {
 }
 
 /// What a shop wants or has. It doesn't always say.
-fn amount(offer: &Offer) -> String {
+pub fn amount(offer: &Offer) -> String {
     offer.amount.map_or("-".into(), short)
 }
 
 /// The name of the column of [`amount`].
-fn amount_name(buy: bool) -> &'static str {
+pub fn amount_name(buy: bool) -> &'static str {
     if buy { "STOCK" } else { "DMND" }
 }
 
@@ -181,16 +181,18 @@ fn place(trade: &Trade, offer: &Offer) -> String {
     }
 }
 
-/// The selected line opened up, but for the place: all of what the list has to cut.
-pub fn best(g: &mut Pen, ends: [f64; 2], on: &Offer, buy: bool) {
+/// The selected line opened up, but for the place: all of what the list has to cut. Its
+/// name is at `y`.
+pub fn best(g: &mut Pen, y: f64, ends: [f64; 2], on: &Offer, buy: bool) {
     let wanted = match on.amount {
         Some(amount) => format!("{} SCU", money(amount)),
         None => amount(on),
     };
-    let room = answer::amount(g, ends, amount_name(buy), &wanted, on.scarce);
-    answer::name(g, ends[0], &commodity(&on.name), room);
-    let beside = answer::figure_at(g, ends[0], &money(on.price));
-    answer::unit(g, beside, "PER SCU");
+    let room = answer::amount(g, y, ends, amount_name(buy), &wanted, on.scarce);
+    answer::name(g, y, ends[0], &commodity(&on.name), room);
+    let figure = y + ANSWER_FIGURE - ANSWER_NAME;
+    let beside = answer::figure_at(g, figure, ends[0], &money(on.price));
+    answer::unit(g, figure, beside, "PER SCU");
 }
 
 fn list(g: &mut Pen, trade: &Trade) {
@@ -200,7 +202,7 @@ fn list(g: &mut Pen, trade: &Trade) {
         return footer(g, [LEFT, RIGHT], trade, "", "");
     }
     if let Some(on) = goods.offers().get(goods.line()) {
-        best(g, [LEFT, RIGHT], on, buys(trade));
+        best(g, ANSWER_NAME, [LEFT, RIGHT], on, buys(trade));
         answer::place(g, LEFT, &place(trade, on), RIGHT - LEFT);
     }
     let count = lines(Panel::Goods);
@@ -227,7 +229,7 @@ fn list(g: &mut Pen, trade: &Trade) {
             amount(offer),
             money(offer.price),
         ],
-        marked: offer.scarce.then_some((3, Ink::Caution)),
+        marked: offer.scarce.then_some((3, Ink::Caution)).into_iter().collect(),
         selected,
     };
     let rows: Vec<_> = goods.visible(count).map(row).collect();
@@ -269,13 +271,13 @@ fn earned(g: &mut Pen, trade: &Trade) {
     });
     let name = commodity(&market.name);
     let room = answer::kinds(g, [LEFT, RIGHT], &name, &kinds.join(", "));
-    answer::name(g, LEFT, &name, room);
+    answer::name(g, ANSWER_NAME, LEFT, &name, room);
 
     let (offer, unit) = match market.deal() {
         Deal::Margin(margin) => {
-            let beside = answer::figure_at(g, LEFT, &money(margin));
+            let beside = answer::figure_at(g, ANSWER_FIGURE, LEFT, &money(margin));
             let unit = if margin < 0 { "LOSS PER SCU" } else { "MARGIN PER SCU" };
-            return answer::unit(g, beside, unit);
+            return answer::unit(g, ANSWER_FIGURE, beside, unit);
         }
         Deal::None => {
             let words = format!("NOT TRADED{}", limits(trade));
@@ -284,7 +286,7 @@ fn earned(g: &mut Pen, trade: &Trade) {
         Deal::Sell(offer) => (offer, "SELL PRICE PER SCU"),
         Deal::Buy(offer) => (offer, "BUY PRICE PER SCU"),
     };
-    let beside = answer::figure_at(g, LEFT, &money(offer.price));
+    let beside = answer::figure_at(g, ANSWER_FIGURE, LEFT, &money(offer.price));
     // The star system also stands in the first line of the table.
     let places = [place(trade, offer), terminal(offer)];
     answer::unit_and_place(g, beside, unit, &places, RIGHT - beside);
@@ -318,7 +320,7 @@ fn detail(g: &mut Pen, trade: &Trade) {
                 amount(offer),
                 money(offer.price),
             ],
-            marked: offer.scarce.then_some((2, Ink::Caution)),
+            marked: offer.scarce.then_some((2, Ink::Caution)).into_iter().collect(),
             selected: false,
         };
         let pitch = 32.0;

@@ -499,9 +499,10 @@ pub(super) fn util_page() -> Page {
             |c| salvage(c, "RIGHT", SALVAGE_RIGHT),
             TradeKey::Up(Panel::Ore),
         ))
-        .with(15, ButtonKind::Live(|c| {
-            salvage(c, "HEAD\nMOD", SALVAGE_HEAD_MODULE)
-        }))
+        .with(15, ButtonKind::LiveOrTrade(
+            |c| salvage(c, "HEAD\nMOD", SALVAGE_HEAD_MODULE),
+            TradeKey::OneOre { open: false },
+        ))
         .with(16, ButtonKind::LiveOrTrade(
             |c| salvage(c, "AXIS", SALVAGE_AXIS),
             TradeKey::Ores,
@@ -1341,6 +1342,7 @@ mod tests {
             PG_SEAT_MODE,
             PG_WEAPON_SEAT_MODE,
             PG_UTIL_SEAT_MODE,
+            PG_UTIL_ORE,
             PG_COMMODITY_CONTROL,
             PG_COMMODITY_PLANETS,
         ]) {

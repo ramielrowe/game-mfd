@@ -7,7 +7,7 @@ use crate::seen::Seen;
 
 use super::Light;
 use super::alerts::{alerts, hold, progress, shown_hold};
-use super::pages::{app, menu, nav, player, prices, settings, ship, util, weapons};
+use super::pages::{app, menu, nav, ore, player, prices, settings, ship, util, weapons};
 use super::pen::Pen;
 
 pub fn draw(seen: &Seen, light: Light) -> Picture {
@@ -54,6 +54,7 @@ fn page(g: &mut Pen, seen: &Seen) {
         sc::PG_WEAPON_OPS => weapons::draw(g, seen),
         sc::PG_SHIP_OPS => ship::draw(g, seen),
         sc::PG_UTIL_OPS => util::draw(g, seen),
+        sc::PG_UTIL_ORE => ore::draw(g, seen),
         sc::PG_PLAYER_OPS => player::draw(g, seen),
         sc::PG_COMMODITY => prices::draw(g, seen),
         sc::PG_COMMODITY_CONTROL => prices::filters(g, seen),

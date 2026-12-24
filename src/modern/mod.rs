@@ -60,6 +60,8 @@ pub fn lines(panel: Panel) -> usize {
     match panel {
         // The answer has the room above them. That of an ore has a line more.
         Panel::Ore => 10,
+        // In each of its two lists.
+        Panel::OneOre => 5,
         _ => 11,
     }
 }

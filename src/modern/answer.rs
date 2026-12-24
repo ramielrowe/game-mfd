@@ -11,9 +11,9 @@ const GAP: f64 = 20.0;
 const NAME_LEAST: f64 = 24.0;
 
 /// The name, as large as fits in `room`. It is cut when it would be too small.
-pub fn name(g: &mut Pen, x: f64, text: &str, room: f64) {
+pub fn name(g: &mut Pen, y: f64, x: f64, text: &str, room: f64) {
     let style = fitting(28.0, NAME_LEAST, text, room);
-    g.text(x, ANSWER_NAME, &style.cut(text, room), style);
+    g.text(x, y, &style.cut(text, room), style);
 }
 
 /// The words as large as they fit in `room`, but no smaller than `least`.
@@ -24,18 +24,25 @@ fn fitting(size: f64, least: f64, text: &str, room: f64) -> Type {
 
 /// How much of it there is, at the right end of the line of the name. `title` says what
 /// that is. In a frame if it is `scarce`. Gives the room that is left for the name.
-pub fn amount(g: &mut Pen, [left, right]: [f64; 2], title: &str, text: &str, scarce: bool) -> f64 {
+pub fn amount(
+    g: &mut Pen,
+    y: f64,
+    [left, right]: [f64; 2],
+    title: &str,
+    text: &str,
+    scarce: bool,
+) -> f64 {
     let style = words(NAME).ink(if scarce { Ink::Caution } else { Ink::Data }).right();
     let wide = style.width(text);
     let mut x = right - wide - 8.0;
     if scarce {
         // Up to the edge of the list, as far as the selected line.
-        g.frame([right - wide - 7.0, ANSWER_NAME - 14.0, wide + 14.0, 28.0], 2.0, Ink::Caution);
+        g.frame([right - wide - 7.0, y - 14.0, wide + 14.0, 28.0], 2.0, Ink::Caution);
         x -= 6.0;
     }
-    g.text(right, ANSWER_NAME, text, style);
+    g.text(right, y, text, style);
     let dim = words(NAME).ink(Ink::Dim).right();
-    g.text(x, ANSWER_NAME, title, dim);
+    g.text(x, y, title, dim);
     x - dim.width(title) - GAP - left
 }
 
@@ -54,15 +61,15 @@ pub fn kinds(g: &mut Pen, [left, right]: [f64; 2], name: &str, kinds: &str) -> f
 }
 
 /// The figure. Gives the place where what stands beside it begins.
-pub fn figure_at(g: &mut Pen, x: f64, text: &str) -> f64 {
+pub fn figure_at(g: &mut Pen, y: f64, x: f64, text: &str) -> f64 {
     let style = figure(50.0);
-    g.text(x - 2.0, ANSWER_FIGURE, text, style);
+    g.text(x - 2.0, y, text, style);
     x - 2.0 + style.width(text) + 13.0
 }
 
-/// What the figure is, at its foot.
-pub fn unit(g: &mut Pen, x: f64, text: &str) {
-    g.text(x, ANSWER_FIGURE + 10.0, text, words(NAME).ink(Ink::Dim));
+/// What the figure at `y` is, at its foot.
+pub fn unit(g: &mut Pen, y: f64, x: f64, text: &str) {
+    g.text(x, y + 10.0, text, words(NAME).ink(Ink::Dim));
 }
 
 /// The place, on a line of its own below the figure.

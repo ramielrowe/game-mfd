@@ -23,7 +23,7 @@ use game_mfd::uex::{
     Commodity, CommodityPricesAll, Failure, Terminal, TerminalCommodity, UexData, UexStatus,
 };
 
-use crate::samples::{self, guns, light};
+use crate::samples::{self, OreCase, guns, light};
 use crate::stand::Stand;
 
 pub struct Scene {
@@ -45,7 +45,7 @@ fn scene(name: &'static str, stand: Stand) -> Scene {
 /// Every picture.
 pub fn scenes() -> Vec<Scene> {
     let mut scenes = boards();
-    let others = states().into_iter().chain(guide());
+    let others = states().into_iter().chain(guide()).chain(one_ore());
     scenes.extend(others.map(|mut scene| {
         only_together(&mut scene.stand.ship);
         scene
@@ -210,12 +210,35 @@ fn guide() -> Vec<Scene> {
         scene("faults", on(sc::PG_SHIP_OPS, SeatMode::Flight).ship(samples::faults)),
         scene("hold", on(sc::PG_SHIP_OPS, SeatMode::Flight).hold(4, actions::SELF_DESTRUCT, Duration::from_millis(900))),
         scene("mining", on(sc::PG_UTIL_OPS, SeatMode::Mining)),
+        scene("ore-details", on(sc::PG_UTIL_ORE, SeatMode::Mining).prices(|_| (), &[Down(Panel::Ore); 3])),
         scene("player", on(sc::PG_PLAYER_OPS, SeatMode::Flight)),
         scene("prices", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[Raw, Raw, Illegal, Illegal, Down(Panel::Goods), Down(Panel::Goods)])),
         scene("price-details", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[Down(Panel::Goods), Down(Panel::Goods), Down(Panel::Goods), Expand])),
         scene("price-margin", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[&[Down(Panel::Goods); 9][..], &[Expand]].concat())),
         scene("price-filters", on(sc::PG_COMMODITY_CONTROL, SeatMode::Flight).prices(|_| (), &[Mineral, Raw, Raw])),
     ]
+}
+
+/// The page of one ore with much and little to list, and at each level of the light.
+fn one_ore() -> Vec<Scene> {
+    let on = |it: &OreCase| {
+        let stand = Stand::new(sc::PG_UTIL_ORE, SeatMode::Mining).prices(it.prices, &it.keys);
+        if !it.alerts {
+            return stand;
+        }
+        stand.ship(|s| {
+            hurt(s);
+            s.controls.seat_mode = Some(SeatMode::Mining);
+        })
+    };
+    let all = samples::one_ore();
+    let scarce = all.iter().find(|it| it.alerts).expect("one has all the alerts");
+    let lights = [("ore-day", Light::Day), ("ore-night", Light::Night)];
+    let mut scenes: Vec<_> =
+        lights.into_iter().map(|(name, light)| scene(name, on(scarce)).at(light)).collect();
+    scenes.push(scene("ore-down", Stand::new(sc::PG_UTIL_ORE, SeatMode::Mining).down(4).down(15)));
+    scenes.extend(all.iter().map(|it| scene(it.name, on(it))));
+    scenes
 }
 
 /// A player of whom the game reports nothing.

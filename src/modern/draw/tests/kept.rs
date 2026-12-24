@@ -18,6 +18,7 @@ use crate::f16::formats::FormatKey;
 use crate::modern::draw;
 use crate::ship::{Deploy, MasterMode, QuantumPhase, Reading, Tool};
 use crate::trade::{Panel, TradeKey};
+use crate::uex::UexData;
 
 #[path = "../../../../examples/pictures/modern/scenes.rs"]
 mod scenes;
@@ -193,6 +194,13 @@ fn states(page: PageId) -> Vec<(String, Stand)> {
         add(&format!("pressed {keys:?}"), fresh(SeatMode::Flight).prices(|_| (), keys));
     }
     add("no prices", fresh(SeatMode::Flight).prices(|uex| *uex = Default::default(), &[]));
+    if page == sc::PG_UTIL_ORE {
+        let one = |uex: &mut UexData| crate::samples::buyers(uex, 1);
+        add("one buyer", fresh(SeatMode::Flight).prices(one, &[]));
+        let nothing = |uex: &mut UexData| uex.refineries = Some(Default::default());
+        add("no refinery known", fresh(SeatMode::Flight).prices(nothing, &[]));
+        add("refineries not loaded", fresh(SeatMode::Flight).prices(|uex| uex.refineries = None, &[]));
+    }
     add("one MFD", fresh(SeatMode::Flight).mfd(1, 1));
     let mut alone = fresh(SeatMode::Flight);
     alone.design_key = false;

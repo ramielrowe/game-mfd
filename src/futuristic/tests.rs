@@ -26,7 +26,7 @@ use super::pages::*;
 use super::{Look, State, closes, deed, draw, slots};
 use super::{holds, label};
 
-pub(super) const EVERY_PAGE: [PageId; 18] = [
+pub(super) const EVERY_PAGE: [PageId; 19] = [
     PageId::INIT,
     ALL_PAGES,
     SWITCH_GAME,
@@ -39,6 +39,7 @@ pub(super) const EVERY_PAGE: [PageId; 18] = [
     FIGHT_SEAT,
     SHIP,
     WORK,
+    ORE,
     WORK_SEAT,
     TRADE,
     FILTERS,
@@ -171,6 +172,11 @@ fn for_every_state(mut look: impl FnMut(PageId, &Stand, &State)) {
             look(page, &stand(page).prices(|_| (), &keys), &my);
         }
         look(page, &stand(page).prices(|uex| *uex = UexData::default(), &[]), &my);
+        if page == ORE {
+            for it in crate::samples::one_ore() {
+                look(page, &stand(page).prices(it.prices, &it.keys), &my);
+            }
+        }
     }
 }
 
@@ -353,8 +359,9 @@ fn a_double_press_sends_nothing_twice() {
             let there = Stand { page: CurrentPage::Registered(to), ..stand_like(stand) };
             let mut then = my.clone();
             then.opens(to);
-            let sends = slots(&there.seen(), &then).outputs.contains_key(&slot);
-            assert!(!sends || now.rests.contains(&slot), "{page:?} {slot}, to {to:?}");
+            let then = slots(&there.seen(), &then);
+            let rests = now.rests.contains(&slot) || now.rest_after && !then.rest_after;
+            assert!(!then.outputs.contains_key(&slot) || rests, "{page:?} {slot}, to {to:?}");
         }
     };
     for_every_state(double);
@@ -413,7 +420,7 @@ fn used(page: PageId, key: &Key) -> Use {
             None,
             Some(Deed::Trade(
                 Up(_) | Down(_) | System | Size | Mineral | Refined | Raw | Harvest | Illegal
-                | Buyable | Place(_) | Price,
+                | Buyable | Place(_) | Price | SellAt { .. } | RefineAt { .. },
             )),
         ) => Use::Often,
         _ => Use::Calm,
@@ -422,6 +429,10 @@ fn used(page: PageId, key: &Key) -> Use {
 
 /// Where a hand goes on pressing, there is nothing that hurts, whatever page comes. And a
 /// button that is kept down is nowhere a hold.
+///
+/// The second pair of keys on the page of one ore is the exception. It is beside the list it
+/// moves, where Fly and Work have keys that hurt. So nothing that sends something works
+/// for half a second after that page, and nothing on it sends anything.
 #[test]
 fn dangerous_buttons_are_where_no_hand_goes_on_pressing() {
     const HOT: [u8; 8] = [0, 1, 19, 14, 13, 12, 11, 10];
@@ -435,9 +446,13 @@ fn dangerous_buttons_are_where_no_hand_goes_on_pressing() {
     ];
     let (mut kept, mut held) = (BTreeSet::new(), BTreeSet::new());
     for_every_state(|page, stand, my| {
+        let slots = slots(&stand.seen(), my);
         for (slot, key) in keys(&stand.seen(), my).iter() {
             let at = format!("{page:?} {slot} {}", flat(key));
             match used(page, key) {
+                Use::Often if page == ORE && [3, 4].contains(&slot) => {
+                    assert!(slots.rest_after && slots.outputs.is_empty(), "{at}");
+                }
                 Use::Often if page == TRADE || page == FILTERS || page == PLANETS => {
                     assert!(HOT.contains(&slot) || slot == 18, "{at}");
                 }
@@ -620,6 +635,12 @@ fn drawn() -> Vec<(PageId, Stand, State)> {
                     add(Stand::new(page, mode).prices(|uex| long_ways(uex, bonus), &[]));
                 }
                 add(Stand::new(page, mode).prices(|uex| uex.refineries = None, &[]));
+            }
+        }
+        if page == ORE {
+            for it in crate::samples::one_ore() {
+                add(stand(page).prices(it.prices, &it.keys));
+                add(stand(page).ship(at_its_worst).prices(it.prices, &it.keys));
             }
         }
         add(Stand::new(page, SeatMode::Scan).scan(Duration::from_secs(2)));
@@ -866,7 +887,7 @@ fn the_design_key_shows_which_of_them_this_is() {
 }
 
 /// Every page of the other designs.
-const OTHERS: [PageId; 19] = [
+const OTHERS: [PageId; 20] = [
     PageId::ROOT,
     PageId::GAMES,
     PageId::SYS,
@@ -880,6 +901,7 @@ const OTHERS: [PageId; 19] = [
     sc::PG_WEAPON_SEAT_MODE,
     sc::PG_SHIP_OPS,
     sc::PG_UTIL_OPS,
+    sc::PG_UTIL_ORE,
     sc::PG_UTIL_SEAT_MODE,
     sc::PG_COMMODITY,
     sc::PG_COMMODITY_CONTROL,
@@ -1043,6 +1065,8 @@ fn gain_turns_the_list_that_is_there() {
         let wanted = match page {
             TRADE => Some((Panel::Goods, super::trade::LINES)),
             WORK => Some((Panel::Ore, super::work::LINES)),
+            // It goes to the next ore.
+            ORE => Some((Panel::OneOre, 1)),
             _ => None,
         };
         assert_eq!(list(page, SeatMode::Mining, &[]), wanted, "{page:?}");
@@ -1170,6 +1194,78 @@ fn an_ore_says_where_to_refine_it() {
     says(&work(&[]), &["Not known"], 0);
     let none = Stand::new(WORK, SeatMode::Mining).prices(|uex| uex.refineries = None, &[]);
     says(&none, &["Not loaded"], 0);
+}
+
+/// The page of one ore, after these keys. Bexalite is the fourth of the list.
+fn one_ore(change: impl FnOnce(&mut UexData), keys: &[TradeKey]) -> Stand {
+    let keys = [&[TradeKey::Down(Panel::Ore); 3], keys].concat();
+    Stand::new(ORE, SeatMode::Mining).prices(change, &keys)
+}
+
+/// The answer names where the two lines are, and each list says how far down its line is.
+#[test]
+fn the_page_of_one_ore_says_where_its_two_lines_are() {
+    let (sell, refine) = (TradeKey::SellAt { up: false }, TradeKey::RefineAt { up: false });
+    let check = |stand: &Stand, wanted: &[&str], never: &[&str]| {
+        for text in wanted {
+            assert!(says(stand, text), "no {text}: {:?}", words_of(stand));
+        }
+        for text in never {
+            assert!(!says(stand, text), "{text}");
+        }
+    };
+    let first = ["Bexalite", "Ruin Station, Pyro", "MIC-L5, Stanton", "6,550 SCU", "+11"];
+    check(&one_ore(|_| (), &[]), &first, &[]);
+    check(&one_ore(|_| (), &[]), &["Sell at, 1 of 7", "Refine at, 1 of 20", "Sell", "Refine"], &[]);
+    let moved = one_ore(|_| (), &[sell, sell, refine]);
+    check(&moved, &["CBD Lorville, Stanton", "MIC-L2, Stanton", "9,170 SCU"], &first[1..4]);
+    check(&moved, &["Sell at, 3 of 7", "Refine at, 2 of 20"], &[]);
+    let tie = |times| {
+        one_ore(|_| (), &[&[TradeKey::Down(Panel::Ore); 5][..], &vec![refine; times]].concat())
+    };
+    check(&tie(2), &["3 at +7", "Levski, Nyx"], &[]);
+    check(&tie(3), &["HUR-L2, Stanton", "−1"], &["3 at +7", "1 at −1"]);
+    let last = one_ore(|_| (), &[refine; 19]);
+    check(&last, &["Terra Gateway, Stanton", "Refine at, 20 of 20"], &["Not known"]);
+    // What is missing is said in one line, and has no keys.
+    let nothing = one_ore(|uex| uex.refineries = Some(Default::default()), &[]);
+    check(&nothing, &["Refine at", "Not known", "Sell"], &["Yield", "Refine"]);
+    let not_loaded = one_ore(|uex| uex.refineries = None, &[]);
+    check(&not_loaded, &["Not loaded"], &["Yield", "Refine", "Not known"]);
+    let one = one_ore(|uex| crate::samples::buyers(uex, 1), &[]);
+    check(&one, &["Sell at", "Refine at, 1 of 20", "Refine"], &["Sell", "Sell at, 1 of 1"]);
+    let many = one_ore(|uex| crate::samples::buyers(uex, 27), &[sell; 26]);
+    check(&many, &["Sell at, 27 of 27", "Rayari Outpost 27, Nyx"], &[]);
+}
+
+/// One bar stands beside all of the refineries that give less than usual, not beside those
+/// of which nothing is known. The answer has one of its own.
+#[test]
+fn one_bar_stands_beside_the_poor_refineries() {
+    let bars = |stand: &Stand| {
+        let picture = draw(&stand.seen(), &State::default());
+        let bar = |shape: &Shape| match shape {
+            Shape::Rect { y, w: 4.0, h, fill: Some(fill), .. } if *fill == NIGHT.warn => Some((*y, *h)),
+            _ => None,
+        };
+        picture.shapes.iter().filter_map(bar).collect::<Vec<_>>()
+    };
+    let down = |times| {
+        one_ore(|uex| {
+            let mut all = crate::uex::Refineries::default();
+            for (place, bonus) in [("A", 2), ("B", 0), ("C", -3), ("D", -4), ("E", -5)] {
+                all.add("Bexalite", place, "Nyx", bonus);
+            }
+            all.add("Gold", "F", "Nyx", 1);
+            uex.refineries = Some(std::sync::Arc::new(all));
+        }, &vec![TradeKey::RefineAt { up: false }; times])
+    };
+    // Two of the first four, and only the first of the next.
+    let one = bars(&down(0));
+    assert!(one.len() == 1 && one[0].1 == 2.0 * 32.0 - 6.0, "{one:?}");
+    let next = bars(&down(4));
+    assert_eq!(next.len(), 2);
+    assert!(next.iter().any(|(_, high)| *high == 32.0 - 6.0), "{next:?}");
 }
 
 /// The place is cut before the letter of its star system is.
