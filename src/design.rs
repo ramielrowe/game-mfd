@@ -40,7 +40,7 @@ impl Design {
 
     /// The finished ones, in the order of the DESIGN key. With only one there is
     /// no key.
-    pub const READY: &'static [Design] = &[Design::Classic];
+    pub const READY: &'static [Design] = &[Design::Classic, Design::Modern];
 
     /// The key that goes to the next design is on this slot in all of them, so
     /// pressing it again goes on.

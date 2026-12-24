@@ -16,7 +16,7 @@ sys
    5  BLK [page] -> open empty
    7  ROOT [page] -> open root
    9  TEST [page] -> open test
-  14  DESIGN MODERN [unknown of 1] -> next design
+  14  DESIGN MODERN [2 of 2] -> next design
   no other design
   14  dark
 test
