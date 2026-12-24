@@ -90,6 +90,8 @@ pub fn headline(g: &mut Pen, headline: Headline) {
 pub enum Missing {
     Loading,
     NoMatches,
+    /// The same without any choice.
+    Nothing,
     NoSystem,
     Fault(&'static str),
 }
@@ -109,10 +111,11 @@ pub fn fault(status: UexStatus) -> Option<&'static str> {
     }
 }
 
-/// Why a list is empty.
-pub fn why_empty(trade: &Trade) -> Missing {
+/// Why a list is empty, which can be because of what the player has `chosen`.
+pub fn why_empty(trade: &Trade, chosen: bool) -> Missing {
     match trade.age {
-        Some(_) => Missing::NoMatches,
+        Some(_) if chosen => Missing::NoMatches,
+        Some(_) => Missing::Nothing,
         None => fault(trade.status).map_or(Missing::Loading, Missing::Fault),
     }
 }
@@ -123,6 +126,7 @@ impl Missing {
         match self {
             Self::Loading => ("LOADING", ["THE FIRST PRICES", "ARE ON THEIR WAY"]),
             Self::NoMatches => ("NO MATCHES", ["NOTHING FITS YOUR CHOICES", "RESET CLEARS THEM"]),
+            Self::Nothing => ("NO PRICES", ["UEX HAS NOTHING TO LIST", ""]),
             Self::NoSystem => {
                 ("SELECT A SYSTEM", ["PRESS SYSTEM TO PICK ONE", "THEN CHOOSE ITS PLANETS"])
             }

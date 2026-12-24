@@ -63,6 +63,10 @@ fn does(stand: &Stand, slot: u8) -> String {
     let button = seen.buttons.and_then(|page| page.get(slot)).expect("there is a button");
     let mut does = Vec::new();
     match button.output(&seen.ship.controls) {
+        // The app drops it while the game still holds the last one.
+        Some(GameOutput::Action(it)) if it == actions::SCAN && seen.held.scan.is_some() => {
+            does.push("nothing until it is over".into());
+        }
         Some(GameOutput::VJoy(number)) => does.push(format!("vjoy {number}")),
         Some(GameOutput::Action(GameAction { name, press })) => does.push(match press {
             Press::Tap => name.into(),

@@ -133,6 +133,11 @@ pub struct Scale {
     pub unit: i32,
 }
 
+/// Where the pointed box of a [`side_tape`] is.
+pub fn side_box(left: bool) -> [f64; 4] {
+    [if left { 136.0 } else { 500.0 }, 303.0, 132.0, 58.0]
+}
+
 /// Speed on the left or height on the right: a pointed box on a scale that moves behind
 /// it, as on the head-up display. Without a scale, for a speed that none can follow, it
 /// is the box alone.

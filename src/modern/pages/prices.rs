@@ -96,6 +96,13 @@ fn note(trade: &Trade) -> String {
     choices(trade, NAME, 250.0)
 }
 
+/// Whether any choice can leave something out.
+fn leaves_out(trade: &Trade) -> bool {
+    let filter = &trade.filter;
+    let place = filter.star_system.is_some() || !planets(trade).1.is_empty();
+    place || filter.container_size.is_some() || !kinds(trade).is_empty()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Open {
     List,
@@ -162,7 +169,7 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
 fn list(g: &mut Pen, trade: &Trade) {
     let goods = &trade.goods;
     if goods.is_empty() {
-        price_message(g, 384.0, why_empty(trade), &choices(trade, 26.0, 440.0));
+        price_message(g, 384.0, why_empty(trade, leaves_out(trade)), &choices(trade, 26.0, 440.0));
         return footer(g, [LEFT, RIGHT], trade, "", "");
     }
     let count = lines(Panel::Goods);
@@ -309,15 +316,18 @@ fn summary(g: &mut Pen, trade: &Trade) {
     let (x, w) = (180.0, 420.0);
     let offers = trade.goods.offers();
     if offers.is_empty() {
-        price_message(g, 384.0, why_empty(trade), &choices(trade, 26.0, 440.0));
+        price_message(g, 384.0, why_empty(trade, leaves_out(trade)), &choices(trade, 26.0, 440.0));
         return footer(g, [x + 8.0, x + w - 8.0], trade, "", "");
     }
     let (count, style) = (offers.len().to_string(), figure(80.0));
     g.text(x, 178.0, &count, style);
-    let name = if offers.len() == 1 { "COMMODITY" } else { "COMMODITIES" };
+    let [name, fit] = match offers.len() {
+        1 => ["COMMODITY", "FITS YOUR CHOICES"],
+        _ => ["COMMODITIES", "FIT YOUR CHOICES"],
+    };
     let beside = words(24.0).ink(Ink::Dim);
     let at = (x + style.width(&count) + 18.0, 162.0);
-    g.lines(at, (name, beside), ("FIT YOUR CHOICES", beside), 30.0);
+    g.lines(at, (name, beside), (fit, beside), 30.0);
     let title = if buys(trade) { "BEST TO BUY" } else { "BEST TO SELL" };
     let columns = [
         Column::new(title, x + 8.0, 264.0, words(24.0)),

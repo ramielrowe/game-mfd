@@ -299,7 +299,7 @@ The list works as in Classic, with 14 lines on a page.
 
 The line at the bottom has three parts. The left one says how old the prices are. The middle one tells you what you have chosen, such as **NO RAW, NO ILLEGAL**. If that gets too long, you only see how many choices there are. The right one is the page.
 
-If something is wrong with the prices, a yellow frame at the bottom left says what it is. The [advanced guide](advanced-guide.md#messages-about-prices) lists the messages. With no prices at all, the message is in the middle, with a few words on what to do.
+If something is wrong with the prices, a yellow frame at the bottom left says what it is. The [advanced guide](advanced-guide.md#messages-about-prices) lists the messages. With no prices at all, the message is in the middle, with a few words on what to do. **NO PRICES** there means that UEX has nothing to list right now.
 
 <p align="center">
   <img src="images/modern/prices.png" width="49%" alt="The commodity list with one line picked, and the words NO RAW, NO ILLEGAL at the bottom">

@@ -127,6 +127,7 @@ fn legends(g: &mut Pen, seen: &Seen) {
 }
 
 pub fn draw(g: &mut Pen, seen: &Seen) {
+    g.keep_off = vec![[LEFT, 100.0, RIGHT - LEFT, 540.0]];
     legends(g, seen);
     let readouts = &seen.ship.readouts;
     let (stores, radar) = (readouts.stores.as_ref(), readouts.light(RADAR));

@@ -214,9 +214,9 @@ fn at_alerts(left: f64, right: f64) -> bool {
 }
 
 /// The frame of a button that is down, outside the word and inside the glass, and clear
-/// of the alerts.
+/// of the alerts and of what is in the centre.
 fn pressed(g: &mut Pen, [x, y, w, h]: [f64; 4]) {
-    let (left, right) = ((x - 5.0).max(EDGE), (x + w + 5.0).min(FAR));
+    let (mut left, mut right) = ((x - 5.0).max(EDGE), (x + w + 5.0).min(FAR));
     let (mut top, mut foot) = ((y - 5.0).max(EDGE), (y + h + 5.0).min(FAR));
     if at_alerts(left, right) {
         if top < ALERT_Y {
@@ -225,7 +225,35 @@ fn pressed(g: &mut Pen, [x, y, w, h]: [f64; 4]) {
             top = top.max(ALERT_FOOT + 4.0);
         }
     }
-    g.frame([left, top, right - left, foot - top], 3.0, Ink::Data);
+    // Which corner a box takes away: how far the frame is cut in, and down to where.
+    let mut corner = None;
+    for [bx, by, bw, bh] in g.keep_off.clone() {
+        let (from, to, under) = (bx - 4.0, bx + bw + 4.0, by + bh + 4.0);
+        if right <= from || left >= to || foot <= by - 4.0 || top >= under {
+            continue;
+        }
+        let is_left = left < from;
+        // An open corner shows less room than a whole side, so it gets more.
+        match (under >= foot, is_left) {
+            (true, true) => right = from,
+            (true, false) => left = to,
+            (false, true) => corner = Some((is_left, from - 3.0, under + 3.0)),
+            (false, false) => corner = Some((is_left, to + 3.0, under + 3.0)),
+        }
+    }
+    let Some((is_left, x, y)) = corner else {
+        return g.frame([left, top, right - left, foot - top], 3.0, Ink::Data);
+    };
+    // The line of a frame is inside it, and that of a path on its edge.
+    let half = 1.5;
+    let (left, right, top, foot) = (left + half, right - half, top + half, foot - half);
+    let (x, y) = (if is_left { x - half } else { x + half }, y + half);
+    let around = if is_left {
+        [(left, top), (x, top), (x, y), (right, y), (right, foot), (left, foot)]
+    } else {
+        [(x, top), (right, top), (right, foot), (left, foot), (left, y), (x, y)]
+    };
+    g.stroke(closed(&around), 3.0, Ink::Data);
 }
 
 /// Where the text of a legend starts, and how it stands there.

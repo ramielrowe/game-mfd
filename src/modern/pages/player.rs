@@ -125,6 +125,7 @@ fn contract(g: &mut Pen, contract: &Contract) {
 }
 
 pub fn draw(g: &mut Pen, seen: &Seen) {
+    g.keep_off = vec![[LEFT, 100.0, RIGHT - LEFT, 540.0]];
     legends(g, seen);
     let readouts = &seen.ship.readouts;
     let player = readouts.player.as_ref().filter(|it| has_vitals(it) || has_facts(it));

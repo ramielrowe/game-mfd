@@ -24,7 +24,8 @@ fn ores(g: &mut Pen, seen: &Seen) {
     let count = lines(Panel::Ore);
     let (x, w) = (148.0, 500.0);
     if trade.ore.is_empty() {
-        return price_message(g, 398.0, why_empty(trade), "");
+        // The choices on TRDE change nothing here.
+        return price_message(g, 398.0, why_empty(trade, false), "");
     }
     let small = words(21.0).ink(Ink::Dim);
     let columns = [

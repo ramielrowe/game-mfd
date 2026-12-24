@@ -243,7 +243,7 @@ fn nav_tells_the_next_step_of_a_trip() {
             &["PRESS QD FOR", "QUANTUM MODE"],
             Some(QUANTUM_MODE),
         ),
-        (Phase::Spooled, quantum, None, "PICK A PLACE", &[], None),
+        (Phase::Spooled, quantum, None, "DRIVE WARM", &[], None),
         (Phase::Calibrating, quantum, to, "CALIBRATING", &[], None),
         (Phase::Ready, quantum, to, "READY", &["PRESS QD", "TO GO"], Some(QUANTUM_GO)),
         (Phase::Aligning, quantum, to, "ALIGN", &["PRESS QD", "TO ABORT"], Some(QUANTUM_GO)),
@@ -449,6 +449,13 @@ fn wpn_counts_only_the_guns_that_fire() {
     });
     check(&stand, "WPN", &["1 OF 3 READY", "OFF", "RDY", "DECOY", "17", "NOISE", "5"], &[]);
     assert_eq!(said(&stand).iter().filter(|it| it.text == "RDY").count(), 2);
+    // White are those in the group, and green the one of them that fires.
+    let white = draw(&stand.seen(), Light::Standard).shapes;
+    let data = Ink::Data.at(Light::Standard);
+    let gun = |it: &&Shape| matches!(it, Shape::Rect { x: 160.0, w, fill: Some(c), .. } if *c == data && *w > 300.0);
+    assert_eq!(white.iter().filter(gun).count(), 3);
+    assert_eq!(blocks(&stand, Ink::Go), 1);
+    assert_eq!(colours(&stand, "1 OF 3 READY"), [data]);
 }
 
 /// Each switch on WPN shows its own setting.
@@ -507,6 +514,338 @@ fn a_filter_that_does_nothing_is_not_counted() {
     };
     assert_eq!(filters(&[Raw, Buyable]), "FILTERS 2 [page]");
     assert_eq!(filters(&[Raw, Buyable, Price]), "FILTERS 1 [page]");
+}
+
+/// How many boxes filled with `ink` there are.
+fn blocks(stand: &Stand, ink: Ink) -> usize {
+    let ink = ink.at(Light::Standard);
+    let is = |shape: &&Shape| matches!(shape, Shape::Rect { fill: Some(it), .. } if *it == ink);
+    draw(&stand.seen(), Light::Standard).shapes.iter().filter(is).count()
+}
+
+/// The colour in which `text` is on the screen.
+fn colours(stand: &Stand, text: &str) -> Vec<crate::canvas::Rgb> {
+    let run = |shape: &Shape| match shape {
+        Shape::Text { runs, .. } if runs[0].text == text => Some(runs[0].color),
+        _ => None,
+    };
+    draw(&stand.seen(), Light::Standard).shapes.iter().filter_map(run).collect()
+}
+
+#[test]
+fn a_switch_is_filled_while_it_is_on() {
+    let nav = |on| stand(sc::PG_NAV_OPS).ship(|ship| ship.controls.lights = Reading::Is(on));
+    assert_eq!([true, false].map(|on| blocks(&nav(on), Ink::Lit)), [1, 0]);
+}
+
+/// Each power switch shows its own system.
+#[test]
+fn the_power_switches_are_told_apart() {
+    for one in 0..4 {
+        let stand = stand(sc::PG_SHIP_OPS).ship(|ship| {
+            let c = &mut ship.controls;
+            for (i, it) in [&mut c.weapons, &mut c.engines, &mut c.shields, &mut c.all_power]
+                .into_iter()
+                .enumerate()
+            {
+                *it = Reading::Is(i == one);
+            }
+        });
+        let legends = screen(&stand.seen(), Light::Standard).legends;
+        for (i, (slot, name)) in
+            [(14, "WPN"), (13, "ENG"), (12, "SHIELD"), (11, "ALL")].into_iter().enumerate()
+        {
+            let on = if i == one { "on" } else { "off" };
+            assert_eq!(legends[&slot].told(), format!("{name} PWR [hold, {on}]"));
+        }
+        assert_eq!(blocks(&stand, Ink::Lit), 1);
+    }
+}
+
+/// The part of the ring that is low is on the side of its shield.
+#[test]
+fn each_part_of_the_ring_is_on_its_own_side() {
+    for side in 0..4 {
+        let stand = stand(sc::PG_SHIP_OPS).ship(|ship| {
+            ship.readouts.shield_faces = vec![100; 4];
+            ship.readouts.shield_faces[side] = 20;
+        });
+        let low = |shape: &Shape| match shape {
+            Shape::Path { line: Some(line), .. } => {
+                line.width == 22.0 && line.color == Ink::Caution.at(Light::Standard)
+            }
+            _ => false,
+        };
+        let shapes = draw(&stand.seen(), Light::Standard).shapes;
+        let [x0, y0, x1, y1] = shape_box(shapes.iter().find(|it| low(it)).unwrap());
+        let (x, y) = ((x0 + x1) / 2.0 - 384.0, (y0 + y1) / 2.0 - 234.0);
+        // Front, back, left and right.
+        assert!([y < -90.0, y > 90.0, x < -90.0, x > 90.0][side], "{side}: {x} {y}");
+    }
+}
+
+/// The scales run the way that they do in every cockpit.
+#[test]
+fn the_scales_run_the_right_way() {
+    let at = |stand: &Stand, text: &str| {
+        let it = said(stand).into_iter().find(|it| it.text == text);
+        let it = it.unwrap_or_else(|| panic!("no {text}"));
+        ((it.x0 + it.x1) / 2.0, (it.y0 + it.y1) / 2.0)
+    };
+    let nav = |phase| {
+        stand(sc::PG_NAV_OPS).ship(|ship| {
+            ship.controls.quantum = Reading::Is(phase);
+            let flight = ship.readouts.flight.as_mut().unwrap();
+            (flight.heading, flight.altitude) = (42, Some(8_240));
+        })
+    };
+    let tape = nav(Phase::Aligning);
+    assert!(at(&tape, "N").0 < at(&tape, "02").0 && at(&tape, "02").0 < at(&tape, "06").0);
+    assert!(at(&tape, "300").1 < at(&tape, "150").1);
+    assert!(at(&tape, "9,000").1 < at(&tape, "7,500").1);
+    // On the card, east is a quarter to the right of north.
+    let card = nav(Phase::Standby);
+    let [north, east, south, west] = ["N", "E", "S", "W"].map(|it| at(&card, it));
+    assert!(north.0 < 384.0 && north.1 < 292.0 && east.0 > 384.0 && east.1 < 292.0);
+    assert!(south.0 > 384.0 && south.1 > 292.0 && west.0 < 384.0 && west.1 > 292.0);
+}
+
+/// What flashes is dark for a part of the time, and what doesn't never is.
+#[test]
+fn only_what_flashes_flashes() {
+    // A light, and an alert.
+    for (page, name) in [(sc::PG_SHIP_OPS, "PWR"), (sc::PG_NAV_OPS, "MISL")] {
+        for (warning, flashes) in [
+            (Warning::Major, false),
+            (Warning::Minor, false),
+            (Warning::MajorFlashing, true),
+            (Warning::MinorFlashing, true),
+        ] {
+            let at = |ms| {
+                let mut stand = stand(page).ship(|ship| {
+                    let mut warnings = ship.readouts.warnings.iter_mut();
+                    warnings.find(|it| it.0 == name).unwrap().1 = warning;
+                });
+                stand.now = MS(ms);
+                assert!(says(&stand, name));
+                draw(&stand.seen(), Light::Standard)
+            };
+            assert_eq!(at(100) != at(700), flashes, "{name} {warning:?}");
+            assert!(at(100) == at(900));
+        }
+    }
+}
+
+/// Which of the two is about to be gone.
+#[test]
+fn wpn_tells_the_shields_from_the_hull() {
+    let stand = stand(sc::PG_WEAPON_OPS).ship(|ship| {
+        (ship.readouts.shield_level, ship.readouts.hull) = (Some(91), Some(72));
+    });
+    let texts = said(&stand);
+    let x = |text: &str| texts.iter().find(|it| it.text == text).unwrap().x0;
+    assert!(x("SHIELDS") < x("91") && x("91") < x("HULL") && x("HULL") < x("72"));
+}
+
+#[test]
+fn guns_that_are_left_out_are_counted() {
+    let wpn = |count| {
+        stand(sc::PG_WEAPON_OPS).ship(|ship| {
+            let guns = &mut ship.readouts.stores.as_mut().unwrap().guns;
+            *guns = vec![guns[0].clone(); count];
+        })
+    };
+    let shown = |count| said(&wpn(count)).iter().filter(|it| it.text == "RDY").count();
+    assert_eq!([3, 10, 11, 14].map(shown), [3, 10, 9, 9]);
+    assert!(says(&wpn(11), "+2 MORE") && says(&wpn(14), "+5 MORE"));
+    assert!(!says(&wpn(10), "+0 MORE"));
+}
+
+#[test]
+fn the_page_for_testing_names_the_button() {
+    for slot in 0..20 {
+        let stand = stand(PageId::TEST).down(slot);
+        check(&stand, "TEST", &["BUTTON", &slot.to_string()], &["PRESS ANY"]);
+    }
+}
+
+/// The mode that a turret or a missile puts the seat in, which no button here sets.
+#[test]
+fn the_page_of_modes_names_the_one_that_is_on() {
+    for (mode, word) in [
+        (Some(SeatMode::Flight), "FLIGHT"),
+        (Some(SeatMode::Guns), "GUNS"),
+        (Some(SeatMode::Turret), "TURRET"),
+        (Some(SeatMode::Missile), "MISSILES"),
+        (Some(SeatMode::Scan), "SCANNING"),
+        (Some(SeatMode::Mining), "MINING"),
+        (Some(SeatMode::Quantum), "QUANTUM"),
+        (Some(SeatMode::Refuel), "REFUELING"),
+        (Some(SeatMode::Salvage), "SALVAGE"),
+        (Some(SeatMode::Inactive), "NO MODE"),
+        (None, "NOT REPORTED"),
+    ] {
+        let modes = stand(sc::PG_SEAT_MODE).ship(|ship| ship.controls.seat_mode = mode);
+        check(&modes, "MODE", &[word], &[]);
+    }
+}
+
+type Row = crate::uex::TerminalCommodity;
+
+/// TRDE with prices for one commodity, whose only row is `change`d, after `keys`.
+fn market(change: impl FnOnce(&mut Row), keys: &[crate::trade::TradeKey]) -> Stand {
+    let prices = |uex: &mut UexData| {
+        uex.terminal_commodities.truncate(1);
+        let row = &mut uex.terminal_commodities[0];
+        (row.prices.price_sell, row.prices.price_buy) = ("900".into(), "250".into());
+        (row.prices.status_sell, row.prices.status_buy) = (3, 3);
+        (row.prices.scu_sell, row.prices.scu_buy) = ("77".into(), "55".into());
+        change(row);
+    };
+    stand(sc::PG_COMMODITY).prices(prices, keys)
+}
+
+#[test]
+fn the_list_says_whether_it_is_about_buying() {
+    use crate::trade::TradeKey::*;
+    let sell = market(|_| (), &[]);
+    check(&sell, "selling", &["SELL AT", "DMND", "77", "900"], &["BUY AT", "STOCK", "250"]);
+    let buy = market(|_| (), &[Price]);
+    check(&buy, "buying", &["BUY AT", "STOCK", "55", "250"], &["SELL AT", "DMND", "900"]);
+    // Each price in the detail is below the name of its side.
+    let detail = said(&market(|_| (), &[Expand]));
+    let y = |text: &str| detail.iter().find(|it| it.text == text).unwrap().y1;
+    assert!(y("SELL AT") < y("900") && y("900") < y("BUY AT") && y("BUY AT") < y("250"));
+    assert!(y("SELL AT") < y("77") && y("77") < y("BUY AT") && y("BUY AT") < y("55"));
+}
+
+/// A shop that is nearly full or nearly empty, in a colour and with a frame.
+#[test]
+fn what_is_scarce_is_marked() {
+    use crate::trade::TradeKey::*;
+    let caution = Ink::Caution.at(Light::Standard);
+    let frames = |stand: &Stand| {
+        let is =
+            |it: &&Shape| matches!(it, Shape::Rect { line: Some((_, c)), .. } if *c == caution);
+        draw(&stand.seen(), Light::Standard).shapes.iter().filter(is).count()
+    };
+    for (sell, buy) in [(3, 3), (6, 3), (3, 2), (6, 2)] {
+        let status = |row: &mut Row| (row.prices.status_sell, row.prices.status_buy) = (sell, buy);
+        let detail = market(status, &[Expand]);
+        assert_eq!(frames(&detail), usize::from(sell == 6) + usize::from(buy == 2));
+        assert_eq!(colours(&detail, "77")[0] == caution, sell == 6);
+        assert_eq!(colours(&detail, "55")[0] == caution, buy == 2);
+        // In the list the only line is the one that is picked, so its frame is black.
+        let black = Ink::Black.at(Light::Standard);
+        let list = draw(&market(status, &[Price]).seen(), Light::Standard).shapes;
+        let is = |it: &&Shape| matches!(it, Shape::Rect { line: Some((_, c)), .. } if *c == black);
+        assert_eq!(list.iter().filter(is).count(), usize::from(buy == 2));
+    }
+    // Of the others on the first page of the list, the amount is in a colour and has a frame.
+    let list = stand(sc::PG_COMMODITY).prices(|_| (), &[]);
+    let offers = list.trade.goods.offers();
+    let amber = |amount: &str| colours(&list, amount).contains(&caution);
+    let scarce: Vec<_> = offers[1..14].iter().filter(|it| it.scarce).collect();
+    assert!(!scarce.is_empty() && scarce.len() < 13);
+    assert!(scarce.iter().all(|it| amber(&crate::modern::figures::short(it.amount.unwrap()))));
+    assert_eq!(frames(&list), scarce.len());
+}
+
+/// The words for what the player has chosen.
+#[test]
+fn the_choices_are_said_as_they_are() {
+    use crate::trade::{Panel, TradeKey::*};
+    let trde = |keys: &[_]| stand(sc::PG_COMMODITY).prices(|_| (), keys);
+    check(&trde(&[Mineral, Raw, Raw]), "TRDE", &["ONLY MINERAL, NO RAW"], &[]);
+    check(&trde(&[System, Place(0)]), "one planet", &["ONLY ARCCORP", "1 OF 4"], &[]);
+    let two = trde(&[System, Place(0), Place(0)]);
+    check(&two, "all but one", &["NO ARCCORP", "3 OF 4"], &[]);
+    // What may be the reason that there is no trade.
+    let only_sold = |keys: &[_]| market(|row| row.prices.price_buy = "0".into(), keys);
+    check(&only_sold(&[Expand]), "anywhere", &["NOT FOR SALE"], &[]);
+    let pick = market(|_| (), &[]).trade.goods.offers()[0].system.clone();
+    let there = crate::trade::SYSTEMS.iter().position(|(name, _)| *name == pick).unwrap() + 1;
+    let keys = [vec![Expand], vec![System; there], vec![Size]].concat();
+    check(&only_sold(&keys), "here", &["NOT FOR SALE HERE IN 32 SCU"], &["NOT FOR SALE"]);
+    // The letter is there unless the system is picked.
+    assert!(says(&trde(&[]), "P") && !says(&trde(&[System, System]), "P"));
+    // Where the picked line is.
+    let place = |keys: &[_]| {
+        let said = said(&trde(keys));
+        said.into_iter().map(|it| it.text).find(|it| it.contains('/')).unwrap()
+    };
+    let down = Down(Panel::Goods);
+    assert!(place(&[]).starts_with("PAGE 1/") && place(&[down; 14]).starts_with("PAGE 2/"));
+    assert!(place(&[Expand]).starts_with("1/") && place(&[down, Expand]).starts_with("2/"));
+    let picked = |keys: &[_]| {
+        let stand = trde(keys);
+        let key = Ink::Key.at(Light::Standard);
+        let line = |shape: &Shape| match shape {
+            Shape::Rect { y, w, h, fill: Some(it), .. } if *it == key && *w > 400.0 => {
+                Some((*y, *h))
+            }
+            _ => None,
+        };
+        let lines: Vec<_> =
+            draw(&stand.seen(), Light::Standard).shapes.iter().filter_map(line).collect();
+        let [(y, h)] = lines[..] else { panic!("{lines:?}") };
+        let name = &stand.trade.goods.offers()[keys.len()].name;
+        let name =
+            said(&stand).into_iter().find(|it| it.text.starts_with(&name.to_uppercase()[..5]));
+        name.is_some_and(|name| f64::from(y) < name.y0 && name.y1 < f64::from(y + h))
+    };
+    assert!(picked(&[]) && picked(&[down]) && picked(&[down; 3]));
+    let filters = stand(sc::PG_COMMODITY_CONTROL);
+    let count = filters.trade.goods.offers().len().to_string();
+    check(&filters, "FILTERS", &[&count, "COMMODITIES", "FIT YOUR CHOICES"], &[]);
+}
+
+/// Why there are no prices, or no new ones.
+#[test]
+fn what_is_wrong_with_the_prices_is_said() {
+    use crate::trade::TradeKey::*;
+    use crate::uex::{Failure::*, UexStatus::*};
+    const ALL: [&str; 10] = [
+        "NO UEX KEY",
+        "KEY REJECTED",
+        "NO CONNECTION",
+        "UEX BLOCKED",
+        "RATE LIMITED",
+        "UEX ERROR",
+        "LOADING",
+        "NO MATCHES",
+        "NO PRICES",
+        "NOTHING FITS YOUR CHOICES",
+    ];
+    let only = |stand: &Stand, says: &[&str]| {
+        let never: Vec<_> = ALL.into_iter().filter(|it| !says.contains(it)).collect();
+        check(stand, &format!("{says:?}"), says, &never);
+    };
+    for page in [sc::PG_COMMODITY, sc::PG_COMMODITY_CONTROL, sc::PG_UTIL_OPS] {
+        for (status, word) in [
+            (NoKey, "NO UEX KEY"),
+            (Failed(KeyRejected), "KEY REJECTED"),
+            (Failed(NoConnection), "NO CONNECTION"),
+            (Failed(Blocked), "UEX BLOCKED"),
+            (Failed(RateLimited), "RATE LIMITED"),
+            (Failed(UexError), "UEX ERROR"),
+        ] {
+            let none = |uex: &mut UexData| *uex = UexData { status, ..Default::default() };
+            only(&stand(page).prices(none, &[]), &[word]);
+            let old = stand(page).prices(|uex| uex.status = status, &[]);
+            only(&old, &[word]);
+            assert!(says(&old, "FETCHED 3 MIN AGO"));
+        }
+        only(&stand(page).prices(|uex| *uex = UexData::default(), &[]), &["LOADING"]);
+        // Nothing to list, without and with a choice. That one is only about TRDE.
+        let gone = |uex: &mut UexData| uex.terminal_commodities.clear();
+        only(&stand(page).prices(gone, &[]), &["NO PRICES"]);
+        let chosen = stand(page).prices(gone, &[Raw]);
+        match page {
+            sc::PG_UTIL_OPS => only(&chosen, &["NO PRICES"]),
+            _ => only(&chosen, &["NO MATCHES", "NOTHING FITS YOUR CHOICES"]),
+        }
+    }
 }
 
 /// Whatever the game sends, a picture has only so much in it.

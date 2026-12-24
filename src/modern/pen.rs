@@ -158,6 +158,9 @@ pub struct Pen {
     /// Something else has the centre, so only what belongs to a button is drawn.
     pub centre_taken: bool,
     at_button: bool,
+    /// The boxes in the centre that the frame of a button that is down stays clear of.
+    /// Each begins above the frame, or no lower.
+    pub keep_off: Vec<[f64; 4]>,
     /// The buttons with a legend, and what it says.
     pub legends: BTreeMap<u8, Legend>,
 }
@@ -172,6 +175,7 @@ impl Pen {
             holding: None,
             centre_taken: false,
             at_button: false,
+            keep_off: Vec::new(),
             legends: BTreeMap::new(),
         }
     }

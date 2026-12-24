@@ -16,7 +16,7 @@ mod kept;
 mod said;
 
 use cases::{PAGES, every_case};
-use faults::{Text, faults, shape_box, texts};
+use faults::{Text, faults, line_meets, shape_box, texts};
 
 fn stand(page: PageId) -> Stand {
     Stand::new(page, SeatMode::Flight)
@@ -124,6 +124,38 @@ fn every_text_has_its_own_room() {
     });
     let show = found.iter().take(40).map(|(fault, name)| format!("\n{fault}   [{name}]"));
     assert!(found.is_empty(), "{} faults{}", found.len(), show.collect::<String>());
+}
+
+/// The frame of a button that is down meets nothing in the centre and no other legend.
+#[test]
+fn the_frame_of_a_button_that_is_down_has_its_own_room() {
+    // A mark, a rail or an arrow that belongs to the buttons.
+    let at_bezel = |[x0, y0, x1, y1]: [f64; 4]| x1 < 56.0 || x0 > 712.0 || y1 < 34.0 || y0 > 734.0;
+    let mut frames = 0;
+    every_case(|name, stand| {
+        if stand.held.is_held(0, stand.page) || stand.held.prompt.is_some() {
+            return;
+        }
+        let up = draw(&stand.seen(), Light::Standard).shapes;
+        for slot in screen(&stand.seen(), Light::Standard).legends.into_keys() {
+            let mut held = crate::input::Held::default();
+            held.scan = stand.held.scan;
+            held.press(slot, stand.page, false);
+            let seen = stand.seen();
+            let down = draw(&Seen { held: &held, ..seen }, Light::Standard).shapes;
+            // On the test page the centre changes too.
+            if stand.page == CurrentPage::Registered(PageId::TEST) {
+                continue;
+            }
+            let new: Vec<_> = down.iter().filter(|it| !up.contains(it)).collect();
+            assert!(new.len() == 1, "{name}, slot {slot}: {new:?}");
+            frames += 1;
+            for other in up.iter().filter(|it| !at_bezel(shape_box(it))) {
+                assert!(!line_meets(new[0], other, 0.0), "{name}, slot {slot}: {other:?}");
+            }
+        }
+    });
+    assert!(frames > 10_000, "{frames}");
 }
 
 /// The alerts and everything else, which are drawn before them.

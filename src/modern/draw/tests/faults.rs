@@ -107,6 +107,21 @@ pub fn shape_box(shape: &Shape) -> [f64; 4] {
     }
 }
 
+/// Whether the line of `frame`, a box or a path, comes nearer than `gap` to `other`.
+pub fn line_meets(frame: &Shape, other: &Shape, gap: f64) -> bool {
+    let [x0, y0, x1, y1] = shape_box(other);
+    let near = [x0 - gap, y0 - gap, x1 + gap, y1 + gap];
+    let lines = match frame {
+        Shape::Path { d, .. } => straight(d),
+        _ => {
+            let [x0, y0, x1, y1] = shape_box(frame);
+            let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1), (x0, y0)];
+            corners.windows(2).map(|two| [two[0], two[1]]).collect()
+        }
+    };
+    lines.into_iter().any(|line| enters(line, near))
+}
+
 /// Whether the line from `a` to `b` enters the box.
 fn enters([a, b]: [(f64, f64); 2], [x0, y0, x1, y1]: [f64; 4]) -> bool {
     let (mut from, mut to) = (0.0_f64, 1.0_f64);

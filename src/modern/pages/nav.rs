@@ -9,7 +9,9 @@ use crate::ship::{Controls, Flight, Quantum, QuantumPhase as Phase, Reading};
 
 use super::super::alerts::{CRITICAL, no_data};
 use super::super::figures::{clock, distance, height, speed};
-use super::super::instruments::{Bar, Scale, bar, compass_rose, gauge, heading_tape, side_tape};
+use super::super::instruments::{
+    Bar, Scale, bar, compass_rose, gauge, heading_tape, side_box, side_tape,
+};
 use super::super::legends::{Legend, UNKNOWN};
 use super::super::look::*;
 use super::super::pen::{Pen, figure, words};
@@ -195,9 +197,13 @@ fn facts(g: &mut Pen, [left, right]: [f64; 2], facts: [Option<(&str, String)>; 2
 }
 
 pub fn draw(g: &mut Pen, seen: &Seen) {
-    legends(g, seen);
     let (ship, c) = (seen.ship, &seen.ship.controls);
     let (flight, trip) = (ship.readouts.flight.as_ref(), ship.readouts.quantum.as_ref());
+    if let Some(flight) = flight {
+        g.keep_off = vec![side_box(true)];
+        g.keep_off.extend(flight.altitude.map(|_| side_box(false)));
+    }
+    legends(g, seen);
     // No trip is a million gigametres long, so that is no distance.
     let far = trip.and_then(|trip| trip.metres).filter(|metres| (0.0..1e15).contains(metres));
     let goes = far.is_some() || trip.is_some_and(|trip| trip.destination.is_some());

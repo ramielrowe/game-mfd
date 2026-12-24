@@ -45,9 +45,31 @@ fn scene(name: &'static str, stand: Stand) -> Scene {
 /// Every picture.
 pub fn scenes() -> Vec<Scene> {
     let mut scenes = boards();
-    scenes.extend(states());
-    scenes.extend(guide());
+    let others = states().into_iter().chain(guide());
+    scenes.extend(others.map(|mut scene| {
+        only_together(&mut scene.stand.ship);
+        scene
+    }));
     scenes
+}
+
+/// Leaves out what the game never reports at the same time. It names the place of a trip
+/// from the moment the ship lines up, and says how far that is only on the way. The drive
+/// does nothing outside of the master mode NAV.
+fn only_together(ship: &mut ShipState) {
+    use QuantumPhase::*;
+    let Reading::Is(phase) = ship.controls.quantum else { return };
+    if !matches!(phase, Off | Standby) {
+        ship.controls.master_mode = Reading::Is(MasterMode::Nav);
+    }
+    if let Some(trip) = &mut ship.readouts.quantum {
+        if !matches!(phase, Aligning | Traveling) {
+            trip.destination = None;
+        }
+        if phase != Traveling {
+            (trip.eta_seconds, trip.metres) = (None, None);
+        }
+    }
 }
 
 /// What the ship does on a board, in the order of the design's own samples.
@@ -292,16 +314,18 @@ fn states() -> Vec<Scene> {
             s.controls.lights = Reading::Is(false);
             s.controls.master_mode = Reading::Is(MasterMode::Stealth);
         })),
-        scene("nav-warm-mode", nav().ship(|s| {
-            drive(s, QuantumPhase::Spooled, 100, 0);
-            s.controls.master_mode = Reading::Is(MasterMode::Nav);
-        })),
-        scene("nav-trip-only", nav().ship(|s| s.readouts.flight = None)),
-        scene("nav-align", nav().ship(|s| drive(s, QuantumPhase::Aligning, 100, 100))),
+        scene("nav-warm-mode", nav().ship(|s| drive(s, QuantumPhase::Spooled, 100, 0))),
+        scene("nav-trip-only", nav().ship(travel).ship(|s| s.readouts.flight = None)),
+        scene("nav-align", nav().ship(travel).ship(|s| s.controls.quantum = Reading::Is(QuantumPhase::Aligning)).ship(|s| flight(s).speed = 40)),
         scene("nav-cool", nav().ship(|s| drive(s, QuantumPhase::Cooldown, 0, 0))),
         scene("nav-cool-mode", on(sc::PG_NAV_OPS, SeatMode::Quantum).ship(|s| drive(s, QuantumPhase::Cooldown, 0, 0))),
         scene("nav-no-trip", nav().ship(|s| { drive(s, QuantumPhase::Calibrating, 0, 0); s.readouts.quantum = None; })),
         scene("nav-one", nav().mfd(1, 1)),
+        // A frame round a long word beside the centre.
+        scene("down-dock", nav().ship(high).down(12)),
+        scene("down-vtol", nav().ship(high).ship(|s| s.controls.vtol = Reading::Is(Deploy::Moving)).down(2)),
+        scene("down-pipper", wpn().ship(|s| s.controls.single_pips = Reading::Is(true)).down(3)),
+        scene("down-helmet", plyr().ship(|s| s.readouts.player.as_mut().unwrap().health = Some(40)).down(0)),
         // Holds and what comes of them.
         scene("hold-begin", nav().hold(10, actions::LEAVE_SEAT, long(0))),
         scene("hold-seat", nav().ship(landing).hold(10, actions::LEAVE_SEAT, long(900))),
@@ -410,6 +434,9 @@ fn states() -> Vec<Scene> {
         scene("util-unknown-dark", util(SeatMode::Mining).ship(|s| s.controls = Default::default()).prices(none, &[Ores])),
         scene("util-scan", util(SeatMode::Scan)),
         scene("util-old", util(SeatMode::Mining).prices(|uex| uex.status = UexStatus::Failed(Failure::RateLimited), &[])),
+        scene("util-no-ores", util(SeatMode::Mining).prices(unwanted, &[])),
+        scene("trde-no-offers", trde().prices(|uex| uex.terminal_commodities.clear(), &[])),
+        scene("filters-one", filters().prices(unwanted, &[Price, Raw])),
         scene("util-no-prices", util(SeatMode::Mining).prices(failed(Failure::KeyRejected), &[])),
         scene("util-none", util(SeatMode::Flight)),
         scene("mode-unknown", on(sc::PG_UTIL_SEAT_MODE, SeatMode::Flight).ship(|s| s.controls = Default::default())),
@@ -579,6 +606,12 @@ fn flying(ship: &mut ShipState, mode: SeatMode) {
     ship.controls.master_mode = Reading::Is(MasterMode::Scm);
     ship.controls.seat_mode = Some(mode);
     drive(ship, QuantumPhase::Standby, 0, 0);
+}
+
+/// Above a planet.
+fn high(ship: &mut ShipState) {
+    let flight = flight(ship);
+    (flight.altitude, flight.climb) = (Some(8_240), Some(12));
 }
 
 /// All is well.

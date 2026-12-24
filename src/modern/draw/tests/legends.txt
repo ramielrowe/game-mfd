@@ -570,7 +570,7 @@ star_citizen_util_ops
   scanning
    0  FOCUS up [push] -> v_inc_scan_focus_level
    1  FOCUS down [push] -> v_dec_scan_focus_level
-   2  SCAN 4 SEC [push] -> v_scanning_trigger_scan, for 5s
+   2  SCAN 4 SEC [push] -> nothing until it is over
   17  MODE SCAN [page] -> open star_citizen_util_seat_mode
   pressed [Ores]
   13  dark
