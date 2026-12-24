@@ -3,16 +3,12 @@
 
 use std::time::Duration;
 
-use bevy::ecs::query::QueryData;
-use bevy::prelude::*;
-
-use crate::classic::settings::MfdSettings;
 use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::f16::formats::Formats;
 use crate::futuristic;
-use crate::input::{BoundJoystick, Held};
-use crate::mfd_window::{MfdWindow, claim_slot};
-use crate::modern;
+use crate::input::Held;
+use crate::mfd_window::claim_slot;
+use crate::program::Mfd;
 use crate::ship::ShipState;
 use crate::trade::Trade;
 
@@ -55,16 +51,16 @@ pub struct Common<'a> {
 }
 
 impl<'a> Seen<'a> {
-    pub fn new(mfd: &'a ShownItem, common: Common<'a>) -> Self {
+    pub fn new(mfd: &'a Mfd, common: Common<'a>) -> Self {
         Self {
             ship: common.ship,
-            page: *mfd.page,
-            buttons: buttons(*mfd.page, mfd.init, common.registry),
-            mfd: mfd.window.index,
+            page: mfd.page,
+            buttons: buttons(mfd.page, Some(&mfd.init), common.registry),
+            mfd: mfd.index,
             in_use: common.in_use,
-            held: mfd.held,
-            trade: mfd.trade,
-            formats: mfd.formats,
+            held: &mfd.held,
+            trade: &mfd.trade,
+            formats: &mfd.formats,
             design_key: common.design_key,
             now: in_steps(common.now),
         }
@@ -100,28 +96,13 @@ pub fn in_steps(now: Duration) -> Duration {
     Duration::from_nanos((steps * 1_000_000_000).div_ceil(u128::from(STEPS)) as u64)
 }
 
-/// The parts of an MFD window that [`Seen`] is made of.
-#[derive(QueryData)]
-pub struct Shown {
-    pub window: &'static MfdWindow,
-    pub page: &'static CurrentPage,
-    pub held: &'static Held,
-    pub trade: &'static Trade,
-    pub formats: &'static Formats,
-    pub init: Option<&'static InitPage>,
-    pub colours: &'static MfdSettings,
-    pub light: &'static modern::Light,
-    pub futuristic: &'static futuristic::State,
-    pub bound: Option<&'static BoundJoystick>,
-}
-
 /// The parts of its MFD that a release may change.
 pub struct Mine<'a> {
-    pub page: Mut<'a, CurrentPage>,
-    pub trade: Mut<'a, Trade>,
+    pub page: &'a mut CurrentPage,
+    pub trade: &'a mut Trade,
     /// Of Classic and Modern.
-    pub formats: Mut<'a, Formats>,
-    pub futuristic: Mut<'a, futuristic::State>,
+    pub formats: &'a mut Formats,
+    pub futuristic: &'a mut futuristic::State,
 }
 
 /// What a release asks of the app, beyond its own MFD.

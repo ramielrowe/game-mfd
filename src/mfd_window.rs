@@ -1,21 +1,11 @@
-//! Detects WinWing MFD displays (768x1024 monitors) and spawns one Bevy window
-//! per MFD, fullscreen on that monitor.
-
-use bevy::prelude::*;
-use tracing::{info, warn};
-use bevy::window::{WindowPosition, WindowResolution};
+//! Which monitors are MFDs, and the start screen that each of them gets.
 
 use crate::buttons::ButtonKind;
-use crate::canvas::Canvas;
-use crate::classic::settings::MfdSettings;
-use crate::f16::{CurrentPage, InitPage, Page};
-use crate::f16::formats::Formats;
-use crate::input::Held;
-use crate::trade::Trade;
-use crate::{futuristic, modern};
+use crate::f16::Page;
 
-const MFD_WIDTH: u32 = 768;
-const MFD_HEIGHT: u32 = 1024;
+/// Width and height of the screen of an MFD, in pixels.
+pub const MFD_WIDTH: u32 = 768;
+pub const MFD_HEIGHT: u32 = 1024;
 
 /// A monitor, whichever way it was found.
 #[derive(Debug, Clone, PartialEq)]
@@ -52,93 +42,6 @@ fn split(monitor: &Monitor, count: u32) -> Vec<Monitor> {
         ..monitor.clone()
     };
     (0..count).map(part).collect()
-}
-
-/// Marker placed on the MFD window entity itself. It brings along what each MFD
-/// keeps for itself, for whichever design is on.
-#[derive(Component, Debug, Clone, Copy)]
-#[require(Held, Trade, Formats, MfdSettings, Canvas, modern::Light, futuristic::State)]
-pub struct MfdWindow {
-    pub index: u32,
-}
-
-/// Set once we've spawned windows for the detected MFDs, so the discovery
-/// system only runs once.
-#[derive(Resource, Default)]
-pub struct MfdsSpawned(pub bool);
-
-/// Polls for monitors each frame until MFD-sized monitors are detected, then
-/// spawns one Bevy window per MFD and flags itself complete.
-pub fn discover_and_spawn_mfds(
-    mut commands: Commands,
-    monitors: Query<&bevy::window::Monitor>,
-    mut spawned: ResMut<MfdsSpawned>,
-) {
-    if spawned.0 {
-        return;
-    }
-    if monitors.is_empty() {
-        return;
-    }
-
-    info!("Enumerating {} monitor(s):", monitors.iter().count());
-    for monitor in monitors.iter() {
-        info!(
-            "  monitor name={:?} physical={}x{} position={:?} refresh={:?} scale={}",
-            monitor.name,
-            monitor.physical_width,
-            monitor.physical_height,
-            monitor.physical_position,
-            monitor.refresh_rate_millihertz,
-            monitor.scale_factor,
-        );
-    }
-
-    let all: Vec<_> = monitors
-        .iter()
-        .map(|monitor| Monitor {
-            name: monitor.name.clone(),
-            place: monitor.physical_position.to_array(),
-            size: [monitor.physical_width, monitor.physical_height],
-            scale: monitor.scale_factor,
-        })
-        .collect();
-    let screens = mfd_screens(&all);
-    let count = screens.len() as u32;
-    let mut index = 0u32;
-    for monitor in screens {
-        index += 1;
-
-        // Undecorated windowed mode positioned exactly on the MFD monitor.
-        // BorderlessFullscreen produced sizing/positioning conflicts that left
-        // the UI off-screen; a precisely-sized windowed window gives us the
-        // same visual result with deterministic behaviour.
-        let window = Window {
-            title: format!("MFD{index}"),
-            resolution: WindowResolution::new(MFD_WIDTH as f32, MFD_HEIGHT as f32),
-            position: WindowPosition::At(monitor.place.into()),
-            decorations: false,
-            resizable: false,
-            ..default()
-        };
-
-        let init_page = init_page_for(index);
-
-        commands.spawn((
-            window,
-            MfdWindow { index },
-            CurrentPage::Init,
-            InitPage(init_page),
-            Formats::at_start(index, count),
-        ));
-
-        info!("Spawned MFD{index} on monitor {:?}", monitor.name);
-    }
-
-    if index == 0 {
-        warn!("No 768x1024 monitors detected — no MFD windows spawned.");
-    }
-    spawned.0 = true;
 }
 
 /// The slot that claims a panel for MFD number `index`.

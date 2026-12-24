@@ -9,8 +9,6 @@
 //! - `look`, `pen` and `figures`: colours, sizes and places, how to draw with them, and
 //!   how figures are written.
 
-use bevy::prelude::*;
-
 use crate::trade::Panel;
 
 mod alerts;
@@ -29,7 +27,7 @@ pub use draw::draw;
 pub(crate) use draw::tests::kept;
 
 /// How bright an MFD is, set with DAY and NIGHT.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Light {
     Night,
     #[default]

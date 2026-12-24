@@ -198,7 +198,7 @@ fn a_page_that_stays_as_it_is_is_not_a_change() {
         *app.uex() = crate::samples::prices();
         for millis in 0..1_000 {
             app.set_clock(millis * 7);
-            // Whoever takes the ship to write to it has changed it, for Bevy.
+            // Whoever takes the ship to write to it may leave it as it is.
             app.ship();
             app.update();
         }

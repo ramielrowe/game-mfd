@@ -1,5 +1,3 @@
-use bevy::prelude::Component;
-
 use crate::canvas::Rgb;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,8 +51,8 @@ pub const PALETTES: &[ColorPalette] = &[
     ColorPalette { name: "green",  primary: GREEN,  secondary: BLUE,  highlight: YELLOW,      negative: RED },
 ];
 
-/// Per-MFD settings (one instance lives on each MFD window entity).
-#[derive(Component, Debug, Clone, Default)]
+/// What each MFD keeps for itself.
+#[derive(Debug, Clone, Default)]
 pub struct MfdSettings {
     pub palette_idx: usize,
 }

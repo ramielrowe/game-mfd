@@ -1,0 +1,259 @@
+//! Runs the [`Program`] in Bevy, which has the windows, the clock and the graphics card.
+//! Nothing here knows what an MFD does.
+
+use bevy::prelude::*;
+use bevy::window::{WindowPosition, WindowResolution};
+use tracing::{info, warn};
+
+use crate::canvas::{Canvas, show_pictures};
+use crate::design::{self, Designs};
+use crate::mfd_window::{MFD_HEIGHT, MFD_WIDTH, Monitor, mfd_screens};
+use crate::program::{Go, Program};
+
+#[derive(Resource)]
+struct Running(Program);
+
+/// The window of the MFD with this number.
+#[derive(Component, Debug, Clone, Copy)]
+#[require(Canvas)]
+pub struct MfdWindow {
+    pub index: u32,
+}
+
+pub struct GameMfdPlugin;
+
+impl Plugin for GameMfdPlugin {
+    fn build(&self, app: &mut App) {
+        let designs = Designs::default().kept_in(design::FILES);
+        app.insert_resource(Running(Program::new(designs))).add_systems(Startup, connect);
+        add_frame(app);
+    }
+}
+
+/// All that happens in a frame. In this order, so that a picture is on its screen as soon
+/// as it is drawn.
+fn add_frame(app: &mut App) {
+    app.add_systems(Update, (open_windows, run_frame, show_pictures).chain());
+}
+
+fn connect(mut running: ResMut<Running>) {
+    running.0.connect();
+}
+
+/// Looks for monitors in each frame until there are any, then opens a window on each one
+/// that is an MFD.
+fn open_windows(
+    mut commands: Commands,
+    monitors: Query<&bevy::window::Monitor>,
+    mut running: ResMut<Running>,
+    mut done: Local<bool>,
+) {
+    if *done || monitors.is_empty() {
+        return;
+    }
+    *done = true;
+
+    info!("Enumerating {} monitor(s):", monitors.iter().count());
+    for monitor in monitors.iter() {
+        info!(
+            "  monitor name={:?} physical={}x{} position={:?} refresh={:?} scale={}",
+            monitor.name,
+            monitor.physical_width,
+            monitor.physical_height,
+            monitor.physical_position,
+            monitor.refresh_rate_millihertz,
+            monitor.scale_factor,
+        );
+    }
+
+    let all: Vec<_> = monitors
+        .iter()
+        .map(|monitor| Monitor {
+            name: monitor.name.clone(),
+            place: monitor.physical_position.to_array(),
+            size: [monitor.physical_width, monitor.physical_height],
+            scale: monitor.scale_factor,
+        })
+        .collect();
+    let screens = mfd_screens(&all);
+    if screens.is_empty() {
+        warn!("No 768x1024 monitors detected, so there are no MFD windows.");
+    }
+    running.0.add_mfds(screens.len() as u32);
+    for (index, monitor) in (1..).zip(screens) {
+        // Undecorated windowed mode positioned exactly on the MFD monitor.
+        // BorderlessFullscreen produced sizing/positioning conflicts that left
+        // the UI off-screen; a precisely-sized windowed window gives us the
+        // same visual result with deterministic behaviour.
+        let window = Window {
+            title: format!("MFD{index}"),
+            resolution: WindowResolution::new(MFD_WIDTH as f32, MFD_HEIGHT as f32),
+            position: WindowPosition::At(monitor.place.into()),
+            decorations: false,
+            resizable: false,
+            ..default()
+        };
+        commands.spawn((window, MfdWindow { index }));
+        info!("Spawned MFD{index} on monitor {:?}", monitor.name);
+    }
+}
+
+/// One frame of the program, for the MFDs whose windows are still there.
+fn run_frame(
+    mut running: ResMut<Running>,
+    time: Res<Time<Real>>,
+    mut windows: Query<(&MfdWindow, &mut Canvas)>,
+    mut exit: EventWriter<AppExit>,
+) {
+    let program = &mut running.0;
+    let open: Vec<u32> = windows.iter().map(|(window, _)| window.index).collect();
+    let all: Vec<u32> = program.mfds.iter().map(|mfd| mfd.index).collect();
+    for index in all.into_iter().filter(|index| !open.contains(index)) {
+        program.remove_mfd(index);
+    }
+    if program.frame(time.elapsed()) == Go::Close {
+        exit.write(AppExit::Success);
+    }
+    for (window, mut canvas) in &mut windows {
+        if let Some(mfd) = program.mfds.iter().find(|mfd| mfd.index == window.index)
+            && canvas.0 != mfd.picture
+        {
+            canvas.0 = mfd.picture.clone();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buttons::SIDE_BUTTONS;
+    use crate::canvas::paint;
+    use crate::design::tests::ALL_READY;
+    use crate::f16::{CurrentPage, PageId};
+    use crate::links::{Ends, Links};
+    use crate::winwing::{WinwingButtonEvent, WinwingEvent};
+
+    fn monitor(width: u32, height: u32, x: i32) -> bevy::window::Monitor {
+        bevy::window::Monitor {
+            name: None,
+            physical_width: width,
+            physical_height: height,
+            physical_position: IVec2::new(x, 0),
+            refresh_rate_millihertz: None,
+            scale_factor: 1.0,
+            video_modes: Vec::new(),
+        }
+    }
+
+    /// The app with two MFDs beside the monitor of the game. Only the threads and the
+    /// graphics card are missing.
+    fn app() -> (App, Ends) {
+        let (links, ends) = Links::loose();
+        let mut program = Program::new(Designs::of(ALL_READY));
+        program.links = Some(links);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .insert_resource(Running(program));
+        add_frame(&mut app);
+        // Nothing opens before the monitors are known.
+        app.update();
+        assert!(windows(&mut app).is_empty());
+        for monitor in [monitor(2560, 1440, 0), monitor(768, 1024, 2560), monitor(768, 1024, -768)] {
+            app.world_mut().spawn(monitor);
+        }
+        app.update();
+        (app, ends)
+    }
+
+    fn windows(app: &mut App) -> Vec<(Entity, String, WindowPosition, Vec2)> {
+        let mut windows = app.world_mut().query::<(Entity, &Window)>();
+        let of = |(entity, window): (Entity, &Window)| {
+            (entity, window.title.clone(), window.position, window.size())
+        };
+        windows.iter(app.world()).map(of).collect()
+    }
+
+    fn program(app: &mut App) -> &mut Program {
+        &mut app.world_mut().resource_mut::<Running>().into_inner().0
+    }
+
+    /// The pixels that are on the screens.
+    fn on_screen(app: &mut App) -> Vec<Vec<u8>> {
+        let mut nodes = app.world_mut().query::<&ImageNode>();
+        let images = app.world().resource::<Assets<Image>>();
+        let pixels = |node: &ImageNode| images.get(&node.image).unwrap().data.clone().unwrap();
+        nodes.iter(app.world()).map(pixels).collect()
+    }
+
+    /// The pixels of what the program has drawn.
+    fn painted(app: &mut App) -> Vec<Vec<u8>> {
+        program(app).mfds.iter().map(|mfd| paint(&mfd.picture, 1.0).data().to_vec()).collect()
+    }
+
+    #[test]
+    fn each_mfd_has_a_window_on_its_monitor() {
+        let (mut app, _ends) = app();
+        for _ in 0..2 {
+            let windows = windows(&mut app);
+            let size = Vec2::new(768.0, 1024.0);
+            let at = |x| WindowPosition::At(IVec2::new(x, 0));
+            let all: Vec<_> = windows.into_iter().map(|(_, title, at, size)| (title, at, size)).collect();
+            assert_eq!(all, [("MFD1".into(), at(2560), size), ("MFD2".into(), at(-768), size)]);
+            assert_eq!(program(&mut app).mfds.len(), 2);
+            app.update();
+        }
+    }
+
+    #[test]
+    fn what_the_program_draws_is_on_the_screens_in_the_same_frame() {
+        let (mut app, _ends) = app();
+        let mut last = on_screen(&mut app);
+        assert_eq!(last, painted(&mut app), "the start screens");
+        for (design, page) in ALL_READY.iter().flat_map(|design| {
+            [PageId::SYS, design.home()].map(|page| (*design, page))
+        }) {
+            program(&mut app).design = design;
+            program(&mut app).mfds[1].page = CurrentPage::Registered(page);
+            app.update();
+            let now = on_screen(&mut app);
+            assert_eq!(now.len(), 2);
+            assert!(now == painted(&mut app), "{design:?} {page:?}");
+            assert!(now[1] != last[1], "{design:?} {page:?}");
+            last = now;
+        }
+    }
+
+    #[test]
+    fn a_closed_window_takes_its_mfd_along() {
+        let (mut app, _ends) = app();
+        let (first, ..) = windows(&mut app)[0];
+        app.world_mut().despawn(first);
+        app.update();
+        let left: Vec<_> = program(&mut app).mfds.iter().map(|mfd| mfd.index).collect();
+        assert_eq!(left, [2]);
+        assert!(app.should_exit().is_none());
+    }
+
+    #[test]
+    fn the_exit_button_ends_the_app() {
+        let (mut app, ends) = app();
+        let device = crate::bench::device("p");
+        program(&mut app).panels.add(device.clone());
+        for pressed in [true, false] {
+            let event = WinwingButtonEvent {
+                device: device.clone(),
+                raw_button_id: SIDE_BUTTONS[9],
+                pressed,
+                alone: true,
+                page: None,
+                sent: None,
+                resting: false,
+            };
+            assert!(app.should_exit().is_none());
+            ends.presses.send(WinwingEvent::Button(event)).unwrap();
+            app.update();
+        }
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
+    }
+}

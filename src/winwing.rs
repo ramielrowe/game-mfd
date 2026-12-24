@@ -16,7 +16,6 @@ use std::sync::{Arc, PoisonError, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use hidapi::HidApi;
 use tracing::{debug, info, warn};
@@ -26,13 +25,14 @@ use crate::buttons::{
     CONT_DOWN_BUTTON, CONT_UP_BUTTON, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction,
     GameOutput, NIGHT_BUTTON, Press, ROOT_BUTTON, SIDE_BUTTONS, Slots, slot_for_hid,
 };
-use crate::design::{Design, Designs};
-use crate::f16::{self, CurrentPage, PageId, PageRegistry};
+use crate::design::Design;
+use crate::f16::{self, CurrentPage, PageId};
 use crate::futuristic;
 use crate::input::MfdInput;
-use crate::seen::{Common, Seen, Shown};
-use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
-use crate::vjoy::{VJoyHandle, VJoyOutput};
+use crate::program::Program;
+use crate::seen::{Common, Seen};
+use crate::telemetry::{PressId, TelemetryHandle};
+use crate::vjoy::VJoyHandle;
 
 #[cfg(any(test, feature = "rehearsal"))]
 mod rehearsal;
@@ -97,16 +97,12 @@ pub enum WinwingEvent {
     Gone(WinwingDeviceId),
 }
 
-/// Channel filled by background read threads, drained in each frame.
-#[derive(Resource)]
-pub struct WinwingChannel(pub Receiver<WinwingEvent>);
-
 /// A panel, by the order in which it was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PanelId(usize);
 
 /// All panels that there are.
-#[derive(Resource, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Panels {
     devices: Vec<WinwingDeviceId>,
     /// Those that drive an MFD, or did until they were unplugged.
@@ -142,7 +138,7 @@ impl Panels {
     /// What `event` means to the MFDs, if anything. The slots tell when they go down and
     /// when they are let go. DAY, NIGHT, the knob and GAIN do something only when they are
     /// let go, as in the Python version.
-    fn input(&self, event: WinwingEvent) -> Option<MfdInput> {
+    pub(crate) fn input(&self, event: WinwingEvent) -> Option<MfdInput> {
         let event = match event {
             WinwingEvent::Button(event) => event,
             WinwingEvent::Gone(device) => {
@@ -174,9 +170,9 @@ impl Panels {
 
 /// The two ways out to the game, as held by each HID read thread.
 #[derive(Clone)]
-struct GameOutputs {
-    vjoy: VJoyHandle,
-    telemetry: TelemetryHandle,
+pub(crate) struct GameOutputs {
+    pub(crate) vjoy: VJoyHandle,
+    pub(crate) telemetry: TelemetryHandle,
 }
 
 /// Something a held button must end when it is let go.
@@ -418,41 +414,19 @@ struct DeviceFastPathMap {
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
 /// drive the game directly, decoupled from the frame rate.
 ///
-/// Written by [`update_fast_path_snapshots`] when what a slot does has changed (a
+/// Written by `Program::update_snapshots` when what a slot does has changed (a
 /// few times a second at most); read by [`read_loop`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
 /// meaningfully blocks the latency-critical HID path. See
 /// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
-#[derive(Resource, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct FastPathSnapshots {
     map: Arc<RwLock<HashMap<WinwingDeviceId, DeviceFastPathMap>>>,
 }
 
-pub struct WinwingPlugin;
-
-impl Plugin for WinwingPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<Panels>()
-            .init_resource::<FastPathSnapshots>()
-            .add_systems(Startup, start_panels)
-            .add_systems(Update, drain_winwing_events);
-    }
-}
-
-fn start_panels(
-    mut commands: Commands,
-    mut panels: ResMut<Panels>,
-    vjoy: Res<VJoyOutput>,
-    telemetry: Res<Telemetry>,
-    snapshots: Res<FastPathSnapshots>,
-) {
-    let outputs = GameOutputs { vjoy: vjoy.handle(), telemetry: telemetry.handle() };
-    commands.insert_resource(WinwingChannel(start(&mut panels, outputs, snapshots.clone())));
-}
-
 /// Looks for the panels, adds them to `panels`, and starts a thread for each that reads
 /// it. The threads tell what is pressed. Without any panel there is nobody to tell.
-fn start(
+pub(crate) fn start(
     panels: &mut Panels,
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
@@ -586,77 +560,69 @@ fn read_loop(
     }
 }
 
-/// Turns what the panels have sent into [`MfdInput`] events. Once all of their threads
-/// have ended, or if there never was one, nothing comes any more.
-pub fn drain_winwing_events(
-    channel: Res<WinwingChannel>,
-    panels: Res<Panels>,
-    mut out: EventWriter<MfdInput>,
-) {
-    out.write_batch(channel.0.try_iter().filter_map(|event| panels.input(event)));
+#[cfg(test)]
+impl FastPathSnapshots {
+    /// The page from which the buttons of this panel work.
+    pub(crate) fn page_of(&self, device: &WinwingDeviceId) -> Option<PageId> {
+        self.map.read().unwrap().get(device).map(|device| device.page)
+    }
 }
 
-/// Builds the [`FastPathSnapshots`] map that the HID read threads consult on the
-/// fast path. Runs every frame, but writes the map only when it is another one, so
-/// that the threads hardly ever have to wait.
-///
-/// The whole map is built each time: there are only a handful of windows and ~20
-/// buttons each, which is cheaper than keeping track of all that a button can
-/// depend on. Only `BoundJoystick` windows on a `Registered` page contribute —
-/// the init page has no game controls, and an unbound device can't be keyed.
-pub fn update_fast_path_snapshots(
-    snapshots: Res<FastPathSnapshots>,
-    panels: Res<Panels>,
-    registry: Res<PageRegistry>,
-    ship: Res<Ship>,
-    design: Res<Design>,
-    designs: Res<Designs>,
-    time: Res<Time<Real>>,
-    windows: Query<Shown>,
-) {
-    // Built before taking the lock, so a press never waits for more than a swap.
-    let mut map = HashMap::new();
-    let before = snapshots.map.read().unwrap_or_else(PoisonError::into_inner);
-    let common = Common {
-        ship: &ship.0,
-        registry: &registry,
-        in_use: windows.iter().filter(|mfd| mfd.bound.is_some()).count(),
-        design_key: designs.choice(),
-        now: time.elapsed(),
-    };
-    for mfd in &windows {
-        let Some(bound) = &mfd.bound else { continue };
-        let device = panels.device(bound.panel);
-        let CurrentPage::Registered(id) = *mfd.page else { continue };
-        let mut slots = match *design {
-            Design::Classic | Design::Modern => {
-                let Some(page) = registry.get(id) else { continue };
-                f16::slots(page, &ship.0.controls)
-            }
-            Design::Futuristic => {
-                let seen = Seen::new(&mfd, common);
-                futuristic::slots(&seen, &mfd.futuristic)
-            }
+impl Program {
+    /// Builds the [`FastPathSnapshots`] map that the HID read threads consult on the
+    /// fast path. Runs every frame, but writes the map only when it is another one, so
+    /// that the threads hardly ever have to wait.
+    ///
+    /// The whole map is built each time: there are only a handful of MFDs and ~20
+    /// buttons each, which is cheaper than keeping track of all that a button can
+    /// depend on. Only MFDs that have a panel and are on a `Registered` page
+    /// contribute: the start screen has no game controls.
+    pub(crate) fn update_snapshots(&mut self, now: Duration) {
+        let Program { mfds, registry, design, designs, ship, panels, snapshots, .. } = self;
+        // Built before taking the lock, so a press never waits for more than a swap.
+        let mut map = HashMap::new();
+        let before = snapshots.map.read().unwrap_or_else(PoisonError::into_inner);
+        let common = Common {
+            ship,
+            registry,
+            in_use: mfds.iter().filter(|mfd| mfd.bound.is_some()).count(),
+            design_key: designs.choice(),
+            now,
         };
-        if *design != Design::Classic && mfd.held.scan.is_some() {
-            slots.outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
+        for mfd in mfds.iter() {
+            let Some(bound) = mfd.bound else { continue };
+            let device = panels.device(bound);
+            let CurrentPage::Registered(id) = mfd.page else { continue };
+            let mut slots = match *design {
+                Design::Classic | Design::Modern => {
+                    let Some(page) = registry.get(id) else { continue };
+                    f16::slots(page, &ship.controls)
+                }
+                Design::Futuristic => {
+                    let seen = Seen::new(mfd, common);
+                    futuristic::slots(&seen, &mfd.futuristic)
+                }
+            };
+            if *design != Design::Classic && mfd.held.scan.is_some() {
+                slots.outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
+            }
+            let last = before.get(device);
+            // Another design has the same page under another name.
+            let leaves = last.is_some_and(|last| last.slots.rest_after) && !slots.rest_after;
+            let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
+            map.insert(device.clone(), DeviceFastPathMap { page: id, slots, left });
         }
-        let last = before.get(device);
-        // Another design has the same page under another name.
-        let leaves = last.is_some_and(|last| last.slots.rest_after) && !slots.rest_after;
-        let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
-        map.insert(device.clone(), DeviceFastPathMap { page: id, slots, left });
-    }
-    let same = *before == map;
-    drop(before);
-    if same && !snapshots.map.is_poisoned() {
-        return;
-    }
-    // Whatever broke while it was locked, it is whole again after this.
-    snapshots.map.clear_poison();
-    match snapshots.map.write() {
-        Ok(mut current) => *current = map,
-        Err(_) => warn!("fast-path snapshot lock poisoned — skipping rebuild"),
+        let same = *before == map;
+        drop(before);
+        if same && !snapshots.map.is_poisoned() {
+            return;
+        }
+        // Whatever broke while it was locked, it is whole again after this.
+        snapshots.map.clear_poison();
+        match snapshots.map.write() {
+            Ok(mut current) => *current = map,
+            Err(_) => warn!("fast-path snapshot lock poisoned, so it is not brought up to date"),
+        }
     }
 }
 
@@ -665,19 +631,13 @@ pub(crate) mod tests {
     use super::*;
     use crate::bench::{self, MfdId, Part, device};
     use crate::buttons::{ButtonKind, Face};
-    use crate::f16::Page;
+    use crate::design::Designs;
+    use crate::f16::{Page, PageRegistry};
     use crate::f16::formats::Formats;
     use crate::ship::Reading;
     use crate::telemetry::Command;
     use std::time::Duration;
     use tokio::sync::mpsc::UnboundedReceiver;
-
-    /// Makes `app` one that hears of what is sent here, as if the panels had sent it.
-    pub(crate) fn connect(app: &mut App) -> Sender<WinwingEvent> {
-        let (events, rx) = unbounded();
-        app.insert_resource(WinwingChannel(rx));
-        events
-    }
 
     /// One MFD in use, of which only the way of its buttons to the panel is there.
     fn one_mfd(registry: PageRegistry, page: PageId) -> (bench::Bench, WinwingDeviceId, MfdId) {

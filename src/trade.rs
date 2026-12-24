@@ -8,8 +8,7 @@ use std::cmp::Reverse;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bevy::prelude::*;
-
+use crate::program::Program;
 use crate::uex::{
     AggMode, Commodity, CommodityFilter, Refineries, Refinery, TerminalCommodity, UexData, UexStatus,
 };
@@ -219,9 +218,9 @@ impl<T> List<T> {
 }
 
 /// The filters and lists of one MFD window. A design reads what it shows from here.
-/// Only [`press`](Self::press), [`turn`](Self::turn) and [`fill_lists`] change it.
+/// Only [`press`](Self::press), [`turn`](Self::turn) and `Program::fill_lists` change it.
 /// Its words belong to the design, so they aren't methods here.
-#[derive(Component, Debug, Clone)]
+#[derive(Debug, Clone)]
 pub struct Trade {
     /// Keeps the planets chosen in every star system; [`effective`] goes by the
     /// current one.
@@ -565,7 +564,7 @@ impl Trade {
         }
     }
 
-    /// Brings everything up to date with `uex`, as [`fill_lists`] does when
+    /// Brings everything up to date with `uex`, as `Program::fill_lists` does when
     /// something has changed. For showing prices without running the app.
     pub fn catch_up(&mut self, uex: &UexData) {
         self.fill(uex);
@@ -637,17 +636,21 @@ pub(crate) fn age(since: Option<Duration>) -> Age {
     }
 }
 
-/// Fills the lists of each MFD from the prices and its filters, when either has
-/// changed. New prices keep the pilot's place.
-pub fn fill_lists(uex: Res<UexData>, mut windows: Query<&mut Trade>) {
-    let age = uex.fetched.map(|at| age(at.elapsed().ok()));
-    for mut trade in &mut windows {
-        if trade.stale || uex.is_changed() {
-            trade.fill(&uex);
-        }
-        if trade.status != uex.status || trade.age != age {
-            trade.status = uex.status;
-            trade.age = age;
+impl Program {
+    /// Fills the lists of each MFD from the prices and its filters, when either has
+    /// changed. New prices keep the pilot's place.
+    pub(crate) fn fill_lists(&mut self) {
+        let uex = &self.uex;
+        let uex_is_new = std::mem::take(&mut self.uex_is_new);
+        let age = uex.fetched.map(|at| age(at.elapsed().ok()));
+        for trade in self.mfds.iter_mut().map(|mfd| &mut mfd.trade) {
+            if trade.stale || uex_is_new {
+                trade.fill(uex);
+            }
+            if trade.status != uex.status || trade.age != age {
+                trade.status = uex.status;
+                trade.age = age;
+            }
         }
     }
 }

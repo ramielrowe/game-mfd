@@ -1,0 +1,328 @@
+//! The program without its windows: the MFDs, all that they share, and what happens in a
+//! frame. It knows no window and no engine. Whoever has those calls [`Program::frame`]
+//! and shows each [`Mfd::picture`].
+
+use std::time::Duration;
+
+use crate::canvas::{Picture, Rgb};
+use crate::classic::settings::MfdSettings;
+use crate::design::{Design, Designs};
+use crate::f16::formats::Formats;
+use crate::f16::{self, CurrentPage, InitPage, PageRegistry};
+use crate::input::{Held, MfdInput, PromptClock};
+use crate::links::Links;
+use crate::mfd_window::init_page_for;
+use crate::ship::ShipState;
+use crate::telemetry::{ConfirmResult, ReadoutClock};
+use crate::trade::Trade;
+use crate::uex::UexData;
+use crate::winwing::{FastPathSnapshots, PanelId, Panels};
+use crate::{futuristic, modern};
+
+/// All that belongs to one MFD.
+pub struct Mfd {
+    /// Its number, from 1.
+    pub index: u32,
+    pub page: CurrentPage,
+    pub init: InitPage,
+    /// The panel that drives it, once that has been chosen on its start screen.
+    pub bound: Option<PanelId>,
+    pub held: Held,
+    pub trade: Trade,
+    /// The bottom row of Classic and Modern.
+    pub formats: Formats,
+    /// What Classic keeps.
+    pub settings: MfdSettings,
+    /// What Modern keeps.
+    pub light: modern::Light,
+    /// What Futuristic keeps.
+    pub futuristic: futuristic::State,
+    /// What its screen has to show since the last frame. Black before the first.
+    pub picture: Picture,
+}
+
+impl Mfd {
+    /// Number `index` of `count`, on its start screen.
+    pub fn new(index: u32, count: u32) -> Self {
+        Self {
+            index,
+            page: CurrentPage::Init,
+            init: InitPage(init_page_for(index)),
+            bound: None,
+            held: Held::default(),
+            trade: Trade::default(),
+            formats: Formats::at_start(index, count),
+            settings: MfdSettings::default(),
+            light: modern::Light::default(),
+            futuristic: futuristic::State::default(),
+            picture: Picture::new(Rgb(0, 0, 0)),
+        }
+    }
+}
+
+/// All MFDs, and what they share.
+pub struct Program {
+    /// In the order of their numbers.
+    pub mfds: Vec<Mfd>,
+    pub registry: PageRegistry,
+    pub design: Design,
+    pub designs: Designs,
+    /// The ship as the pages show it.
+    pub ship: ShipState,
+    pub uex: UexData,
+    /// Whether anything in `uex` is new since the lists were filled.
+    pub(crate) uex_is_new: bool,
+    pub panels: Panels,
+    /// What the buttons of the panels send, for the threads that read them.
+    pub snapshots: FastPathSnapshots,
+    pub(crate) prompts: PromptClock,
+    pub(crate) readouts: ReadoutClock,
+    /// `None` before [`connect`](Self::connect).
+    pub(crate) links: Option<Links>,
+}
+
+/// Whether the program goes on after a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use]
+pub enum Go {
+    On,
+    Close,
+}
+
+impl Program {
+    /// With all pages, in the design that was on last time. There is no MFD yet, and
+    /// nothing is started.
+    pub fn new(designs: Designs) -> Self {
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        Self {
+            mfds: Vec::new(),
+            registry,
+            design: designs.load(),
+            designs,
+            ship: ShipState::default(),
+            uex: UexData::default(),
+            uex_is_new: true,
+            panels: Panels::default(),
+            snapshots: FastPathSnapshots::default(),
+            prompts: PromptClock::default(),
+            readouts: ReadoutClock::default(),
+            links: None,
+        }
+    }
+
+    /// Looks for the panels, and starts the threads for them, the game and the prices.
+    pub fn connect(&mut self) {
+        self.links = Some(Links::start(&mut self.panels, &self.snapshots));
+    }
+
+    /// Adds the MFDs 1 to `count`, each on its start screen.
+    pub fn add_mfds(&mut self, count: u32) {
+        self.mfds.extend((1..=count).map(|index| Mfd::new(index, count)));
+    }
+
+    /// Forgets an MFD whose window is gone. The others keep their numbers, and its panel
+    /// can't be chosen for another one.
+    pub fn remove_mfd(&mut self, index: u32) {
+        self.mfds.retain(|mfd| mfd.index != index);
+    }
+
+    /// One frame. `now` is the time since the program started. It goes on to the end even
+    /// if the program is to close.
+    ///
+    /// The order matters. What was pressed is on the screen, and known to the panels, at
+    /// the end of the same frame.
+    pub fn frame(&mut self, now: Duration) -> Go {
+        let inputs = self.take_presses();
+        self.take_prices();
+        self.take_ship(now);
+        let answers = self.take_answers();
+        let prompts = self.move_prompts(now, &answers);
+        let buttons = self.handle(now, &inputs);
+        self.update_snapshots(now);
+        self.fill_lists();
+        self.draw(now);
+        if [prompts, buttons].contains(&Go::Close) { Go::Close } else { Go::On }
+    }
+
+    /// What was pressed since the last frame. Once all threads of the panels have ended,
+    /// or if there never was one, nothing comes any more.
+    pub(crate) fn take_presses(&mut self) -> Vec<MfdInput> {
+        let Some(links) = &self.links else { return Vec::new() };
+        links.events.try_iter().filter_map(|event| self.panels.input(event)).collect()
+    }
+
+    pub(crate) fn take_prices(&mut self) {
+        if let Some(links) = &self.links {
+            self.uex_is_new |= self.uex.receive(&links.uex);
+        }
+    }
+
+    pub(crate) fn take_ship(&mut self, now: Duration) {
+        if let Some(links) = &self.links {
+            self.readouts.update(&mut self.ship, links.telemetry.ship(), now);
+        }
+    }
+
+    /// What the game has answered since the last frame.
+    pub(crate) fn take_answers(&mut self) -> Vec<ConfirmResult> {
+        self.links.as_ref().map_or_else(Vec::new, |links| links.telemetry.answers())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use tracing::span::{Attributes, Id, Record};
+    use tracing::{Event, Metadata, Subscriber, warn};
+
+    use super::*;
+    use crate::bench::{Bench, MfdId, Part, device};
+    use crate::buttons::SIDE_BUTTONS;
+    use crate::f16::star_citizen as sc;
+    use crate::trade::Panel;
+    use crate::uex::tests::{NewPrices, news};
+    use crate::uex::{Failure, UexStatus};
+    use crate::winwing::{WinwingButtonEvent, WinwingEvent};
+
+    /// MFDs in use on these pages, each with the panel of its number, and the whole frame.
+    fn in_use(pages: &[f16::PageId]) -> (Bench, Vec<MfdId>) {
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let mut app = Bench::new(registry, &Part::ALL);
+        let mfds = (1..).zip(pages).map(|(index, page)| {
+            let panel = app.add_panel(device(&format!("{index}")));
+            app.claim(panel);
+            let (page, init) = (CurrentPage::Registered(*page), init_page_for(index));
+            app.add_mfd(index, page, init, Formats::default(), Some(panel))
+        });
+        let mfds = mfds.collect();
+        app.at(0);
+        (app, mfds)
+    }
+
+    /// Presses and lets go of a button on the panel with this number.
+    fn tap(app: &Bench, panel: u32, slot: u8) {
+        for pressed in [true, false] {
+            let event = WinwingButtonEvent {
+                device: device(&format!("{panel}")),
+                raw_button_id: SIDE_BUTTONS[usize::from(slot)],
+                pressed,
+                alone: true,
+                page: None,
+                sent: None,
+                resting: false,
+            };
+            app.presses.send(WinwingEvent::Button(event)).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_press_is_on_the_screen_and_known_to_the_panel_in_the_same_frame() {
+        let (mut app, mfds) = in_use(&[sc::PG_SHIP_OPS]);
+        let before = app.picture(mfds[0]).clone();
+        let sends = app.snapshots().page_of(&device("1"));
+        assert_eq!(sends, Some(sc::PG_SHIP_OPS));
+        // One of the other two pages in its row.
+        tap(&app, 1, 7);
+        app.at(16);
+        let CurrentPage::Registered(page) = app.page(mfds[0]) else { panic!("it is in use") };
+        assert_ne!(page, sc::PG_SHIP_OPS);
+        assert!(*app.picture(mfds[0]) != before);
+        assert_eq!(app.snapshots().page_of(&device("1")), Some(page));
+    }
+
+    #[test]
+    fn new_prices_fill_the_lists_of_every_mfd_once() {
+        let (mut app, mfds) = in_use(&[sc::PG_SHIP_OPS; 2]);
+        let offers = |app: &Bench| {
+            let goods = |mfd: &MfdId| app.trade(*mfd).list(Panel::Goods).unwrap().offers().len();
+            mfds.iter().map(goods).collect::<Vec<_>>()
+        };
+        app.feed(news(crate::samples::prices())).at(16);
+        let filled = offers(&app);
+        assert!(filled[0] > 9 && filled[0] == filled[1]);
+        // Taken away by hand, they only come back if they are filled again.
+        let empty = |app: &mut Bench| {
+            for mfd in &mfds {
+                app.trade_mut(*mfd).goods = Trade::default().goods;
+            }
+        };
+        empty(&mut app);
+        app.at(32).at(48);
+        assert_eq!(offers(&app), [0, 0]);
+        // The status alone is something new too, if it is another one.
+        let status = UexStatus::Failed(Failure::RateLimited);
+        app.feed(NewPrices { data: None, status }).at(64);
+        assert_eq!(offers(&app), filled);
+        empty(&mut app);
+        app.feed(NewPrices { data: None, status }).at(80);
+        assert_eq!(offers(&app), [0, 0]);
+    }
+
+    #[test]
+    fn without_an_mfd_the_others_go_on() {
+        let pages = [sc::PG_SHIP_OPS, sc::PG_NAV_OPS, sc::PG_WEAPON_OPS];
+        let (mut app, _) = in_use(&pages);
+        app.remove_mfd(1);
+        app.at(16);
+        let numbers =
+            |app: &Bench| app.program().mfds.iter().map(|mfd| mfd.index).collect::<Vec<_>>();
+        assert_eq!(numbers(&app), [1, 3]);
+        let sends =
+            |app: &Bench| [1, 2, 3].map(|i| app.snapshots().page_of(&device(&i.to_string())));
+        assert_eq!(sends(&app), [Some(pages[0]), None, Some(pages[2])]);
+        // Its panel does nothing any more, and SWAP goes past it.
+        tap(&app, 2, 9);
+        tap(&app, 1, 5);
+        app.at(32);
+        assert_eq!(sends(&app), [Some(pages[2]), None, Some(pages[0])]);
+        // The last one has nobody to swap with, and doesn't offer it.
+        let with_swap = app.picture(1).clone();
+        app.remove_mfd(0);
+        app.at(48);
+        assert_eq!(numbers(&app), [3]);
+        assert!(*app.picture(0) != with_swap);
+        tap(&app, 3, 5);
+        app.at(64);
+        assert_eq!(sends(&app), [None, None, Some(pages[0])]);
+    }
+
+    /// Counts what is logged.
+    struct Log(Arc<AtomicUsize>);
+
+    impl Subscriber for Log {
+        fn enabled(&self, _: &Metadata<'_>) -> bool {
+            true
+        }
+        fn new_span(&self, _: &Attributes<'_>) -> Id {
+            Id::from_u64(1)
+        }
+        fn record(&self, _: &Id, _: &Record<'_>) {}
+        fn record_follows_from(&self, _: &Id, _: &Id) {}
+        fn event(&self, _: &Event<'_>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+        fn enter(&self, _: &Id) {}
+        fn exit(&self, _: &Id) {}
+    }
+
+    /// Without a panel there is no thread that could send anything. That is said once, when
+    /// they are looked for, and not in every frame.
+    #[test]
+    fn nothing_is_logged_in_a_frame_without_panels() {
+        let logged = Arc::new(AtomicUsize::new(0));
+        tracing::subscriber::with_default(Log(logged.clone()), || {
+            warn!("this counts");
+            let mut app = Bench::new(PageRegistry::default(), &Part::ALL);
+            app.add_mfd(1, CurrentPage::Init, init_page_for(1), Formats::default(), None);
+            app.presses = crossbeam_channel::unbounded().0;
+            for millis in 0..5 {
+                app.at(16 * millis);
+            }
+        });
+        assert_eq!(logged.load(Ordering::Relaxed), 1);
+    }
+}

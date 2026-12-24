@@ -1,13 +1,11 @@
 //! Page model: a page is a map from bezel slot (0..20) to a `ButtonKind`.
 //!
 //! Pages are keyed by `PageId(&'static str)` so transitions and registrations are
-//! cheap to compare and don't allocate. The shared `PageRegistry` resource holds
+//! cheap to compare and don't allocate. The shared `PageRegistry` holds
 //! mutable pages; multiple MFD windows showing the same page see the same state
 //! (matching the Python implementation's shared-instance semantics).
 
 use std::collections::HashMap;
-
-use bevy::prelude::*;
 
 use crate::buttons::{ButtonKind, Slots};
 use crate::classic::readout::Line;
@@ -166,7 +164,7 @@ pub fn release(button: &mut ButtonKind, sent: bool, controls: &Controls, mfd: &m
 }
 
 /// Shared registry of named pages.
-#[derive(Resource, Default)]
+#[derive(Default)]
 pub struct PageRegistry {
     pages: HashMap<PageId, Page>,
 }
@@ -190,10 +188,10 @@ impl PageRegistry {
     }
 }
 
-/// Marker for which page a window is currently showing. The `init` variant uses
-/// the window's own `InitPage` component rather than the shared registry, since
-/// the init page labels are window-specific (e.g. "MFD1", "MFD2").
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+/// Which page an MFD is currently showing. The `init` variant uses the MFD's own
+/// `InitPage` rather than the shared registry, since each has its own labels there
+/// (e.g. "MFD1", "MFD2").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CurrentPage {
     Init,
     Registered(PageId),
@@ -205,6 +203,6 @@ impl CurrentPage {
     }
 }
 
-/// Per-window init page (configuration screen shown before a joystick is bound).
-#[derive(Component, Debug, Clone)]
+/// The start screen of an MFD, shown until it has a panel.
+#[derive(Debug, Clone)]
 pub struct InitPage(pub Page);

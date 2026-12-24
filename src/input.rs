@@ -5,34 +5,23 @@
 
 use std::time::Duration;
 
-use bevy::ecs::query::QueryData;
-use bevy::prelude::*;
-
 use crate::buttons::{GameAction, Press};
 use crate::actions::{self, CONFIRM_HOLD};
-use crate::classic::settings::MfdSettings;
 use crate::classic::trade_text::LINES;
-use crate::design::{Design, Designs};
+use crate::design::Design;
 use crate::f16::{self, CurrentPage, InitPage, PageId, PageRegistry};
-use crate::f16::formats::Formats;
 use crate::futuristic;
-use crate::mfd_window::MfdWindow;
 use crate::modern;
-use crate::seen::{self, Ask, Common, Mine, Seen, in_steps};
+use crate::program::{Go, Mfd, Program};
+use crate::seen::{Ask, Common, Mine, Seen};
 use crate::ship::{SeatMode, ShipState};
-use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
-use crate::trade::{Panel, Trade};
-use crate::winwing::{PanelId, Panels, SentAction};
-
-/// The panel that drives an MFD, once that has been chosen on its start screen.
-#[derive(Component, Debug, Clone)]
-pub struct BoundJoystick {
-    pub panel: PanelId,
-}
+use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId};
+use crate::trade::Panel;
+use crate::winwing::{PanelId, SentAction};
 
 /// Translated MFD button event — emitted after we've mapped raw HID button ids
 /// to a bezel slot (or to one of the special control buttons).
-#[derive(Event, Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 pub enum MfdInput {
     /// A bezel-slot button was just released. `panel` lets the handler
     /// identify which physical MFD it came from.
@@ -78,12 +67,12 @@ struct HeldSlot {
 }
 
 /// The buttons physically held on one MFD, and the prompt of a
-/// [`Press::Confirm`] hold. Lives on the MFD window.
+/// [`Press::Confirm`] hold. Each MFD has its own.
 ///
 /// The commands to the game are sent from the HID threads ([`crate::winwing`]). For
 /// those, this only drives what the screen shows. [`Holding::CloseApp`] is timed by
-/// [`update_prompts`], with nothing behind it.
-#[derive(Component, Debug, Default)]
+/// `Program::move_prompts`, with nothing behind it.
+#[derive(Debug, Default)]
 pub struct Held {
     slots: Vec<HeldSlot>,
     pub prompt: Option<HoldPrompt>,
@@ -257,117 +246,90 @@ impl Held {
     }
 }
 
-/// Moves hold prompts on: the game's answer arrives, or their time is up. At the end
-/// of [`Holding::CloseApp`] it closes the app.
-pub fn update_prompts(
-    time: Res<Time<Real>>,
-    ship: Res<Ship>,
-    mut results: EventReader<ConfirmResult>,
-    mut windows: Query<(&mut Held, &CurrentPage)>,
-    mut app_exit: EventWriter<AppExit>,
-    mut recent: Local<Vec<(Duration, ConfirmResult)>>,
-    mut last: Local<Duration>,
-) {
-    let now = time.elapsed();
-    let stall = now.saturating_sub(std::mem::replace(&mut *last, now)).saturating_sub(HOLD_STEP);
-    recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
-    recent.extend(results.read().map(|result| (now, *result)));
-    let other_mode = ship.0.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
-    for (mut held, page) in &mut windows {
-        if held.scan.is_some_and(|scan| now >= scan.until || other_mode) {
-            held.scan = None;
-        }
-        if let Some(HoldPrompt { stage: HoldStage::Ended { at, .. }, .. }) = held.cancelled
-            && now.saturating_sub(at) > CANCELLED_SHOWN
-        {
-            held.cancelled = None;
-        }
-        let Some(mut prompt) = held.prompt else { continue };
-        if held.is_closing() {
-            // Another page has come under the finger.
-            if !held.is_held(prompt.slot, *page) {
-                held.cancel(now);
-                continue;
+/// What the prompts need to know from one frame to the next.
+#[derive(Debug, Default)]
+pub struct PromptClock {
+    /// Answers that may have come before their press, and when they came.
+    recent: Vec<(Duration, ConfirmResult)>,
+    /// When the last frame was.
+    last: Duration,
+}
+
+impl Program {
+    /// Moves hold prompts on: the game's answer arrives, or their time is up. At the end
+    /// of [`Holding::CloseApp`] it closes the app.
+    pub(crate) fn move_prompts(&mut self, now: Duration, answers: &[ConfirmResult]) -> Go {
+        let mut go = Go::On;
+        let PromptClock { recent, last } = &mut self.prompts;
+        let stall = now.saturating_sub(std::mem::replace(last, now)).saturating_sub(HOLD_STEP);
+        recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
+        recent.extend(answers.iter().map(|result| (now, *result)));
+        let other_mode = self.ship.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
+        for Mfd { held, page, .. } in &mut self.mfds {
+            if held.scan.is_some_and(|scan| now >= scan.until || other_mode) {
+                held.scan = None;
             }
-            if stall > Duration::ZERO {
-                prompt.since = (prompt.since + stall).min(now);
-                held.prompt = Some(prompt);
+            if let Some(HoldPrompt { stage: HoldStage::Ended { at, .. }, .. }) = held.cancelled
+                && now.saturating_sub(at) > CANCELLED_SHOWN
+            {
+                held.cancelled = None;
             }
-            if now.saturating_sub(prompt.since) >= prompt.hold {
-                app_exit.write(AppExit::Success);
+            let Some(mut prompt) = held.prompt else { continue };
+            if held.is_closing() {
+                // Another page has come under the finger.
+                if !held.is_held(prompt.slot, *page) {
+                    held.cancel(now);
+                    continue;
+                }
+                if stall > Duration::ZERO {
+                    prompt.since = (prompt.since + stall).min(now);
+                    held.prompt = Some(prompt);
+                }
+                if now.saturating_sub(prompt.since) >= prompt.hold {
+                    go = Go::Close;
+                }
+            }
+            let mut next = Some(prompt);
+            if prompt.stage == HoldStage::Holding && now.saturating_sub(prompt.since) >= prompt.hold {
+                next = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
+            }
+            if let HoldStage::Holding | HoldStage::Due { .. } = prompt.stage
+                && let Holding::Game { press, .. } = prompt.what
+                && let Some(result) = recent.iter().map(|(_, r)| r).find(|r| r.press == press)
+            {
+                if result.outcome == Outcome::Cancelled {
+                    held.cancel(now);
+                    continue;
+                }
+                let stage = HoldStage::Ended { at: now, outcome: result.outcome };
+                next = Some(HoldPrompt { stage, ..prompt });
+            }
+            let expired = match prompt.stage {
+                HoldStage::Holding => false,
+                HoldStage::Due { at } => now.saturating_sub(at) > RESULT_TIMEOUT,
+                HoldStage::Ended { at, .. } => now.saturating_sub(at) > RESULT_SHOWN,
+            };
+            if expired {
+                next = None;
+            }
+            if next != Some(prompt) {
+                held.prompt = next;
             }
         }
-        let mut next = Some(prompt);
-        if prompt.stage == HoldStage::Holding && now.saturating_sub(prompt.since) >= prompt.hold {
-            next = Some(HoldPrompt { stage: HoldStage::Due { at: now }, ..prompt });
-        }
-        if let HoldStage::Holding | HoldStage::Due { .. } = prompt.stage
-            && let Holding::Game { press, .. } = prompt.what
-            && let Some(result) = recent.iter().map(|(_, r)| r).find(|r| r.press == press)
-        {
-            if result.outcome == Outcome::Cancelled {
-                held.cancel(now);
-                continue;
-            }
-            let stage = HoldStage::Ended { at: now, outcome: result.outcome };
-            next = Some(HoldPrompt { stage, ..prompt });
-        }
-        let expired = match prompt.stage {
-            HoldStage::Holding => false,
-            HoldStage::Due { at } => now.saturating_sub(at) > RESULT_TIMEOUT,
-            HoldStage::Ended { at, .. } => now.saturating_sub(at) > RESULT_SHOWN,
-        };
-        if expired {
-            next = None;
-        }
-        if next != Some(prompt) {
-            held.prompt = next;
-        }
+        go
     }
 }
 
-/// Everything about one MFD window that input can read or change.
-#[derive(QueryData)]
-#[query_data(mutable)]
-pub struct Mfd {
-    entity: Entity,
-    window: &'static MfdWindow,
-    page: &'static mut CurrentPage,
-    formats: &'static mut Formats,
-    settings: &'static mut MfdSettings,
-    light: &'static mut modern::Light,
-    futuristic: &'static mut futuristic::State,
-    bound: Option<&'static BoundJoystick>,
-    init: &'static mut InitPage,
-    held: &'static mut Held,
-    trade: &'static mut Trade,
-}
-
-impl MfdItem<'_> {
-    fn seen<'a>(&'a self, common: Common<'a>) -> Seen<'a> {
-        Seen {
-            ship: common.ship,
-            page: *self.page,
-            buttons: seen::buttons(*self.page, Some(&*self.init), common.registry),
-            mfd: self.window.index,
-            in_use: common.in_use,
-            held: &self.held,
-            trade: &self.trade,
-            formats: &self.formats,
-            design_key: common.design_key,
-            now: in_steps(common.now),
-        }
-    }
-
+impl Mfd {
     /// What a release can change, and the start screen's buttons beside it.
-    fn mine(&mut self) -> (Mine<'_>, Mut<'_, InitPage>) {
+    pub(crate) fn mine(&mut self) -> (Mine<'_>, &mut InitPage) {
         let mine = Mine {
-            page: self.page.reborrow(),
-            trade: self.trade.reborrow(),
-            formats: self.formats.reborrow(),
-            futuristic: self.futuristic.reborrow(),
+            page: &mut self.page,
+            trade: &mut self.trade,
+            formats: &mut self.formats,
+            futuristic: &mut self.futuristic,
         };
-        (mine, self.init.reborrow())
+        (mine, &mut self.init)
     }
 
     fn day(&mut self, design: Design) {
@@ -387,235 +349,232 @@ impl MfdItem<'_> {
     }
 }
 
-/// Handles translated MFD events: dispatches to the correct window's page,
-/// applies palette cycling, joystick-claim from init page, page transitions,
-/// and exit requests.
-pub fn handle_mfd_input(
-    mut events: EventReader<MfdInput>,
-    time: Res<Time<Real>>,
-    ship: Res<Ship>,
-    mut design: ResMut<Design>,
-    designs: Res<Designs>,
-    mut panels: ResMut<Panels>,
-    mut registry: ResMut<PageRegistry>,
-    mut commands: Commands,
-    mut app_exit: EventWriter<AppExit>,
-    mut windows: Query<Mfd>,
-) {
-    let now = time.elapsed();
-    for ev in events.read() {
-        match *ev {
-            MfdInput::SlotPressed { panel, slot, alone, page, sent } => {
-                let device_claimed = panels.is_claimed(panel);
-                let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
-                let common = Common {
-                    ship: &ship.0,
-                    registry: &registry,
-                    in_use,
-                    design_key: designs.choice(),
-                    now,
-                };
-                for mut mfd in &mut windows {
-                    if !accepts_from(mfd.bound, panel, mfd.page.is_init(), device_claimed) {
-                        continue;
-                    }
-                    let page = page.map_or(*mfd.page, CurrentPage::Registered);
-                    mfd.held.stop_closing(now);
-                    mfd.held.press(slot, page, sent.is_some());
-                    if *design == Design::Futuristic
-                        && alone
-                        && page == *mfd.page
-                        && futuristic::closes(&mfd.seen(common), &mfd.futuristic, slot)
-                    {
-                        mfd.held.start_closing(slot, now);
-                    }
-                    // The press can be older than this frame.
-                    if let Some(SentAction { press, action, at }) = sent
-                        && let since = now.saturating_sub(at.elapsed())
-                        && let Some(prompt) = HoldPrompt::game(slot, press, &action, since)
-                    {
-                        mfd.held.cancelled = None;
-                        mfd.held.prompt = Some(prompt);
-                    }
-                }
-                // Without a connection nothing was sent, so nothing is running.
-                if let Some(SentAction { action: actions::SCAN, at, .. }) = sent
-                    && ship.0.linked
-                {
-                    let since = now.saturating_sub(at.elapsed());
-                    let scan = Scan { since, until: since + actions::SCAN_HOLD };
-                    for mut mfd in &mut windows {
-                        mfd.held.scan = Some(scan);
-                    }
-                }
-            }
-            MfdInput::SlotRested { panel, slot } => {
-                if let Some(mut mfd) = bound_to(&mut windows, panel) {
-                    mfd.held.stop_closing(now);
-                    mfd.held.press_nothing(slot);
-                }
-            }
-            MfdInput::ControlPressed { panel } => {
-                stay_open(&mut windows, panel, panels.is_claimed(panel), now);
-            }
-            MfdInput::SlotReleased { panel, slot } => {
-                let device_claimed = panels.is_claimed(panel);
-                let (mut swap, mut switch) = (None, None);
-                let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
-                for mut mfd in &mut windows {
-                    if !accepts_from(mfd.bound, panel, mfd.page.is_init(), device_claimed) {
-                        continue;
-                    }
-                    let page = *mfd.page;
-                    let sent = mfd.held.has_sent(slot);
-                    if !mfd.held.release(slot, page, now) {
-                        continue;
-                    }
-                    let ask = match *design {
-                        Design::Classic | Design::Modern => {
-                            let (mut mine, mut init) = mfd.mine();
-                            let button = match page {
-                                CurrentPage::Init => init.0.get_mut(slot),
-                                CurrentPage::Registered(id) => {
-                                    registry.get_mut(id).and_then(|p| p.get_mut(slot))
-                                }
-                            };
-                            let Some(button) = button else { continue };
-                            f16::release(button, sent, &ship.0.controls, &mut mine)
-                        }
-                        Design::Futuristic => {
-                            let common = Common {
-                                ship: &ship.0,
-                                registry: &registry,
-                                in_use,
-                                design_key: designs.choice(),
-                                now,
-                            };
-                            let deed = futuristic::deed(&mfd.seen(common), &mfd.futuristic, slot, sent);
-                            let Some(deed) = deed else { continue };
-                            futuristic::act(deed, &mut mfd.mine().0)
-                        }
+impl Program {
+    /// Does what the buttons ask for: the page of the right MFD, its colours, the choice
+    /// of a panel on a start screen, and closing the app.
+    ///
+    /// Which MFD a panel drives changes only after all `inputs`. After a stall, several
+    /// come at once, and each of them was meant for the screens of the last frame.
+    pub(crate) fn handle(&mut self, now: Duration, inputs: &[MfdInput]) -> Go {
+        let Program { mfds, registry, design, designs, ship, panels, .. } = self;
+        let mut go = Go::On;
+        // The place of an MFD, and the panel that drives it from now on.
+        let mut bindings = Vec::new();
+        for input in inputs {
+            match *input {
+                MfdInput::SlotPressed { panel, slot, alone, page, sent } => {
+                    let device_claimed = panels.is_claimed(panel);
+                    let in_use = mfds.iter().filter(|mfd| mfd.bound.is_some()).count();
+                    let common = Common {
+                        ship,
+                        registry,
+                        in_use,
+                        design_key: designs.choice(),
+                        now,
                     };
-                    match ask {
-                        Ask::Nothing => {}
-                        Ask::Claim => {
-                            if page.is_init() && panels.claim(panel) {
-                                commands.entity(mfd.entity).insert(BoundJoystick { panel });
-                                *mfd.page = CurrentPage::Registered(design.home());
-                            }
+                    for mfd in mfds.iter_mut() {
+                        if !accepts_from(mfd.bound, panel, mfd.page.is_init(), device_claimed) {
+                            continue;
                         }
-                        Ask::Swap => swap = Some(mfd.entity),
-                        Ask::Exit => {
-                            app_exit.write(AppExit::Success);
+                        let page = page.map_or(mfd.page, CurrentPage::Registered);
+                        mfd.held.stop_closing(now);
+                        mfd.held.press(slot, page, sent.is_some());
+                        if *design == Design::Futuristic
+                            && alone
+                            && page == mfd.page
+                            && futuristic::closes(&Seen::new(mfd, common), &mfd.futuristic, slot)
+                        {
+                            mfd.held.start_closing(slot, now);
                         }
-                        Ask::NextDesign => switch = Some(mfd.entity),
+                        // The press can be older than this frame.
+                        if let Some(SentAction { press, action, at }) = sent
+                            && let since = now.saturating_sub(at.elapsed())
+                            && let Some(prompt) = HoldPrompt::game(slot, press, &action, since)
+                        {
+                            mfd.held.cancelled = None;
+                            mfd.held.prompt = Some(prompt);
+                        }
+                    }
+                    // Without a connection nothing was sent, so nothing is running.
+                    if let Some(SentAction { action: actions::SCAN, at, .. }) = sent
+                        && ship.linked
+                    {
+                        let since = now.saturating_sub(at.elapsed());
+                        let scan = Scan { since, until: since + actions::SCAN_HOLD };
+                        for mfd in mfds.iter_mut() {
+                            mfd.held.scan = Some(scan);
+                        }
                     }
                 }
-                if let Some(window) = swap {
-                    swap_with_next(&mut windows, window, *design);
+                MfdInput::SlotRested { panel, slot } => {
+                    if let Some(mfd) = bound_to(mfds, panel) {
+                        mfd.held.stop_closing(now);
+                        mfd.held.press_nothing(slot);
+                    }
                 }
-                if let Some(window) = switch
-                    && designs.next(*design) != *design
-                {
-                    let from = *design;
-                    *design = designs.next(from);
-                    change_pages(&mut windows, window, from, *design);
-                    designs.save(*design);
+                MfdInput::ControlPressed { panel } => {
+                    stay_open(mfds, panel, panels.is_claimed(panel), now);
                 }
-            }
-            MfdInput::DayPressed { panel } => {
-                if let Some(mut mfd) = bound_to(&mut windows, panel) {
-                    mfd.held.stop_closing(now);
-                    mfd.day(*design);
+                MfdInput::SlotReleased { panel, slot } => {
+                    let device_claimed = panels.is_claimed(panel);
+                    let (mut swap, mut switch) = (None, None);
+                    let in_use = mfds.iter().filter(|mfd| mfd.bound.is_some()).count();
+                    for (i, mfd) in mfds.iter_mut().enumerate() {
+                        if !accepts_from(mfd.bound, panel, mfd.page.is_init(), device_claimed) {
+                            continue;
+                        }
+                        let page = mfd.page;
+                        let sent = mfd.held.has_sent(slot);
+                        if !mfd.held.release(slot, page, now) {
+                            continue;
+                        }
+                        let ask = match *design {
+                            Design::Classic | Design::Modern => {
+                                let (mut mine, init) = mfd.mine();
+                                let button = match page {
+                                    CurrentPage::Init => init.0.get_mut(slot),
+                                    CurrentPage::Registered(id) => {
+                                        registry.get_mut(id).and_then(|p| p.get_mut(slot))
+                                    }
+                                };
+                                let Some(button) = button else { continue };
+                                f16::release(button, sent, &ship.controls, &mut mine)
+                            }
+                            Design::Futuristic => {
+                                let common = Common {
+                                    ship,
+                                    registry,
+                                    in_use,
+                                    design_key: designs.choice(),
+                                    now,
+                                };
+                                let seen = Seen::new(mfd, common);
+                                let deed = futuristic::deed(&seen, &mfd.futuristic, slot, sent);
+                                let Some(deed) = deed else { continue };
+                                futuristic::act(deed, &mut mfd.mine().0)
+                            }
+                        };
+                        match ask {
+                            Ask::Nothing => {}
+                            Ask::Claim => {
+                                if page.is_init() && panels.claim(panel) {
+                                    bindings.push((i, Some(panel)));
+                                    mfd.page = CurrentPage::Registered(design.home());
+                                }
+                            }
+                            Ask::Swap => swap = Some(i),
+                            Ask::Exit => go = Go::Close,
+                            Ask::NextDesign => switch = Some(i),
+                        }
+                    }
+                    if let Some(mfd) = swap {
+                        swap_with_next(mfds, mfd, *design);
+                    }
+                    if let Some(mfd) = switch
+                        && designs.next(*design) != *design
+                    {
+                        let from = *design;
+                        *design = designs.next(from);
+                        change_pages(mfds, mfd, from, *design);
+                        designs.save(*design);
+                    }
                 }
-            }
-            MfdInput::NightPressed { panel } => {
-                if let Some(mut mfd) = bound_to(&mut windows, panel) {
-                    mfd.held.stop_closing(now);
-                    mfd.night(*design);
+                MfdInput::DayPressed { panel } => {
+                    if let Some(mfd) = bound_to(mfds, panel) {
+                        mfd.held.stop_closing(now);
+                        mfd.day(*design);
+                    }
                 }
-            }
-            MfdInput::RootPressed { panel } => {
-                if let Some(mut mfd) = bound_to(&mut windows, panel) {
-                    mfd.held.stop_closing(now);
-                    *mfd.page = CurrentPage::Registered(design.home());
+                MfdInput::NightPressed { panel } => {
+                    if let Some(mfd) = bound_to(mfds, panel) {
+                        mfd.held.stop_closing(now);
+                        mfd.night(*design);
+                    }
                 }
-            }
-            MfdInput::GainUpPressed { panel } => {
-                turn_page(panel, &mut windows, &registry, &ship.0, *design, -1, now);
-            }
-            MfdInput::GainDownPressed { panel } => {
-                turn_page(panel, &mut windows, &registry, &ship.0, *design, 1, now);
-            }
-            MfdInput::Unplugged { panel } => {
-                stay_open(&mut windows, panel, panels.is_claimed(panel), now);
-                if let Some(mut mfd) = bound_to(&mut windows, panel) {
-                    // No longer an MFD to swap with. A hold's prompt ends by
-                    // itself, as the read thread has cancelled the hold.
-                    mfd.held.slots.clear();
-                    commands.entity(mfd.entity).remove::<BoundJoystick>();
+                MfdInput::RootPressed { panel } => {
+                    if let Some(mfd) = bound_to(mfds, panel) {
+                        mfd.held.stop_closing(now);
+                        mfd.page = CurrentPage::Registered(design.home());
+                    }
+                }
+                MfdInput::GainUpPressed { panel } => {
+                    turn_page(panel, mfds, registry, ship, *design, -1, now);
+                }
+                MfdInput::GainDownPressed { panel } => {
+                    turn_page(panel, mfds, registry, ship, *design, 1, now);
+                }
+                MfdInput::Unplugged { panel } => {
+                    stay_open(mfds, panel, panels.is_claimed(panel), now);
+                    if let Some(i) = mfds.iter().position(|mfd| mfd.bound == Some(panel)) {
+                        // No longer an MFD to swap with. A hold's prompt ends by
+                        // itself, as the read thread has cancelled the hold.
+                        mfds[i].held.slots.clear();
+                        bindings.push((i, None));
+                    }
                 }
             }
         }
+        for (mfd, panel) in bindings {
+            mfds[mfd].bound = panel;
+        }
+        go
     }
 }
 
-/// Ends the hold that closes the app on every window that listens to `panel`: the one
+/// Ends the hold that closes the app on every MFD that listens to `panel`: the one
 /// it drives, or the start screens if it has none yet.
-fn stay_open(windows: &mut Query<Mfd>, panel: PanelId, claimed: bool, now: Duration) {
-    for mut mfd in windows {
+fn stay_open(mfds: &mut [Mfd], panel: PanelId, claimed: bool, now: Duration) {
+    for mfd in mfds {
         if mfd.held.is_closing() && accepts_from(mfd.bound, panel, mfd.page.is_init(), claimed) {
             mfd.held.stop_closing(now);
         }
     }
 }
 
-/// The window that `panel` drives. A device is claimed by at most one.
-fn bound_to<'a>(
-    windows: &'a mut Query<Mfd>,
-    panel: PanelId,
-) -> Option<MfdItem<'a>> {
-    windows.iter_mut().find(|mfd| mfd.bound.is_some_and(|b| b.panel == panel))
+/// The MFD that `panel` drives. A panel is claimed by at most one.
+fn bound_to(mfds: &mut [Mfd], panel: PanelId) -> Option<&mut Mfd> {
+    mfds.iter_mut().find(|mfd| mfd.bound == Some(panel))
 }
 
-/// Trades what `window` shows with the next MFD in use: the page, the row or the fifth
+/// Trades what `mfd` shows with the next one in use: the page, the row or the fifth
 /// button, and the prices. What each MFD's buttons are holding stays with its own
 /// buttons.
-fn swap_with_next(windows: &mut Query<Mfd>, window: Entity, design: Design) {
-    let mut in_use: Vec<(u32, Entity)> = windows
+fn swap_with_next(mfds: &mut [Mfd], mfd: usize, design: Design) {
+    let mut in_use: Vec<(u32, usize)> = mfds
         .iter()
-        .filter(|mfd| mfd.bound.is_some())
-        .map(|mfd| (mfd.window.index, mfd.entity))
+        .enumerate()
+        .filter(|(_, mfd)| mfd.bound.is_some())
+        .map(|(i, mfd)| (mfd.index, i))
         .collect();
     in_use.sort();
-    let Some(position) = in_use.iter().position(|(_, e)| *e == window) else { return };
+    let Some(position) = in_use.iter().position(|(_, i)| *i == mfd) else { return };
     let (_, next) = in_use[(position + 1) % in_use.len()];
-    // Fails only when both are the same window: nothing to swap with.
-    if let Ok([mut a, mut b]) = windows.get_many_mut([window, next]) {
-        std::mem::swap(&mut *a.page, &mut *b.page);
+    // Fails only when both are the same MFD: nothing to swap with.
+    if let Ok([a, b]) = mfds.get_disjoint_mut([mfd, next]) {
+        std::mem::swap(&mut a.page, &mut b.page);
         match design {
-            Design::Classic | Design::Modern => std::mem::swap(&mut *a.formats, &mut *b.formats),
+            Design::Classic | Design::Modern => std::mem::swap(&mut a.formats, &mut b.formats),
             Design::Futuristic => a.futuristic.swap(&mut b.futuristic),
         }
-        std::mem::swap(&mut *a.trade, &mut *b.trade);
+        std::mem::swap(&mut a.trade, &mut b.trade);
         a.held.disown();
         b.held.disown();
     }
 }
 
-/// Shows the pages of another design, on every MFD that is in use. `window` is the
+/// Shows the pages of another design, on every MFD that is in use. `pressed` is the
 /// one whose key was pressed. As with a swap, the buttons that are down do nothing
 /// when they are let go, but what they sent to the game still ends. The start screens
 /// stay, but their buttons aren't the same ones any more.
-fn change_pages(windows: &mut Query<Mfd>, window: Entity, from: Design, to: Design) {
-    for mut mfd in windows {
+fn change_pages(mfds: &mut [Mfd], pressed: usize, from: Design, to: Design) {
+    for (i, mfd) in mfds.iter_mut().enumerate() {
         mfd.held.disown();
-        let CurrentPage::Registered(page) = *mfd.page else { continue };
+        let CurrentPage::Registered(page) = mfd.page else { continue };
         let there = |design| design == Design::Futuristic;
         let page = match (there(from), there(to)) {
             (false, true) => futuristic::enter(&mut mfd.futuristic, page),
             (true, false) => {
-                let page = futuristic::leave(page, mfd.entity == window);
+                let page = futuristic::leave(page, i == pressed);
                 // Those outside the game have no row.
                 if page == PageId::SYS || page == PageId::ROOT {
                     page
@@ -625,7 +584,7 @@ fn change_pages(windows: &mut Query<Mfd>, window: Entity, from: Design, to: Desi
             }
             _ => page,
         };
-        mfd.page.set_if_neq(CurrentPage::Registered(page));
+        mfd.page = CurrentPage::Registered(page);
     }
 }
 
@@ -633,18 +592,18 @@ fn change_pages(windows: &mut Query<Mfd>, window: Entity, from: Design, to: Desi
 /// isn't on screen stays where it is.
 fn turn_page(
     panel: PanelId,
-    windows: &mut Query<Mfd>,
+    mfds: &mut [Mfd],
     registry: &PageRegistry,
     ship: &ShipState,
     design: Design,
     pages: i32,
     now: Duration,
 ) {
-    let Some(mut mfd) = bound_to(windows, panel) else { return };
+    let Some(mfd) = bound_to(mfds, panel) else { return };
     if mfd.held.is_closing() {
         mfd.held.stop_closing(now);
     }
-    let CurrentPage::Registered(id) = *mfd.page else { return };
+    let CurrentPage::Registered(id) = mfd.page else { return };
     let f16 = |lines: fn(Panel) -> usize| {
         let panel = registry.get(id)?.shown_panel(&ship.controls)?;
         Some((panel, lines(panel)))
@@ -660,7 +619,7 @@ fn turn_page(
 }
 
 fn accepts_from(
-    bound: Option<&BoundJoystick>,
+    bound: Option<PanelId>,
     panel: PanelId,
     is_init: bool,
     device_claimed: bool,
@@ -672,7 +631,7 @@ fn accepts_from(
         // init pages (e.g. their slot-9 EXIT button).
         return !device_claimed;
     }
-    bound.map(|b| b.panel) == Some(panel)
+    bound == Some(panel)
 }
 
 #[cfg(test)]
@@ -681,8 +640,9 @@ mod tests {
     use crate::bench::{self, MfdId, Part, device};
     use crate::buttons::{ButtonKind, GameAction};
     use crate::f16::Page;
+    use crate::design::Designs;
     use crate::design::tests::{ALL_READY, Folder};
-    use crate::f16::formats::FormatKey;
+    use crate::f16::formats::{FormatKey, Formats};
     use crate::f16::star_citizen::{
         PG_COMMODITY, PG_FLIGHT_CONTROLS, PG_NAV_OPS, PG_PLAYER_OPS, PG_SHIP_OPS, PG_WEAPON_OPS,
     };
@@ -1089,24 +1049,13 @@ mod tests {
         assert_eq!(bench.app.page(other), CurrentPage::Registered(pages::FIGHT));
     }
 
-    /// The pictures and the buttons look at an MFD in two ways, and have to agree.
+    /// The pictures and the buttons look at an MFD in the same way.
     #[test]
     fn a_design_sees_the_buttons_of_its_page_when_it_draws_and_when_it_acts() {
-        use crate::seen::Shown;
-        use bevy::ecs::system::RunSystemOnce;
-        fn common<'a>(ship: &'a Ship, registry: &'a PageRegistry) -> Common<'a> {
-            Common { ship: &ship.0, registry, in_use: 1, design_key: true, now: Duration::ZERO }
-        }
-        let (mut bench, _, _) = designs(PG_NAV_OPS);
-        let world = bench.app.world();
-        let draws = |mfds: Query<Shown>, ship: Res<Ship>, registry: Res<PageRegistry>| {
-            mfds.iter().filter(|mfd| Seen::new(mfd, common(&ship, &registry)).buttons.is_some()).count()
-        };
-        assert_eq!(world.run_system_once(draws).unwrap(), 2);
-        let acts = |mut mfds: Query<Mfd>, ship: Res<Ship>, registry: Res<PageRegistry>| {
-            mfds.iter_mut().filter(|mfd| mfd.seen(common(&ship, &registry)).buttons.is_some()).count()
-        };
-        assert_eq!(world.run_system_once(acts).unwrap(), 2);
+        let (bench, _, _) = designs(PG_NAV_OPS);
+        let Program { mfds, registry, ship, .. } = bench.app.program();
+        let common = Common { ship, registry, in_use: 1, design_key: true, now: Duration::ZERO };
+        assert_eq!(mfds.iter().filter(|mfd| Seen::new(mfd, common).buttons.is_some()).count(), 2);
     }
 
     #[test]

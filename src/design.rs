@@ -15,19 +15,18 @@
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
+use std::time::Duration;
 
-use bevy::prelude::*;
 use tracing::{info, warn};
 
-use crate::canvas::Canvas;
 #[cfg(doc)]
 use crate::f16;
-use crate::f16::{PageId, PageRegistry};
-use crate::seen::{Common, Seen, Shown};
-use crate::telemetry::Ship;
+use crate::f16::PageId;
+use crate::program::Program;
+use crate::seen::{Common, Seen};
 use crate::{classic, futuristic, modern};
 
-#[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Design {
     #[default]
     Classic,
@@ -63,8 +62,11 @@ impl Design {
     }
 }
 
+/// Where the choice of design is kept, looked for like the key files.
+pub const FILES: [&str; 2] = ["design.txt", "../design.txt"];
+
 /// The designs to choose from, and where the choice is kept.
-#[derive(Resource, Debug, Clone)]
+#[derive(Debug, Clone)]
 pub struct Designs {
     ready: &'static [Design],
     /// Looked for in this order. A new one is made at the first.
@@ -143,30 +145,25 @@ impl Designs {
     }
 }
 
-/// Draws every MFD in the design that is on. It does so in each frame, but only a
-/// picture that differs from the last one is painted.
-pub fn draw_pictures(
-    design: Res<Design>,
-    designs: Res<Designs>,
-    ship: Res<Ship>,
-    registry: Res<PageRegistry>,
-    time: Res<Time<Real>>,
-    mut windows: Query<(Shown, &mut Canvas)>,
-) {
-    let common = Common {
-        ship: &ship.0,
-        registry: &registry,
-        in_use: windows.iter().filter(|(mfd, _)| mfd.bound.is_some()).count(),
-        design_key: designs.choice(),
-        now: time.elapsed(),
-    };
-    for (mfd, mut canvas) in &mut windows {
-        let seen = Seen::new(&mfd, common);
-        canvas.set_if_neq(Canvas(match *design {
-            Design::Classic => classic::draw(&seen, mfd.colours),
-            Design::Modern => modern::draw(&seen, *mfd.light),
-            Design::Futuristic => futuristic::draw(&seen, mfd.futuristic),
-        }));
+impl Program {
+    /// Draws every MFD in the design that is on. It does so in each frame. Whoever shows
+    /// a picture looks whether it differs from the last one.
+    pub(crate) fn draw(&mut self, now: Duration) {
+        let common = Common {
+            ship: &self.ship,
+            registry: &self.registry,
+            in_use: self.mfds.iter().filter(|mfd| mfd.bound.is_some()).count(),
+            design_key: self.designs.choice(),
+            now,
+        };
+        for mfd in &mut self.mfds {
+            let seen = Seen::new(mfd, common);
+            mfd.picture = match self.design {
+                Design::Classic => classic::draw(&seen, &mfd.settings),
+                Design::Modern => modern::draw(&seen, mfd.light),
+                Design::Futuristic => futuristic::draw(&seen, &mfd.futuristic),
+            };
+        }
     }
 }
 
@@ -174,9 +171,9 @@ pub fn draw_pictures(
 pub(crate) mod tests {
     use super::*;
     use crate::bench::{self, MfdId, Part, device};
-    use crate::canvas::{Picture, paint};
+    use crate::canvas::Picture;
     use crate::f16::formats::Formats;
-    use crate::f16::{self, CurrentPage, Page, star_citizen as sc};
+    use crate::f16::{self, CurrentPage, Page, PageRegistry, star_citizen as sc};
     use crate::input::MfdInput;
     use crate::winwing::PanelId;
 
@@ -312,7 +309,7 @@ pub(crate) mod tests {
         fn new() -> Self {
             let mut registry = PageRegistry::default();
             f16::builtin::register_all(&mut registry);
-            let mut app = bench::Bench::new(registry, &[Part::Input, Part::Draw, Part::Show]);
+            let mut app = bench::Bench::new(registry, &[Part::Input, Part::Draw]);
             app.set_designs(Designs::of(ALL_READY));
             let panels = [1, 2].map(|i| app.add_panel(device(&format!("mfd{i}"))));
             let pages = [PageId::SYS, sc::PG_COMMODITY];
@@ -339,29 +336,13 @@ pub(crate) mod tests {
         fn canvases(&self) -> [Picture; 2] {
             self.windows.map(|mfd| self.app.picture(mfd).clone())
         }
-
-        /// The pictures of both, after a look at the images: there is one on each screen,
-        /// and it is what its window has to show.
-        fn pictures(&mut self) -> [Picture; 2] {
-            let pictures = self.canvases();
-            let world = self.app.world();
-            let mut nodes = world.query::<&ImageNode>();
-            let handles: Vec<_> = nodes.iter(world).map(|node| node.image.clone()).collect();
-            let images = world.resource::<Assets<Image>>();
-            let pixels = handles.iter().map(|image| images.get(image).unwrap().data.as_ref());
-            let on_screen: Vec<_> = pixels.map(|pixels| pixels.unwrap().as_slice()).collect();
-            let painted = pictures.each_ref().map(|picture| paint(picture, 1.0));
-            assert_eq!(on_screen.len(), 2);
-            assert!(painted.iter().all(|picture| on_screen.contains(&picture.data())));
-            pictures
-        }
     }
 
     #[test]
     fn a_switch_goes_all_the_way_to_the_screen_and_back() {
         let mut bench = Bench::new();
         let pages = |bench: &Bench| bench.windows.map(|mfd| bench.app.page(mfd));
-        let (before, classic) = (pages(&bench), bench.pictures());
+        let (before, classic) = (pages(&bench), bench.canvases());
         for _ in 0..2 {
             assert!(classic[0] != classic[1], "each MFD has its own page");
             let mut last = classic.clone();
@@ -370,14 +351,14 @@ pub(crate) mod tests {
             for (design, page) in [Design::Modern, Design::Futuristic].into_iter().zip(with_key) {
                 assert_eq!(bench.switch(), design);
                 assert_eq!(pages(&bench)[0], CurrentPage::Registered(page));
-                let now = bench.pictures();
+                let now = bench.canvases();
                 assert!(now[0] != now[1], "{design:?}: each MFD has its own page");
                 assert!(now[0] != last[0] && now[1] != last[1], "{design:?} looks different");
                 last = now;
             }
             assert_eq!(bench.switch(), Design::Classic);
             assert_eq!(pages(&bench), before);
-            assert!(bench.pictures() == classic);
+            assert!(bench.canvases() == classic);
         }
     }
 

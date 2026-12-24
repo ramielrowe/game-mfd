@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use bevy::prelude::*;
 use libloading::Library;
 use tracing::{debug, info, warn};
 
@@ -118,8 +117,8 @@ impl Drop for VJoyLib {
 /// the last clone drops.
 ///
 /// The WinWing HID read threads each hold a clone so a bezel press can drive
-/// vJoy straight from the read thread, without routing through the Bevy
-/// schedule — see `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
+/// vJoy straight from the read thread, without waiting for a
+/// frame of the app. See `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
 #[derive(Clone)]
 pub struct VJoyHandle {
     lib: Arc<Option<VJoyLib>>,
@@ -150,40 +149,5 @@ impl VJoyHandle {
         // SAFETY: `set_btn` came from the still-loaded library held in `lib`;
         // the `Arc` keeps the library alive for as long as any handle exists.
         unsafe { (lib.set_btn)(pressed as i32, VJOY_DEVICE_ID, vbutton as u8) };
-    }
-}
-
-/// Bevy resource exposing vJoy button output. Always present; when vJoy is
-/// unavailable `set_button` is a no-op so callers never special-case it.
-#[derive(Resource)]
-pub struct VJoyOutput {
-    handle: VJoyHandle,
-}
-
-impl VJoyOutput {
-    /// True if a vJoy device was acquired and button output is live.
-    pub fn available(&self) -> bool {
-        self.handle.available()
-    }
-
-    /// Sets virtual button `vbutton` pressed or released — see
-    /// [`VJoyHandle::set_button`].
-    pub fn set_button(&self, vbutton: u32, pressed: bool) {
-        self.handle.set_button(vbutton, pressed);
-    }
-
-    /// A cloneable handle to the same vJoy device, for threads that need to
-    /// drive vJoy outside the Bevy schedule (the WinWing HID read threads).
-    pub fn handle(&self) -> VJoyHandle {
-        self.handle.clone()
-    }
-}
-
-/// Loads vJoy and inserts the `VJoyOutput` resource.
-pub struct VJoyPlugin;
-
-impl Plugin for VJoyPlugin {
-    fn build(&self, app: &mut App) {
-        app.insert_resource(VJoyOutput { handle: VJoyHandle::acquire() });
     }
 }

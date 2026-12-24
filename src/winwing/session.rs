@@ -36,7 +36,9 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::*;
 use crate::bench::{Bench, MfdId, Part, device};
+use crate::design::Designs;
 use crate::design::tests::ALL_READY;
+use crate::f16::PageRegistry;
 use crate::f16::formats::Formats;
 use crate::mfd_window::init_page_for;
 use crate::modern::kept::hash;

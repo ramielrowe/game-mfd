@@ -8,8 +8,6 @@
 //! The pages themselves are shared between MFDs, so this per-screen state lives
 //! on the window.
 
-use bevy::prelude::*;
-
 use crate::f16::{CurrentPage, PageId};
 use crate::f16::star_citizen::{
     PG_BINDS, PG_COMMODITY, PG_COMMODITY_CONTROL, PG_COMMODITY_PLANETS, PG_FLIGHT_CONTROLS,
@@ -34,7 +32,7 @@ pub enum FormatKey {
 }
 
 /// The formats of one MFD window.
-#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Formats {
     pages: [PageId; FORMAT_COUNT],
     /// Which of them is showing, or was before a page outside the row.

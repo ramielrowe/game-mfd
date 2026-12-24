@@ -8,7 +8,7 @@
 //!
 //! One background thread owns a tokio runtime, the SDK's connection task (which
 //! streams and reconnects) and the action queue. The HID threads hold a
-//! [`TelemetryHandle`]; the Bevy side reads [`Ship`] and [`ConfirmResult`].
+//! [`TelemetryHandle`]; each frame reads [`Telemetry`].
 //!
 //! Setup: turn on *Game Telemetry* and *Game Telemetry Actions* under Options >
 //! Comms, FOIP, VR & Head Tracking, then paste the *Game Telemetry Passphrase*
@@ -25,7 +25,6 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use bevy::prelude::*;
 use sc_telemetry_client::{ClientError, ConnectionStatus, Passphrase, stream, trigger_game_action};
 use sc_telemetry_proto::v1::TriggerGameActionStatus;
 use tokio::sync::{mpsc, watch};
@@ -136,21 +135,16 @@ impl TelemetryHandle {
     }
 }
 
-/// Bevy resource exposing the telemetry connection. Always present; while the
-/// game is unreachable, presses are dropped with a logged reason.
-#[derive(Resource)]
+/// The connection to the game. Always there. While the game is unreachable, presses are
+/// dropped with a logged reason.
 pub struct Telemetry {
     handle: TelemetryHandle,
     ship: watch::Receiver<ShipState>,
     results: crossbeam_channel::Receiver<ConfirmResult>,
 }
 
-/// The ship state the pages currently show.
-#[derive(Resource, Debug, Default)]
-pub struct Ship(pub ShipState);
-
 /// How a [`Press::Confirm`] ended. Every one that is pressed gets exactly one.
-#[derive(Event, Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ConfirmResult {
     pub press: PressId,
     pub outcome: Outcome,
@@ -178,6 +172,16 @@ impl Telemetry {
     pub fn handle(&self) -> TelemetryHandle {
         self.handle.clone()
     }
+
+    /// The ship as the game had it last.
+    pub(crate) fn ship(&self) -> ShipState {
+        self.ship.borrow().clone()
+    }
+
+    /// The answers since they were last asked for.
+    pub(crate) fn answers(&self) -> Vec<ConfirmResult> {
+        self.results.try_iter().collect()
+    }
 }
 
 /// Starts the telemetry thread.
@@ -197,15 +201,6 @@ pub(crate) fn start() -> Telemetry {
     Telemetry { handle: TelemetryHandle::new(commands), ship, results }
 }
 
-/// Starts the telemetry thread and inserts the [`Telemetry`] resource.
-pub struct TelemetryPlugin;
-
-impl Plugin for TelemetryPlugin {
-    fn build(&self, app: &mut App) {
-        app.insert_resource(start()).init_resource::<Ship>().add_event::<ConfirmResult>();
-    }
-}
-
 /// When the ship on the pages was last brought up to date.
 #[derive(Debug, Default)]
 pub struct ReadoutClock {
@@ -216,7 +211,7 @@ pub struct ReadoutClock {
 impl ReadoutClock {
     /// Brings `ship` up to date with `latest`, only when something in it is new: buttons
     /// and alerts at once, figures every [`READOUT_INTERVAL`].
-    pub fn update(&mut self, ship: &mut ShipState, mut latest: ShipState, now: Duration) {
+    pub(crate) fn update(&mut self, ship: &mut ShipState, mut latest: ShipState, now: Duration) {
         latest.controls.remember_tool(&ship.controls);
         latest.remember_trip(ship);
         if let Some(hit) = latest.readouts.hit_mut() {
@@ -241,19 +236,6 @@ impl ReadoutClock {
             *ship = latest;
         }
     }
-}
-
-/// Brings [`Ship`] up to date and forwards [`ConfirmResult`]s.
-pub fn update_ship(
-    telemetry: Res<Telemetry>,
-    time: Res<Time<Real>>,
-    mut ship: ResMut<Ship>,
-    mut results: EventWriter<ConfirmResult>,
-    mut clock: Local<ReadoutClock>,
-) {
-    results.write_batch(telemetry.results.try_iter());
-    let latest = telemetry.ship.borrow().clone();
-    clock.update(&mut ship.0, latest, time.elapsed());
 }
 
 /// First non-empty passphrase file's first line, if any.
@@ -540,16 +522,14 @@ pub(crate) mod tests {
         VehicleState, WeaponsFrame, WeaponsSettings,
     };
 
-    /// Connects `app` to a game that has the ship as it is set here, and gives the answers
+    /// The connection to a game that has the ship as it is set here, and gives the answers
     /// that are sent here.
-    pub(crate) fn connect(
-        app: &mut App,
-    ) -> (watch::Sender<ShipState>, crossbeam_channel::Sender<ConfirmResult>) {
+    pub(crate) fn connection()
+    -> (Telemetry, watch::Sender<ShipState>, crossbeam_channel::Sender<ConfirmResult>) {
         let (commands, _) = mpsc::unbounded_channel();
         let (ship_tx, ship) = watch::channel(ShipState::default());
         let (results_tx, results) = crossbeam_channel::unbounded();
-        app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results });
-        (ship_tx, results_tx)
+        (Telemetry { handle: TelemetryHandle::new(commands), ship, results }, ship_tx, results_tx)
     }
 
     const WAIT: Duration = Duration::from_secs(5);

@@ -1,6 +1,8 @@
 //! game-mfd: software-defined controller for WinWing MFDs.
 //!
-//! The Bevy app is split into focused modules:
+//! - [`program`]: the MFDs, what they share, and what happens in a frame.
+//! - `links`: the threads beside it, for the panels, the game and the prices.
+//! - [`bevy_shell`]: the windows, for which it uses Bevy.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
 //! - [`design`]: which of the three designs is on, which are finished, and who asks.
@@ -10,7 +12,7 @@
 //! - [`classic`]: the first design.
 //! - [`modern`]: the second.
 //! - [`futuristic`]: the third, with pages of its own.
-//! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
+//! - [`mfd_window`]: which monitors are MFDs, and their start screens.
 //! - [`input`]: what the buttons of a panel do to its MFD.
 //! - [`ship`]: the live ship state the pages show.
 //! - [`limits`]: from where on a percentage is low or critical.
@@ -18,9 +20,8 @@
 //! - [`trade`]: the price lists and each MFD's filters for them.
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
-use bevy::prelude::*;
-
 pub mod actions;
+pub mod bevy_shell;
 pub mod buttons;
 pub mod canvas;
 pub mod classic;
@@ -29,8 +30,10 @@ pub mod f16;
 pub mod futuristic;
 pub mod input;
 pub mod limits;
+mod links;
 pub mod mfd_window;
 pub mod modern;
+pub mod program;
 pub mod seen;
 pub mod ship;
 pub mod telemetry;
@@ -53,48 +56,3 @@ pub(crate) mod samples;
 #[allow(dead_code)]
 #[path = "../examples/pictures/stand.rs"]
 pub(crate) mod stand;
-
-use design::Designs;
-
-/// Where the choice of design is kept, looked for like the key files.
-const DESIGN_FILES: [&str; 2] = ["design.txt", "../design.txt"];
-
-pub struct GameMfdPlugin;
-
-impl Plugin for GameMfdPlugin {
-    fn build(&self, app: &mut App) {
-        let mut registry = f16::PageRegistry::default();
-        f16::builtin::register_all(&mut registry);
-
-        let designs = Designs::default().kept_in(DESIGN_FILES);
-
-        app.insert_resource(registry)
-            .insert_resource(designs.load())
-            .insert_resource(designs)
-            .init_resource::<mfd_window::MfdsSpawned>()
-            .add_event::<input::MfdInput>()
-            .add_plugins(vjoy::VJoyPlugin)
-            .add_plugins(telemetry::TelemetryPlugin)
-            .add_plugins(winwing::WinwingPlugin)
-            .add_plugins(uex::UexPlugin)
-            .add_systems(
-                Update,
-                (
-                    mfd_window::discover_and_spawn_mfds,
-                    telemetry::update_ship,
-                    input::update_prompts,
-                    input::handle_mfd_input,
-                    // After input: picks up page transitions / device binds
-                    // and refreshes the fast-path snapshot the HID read
-                    // threads consult (todo-11).
-                    winwing::update_fast_path_snapshots,
-                    trade::fill_lists,
-                    // Also after input, so the screen never lags behind what
-                    // the buttons already do.
-                    design::draw_pictures,
-                    canvas::show_pictures,
-                )
-                    .chain(),
-            );
-    }
-}

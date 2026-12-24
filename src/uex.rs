@@ -7,7 +7,7 @@
 //! 1. the serde data model ([`Terminal`], [`Commodity`], [`CommodityPricesAll`],
 //!    [`RefineryYield`]), the joined [`TerminalCommodity`], and the [`Refineries`];
 //! 2. [`feed`], which keeps the data up to date in the background;
-//! 3. the [`UexData`] resource that the results land in, and
+//! 3. the [`UexData`] that the results land in, and
 //!    [`UexData::best_prices`], which the tables in [`crate::trade`] are made from.
 //!
 //! It needs an API key in `uexkeys.txt`; without one there is no data and
@@ -18,7 +18,6 @@ use std::sync::Arc;
 use std::thread;
 use std::time::SystemTime;
 
-use bevy::prelude::*;
 use crossbeam_channel::{Receiver, TryRecvError, unbounded};
 use serde::Deserialize;
 
@@ -515,7 +514,7 @@ impl CommodityFilter {
 }
 
 /// The latest UEX data, joined. Empty until the first fetch is through.
-#[derive(Resource, Default)]
+#[derive(Default)]
 pub struct UexData {
     pub terminal_commodities: Vec<TerminalCommodity>,
     /// `None` until they are fetched, which can fail while the prices are fine.
@@ -575,22 +574,8 @@ fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bo
 }
 
 // ---------------------------------------------------------------------------
-// Start and plugin.
+// The way from the feed.
 // ---------------------------------------------------------------------------
-
-#[derive(Resource)]
-struct UexUpdates(Receiver<feed::Update>);
-
-/// Keeps [`UexData`] up to date in the background.
-pub struct UexPlugin;
-
-impl Plugin for UexPlugin {
-    fn build(&self, app: &mut App) {
-        app.init_resource::<UexData>()
-            .insert_resource(UexUpdates(start()))
-            .add_systems(Update, receive_updates);
-    }
-}
 
 /// Starts the thread that fetches the prices.
 pub(crate) fn start() -> Receiver<feed::Update> {
@@ -632,13 +617,6 @@ impl UexData {
     }
 }
 
-/// [`UexData`] counts as changed only if something in it is new.
-fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
-    if data.bypass_change_detection().receive(&updates.0) {
-        data.set_changed();
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -647,17 +625,6 @@ pub(crate) mod tests {
     use crate::f16::{CurrentPage, Page, PageId, PageRegistry};
     use crate::trade::{Age, Panel};
     pub(crate) use feed::Update as NewPrices;
-
-    /// Makes `app` one that takes in what is sent here, as if it came from UEX.
-    pub(crate) fn connect(app: &mut App) -> crossbeam_channel::Sender<NewPrices> {
-        let (tx, rx) = unbounded();
-        app.insert_resource(UexUpdates(rx));
-        tx
-    }
-
-    pub(crate) fn add_system(app: &mut App, part: Part) -> &mut App {
-        app.add_systems(Update, receive_updates.in_set(part))
-    }
 
     /// All of `uex`, as the thread sends it after a fetch.
     pub(crate) fn news(uex: UexData) -> NewPrices {

@@ -9,8 +9,6 @@
 //! - [`pages`]: which pages there are, and which are the same as in [`crate::f16`].
 //! - `look`: every colour, size and measure.
 
-use bevy::prelude::*;
-
 use crate::buttons::Slots;
 use crate::f16::{CurrentPage, PageId};
 use crate::seen::{Ask, Mine, Seen};
@@ -48,7 +46,7 @@ pub use look::Look;
 pub use pages::{ALL_PAGES, enter, leave};
 
 /// What one MFD keeps for this design.
-#[derive(Component, Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct State {
     /// The page on the fifth button, if the pilot has picked one.
     pub fifth: Option<PageId>,
