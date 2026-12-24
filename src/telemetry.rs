@@ -957,6 +957,24 @@ pub(crate) mod tests {
         assert_eq!(state.readouts.alerts(), [], "but nothing is claimed");
     }
 
+    /// How long a trip is shows only at its start. Later there is what is left of it.
+    #[test]
+    fn the_length_of_a_trip_is_kept_until_it_ends() {
+        use crate::ship::{Quantum, QuantumPhase, SeatMode};
+        let mut app = Bench::new(PageRegistry::default(), &[Part::Ship]);
+        let sample = crate::samples::ship(SeatMode::Quantum).readouts.quantum.unwrap();
+        let mut trip = |millis, phase, metres| {
+            app.game.send_modify(|ship| {
+                ship.controls.quantum = Reading::Is(phase);
+                ship.readouts.quantum = Some(Quantum { metres: Some(metres), ..sample.clone() });
+            });
+            app.at(millis).ship().trip_metres
+        };
+        assert_eq!(trip(1000, QuantumPhase::Traveling, 9e9), Some(9e9));
+        assert_eq!(trip(2000, QuantumPhase::Traveling, 2e9), Some(9e9));
+        assert_eq!(trip(3000, QuantumPhase::Ready, 2e9), None);
+    }
+
     #[tokio::test(start_paused = true)]
     async fn resent_or_missing_frames_go_stale() {
         let (frame_tx, frame_rx) = watch::channel(None);

@@ -1,5 +1,5 @@
 //! A long session with two MFDs, to notice if anything about it changes: from the reports
-//! of the panels to the commands for the game and the pictures.
+//! of the panels, the ship and the prices to the commands for the game and the pictures.
 //!
 //! Each line of `session.txt` is a tenth of a second. Before the bar is what happens, and
 //! after it all that came of it:
@@ -11,6 +11,7 @@
 //! | `1x` | the second panel is unplugged |
 //! | `ship=Mining` | the sample ship in this seat mode. `none` is no connection |
 //! | `warnings`, `faults` | the ship gets them |
+//! | `fuel=31`, `hit=on` | it has so much hydrogen, or its light HIT is on |
 //! | `prices`, `buyers`, `limited` | new prices, others, or a pause that UEX asks for |
 //!
 //! | After the bar | |
@@ -40,8 +41,9 @@ use crate::f16::formats::Formats;
 use crate::mfd_window::init_page_for;
 use crate::modern::kept::hash;
 use crate::samples;
-use crate::ship::{SeatMode, ShipState};
+use crate::ship::{SeatMode, ShipState, Warning};
 use crate::telemetry::{Command, ConfirmResult, Outcome};
+use crate::uex::tests::{NewPrices, news};
 use crate::uex::{Failure, UexStatus};
 
 /// So much time goes by in a line.
@@ -76,13 +78,14 @@ impl Session {
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
         let parts = [
-            Part::Panels, Part::Prompts, Part::Input, Part::Snapshots, Part::Lists, Part::Draw,
+            Part::Panels, Part::Prices, Part::Ship, Part::Prompts, Part::Input, Part::Snapshots,
+            Part::Lists, Part::Draw,
         ];
         let mut app = Bench::new(registry, &parts);
         app.set_design(design);
         app.set_designs(Designs::of(ALL_READY));
-        *app.uex() = samples::prices();
-        *app.ship() = samples::ship(SeatMode::Flight);
+        app.feed(news(samples::prices()));
+        app.game.send_replace(samples::ship(SeatMode::Flight));
         let panels = [0, 1].map(|i| {
             let id = device(&format!("{i}"));
             app.add_panel(id.clone());
@@ -115,7 +118,7 @@ impl Session {
     /// One frame of the app, with what the game has to say.
     fn frame(&mut self, answers: Vec<ConfirmResult>) {
         for answer in answers {
-            self.app.answer(answer);
+            self.app.answers.send(answer).unwrap();
         }
         self.app.at(self.now.as_millis() as u64);
     }
@@ -149,21 +152,40 @@ impl Session {
         ];
         if let Some(mode) = what.strip_prefix("ship=") {
             let mode = modes.into_iter().find(|it| format!("{it:?}") == mode);
-            *self.app.ship() = mode.map_or(ShipState::default(), samples::ship);
+            self.app.game.send_replace(mode.map_or(ShipState::default(), samples::ship));
+            return;
+        }
+        let linked = self.app.game.borrow().linked;
+        if let Some((name, to)) = what.split_once('=') {
+            self.app.game.send_modify(|ship| match (name, &mut ship.readouts.flight) {
+                ("fuel", Some(flight)) => flight.hydrogen_fuel = Some(to.parse().unwrap()),
+                ("fuel", None) => {}
+                ("hit", _) => {
+                    let on = if to == "on" { Warning::MajorFlashing } else { Warning::Nominal };
+                    samples::light(ship, "HIT", on);
+                }
+                _ => panic!("{what}"),
+            });
             return;
         }
         match what {
-            "warnings" if self.app.ship().linked => return samples::all_warnings(self.app.ship()),
-            "faults" if self.app.ship().linked => return samples::faults(self.app.ship()),
-            "warnings" | "faults" => return,
-            "prices" => return *self.app.uex() = samples::prices(),
+            "warnings" | "faults" if !linked => return,
+            "warnings" => return self.app.game.send_modify(samples::all_warnings),
+            "faults" => return self.app.game.send_modify(samples::faults),
+            "prices" => {
+                self.app.feed(news(samples::prices()));
+                return;
+            }
             "buyers" => {
                 let mut uex = samples::prices();
                 samples::buyers(&mut uex, 5);
-                return *self.app.uex() = uex;
+                self.app.feed(news(uex));
+                return;
             }
             "limited" => {
-                return self.app.uex().status = UexStatus::Failed(Failure::RateLimited);
+                let status = UexStatus::Failed(Failure::RateLimited);
+                self.app.feed(NewPrices { data: None, status });
+                return;
             }
             _ => {}
         }
@@ -223,7 +245,7 @@ impl Session {
                 CurrentPage::Registered(page) => page.0.trim_start_matches("star_citizen_"),
             };
             let picture = self.app.picture(self.windows[mfd]);
-            let shown = format!("{page}/{:08x}", hash(&format!("{picture:?}")) as u32);
+            let shown = format!("{page}/{:08x}", hash(&rounded(&format!("{picture:?}"))) as u32);
             let slots = self.slots(mfd);
             for (now, told, mark) in [(shown, 0, ':'), (slots, 1, '=')] {
                 if self.told[mfd][told] != now {
@@ -255,6 +277,43 @@ impl Session {
         let all = format!("{all:?} {rests:?} {}", device.slots.rest_after);
         format!("{:08x}", hash(&all) as u32)
     }
+}
+
+/// `text` with its figures to a hundredth, but for those in quotes. A sine can differ in
+/// the last digit from one system to the next.
+fn rounded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for (i, part) in text.split('"').enumerate() {
+        if i % 2 == 1 {
+            write!(out, "\"{part}\"").unwrap();
+            continue;
+        }
+        let mut rest = part;
+        while let Some(start) = rest.find(|c: char| c.is_ascii_digit()) {
+            let end = rest[start..].find(|c: char| !c.is_ascii_digit() && !".e-".contains(c));
+            let (figure, after) = rest[start..].split_at(end.unwrap_or(rest.len() - start));
+            out.push_str(&rest[..start]);
+            match figure.parse::<f64>().map(|figure| (figure * 100.0).round()) {
+                Ok(0.0) => {
+                    // Nothing is neither above nor below.
+                    out.truncate(out.trim_end_matches('-').len());
+                    out.push('0');
+                }
+                Ok(figure) => write!(out, "{figure}").unwrap(),
+                Err(_) => out.push_str(figure),
+            }
+            rest = after;
+        }
+        out.push_str(rest);
+    }
+    out
+}
+
+#[test]
+fn figures_are_compared_to_a_hundredth() {
+    let picture = r#"Line(-12.345678, 1e-7), text: "1.23456", F16, [0..3]"#;
+    assert_eq!(rounded(picture), r#"Line(-1235, 0), text: "1.23456", F1600, [0..3]"#);
+    assert_eq!(rounded("767.99994, 0.5, -1e-17"), rounded("768.0, 0.50000001, 0.0"));
 }
 
 #[test]
