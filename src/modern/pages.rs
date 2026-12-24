@@ -12,8 +12,10 @@ pub mod app;
 pub mod menu;
 pub mod nav;
 pub mod player;
+pub mod prices;
 pub mod settings;
 pub mod ship;
+pub mod util;
 pub mod weapons;
 
 /// SWAP and the three pages of the bottom row, on every page of the game.
