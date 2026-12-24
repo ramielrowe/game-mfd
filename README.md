@@ -4,7 +4,7 @@ This app turns your WinWing MFDs into working cockpit displays for Star Citizen.
 
 MFD is short for multi-function display. It is a small screen with buttons around the edge. This app draws a label next to each button. Press a button, and your ship responds. The labels change to show what your ship is doing.
 
-The design is based on the displays in the F-16. There are two newer designs to pick from as well.
+The design is primarily based on the displays in the F-16. The gauge visuals are inspired by the F-22 and F-35. There are two newer designs to pick from as well.
 
 <p align="center">
   <img src="docs/images/nav.png" width="49%" alt="The navigation page, with a compass, and round gauges for fuel, boost, and the quantum drive">
