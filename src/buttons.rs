@@ -42,26 +42,6 @@ pub fn slot_for_hid(hid: u8) -> Option<u8> {
     SIDE_BUTTONS.iter().position(|&b| b == hid).map(|i| i as u8)
 }
 
-/// Events produced when a button is released — these drive page transitions and
-/// app-level actions.
-#[derive(Debug, Clone)]
-pub enum ButtonEvent {
-    None,
-    PageTransition(PageId),
-    /// Works on the window's formats.
-    Format(FormatKey),
-    JoystickConfig(String),
-    Exit,
-    /// Works on the window's prices.
-    Trade(TradeKey),
-}
-
-impl ButtonEvent {
-    pub fn is_none(&self) -> bool {
-        matches!(self, ButtonEvent::None)
-    }
-}
-
 /// How a physical press turns into a [`GameAction`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Press {
@@ -158,6 +138,8 @@ pub enum ButtonKind {
     /// A [`Live`](Self::Live) button while the ship has a use for it, and a
     /// [`Trade`](Self::Trade) one otherwise.
     LiveOrTrade(fn(&Controls) -> Option<Face>, TradeKey),
+    /// Goes to the next design, on release. Blank while there is only one.
+    Design,
 }
 
 impl ButtonKind {

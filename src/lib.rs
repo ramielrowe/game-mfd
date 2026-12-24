@@ -3,8 +3,12 @@
 //! The Bevy app is split into focused modules:
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
-//! - [`f16`]: the pages and their buttons, page registry, and the row of three.
-//! - [`classic`]: how these pages look.
+//! - [`design`]: which of the three designs is on, and who asks.
+//! - [`seen`]: what a design gets to see, and what it can ask for.
+//! - [`f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
+//! - [`classic`]: the first design.
+//! - [`modern`]: the second, not finished.
+//! - [`futuristic`]: the third, not finished, with pages of its own.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
 //! - [`ship`]: the live ship state the pages show.
@@ -18,10 +22,14 @@ use bevy::prelude::*;
 pub mod actions;
 pub mod buttons;
 pub mod classic;
+pub mod design;
 pub mod f16;
+pub mod futuristic;
 pub mod input;
 pub mod limits;
 pub mod mfd_window;
+pub mod modern;
+pub mod seen;
 pub mod ship;
 pub mod telemetry;
 pub mod trade;
@@ -30,6 +38,10 @@ pub mod vjoy;
 pub mod winwing;
 
 use classic::render;
+use design::{Design, Designs};
+
+/// Where the choice of design is kept, looked for like the key files.
+const DESIGN_FILES: [&str; 2] = ["design.txt", "../design.txt"];
 
 pub struct GameMfdPlugin;
 
@@ -38,7 +50,11 @@ impl Plugin for GameMfdPlugin {
         let mut registry = f16::PageRegistry::default();
         f16::builtin::register_all(&mut registry);
 
+        let designs = Designs::default().kept_in(DESIGN_FILES);
+
         app.insert_resource(registry)
+            .insert_resource(designs.load())
+            .insert_resource(designs)
             .init_resource::<mfd_window::MfdsSpawned>()
             .init_resource::<input::ClaimedJoysticks>()
             .add_event::<input::MfdInput>()
@@ -65,7 +81,7 @@ impl Plugin for GameMfdPlugin {
                     trade::fill_lists,
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
-                    render::draw_pages(),
+                    render::draw_pages().run_if(resource_equals(Design::Classic)),
                 )
                     .chain(),
             );

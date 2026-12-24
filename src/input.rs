@@ -13,17 +13,20 @@ use bevy::prelude::*;
 use tracing::{debug, info};
 
 use crate::buttons::{
-    ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
-    NIGHT_BUTTON, Press, ROOT_BUTTON, slot_for_hid,
+    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, NIGHT_BUTTON, Press, ROOT_BUTTON, slot_for_hid,
 };
-use crate::classic::render::MfdWindow;
 use crate::classic::settings::MfdSettings;
 use crate::classic::trade_text::LINES;
-use crate::f16::{CurrentPage, InitPage, PageId, PageRegistry, star_citizen};
-use crate::f16::formats::{FormatKey, Formats};
-use crate::ship::Controls;
+use crate::design::{Design, Designs};
+use crate::f16::{self, CurrentPage, InitPage, PageId, PageRegistry};
+use crate::f16::formats::Formats;
+use crate::futuristic;
+use crate::mfd_window::MfdWindow;
+use crate::modern;
+use crate::seen::{Ask, Mine, Seen, in_steps};
+use crate::ship::ShipState;
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
-use crate::trade::Trade;
+use crate::trade::{Panel, Trade};
 use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
@@ -296,10 +299,61 @@ pub struct Mfd {
     page: &'static mut CurrentPage,
     formats: &'static mut Formats,
     settings: &'static mut MfdSettings,
+    light: &'static mut modern::Light,
+    futuristic: &'static mut futuristic::State,
     bound: Option<&'static BoundJoystick>,
     init: &'static mut InitPage,
     held: &'static mut Held,
     trade: &'static mut Trade,
+}
+
+impl MfdItem<'_> {
+    fn seen<'a>(
+        &'a self,
+        ship: &'a ShipState,
+        in_use: usize,
+        designs: &Designs,
+        now: Duration,
+    ) -> Seen<'a> {
+        Seen {
+            ship,
+            page: *self.page,
+            mfd: self.window.index,
+            in_use,
+            held: &self.held,
+            trade: &self.trade,
+            formats: &self.formats,
+            design_key: designs.choice(),
+            now: in_steps(now),
+        }
+    }
+
+    /// What a release can change, and the start screen's buttons beside it.
+    fn mine(&mut self) -> (Mine<'_>, Mut<'_, InitPage>) {
+        let mine = Mine {
+            page: self.page.reborrow(),
+            trade: self.trade.reborrow(),
+            formats: self.formats.reborrow(),
+            futuristic: self.futuristic.reborrow(),
+        };
+        (mine, self.init.reborrow())
+    }
+
+    fn day(&mut self, design: Design) {
+        match design {
+            Design::Classic => self.settings.next_palette(),
+            Design::Modern => self.light.day(),
+            Design::Futuristic => self.futuristic.day(),
+        }
+    }
+
+    fn night(&mut self, design: Design) {
+        match design {
+            Design::Classic => self.settings.previous_palette(),
+            Design::Modern => self.light.night(),
+            Design::Futuristic => self.futuristic.night(),
+        }
+    }
 }
 
 /// Handles translated MFD events: dispatches to the correct window's page,
@@ -309,6 +363,8 @@ pub fn handle_mfd_input(
     mut events: EventReader<MfdInput>,
     time: Res<Time<Real>>,
     ship: Res<Ship>,
+    mut design: ResMut<Design>,
+    designs: Res<Designs>,
     mut claims: ResMut<ClaimedJoysticks>,
     mut registry: ResMut<PageRegistry>,
     mut commands: Commands,
@@ -351,7 +407,8 @@ pub fn handle_mfd_input(
             MfdInput::SlotReleased { gamepad, slot } => {
                 let gp_name = gamepads.get(gamepad).map(|n| n.as_str().to_string()).unwrap_or_default();
                 let device_claimed = claims.0.contains(&gp_name);
-                let mut swap = None;
+                let (mut swap, mut switch) = (None, None);
+                let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
                 for mut mfd in &mut windows {
                     if !accepts_from(mfd.bound, gamepad, mfd.page.is_init(), device_claimed) {
                         continue;
@@ -361,70 +418,73 @@ pub fn handle_mfd_input(
                     if !mfd.held.release(slot, page, now) {
                         continue;
                     }
-                    let button = match page {
-                        CurrentPage::Init => mfd.init.0.get_mut(slot),
-                        CurrentPage::Registered(id) => {
-                            registry.get_mut(id).and_then(|p| p.get_mut(slot))
+                    let ask = match *design {
+                        Design::Classic | Design::Modern => {
+                            let (mut mine, mut init) = mfd.mine();
+                            let button = match page {
+                                CurrentPage::Init => init.0.get_mut(slot),
+                                CurrentPage::Registered(id) => {
+                                    registry.get_mut(id).and_then(|p| p.get_mut(slot))
+                                }
+                            };
+                            let Some(button) = button else { continue };
+                            f16::release(button, sent, &ship.0.controls, &mut mine)
+                        }
+                        Design::Futuristic => {
+                            let seen = mfd.seen(&ship.0, in_use, &designs, now);
+                            let deed = futuristic::deed(&seen, &mfd.futuristic, slot, sent);
+                            let Some(deed) = deed else { continue };
+                            futuristic::act(deed, &mut mfd.mine().0)
                         }
                     };
-                    let Some(button) = button else { continue };
-                    match on_release(button, &ship.0.controls) {
-                        ButtonEvent::None => {}
-                        ButtonEvent::PageTransition(dest) => {
-                            if mfd.bound.is_some() {
-                                *mfd.page = CurrentPage::Registered(dest);
-                            }
-                        }
-                        ButtonEvent::Format(FormatKey::Swap) => swap = Some(mfd.entity),
-                        ButtonEvent::Format(key) => {
-                            if let Some(page) = mfd.formats.press(key, page) {
-                                *mfd.page = CurrentPage::Registered(page);
-                            }
-                        }
-                        ButtonEvent::JoystickConfig(_) => {
+                    match ask {
+                        Ask::Nothing => {}
+                        Ask::Claim => {
                             if page.is_init() && claims.0.insert(gp_name.clone()) {
                                 let name = gp_name.clone();
                                 commands.entity(mfd.entity).insert(BoundJoystick { gamepad, name });
-                                *mfd.page = CurrentPage::Registered(PageId::ROOT);
+                                *mfd.page = CurrentPage::Registered(design.home());
                             }
                         }
-                        ButtonEvent::Exit => {
+                        Ask::Swap => swap = Some(mfd.entity),
+                        Ask::Exit => {
                             app_exit.write(AppExit::Success);
                         }
-                        // The button was one for the game when it was pressed.
-                        ButtonEvent::Trade(_) if sent => {}
-                        ButtonEvent::Trade(key) => {
-                            mfd.trade.press(key);
-                            if let Some(page) = star_citizen::opened_by(key) {
-                                *mfd.page = CurrentPage::Registered(page);
-                            }
-                        }
+                        Ask::NextDesign => switch = Some(mfd.entity),
                     }
                 }
                 if let Some(window) = swap {
-                    swap_with_next(&mut windows, window);
+                    swap_with_next(&mut windows, window, *design);
+                }
+                if let Some(window) = switch
+                    && designs.next(*design) != *design
+                {
+                    let from = *design;
+                    *design = designs.next(from);
+                    change_pages(&mut windows, window, from, *design);
+                    designs.save(*design);
                 }
             }
             MfdInput::DayPressed { gamepad } => {
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
-                    mfd.settings.next_palette();
+                    mfd.day(*design);
                 }
             }
             MfdInput::NightPressed { gamepad } => {
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
-                    mfd.settings.previous_palette();
+                    mfd.night(*design);
                 }
             }
             MfdInput::RootPressed { gamepad } => {
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
-                    *mfd.page = CurrentPage::Registered(PageId::ROOT);
+                    *mfd.page = CurrentPage::Registered(design.home());
                 }
             }
             MfdInput::GainUpPressed { gamepad } => {
-                turn_page(gamepad, &mut windows, &registry, &ship.0.controls, -1);
+                turn_page(gamepad, &mut windows, &registry, &ship.0, *design, -1);
             }
             MfdInput::GainDownPressed { gamepad } => {
-                turn_page(gamepad, &mut windows, &registry, &ship.0.controls, 1);
+                turn_page(gamepad, &mut windows, &registry, &ship.0, *design, 1);
             }
             MfdInput::Unplugged { gamepad } => {
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
@@ -448,7 +508,7 @@ fn bound_to<'a>(
 
 /// Trades what `window` shows, its formats and its prices with the next MFD in use. What
 /// each MFD's buttons are holding stays with its own buttons.
-fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
+fn swap_with_next(windows: &mut Query<Mfd>, window: Entity, design: Design) {
     let mut in_use: Vec<(u32, Entity)> = windows
         .iter()
         .filter(|mfd| mfd.bound.is_some())
@@ -460,10 +520,38 @@ fn swap_with_next(windows: &mut Query<Mfd>, window: Entity) {
     // Fails only when both are the same window: nothing to swap with.
     if let Ok([mut a, mut b]) = windows.get_many_mut([window, next]) {
         std::mem::swap(&mut *a.page, &mut *b.page);
-        std::mem::swap(&mut *a.formats, &mut *b.formats);
+        match design {
+            Design::Classic | Design::Modern => std::mem::swap(&mut *a.formats, &mut *b.formats),
+            Design::Futuristic => a.futuristic.swap(&mut b.futuristic),
+        }
         std::mem::swap(&mut *a.trade, &mut *b.trade);
         a.held.disown();
         b.held.disown();
+    }
+}
+
+/// Shows the pages of another design, on every MFD that is in use. `window` is the
+/// one whose key was pressed. As with a swap, the buttons that are down do nothing
+/// when they are let go, but what they sent to the game still ends.
+fn change_pages(windows: &mut Query<Mfd>, window: Entity, from: Design, to: Design) {
+    for mut mfd in windows {
+        let CurrentPage::Registered(page) = *mfd.page else { continue };
+        let there = |design| design == Design::Futuristic;
+        let page = match (there(from), there(to)) {
+            (false, true) => futuristic::enter(&mut mfd.futuristic, page),
+            (true, false) => {
+                let page = futuristic::leave(page, mfd.entity == window);
+                // Those outside the game have no row.
+                if page == PageId::SYS || page == PageId::ROOT {
+                    page
+                } else {
+                    mfd.formats.come_back(page)
+                }
+            }
+            _ => page,
+        };
+        mfd.page.set_if_neq(CurrentPage::Registered(page));
+        mfd.held.disown();
     }
 }
 
@@ -473,13 +561,23 @@ fn turn_page(
     gamepad: Entity,
     windows: &mut Query<Mfd>,
     registry: &PageRegistry,
-    controls: &Controls,
+    ship: &ShipState,
+    design: Design,
     pages: i32,
 ) {
     let Some(mut mfd) = bound_to(windows, gamepad) else { return };
     let CurrentPage::Registered(id) = *mfd.page else { return };
-    if let Some(panel) = registry.get(id).and_then(|page| page.shown_panel(controls)) {
-        mfd.trade.turn(panel, pages, LINES);
+    let f16 = |lines: fn(Panel) -> usize| {
+        let panel = registry.get(id)?.shown_panel(&ship.controls)?;
+        Some((panel, lines(panel)))
+    };
+    let list = match design {
+        Design::Classic => f16(|_| LINES),
+        Design::Modern => f16(modern::lines),
+        Design::Futuristic => futuristic::list(id, ship, &mfd.trade),
+    };
+    if let Some((panel, lines)) = list {
+        mfd.trade.turn(panel, pages, lines);
     }
 }
 
@@ -499,36 +597,17 @@ fn accepts_from(
     bound.map(|b| b.gamepad) == Some(gamepad)
 }
 
-/// Release-edge behaviour. Nothing here goes to the game: both edges of that are
-/// sent from the HID read thread's fast path
-/// (`winwing::run_device_thread`), decoupled from this frame-bound system.
-fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
-    match button {
-        ButtonKind::Toggle { selected, .. } => { *selected = !*selected; ButtonEvent::None }
-        ButtonKind::PageSelect { destination, .. } => ButtonEvent::PageTransition(*destination),
-        ButtonKind::Format(key) => ButtonEvent::Format(*key),
-        ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) if face(controls).is_some() => {
-            match face(controls).and_then(|f| f.goes_to) {
-                Some(destination) => ButtonEvent::PageTransition(destination),
-                None => ButtonEvent::None,
-            }
-        }
-        ButtonKind::Live(_) => ButtonEvent::None,
-        ButtonKind::LiveOrTrade(_, key) | ButtonKind::Trade(key) => ButtonEvent::Trade(*key),
-        ButtonKind::MfdConfig { .. } => ButtonEvent::JoystickConfig(String::new()),
-        ButtonKind::Exit { .. } => ButtonEvent::Exit,
-        ButtonKind::Static { .. }
-        | ButtonKind::Momentary { .. }
-        | ButtonKind::VJoy { .. }
-        | ButtonKind::GameAction { .. } => ButtonEvent::None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::buttons::GameAction;
+    use crate::buttons::{ButtonKind, GameAction};
     use crate::f16::Page;
+    use crate::design::tests::{ALL_READY, Folder};
+    use crate::f16::formats::FormatKey;
+    use crate::f16::star_citizen::{
+        PG_COMMODITY, PG_FLIGHT_CONTROLS, PG_NAV_OPS, PG_PLAYER_OPS, PG_SHIP_OPS, PG_WEAPON_OPS,
+    };
+    use crate::futuristic::pages;
     use crate::telemetry::TelemetryHandle;
 
     use std::time::Instant;
@@ -578,6 +657,8 @@ mod tests {
             app.insert_resource(registry)
                 .init_resource::<ClaimedJoysticks>()
                 .init_resource::<Ship>()
+                .init_resource::<Design>()
+                .init_resource::<Designs>()
                 .init_resource::<Time<Real>>()
                 .add_event::<MfdInput>()
                 .add_event::<ConfirmResult>()
@@ -842,5 +923,209 @@ mod tests {
         assert_eq!(set(&bench), ["RAW\nONLY", "RAW\nANY"]);
         bench.press(5).release(5).at(200);
         assert_eq!(set(&bench), ["RAW\nANY", "RAW\nONLY"]);
+    }
+
+    /// Two MFDs with the real pages and all three designs to choose from: the first
+    /// on SYS, where the key is, the second on `page`. Returns the second one's
+    /// window and panel too.
+    fn designs(page: PageId) -> (Bench, Entity, Entity) {
+        let mut bench = Bench::new();
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        bench.app.insert_resource(registry).insert_resource(Designs::of(ALL_READY));
+        *bench.app.world_mut().get_mut(bench.window).unwrap() = CurrentPage::Registered(PageId::SYS);
+        let (other, panel) = add_mfd(&mut bench.app, 2, page);
+        (bench, other, panel)
+    }
+
+    impl Bench {
+        fn design(&self) -> Design {
+            *self.app.world().resource::<Design>()
+        }
+
+        fn get<T: Component>(&self, window: Entity) -> &T {
+            self.app.world().get(window).unwrap()
+        }
+
+        fn next_design(&mut self) -> &mut Self {
+            self.press(Design::SLOT).release(Design::SLOT).at(10_000)
+        }
+
+        fn send(&mut self, event: MfdInput) -> &mut Self {
+            self.app.world_mut().send_event(event);
+            self.app.update();
+            self
+        }
+    }
+
+    #[test]
+    fn the_design_key_goes_round_and_keeps_every_mfd_on_its_page() {
+        let (mut bench, other, _) = designs(PG_FLIGHT_CONTROLS);
+        let mut seen = Vec::new();
+        for _ in 0..2 {
+            for _ in ALL_READY {
+                bench.next_design();
+                seen.push((bench.design(), bench.page(), *bench.get::<CurrentPage>(other)));
+            }
+        }
+        let on = CurrentPage::Registered;
+        let round = [
+            (Design::Modern, on(PageId::SYS), on(PG_FLIGHT_CONTROLS)),
+            (Design::Futuristic, on(futuristic::ALL_PAGES), on(pages::FLIGHT_SETTINGS)),
+            (Design::Classic, on(PageId::SYS), on(PG_FLIGHT_CONTROLS)),
+        ];
+        assert_eq!(seen, [round, round].concat());
+    }
+
+    #[test]
+    fn without_a_choice_the_place_of_the_design_key_does_nothing() {
+        let (mut bench, _, _) = designs(PG_NAV_OPS);
+        bench.app.insert_resource(Designs::default());
+        bench.next_design();
+        assert_eq!((bench.design(), bench.page()), (Design::Classic, CurrentPage::Registered(PageId::SYS)));
+        assert_eq!(Design::READY, [Design::Classic], "change this test with the first new one");
+    }
+
+    #[test]
+    fn a_page_that_is_not_in_the_row_gives_way_to_one_that_is() {
+        let (mut bench, other, _) = designs(PG_NAV_OPS);
+        bench.next_design().next_design();
+        assert_eq!(*bench.get::<CurrentPage>(other), CurrentPage::Registered(pages::FLY));
+        for (page, back) in [
+            (pages::FIGHT, PG_WEAPON_OPS),
+            // The row has no TRDE, and was on WPN last.
+            (pages::TRADE, PG_WEAPON_OPS),
+            (pages::BLANK, PageId::ROOT),
+        ] {
+            *bench.app.world_mut().get_mut(other).unwrap() = CurrentPage::Registered(page);
+            bench.next_design();
+            assert_eq!(*bench.get::<CurrentPage>(other), CurrentPage::Registered(back), "{page:?}");
+            bench.next_design().next_design();
+        }
+    }
+
+    #[test]
+    fn what_is_down_when_the_design_changes_does_nothing_but_its_hold_goes_on() {
+        let (mut bench, other, panel) = designs(PG_WEAPON_OPS);
+        // On the other MFD, slot 7 opens another page, and 9 is being held.
+        let down = |bench: &mut Bench, slot, sent| {
+            bench.send(MfdInput::SlotPressed { gamepad: panel, slot, page: None, sent });
+        };
+        let press = Press::Confirm { hold: HOLD, tap: None };
+        let action = GameAction { name: "v_test", press };
+        let sent = SentAction { press: bench.telemetry.press(action), action, at: Instant::now() };
+        down(&mut bench, 6, None);
+        down(&mut bench, 9, Some(sent));
+        bench.press(Design::SLOT).release(Design::SLOT).at(100);
+        assert_eq!(bench.design(), Design::Modern);
+        bench.send(MfdInput::SlotReleased { gamepad: panel, slot: 6 });
+        assert_eq!(*bench.get::<CurrentPage>(other), CurrentPage::Registered(PG_WEAPON_OPS));
+        let stage = |bench: &Bench| bench.get::<Held>(other).prompt.map(|p| p.stage);
+        assert_eq!(stage(&bench), Some(HoldStage::Holding));
+        // Into the third, with the hold still going, and let go of there.
+        bench.press(Design::SLOT).release(Design::SLOT).at(200);
+        assert_eq!(bench.design(), Design::Futuristic);
+        assert_eq!(stage(&bench), Some(HoldStage::Holding));
+        bench.send(MfdInput::SlotReleased { gamepad: panel, slot: 9 });
+        assert!(matches!(stage(&bench), Some(HoldStage::Due { .. })));
+        assert_eq!(*bench.get::<CurrentPage>(other), CurrentPage::Registered(pages::FIGHT));
+    }
+
+    #[test]
+    fn day_night_and_the_knob_belong_to_the_design() {
+        let (mut bench, _, _) = designs(PG_NAV_OPS);
+        let (window, gamepad) = (bench.window, bench.gamepad);
+        let looks = |bench: &Bench| {
+            let colour = bench.get::<MfdSettings>(window).palette_idx;
+            (colour, *bench.get::<modern::Light>(window), bench.get::<futuristic::State>(window).look)
+        };
+        use futuristic::Look;
+        use modern::Light;
+        let mut seen = Vec::new();
+        for _ in ALL_READY {
+            bench.send(MfdInput::DayPressed { gamepad });
+            seen.push(looks(&bench));
+            bench.next_design();
+        }
+        assert_eq!(seen, [
+            (1, Light::Standard, Look::Night),
+            (1, Light::Day, Look::Night),
+            (1, Light::Day, Look::Day),
+        ]);
+        bench.next_design().send(MfdInput::NightPressed { gamepad });
+        assert_eq!(looks(&bench), (1, Light::Standard, Look::Day));
+
+        bench.send(MfdInput::RootPressed { gamepad });
+        assert_eq!(bench.page(), CurrentPage::Registered(PageId::ROOT));
+        *bench.app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(PageId::SYS);
+        bench.next_design().press(5).release(5).at(20_000);
+        assert_eq!(bench.page(), CurrentPage::Registered(pages::FLY));
+        bench.send(MfdInput::RootPressed { gamepad });
+        assert_eq!(bench.page(), CurrentPage::Registered(futuristic::ALL_PAGES));
+    }
+
+    #[test]
+    fn gain_turns_as_many_lines_as_the_design_shows() {
+        use crate::trade::tests::offers;
+        let (mut bench, other, gamepad) = designs(PG_COMMODITY);
+        let mut trade = bench.app.world_mut().get_mut::<Trade>(other).unwrap();
+        trade.list_mut(Panel::Goods).unwrap().refill(offers(0..99), false);
+        let mut lines = Vec::new();
+        for _ in ALL_READY {
+            let line = |bench: &Bench| {
+                bench.get::<Trade>(other).list(Panel::Goods).unwrap().line()
+            };
+            let before = line(&bench);
+            bench.send(MfdInput::GainDownPressed { gamepad });
+            lines.push(line(&bench) - before);
+            bench.send(MfdInput::GainUpPressed { gamepad });
+            bench.next_design();
+        }
+        assert_eq!(lines, [LINES, 14, 11]);
+    }
+
+    #[test]
+    fn a_swap_in_the_third_design_takes_the_fifth_button_along_and_not_the_row() {
+        let (mut bench, other, _) = designs(PG_PLAYER_OPS);
+        let first = bench.window;
+        bench.app.world_mut().get_mut::<Formats>(other).unwrap().come_back(PG_SHIP_OPS);
+        bench.next_design().next_design();
+        let rows = |bench: &Bench| [first, other].map(|w| *bench.get::<Formats>(w));
+        let before = rows(&bench);
+        bench.press(10).release(10).at(20_000);
+        assert_eq!(bench.page(), CurrentPage::Registered(pages::ON_FOOT));
+        let fifths = [first, other].map(|w| bench.get::<futuristic::State>(w).fifth);
+        assert_eq!(fifths, [Some(pages::ON_FOOT), None]);
+        assert_eq!(rows(&bench), before);
+    }
+
+    #[test]
+    fn a_panel_is_claimed_in_every_design() {
+        for (design, home) in [
+            (Design::Classic, PageId::ROOT),
+            (Design::Modern, PageId::ROOT),
+            (Design::Futuristic, futuristic::ALL_PAGES),
+        ] {
+            let mut bench = Bench::new();
+            let mut window = bench.app.world_mut().entity_mut(bench.window);
+            let claim = ButtonKind::MfdConfig { label: "MFD1".into() };
+            window.remove::<BoundJoystick>();
+            window.insert((CurrentPage::Init, InitPage(Page::new().with(19, claim))));
+            bench.app.insert_resource(design);
+            bench.press(3).release(3).at(100);
+            assert_eq!(bench.page(), CurrentPage::Init);
+            bench.press(19).release(19).at(200);
+            assert_eq!(bench.page(), CurrentPage::Registered(home));
+            assert_eq!(bench.get::<BoundJoystick>(bench.window).gamepad, bench.gamepad);
+        }
+    }
+
+    #[test]
+    fn the_design_is_kept_for_the_next_start() {
+        let folder = Folder::new("pressed");
+        let (mut bench, _, _) = designs(PG_NAV_OPS);
+        bench.app.insert_resource(Designs::of(ALL_READY).kept_in(folder.files()));
+        bench.next_design();
+        assert_eq!(bench.app.world().resource::<Designs>().load(), Design::Modern);
     }
 }

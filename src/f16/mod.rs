@@ -8,8 +8,9 @@
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
-use crate::buttons::ButtonKind;
+use crate::buttons::{ButtonKind, GameOutput};
 use crate::classic::readout::Line;
+use crate::seen::{Ask, Mine};
 use crate::ship::{Controls, ShipState};
 use crate::trade::Panel;
 
@@ -17,6 +18,8 @@ pub mod builtin;
 pub mod formats;
 mod ops;
 pub mod star_citizen;
+
+use formats::FormatKey;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PageId(pub &'static str);
@@ -122,6 +125,47 @@ impl Page {
     pub fn get_mut(&mut self, slot: u8) -> Option<&mut ButtonKind> {
         self.buttons.get_mut(&slot)
     }
+}
+
+/// What each slot of `page` sends to the game, with the ship as it is now.
+pub fn outputs(page: &Page, controls: &Controls) -> std::collections::HashMap<u8, GameOutput> {
+    page.buttons.iter().filter_map(|(slot, button)| Some((*slot, button.output(controls)?))).collect()
+}
+
+/// Release-edge behaviour. Nothing here goes to the game: both edges of that are
+/// sent from the HID read thread's fast path (`winwing::run_device_thread`),
+/// decoupled from this frame-bound system. `sent` is whether the press has already
+/// sent something.
+pub fn release(button: &mut ButtonKind, sent: bool, controls: &Controls, mfd: &mut Mine) -> Ask {
+    let mut dest = None;
+    match button {
+        ButtonKind::Toggle { selected, .. } => *selected = !*selected,
+        ButtonKind::PageSelect { destination, .. } => dest = Some(*destination),
+        ButtonKind::Format(FormatKey::Swap) => return Ask::Swap,
+        ButtonKind::Format(key) => dest = mfd.formats.press(*key, *mfd.page),
+        ButtonKind::Live(face) | ButtonKind::LiveOrTrade(face, _) if face(controls).is_some() => {
+            dest = face(controls).and_then(|f| f.goes_to);
+        }
+        // The button was one for the game when it was pressed.
+        ButtonKind::LiveOrTrade(..) | ButtonKind::Trade(_) if sent => {}
+        ButtonKind::LiveOrTrade(_, key) | ButtonKind::Trade(key) => {
+            mfd.trade.press(*key);
+            dest = star_citizen::opened_by(*key);
+        }
+        ButtonKind::MfdConfig { .. } => return Ask::Claim,
+        ButtonKind::Exit { .. } => return Ask::Exit,
+        ButtonKind::Design => return Ask::NextDesign,
+        ButtonKind::Live(_)
+        | ButtonKind::Static { .. }
+        | ButtonKind::Momentary { .. }
+        | ButtonKind::VJoy { .. }
+        | ButtonKind::GameAction { .. } => {}
+    }
+    // The start screen is left only by claiming a panel.
+    if let Some(dest) = dest.filter(|_| !mfd.page.is_init()) {
+        *mfd.page = CurrentPage::Registered(dest);
+    }
+    Ask::Nothing
 }
 
 /// Shared registry of named pages.

@@ -12,8 +12,9 @@ use bevy::prelude::*;
 
 use crate::f16::{CurrentPage, PageId};
 use crate::f16::star_citizen::{
-    PG_BINDS, PG_COMMODITY, PG_NAV_OPS, PG_PLAYER_OPS, PG_ROOT, PG_SHIP_OPS, PG_UTIL_OPS,
-    PG_WEAPON_OPS,
+    PG_BINDS, PG_COMMODITY, PG_COMMODITY_CONTROL, PG_COMMODITY_PLANETS, PG_FLIGHT_CONTROLS,
+    PG_NAV_OPS, PG_PLAYER_OPS, PG_ROOT, PG_SEAT_MODE, PG_SHIP_OPS, PG_UTIL_OPS,
+    PG_UTIL_SEAT_MODE, PG_WEAPON_OPS, PG_WEAPON_SEAT_MODE,
 };
 
 /// How many formats the bottom row holds.
@@ -60,6 +61,17 @@ impl Formats {
     }
 }
 
+/// The page of the row that `page` is below, or else itself.
+fn above(page: PageId) -> PageId {
+    match page {
+        PG_FLIGHT_CONTROLS | PG_SEAT_MODE => PG_NAV_OPS,
+        PG_WEAPON_SEAT_MODE => PG_WEAPON_OPS,
+        PG_UTIL_SEAT_MODE => PG_UTIL_OPS,
+        PG_COMMODITY_CONTROL | PG_COMMODITY_PLANETS => PG_COMMODITY,
+        _ => page,
+    }
+}
+
 /// A page's name in the row and the menu.
 fn name(page: PageId) -> &'static str {
     match page {
@@ -77,6 +89,19 @@ fn name(page: PageId) -> &'static str {
 impl Formats {
     pub fn current(&self) -> PageId {
         self.pages[self.active]
+    }
+
+    /// The page to show when it should be `page`, after a time without this row.
+    /// Only a page in the row, or below one, can be: otherwise it is the one the
+    /// row was on.
+    pub fn come_back(&mut self, page: PageId) -> PageId {
+        match self.pages.iter().position(|p| *p == above(page)) {
+            Some(slot) => {
+                self.active = slot;
+                page
+            }
+            None => self.current(),
+        }
     }
 
     /// The page that pressing `key` leads to, updating the row to match. `None`
@@ -157,9 +182,17 @@ mod tests {
 
     #[test]
     fn a_page_below_a_format_goes_back_up_to_it() {
-        use crate::f16::star_citizen::PG_FLIGHT_CONTROLS;
         let mut formats = Formats::default();
         let up = formats.press(FormatKey::Slot(0), on(PG_FLIGHT_CONTROLS));
         assert_eq!(up, Some(PG_NAV_OPS));
+    }
+
+    #[test]
+    fn coming_back_lights_the_page_in_the_row_or_shows_the_rows_own() {
+        let mut formats = Formats::default();
+        assert_eq!(formats.come_back(PG_WEAPON_SEAT_MODE), PG_WEAPON_SEAT_MODE);
+        assert_eq!(formats.current(), PG_WEAPON_OPS);
+        assert_eq!(formats.come_back(PG_COMMODITY_PLANETS), PG_WEAPON_OPS);
+        assert_eq!(formats.pages, Formats::default().pages);
     }
 }

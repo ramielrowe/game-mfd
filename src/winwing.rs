@@ -30,8 +30,11 @@ use crate::buttons::{
     DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, GameOutput, NIGHT_BUTTON, Press,
     ROOT_BUTTON, slot_for_hid,
 };
-use crate::f16::{CurrentPage, PageId, PageRegistry};
-use crate::input::{BoundJoystick, MfdInput};
+use crate::design::{Design, Designs};
+use crate::f16::{self, CurrentPage, PageId, PageRegistry};
+use crate::futuristic;
+use crate::input::MfdInput;
+use crate::seen::{Seen, Shown, in_steps};
 use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
@@ -502,15 +505,21 @@ pub fn update_fast_path_snapshots(
     entities: Res<WinwingEntities>,
     registry: Res<PageRegistry>,
     ship: Res<Ship>,
-    windows: Query<(Ref<CurrentPage>, Option<Ref<BoundJoystick>>)>,
+    design: Res<Design>,
+    designs: Res<Designs>,
+    time: Res<Time<Real>>,
+    windows: Query<Shown>,
 ) {
     // A device is bound the same frame its `CurrentPage` is set to ROOT, but
     // the `BoundJoystick` insert is a deferred command — so it first appears
     // (as `is_added`) a frame later, when `CurrentPage` is no longer changed.
     // Both checks are needed to catch a bind.
     let dirty = ship.is_changed()
-        || windows.iter().any(|(current, bound)| {
-            current.is_changed() || bound.as_ref().is_some_and(|b| b.is_added())
+        || design.is_changed()
+        || windows.iter().any(|mfd| {
+            mfd.page.is_changed()
+                || mfd.futuristic.is_changed()
+                || mfd.bound.as_ref().is_some_and(|b| b.is_added())
         });
     if !dirty {
         return;
@@ -518,16 +527,21 @@ pub fn update_fast_path_snapshots(
 
     // Built before taking the lock, so a press never waits for more than a swap.
     let mut map = HashMap::new();
-    for (current, bound) in windows.iter() {
-        let Some(bound) = bound else { continue };
+    let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
+    for mfd in &windows {
+        let Some(bound) = &mfd.bound else { continue };
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
-        let CurrentPage::Registered(id) = *current else { continue };
-        let Some(page) = registry.get(id) else { continue };
-        let outputs = page
-            .buttons
-            .iter()
-            .filter_map(|(slot, button)| Some((*slot, button.output(&ship.0.controls)?)))
-            .collect();
+        let CurrentPage::Registered(id) = *mfd.page else { continue };
+        let outputs = match *design {
+            Design::Classic | Design::Modern => {
+                let Some(page) = registry.get(id) else { continue };
+                f16::outputs(page, &ship.0.controls)
+            }
+            Design::Futuristic => {
+                let seen = Seen::new(&mfd, &ship.0, in_use, &designs, in_steps(time.elapsed()));
+                futuristic::outputs(&seen, &mfd.futuristic)
+            }
+        };
         map.insert(device.clone(), DeviceFastPathMap { page: id, outputs });
     }
     match snapshots.map.write() {
@@ -541,6 +555,8 @@ mod tests {
     use super::*;
     use crate::buttons::{ButtonKind, Face};
     use crate::f16::Page;
+    use crate::input::BoundJoystick;
+    use crate::mfd_window::MfdWindow;
     use crate::ship::Reading;
     use crate::telemetry::Command;
     use std::time::Duration;
@@ -627,9 +643,12 @@ mod tests {
             .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
             .init_resource::<FastPathSnapshots>()
             .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
+            .init_resource::<Time<Real>>()
             .add_systems(Update, update_fast_path_snapshots);
         let bound = BoundJoystick { gamepad, name: "x".into() };
-        let window = app.world_mut().spawn((CurrentPage::Registered(PAGE), bound)).id();
+        let window = app.world_mut().spawn((MfdWindow { index: 1 }, CurrentPage::Registered(PAGE), bound)).id();
         let sends = |app: &mut App| {
             app.update();
             let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();

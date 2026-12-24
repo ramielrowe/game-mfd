@@ -20,12 +20,14 @@ use bevy::winit::WinitPlugin;
 use crossbeam_channel::{Sender, unbounded};
 
 use game_mfd::buttons::{ButtonKind, GameAction, GameOutput, Press};
-use game_mfd::classic::render::{self, MfdFont, MfdWindow};
+use game_mfd::classic::render::{self, MfdFont};
 use game_mfd::classic::settings::MfdSettings;
 use game_mfd::f16::{self, CurrentPage, InitPage, Page, PageId, PageRegistry};
 use game_mfd::f16::formats::{FormatKey, Formats};
 use game_mfd::f16::star_citizen as sc;
+use game_mfd::design::{Design, Designs};
 use game_mfd::input::{self, BoundJoystick, ClaimedJoysticks, Held, MfdInput};
+use game_mfd::mfd_window::MfdWindow;
 use game_mfd::ship::{
     Boost, Deploy, MasterMode, Quantum, QuantumPhase, Reading, SeatMode, ShipState,
     Warning,
@@ -407,6 +409,8 @@ pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
             .insert_resource(Stage { scenes, frame: 0, sender })
             .init_resource::<ClaimedJoysticks>()
             .init_resource::<UexData>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
             .add_event::<MfdInput>()
             .add_systems(Startup, (render::load_mfd_font, open))
             .add_systems(First, turn_the_clock.before(TimeSystem))

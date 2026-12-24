@@ -1,6 +1,7 @@
 //! Built-in pages mirroring `mfd_pages/__init__.py`.
 
 use crate::buttons::ButtonKind;
+use crate::design::Design;
 use crate::f16::{Page, PageId, PageRegistry};
 use crate::f16::formats::FormatKey;
 use crate::f16::star_citizen;
@@ -42,6 +43,7 @@ fn sys_page() -> Page {
         .with(5, page_select("BLK", PageId::EMPTY))
         .with(7, page_select("ROOT", PageId::ROOT))
         .with(9, page_select("TEST", PageId::TEST))
+        .with(Design::SLOT, ButtonKind::Design)
 }
 
 fn test_page() -> Page {

@@ -16,19 +16,15 @@ use crate::classic::prompts;
 use crate::classic::readout::{Gauge, Line, MAX_CHARS};
 use crate::classic::settings::{ColorClass, MfdSettings};
 use crate::classic::trade_text::{self, Sheet, Shown, TradeFace};
+use crate::design::{Design, Designs};
 use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::f16::formats::Formats;
 use crate::input::{BoundJoystick, Held, HoldPrompt, HoldStage};
 use crate::limits::Level;
+use crate::mfd_window::MfdWindow;
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
 use crate::trade::{Trade, TradeKey};
-
-/// Marker placed on the MFD window entity itself.
-#[derive(Component, Debug, Clone, Copy)]
-pub struct MfdWindow {
-    pub index: u32,
-}
 
 /// The MFD display font, loaded once at startup. Cascadia Mono — the monospace
 /// face the Python implementation names in `mfd_settings.py`. Bundled under
@@ -241,7 +237,8 @@ pub fn draw_pages() -> ScheduleConfigs<ScheduleSystem> {
 /// A rebuild is triggered when the window's `CurrentPage`, `Formats`, `Trade` or
 /// `MfdSettings` change, when SWAP comes or goes because an MFD did, when an alert does, or when the shared `PageRegistry` / per-window `InitPage` change —
 /// the latter two cover in-place button-state edits (e.g. toggling a button),
-/// which mutate the page data without changing which page is shown. A press or
+/// which mutate the page data without changing which page is shown. So does
+/// coming back from another design. A press or
 /// release rebuilds its own window, and a change in the ship state rebuilds the
 /// windows whose page shows any of it.
 pub fn rebuild_pages(
@@ -249,6 +246,8 @@ pub fn rebuild_pages(
     registry: Res<PageRegistry>,
     ship: Res<Ship>,
     font: Res<MfdFont>,
+    design: Res<Design>,
+    designs: Res<Designs>,
     windows: Query<(
         Entity,
         Ref<CurrentPage>,
@@ -279,6 +278,7 @@ pub fn rebuild_pages(
         let init_changed = init_page.as_ref().is_some_and(|p| p.is_changed());
         let ship_changed = ship.is_changed() && page.is_some_and(Page::is_live);
         if !(registry_changed
+            || design.is_changed()
             || current.is_changed()
             || settings.is_changed()
             || held.is_changed()
@@ -343,6 +343,10 @@ pub fn rebuild_pages(
                             .face(*key, can_swap)
                             .map(|(label, on)| ButtonVisual::new(label, on, is_held)),
                         ButtonKind::Trade(key) => trade_button(key),
+                        ButtonKind::Design => designs.choice().then(|| {
+                            let name = design.name().to_uppercase();
+                            ButtonVisual::new(&format!("DESIGN\n{name}"), false, is_held)
+                        }),
                         ButtonKind::LiveOrTrade(_, key) => {
                             button_visual(button, is_held, &ship.0.controls)
                                 .or_else(|| trade_button(key))
@@ -607,7 +611,7 @@ fn button_visual(button: &ButtonKind, held: bool, controls: &Controls) -> Option
             let face = face(controls)?;
             ButtonVisual::new(&face.label, face.highlighted, held)
         }
-        ButtonKind::Format(_) | ButtonKind::Trade(_) => return None,
+        ButtonKind::Format(_) | ButtonKind::Trade(_) | ButtonKind::Design => return None,
     })
 }
 
@@ -1277,6 +1281,8 @@ mod tests {
         app.insert_resource(registry)
             .insert_resource(MfdFont::default())
             .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
             .add_systems(Update, rebuild_pages);
         let window = app
             .world_mut()
@@ -1321,6 +1327,16 @@ mod tests {
         found
     }
 
+    #[test]
+    fn the_design_key_shows_only_when_there_is_a_choice() {
+        let (mut app, _) = game(PageId::SYS);
+        assert_eq!(shown(&mut app, Design::SLOT), None);
+        app.insert_resource(Designs::of(crate::design::tests::ALL_READY));
+        app.world_mut().resource_mut::<Design>().set_changed();
+        let label = "DESIGN\nCLASSIC".to_string();
+        assert_eq!(shown(&mut app, Design::SLOT), Some((label, false)));
+    }
+
     /// The real pages on one window, and the MFD that drives it.
     fn game(page: PageId) -> (App, Entity) {
         let mut registry = PageRegistry::default();
@@ -1329,6 +1345,8 @@ mod tests {
         app.insert_resource(registry)
             .insert_resource(MfdFont::default())
             .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
             .init_resource::<crate::uex::UexData>()
             .init_resource::<Time<Real>>()
             .init_resource::<crate::input::ClaimedJoysticks>()

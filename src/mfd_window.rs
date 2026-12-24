@@ -6,15 +6,23 @@ use tracing::{info, warn};
 use bevy::window::{Monitor, WindowPosition, WindowResolution};
 
 use crate::buttons::ButtonKind;
-use crate::classic::render::MfdWindow;
 use crate::classic::settings::MfdSettings;
 use crate::f16::{CurrentPage, InitPage, Page};
 use crate::f16::formats::Formats;
 use crate::input::Held;
 use crate::trade::Trade;
+use crate::{futuristic, modern};
 
 const MFD_WIDTH: u32 = 768;
 const MFD_HEIGHT: u32 = 1024;
+
+/// Marker placed on the MFD window entity itself. It brings along what each MFD
+/// keeps for itself, for whichever design is on.
+#[derive(Component, Debug, Clone, Copy)]
+#[require(Held, Trade, Formats, MfdSettings, modern::Light, futuristic::State)]
+pub struct MfdWindow {
+    pub index: u32,
+}
 
 /// Set once we've spawned windows for the detected MFDs, so the discovery
 /// system only runs once.
@@ -77,12 +85,9 @@ pub fn discover_and_spawn_mfds(
         commands.spawn((
             window,
             MfdWindow { index },
-            MfdSettings::default(),
             CurrentPage::Init,
             InitPage(init_page),
-            Held::default(),
             Formats::at_start(index, count),
-            Trade::default(),
         ));
 
         info!("Spawned MFD{index} on monitor {:?}", monitor.name);
@@ -94,13 +99,17 @@ pub fn discover_and_spawn_mfds(
     spawned.0 = true;
 }
 
-/// Build the per-window init page: an MFD-config button labelled "MFDn" and an EXIT.
+/// The slot that claims a panel for MFD number `index`.
 /// Mirrors `mfd.MFD.__init__` which placed the config button at `SIDE_BUTTONS[-screen_id]`
 /// (i.e. the right side, working upward as screen_id increases).
-fn init_page_for(index: u32) -> Page {
+pub fn claim_slot(index: u32) -> u8 {
     // -1 -> slot 19, -2 -> slot 18, etc. We use slot 19 for MFD1, 18 for MFD2…
-    let slot = (20 - index as i32).clamp(0, 19) as u8;
+    (20 - index as i32).clamp(0, 19) as u8
+}
+
+/// Build the per-window init page: an MFD-config button labelled "MFDn" and an EXIT.
+fn init_page_for(index: u32) -> Page {
     Page::new()
-        .with(slot, ButtonKind::MfdConfig { label: format!("MFD{index}") })
+        .with(claim_slot(index), ButtonKind::MfdConfig { label: format!("MFD{index}") })
         .with(9, ButtonKind::Exit { label: "EXIT".into() })
 }
