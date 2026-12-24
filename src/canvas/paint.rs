@@ -90,7 +90,9 @@ impl Board {
                 let (x, y) = (near(x + glyph.x), near(base - glyph.rise));
                 let place = Transform::from_row(glyph.unit, 0.0, 0.0, -glyph.unit, x, y);
                 let place = place.post_concat(self.scale);
-                self.pixels.fill_path(&glyph.outline, &paint, FillRule::Winding, place, None);
+                if place.is_finite() {
+                    self.pixels.fill_path(&glyph.outline, &paint, FillRule::Winding, place, None);
+                }
             }
             x += width;
         }
@@ -178,7 +180,7 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Option<Path> {
         path.cubic_to(x, y + a * rest, x + a * rest, y, x + a, y);
     }
     path.close();
-    path.finish()
+    finished(path)
 }
 
 fn path(segments: &[Seg]) -> Option<Path> {
@@ -193,7 +195,13 @@ fn path(segments: &[Seg]) -> Option<Path> {
             Seg::Close => path.close(),
         }
     }
-    path.finish()
+    finished(path)
+}
+
+/// None if a figure in it isn't a number. With one of those, tiny-skia can panic, or go on
+/// without end and take all the memory there is.
+fn finished(path: PathBuilder) -> Option<Path> {
+    path.finish().filter(|path| path.points().iter().all(|point| point.is_finite()))
 }
 
 /// Goes round a circle to `x`, `y`, as SVG says: a radius that is too small to get there
@@ -429,7 +437,11 @@ mod tests {
             let reach = 10f32.powi(round % 13);
             let mut any = || {
                 seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
-                ((seed >> 33) as f32 / (1u64 << 30) as f32 - 1.0) * reach
+                match seed >> 58 {
+                    0 => f32::NAN,
+                    1 => f32::INFINITY,
+                    _ => ((seed >> 33) as f32 / (1u64 << 30) as f32 - 1.0) * reach,
+                }
             };
             let mut d = vec![Seg::Move(any(), any())];
             for i in 0..6 {
