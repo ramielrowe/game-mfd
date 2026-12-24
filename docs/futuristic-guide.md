@@ -1,6 +1,6 @@
 # Guide to the Futuristic design
 
-The app can draw its pages in more than one design. This guide is about the one called **Futuristic**. It has its own pages, and its buttons are in their own places. So the other two guides do not match what you see here.
+The app can draw its pages in more than one design. This guide is about the one called **Futuristic**. It has its own pages, and its buttons are in their own places. So the other guides do not match what you see here.
 
 You do not have to read it in one go. The first two parts are enough to get going. Then keep the guide open while you fly.
 
@@ -61,7 +61,7 @@ The bottom row holds five pages. They are always in the same place.
 - **Work** is for mining, scanning, and salvage.
 - The last button is **Trade**, **On foot**, or **Set up**.
 
-Those three share the last button. It keeps the one you opened last, and it starts as **Trade**. To change it, open **All pages** and pick another one on the left.
+Those three share the last button. It keeps the one you opened last. With one MFD, it starts as **Trade**. With two, [each one starts differently](#two-screens). To change it, open **All pages** and pick another one on the left.
 
 The page you are on is lit, and it has a small arrow that points up. Press it to go up to **All pages**.
 
@@ -69,7 +69,7 @@ Some pages have another page inside them, such as **Filters**. The button that o
 
 ### What a button shows you
 
-Each label sits on a small plate next to its button. An empty spot does nothing.
+Each label sits on a small plate next to its button. If there is no label, the button does nothing.
 
 - A **bar** next to the name means that this is a switch. When the bar is bright and the whole plate is lit, it is on. When the bar is dim, it is off.
 - A **hollow bar** means that the game does not say if it is on. The button still works.
@@ -105,6 +105,7 @@ Besides the pages, you find these here.
 - **Design** goes to the next design.
 - **Switch game** shows the list of games. For now, Star Citizen is the only one. Press it to go back to the page you had.
 - **Blank screen** makes the screen dark. Only the warnings and one button are left. Press that button to come back.
+- **Swap screens** trades pages with your other MFD. It is only there if you have [more than one](#two-screens).
 - **Test buttons** lets you try every button. The left side and the bottom switch on and off. The top and the right side show a line while you press. **Top 4** has the label **Test buttons**, and it takes you back.
 - **Close app** closes the app on every screen. You need to hold it.
 
@@ -194,7 +195,7 @@ Below the compass, you see more when you are near a planet.
 - **Climb** is how fast you go up. A minus sign means that you are going down.
 - **Ground** is your height above the ground.
 
-At the bottom are your **Fuel**, your **Quantum fuel**, and your **Boost**. The numbers are percentages. A yellow plate with the word **low** means that one is running out. Red means that it is very low.
+At the bottom are your **Fuel**, your **Quantum fuel**, and your **Boost**. The numbers are percentages. When one is running out, the word **low** is next to the number, and the bar is yellow. When fuel is very low, or your boost is used up, it all stands on red.
 
 ### Buttons on the left
 
@@ -236,7 +237,7 @@ Each step has its own button, and they are next to each other at the top.
   <img src="images/futuristic/quantum.png" width="49%" alt="The Fly page with a full blue ring around the speed, and a blue button at the top that says Drive Go">
 </p>
 
-Your ship lines up, and then it goes. The large number now shows how much time is left. The ring fills up along the way. Below it, you see how far you still have to go, and your speed.
+Your ship lines up, and then it goes. Once you are on your way, the large number shows how much time is left. The ring fills up along the way. Below it, you see how far you still have to go, and your speed.
 
 **Drive** changes its name while this happens. It turns white, and says **Cancel trip** and then **Stop trip**. Press it only if you want to stop.
 
@@ -246,14 +247,24 @@ Your ship lines up, and then it goes. The large number now shows how much time i
 
 When you arrive, press **Quantum mode** to go back to flight mode. Then press **Master**, so that it says **SCM**.
 
-Before the drive is ready, the line above the compass can say one of these.
+**Drive** also has a second line. A number there tells you how far along the drive is, in percent. These are the words you can see there.
+
+- **Off** and **Standby** mean that the drive is not doing anything yet.
+- **Spooled** means that it is warm.
+- **Go** means that you can leave.
+- **Cooling** means that it is cooling down after a trip.
+
+The line above the compass tells you more.
 
 - **Quantum drive spooling** means that the drive is warming up.
 - **Drive spooled, no destination** means that it is warm. Now it needs a place to go.
-- **Not pointing at Hurston yet** means that you need to turn your ship. If the name of the place is long, it says **your destination** in its place.
-- **Quantum drive calibrating** means that it is getting a fix on the place.
+- **Not pointing at Hurston yet** means that you need to turn your ship. If the name of the place is long, it says **your destination** instead.
+- **Quantum drive calibrating** means that it is getting a fix on the place. If the drive is still warming up too, it says **Spooling and calibrating**.
+- **Quantum drive ready** means that you can go.
+- **Lining up** means that your ship is turning toward the place.
+- **Quantum drive cooling down** means that the drive needs a moment after a trip.
 
-We have not tested in the live game if you need quantum mode for every trip. If **Drive** says **Go** without it, you can just go.
+You may not need quantum mode for every trip. We have not tested this in the live game. If **Drive** says **Go** without it, you can just go.
 
 ### Flight settings
 
@@ -369,7 +380,7 @@ These four need vJoy. The game does not tell us how the power is split, so these
 
 The number on the ship is your hull. The bars around it are your shields, each on the side that it protects. The numbers are percentages. Some ships have fewer shield sides, so you may see fewer bars.
 
-The hull turns yellow at 50 and red at 25. A shield turns yellow at 25. It turns red when it is gone.
+At 50, the words **Hull low** show up on yellow. At 25, the whole ship turns red. The bar of a shield turns yellow at 25. It turns red when the shield is gone.
 
 ### Turning systems on and off
 
@@ -384,7 +395,7 @@ The four buttons on the left are for the power of your **Engines**, **Shields**,
 
 A quick press never turns anything off. If you hold for a moment and then change your mind, nothing happens.
 
-When a system is off, its button has no block at the end. One press turns it on. **All power** keeps its block for as long as any part of the ship may still have power.
+When a system is off, its button has no block at the end. One press turns it on. **All power** is a little different. It keeps its block until everything is off.
 
 **All power** only lights up when every group is on. Some ships do not have all the groups, so it may never light up on them. The button still works.
 
@@ -400,7 +411,7 @@ The last three need a [long press](#buttons-you-need-to-hold).
 
 ### Checking for problems
 
-When all is well, the page says **All systems normal**. When something is wrong, you see a list of six systems in its place. The one with the problem has a box around it. A yellow dot is a small problem. Red is a serious one.
+When all is well, the page says **All systems normal**. When something is wrong, you see a list of your systems instead. The one with the problem has a box around it. A yellow dot is a small problem. Red is a serious one.
 
 Here is what the words mean.
 
@@ -425,7 +436,7 @@ These buttons are on the page in most modes.
 
 - **Ping** sends out a radar ping.
 - **Lights** turns the ship lights on or off. In salvage mode, its place is needed for a tool.
-- **Drop volatile** drops your volatile cargo. It needs a [long press](#buttons-you-need-to-hold). It is not there in salvage mode.
+- **Drop volatile** drops your volatile cargo. It needs a [long press](#buttons-you-need-to-hold). It is not there in salvage mode. The game may only accept it while you are mining.
 - **Seat mode** opens the seat modes.
 
 ### Mining
@@ -472,7 +483,7 @@ A ring fills up while the scan runs. You cannot stop a scan early. If you press 
 - **Left module** and **Right module** change the module on that head.
 - **Structure module** changes the module for structural salvage.
 
-The middle shows where to sell the two materials you collect. The best place is at the top.
+The middle shows where to sell the two materials you collect. The best place is at the top. You need a UEX key for these prices too.
 
 ## Trade
 
@@ -509,7 +520,13 @@ If you look at every system, a letter after the place tells you which one it is 
 
 The large number is the **margin**. It is the best selling price minus the best buying price, for one SCU. If you would lose money, it says **loss**. It does not look at how much there is, or at how far you have to fly.
 
-Below it are the five best places to sell, and the five best places to buy.
+Below it are the best places to sell, and the best places to buy. You see up to five of each.
+
+- **No margin** means that you can only sell it, or only buy it.
+- **Nobody buys it** means that there is no place to sell it.
+- **Not for sale** means that there is no place to buy it.
+- If you picked a star system, these are only about that system.
+- **Not in the list** means that your filters now leave this item out.
 
 **Up**, **Down**, and **GAIN** go to another item. Press **Details** again to go back to the list.
 
@@ -559,7 +576,7 @@ Players report these prices. The line at the bottom tells you how long ago the a
 
 The large number is your health. It empties from the top as you get hurt. Below it are your **Oxygen**, **Food**, and **Water**. For all four, 100 is good. **Oxygen** is what is in your blood, not in your suit.
 
-Health and oxygen turn yellow at 50 and red at 25. Food and water turn yellow at 25 and red at 10.
+You see yellow when one of them gets low, and red when it gets very low. For health and oxygen, that is at 50 and at 25. For food and water, it is at 25 and at 10.
 
 Then come a few facts about where you are.
 
@@ -609,7 +626,7 @@ With two MFDs, you can see two pages at the same time. To begin with, the last b
 
 **Swap screens** is on **All pages**, at the bottom right. It trades the page you came from with the page on your other MFD. If you have three or more, it trades with the next one.
 
-Your choices on the **Trade** page go along. Day and night stay where they are.
+Your choices on the **Trade** page go along, and so does the last button in the bottom row. Day and night stay where they are.
 
 ## When something is missing
 
@@ -618,6 +635,8 @@ Your choices on the **Trade** page go along. Day and night stay where they are.
 - **Loading prices** means that the first prices are on their way.
 - **No matches** means that nothing fits your choices. Press **Clear all**.
 - **Key rejected** means that UEX did not accept your key.
+- **No connection to UEX** means that the app cannot reach UEX. Check your internet connection.
+- **UEX asked us to wait**, **UEX blocked us**, and **UEX has a problem** mean that UEX is not sending prices right now. There is nothing you need to do.
 
 If the app cannot reach UEX, it keeps showing the prices it has. A yellow dot at the bottom tells you what is wrong. The app tries again by itself.
 

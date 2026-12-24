@@ -1127,6 +1127,13 @@ fn a_scarce_amount_stands_alone_on_amber() {
             let stand = Stand::new(TRADE, SeatMode::Flight).prices(all, &[]);
             assert_eq!(words_of(&stand).iter().filter(|text| *text == word).count(), 11);
             assert_eq!(ambers(&stand), plates, "level {level}, {scu} SCU");
+            // Dark on it, on the chosen line too.
+            let picture = draw(&stand.seen(), &State::default());
+            let dark = picture.shapes.iter().filter(|shape| {
+                let Shape::Text { runs, .. } = shape else { return false };
+                runs[0].text == word && runs[0].color == NIGHT.on_warn
+            });
+            assert!(plates == 0 || dark.count() == plates, "level {level}, {scu} SCU");
             let stand = Stand::new(TRADE, SeatMode::Flight).prices(all, &[Expand]);
             assert_eq!(ambers(&stand) > 0, plates > 0, "details, level {level}, {scu} SCU");
         }
