@@ -17,12 +17,13 @@ use crate::buttons::{
     NIGHT_BUTTON, Press, ROOT_BUTTON, slot_for_hid,
 };
 use crate::formats::{FormatKey, Formats};
-use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry};
+use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry, star_citizen};
 use crate::render::MfdWindow;
 use crate::settings::MfdSettings;
 use crate::ship::Controls;
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::Trade;
+use crate::trade_text::LINES;
 use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
@@ -393,7 +394,8 @@ pub fn handle_mfd_input(
                         // The button was one for the game when it was pressed.
                         ButtonEvent::Trade(_) if sent => {}
                         ButtonEvent::Trade(key) => {
-                            if let Some(page) = mfd.trade.press(key) {
+                            mfd.trade.press(key);
+                            if let Some(page) = star_citizen::opened_by(key) {
                                 *mfd.page = CurrentPage::Registered(page);
                             }
                         }
@@ -477,7 +479,7 @@ fn turn_page(
     let Some(mut mfd) = bound_to(windows, gamepad) else { return };
     let CurrentPage::Registered(id) = *mfd.page else { return };
     if let Some(panel) = registry.get(id).and_then(|page| page.shown_panel(controls)) {
-        mfd.trade.turn(panel, pages);
+        mfd.trade.turn(panel, pages, LINES);
     }
 }
 
@@ -798,7 +800,7 @@ mod tests {
     #[test]
     fn gain_pages_only_the_list_on_this_screen() {
         use crate::ship::Reading;
-        use crate::table::tests::offers;
+        use crate::trade::tests::offers;
         use crate::trade::Panel;
         let mut bench = Bench::new();
         let (other, _) = add_mfd(&mut bench.app, 2, PAGE);
@@ -817,7 +819,7 @@ mod tests {
             bench.app.update();
             [first, other].map(|window| {
                 let trade = bench.app.world().get::<Trade>(window).unwrap();
-                trade.list(Panel::Goods).unwrap().page()
+                trade.list(Panel::Goods).unwrap().page(LINES)
             })
         };
         assert_eq!([after_gain(false), after_gain(true)], [[0, 0], [1, 0]]);

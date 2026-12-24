@@ -14,9 +14,9 @@
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
 //! - [`ship`]: the live ship state the pages show.
-//! - [`table`]: the price list with its selected line, and text in columns.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
 //! - [`trade`]: the price lists and each MFD's filters for them.
+//! - [`trade_text`]: the words of the prices, in columns.
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 use bevy::prelude::*;
@@ -34,9 +34,9 @@ pub mod readout;
 pub mod render;
 pub mod settings;
 pub mod ship;
-pub mod table;
 pub mod telemetry;
 pub mod trade;
+pub mod trade_text;
 pub mod uex;
 pub mod vjoy;
 pub mod winwing;

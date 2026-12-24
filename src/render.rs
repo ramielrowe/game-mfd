@@ -21,8 +21,8 @@ use crate::readout::{Gauge, Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
-use crate::table::Sheet;
-use crate::trade::{Shown, Trade, TradeFace, TradeKey};
+use crate::trade::{Trade, TradeKey};
+use crate::trade_text::{Sheet, Shown, TradeFace};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -1373,7 +1373,7 @@ mod tests {
     #[test]
     fn alerts_have_a_place_and_a_colour_of_their_own() {
         use crate::pages::star_citizen::PG_NAV_OPS;
-        let centre_bottom = SHEET_TOP + (crate::trade::LAST_LINE + 1.0) * SHEET_ROW_HEIGHT;
+        let centre_bottom = SHEET_TOP + (crate::trade_text::LAST_LINE + 1.0) * SHEET_ROW_HEIGHT;
         let format_row = slot_position(5).y - LABEL_LINE_HEIGHT - 10.0;
         assert!(ALERTS_TOP >= centre_bottom, "{centre_bottom}");
         assert!(ALERTS_TOP + MFD_ROW_HEIGHT + 2.0 <= format_row, "{format_row}");
@@ -1768,7 +1768,7 @@ mod tests {
         press(&mut app, 17);
         app.update();
         // The arrows move the line down and up again.
-        use crate::table::tests::offers;
+        use crate::trade::tests::offers;
         use crate::trade::Panel;
         app.world_mut()
             .get_mut::<Trade>(window)
@@ -1814,7 +1814,7 @@ mod tests {
         use crate::input::MfdInput;
         use crate::pages::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
-        use crate::table::tests::offers;
+        use crate::trade::tests::offers;
         use crate::telemetry::TelemetryHandle;
         use crate::trade::Panel;
         use crate::winwing::SentAction;
@@ -1876,7 +1876,7 @@ mod tests {
         use crate::input::MfdInput;
         use crate::pages::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
-        use crate::table::tests::offers;
+        use crate::trade::tests::offers;
         use crate::trade::Panel;
         let (mut app, window) = game(PG_UTIL_OPS);
         app.insert_resource(gold());
@@ -1899,7 +1899,7 @@ mod tests {
             let shown = texts(app, window);
             let list = ["REFINED ORE", "LINE"].map(|text| shown.contains(&text.to_string()));
             let trade = app.world().get::<Trade>(window).unwrap();
-            let page = trade.list(Panel::Ore).unwrap().page();
+            let page = trade.list(Panel::Ore).unwrap().page(crate::trade_text::LINES);
             (self::shown(app, 16).unwrap(), list, page)
         };
         assert_eq!(state(&mut app), (("ORES".into(), true), [true; 2], 1));

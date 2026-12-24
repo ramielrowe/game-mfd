@@ -98,6 +98,15 @@ fn trade_page(planets_open: bool) -> Page {
         .with(19, ButtonKind::Trade(TradeKey::Price))
 }
 
+/// The page that a key for the prices opens, if any.
+pub fn opened_by(key: TradeKey) -> Option<PageId> {
+    match key {
+        TradeKey::Planets { open: false } => Some(PG_COMMODITY_PLANETS),
+        TradeKey::Planets { open: true } => Some(PG_COMMODITY),
+        _ => None,
+    }
+}
+
 /// The prices, with their selected line moved where the F-16 radar has its range
 /// scale and expanded where it has its expanded view. GAIN turns pages.
 fn commodity_page() -> Page {
