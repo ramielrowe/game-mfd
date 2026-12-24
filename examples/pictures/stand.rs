@@ -33,7 +33,8 @@ pub struct Stand {
     pub now: Duration,
     /// The pages of Classic and Modern. The test page has its switches in here.
     pub registry: PageRegistry,
-    start: Page,
+    /// The start screen of Classic and Modern.
+    pub start: Page,
 }
 
 impl Stand {

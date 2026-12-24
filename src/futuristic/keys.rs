@@ -1,7 +1,7 @@
 //! What the buttons are and do on each page. The screen draws this same table, so
 //! the two can't differ.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use crate::buttons::GameOutput;
 use crate::design::Design;
@@ -68,7 +68,9 @@ impl Key {
     }
 }
 
-pub type Keys = HashMap<u8, Key>;
+/// By slot, always in the same order: a picture that is drawn in another order is
+/// another picture, and would be painted again in each frame.
+pub type Keys = BTreeMap<u8, Key>;
 
 /// The page on the fifth button. Until the pilot picks one, two MFDs share out the
 /// first two of them, but not under the finger while one is open.
