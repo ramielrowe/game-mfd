@@ -24,11 +24,10 @@ You do not have to read it in one go. The first two parts are enough to get goin
 
 Follow the steps in the [README](../README.md#setting-it-up) first. They show you how to connect the game, add a key for prices, and start the app.
 
-The app starts in the design you used last. The first time, that is Classic. Here is how to change it.
+The app starts in the design you used last. The first time, that is Classic. Once your screens show the first page, here is how to change it.
 
-1. Press the brightness knob on the MFD. This takes you to the first page.
-2. Press **SYS**.
-3. Press the button next to **DESIGN**, at the top right. Each press goes to the next design. Stop when the screen shows **Futuristic**.
+1. Press **SYS**. If you do not see it, press the brightness knob on the MFD first. The knob takes you to the first page.
+2. Press the button next to **DESIGN**, at the top right. Each press goes to the next design. Stop when the screen shows **Futuristic**.
 
 All your MFDs change together. The app remembers your choice for next time.
 
