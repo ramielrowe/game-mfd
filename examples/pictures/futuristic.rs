@@ -45,6 +45,7 @@ pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
 fn scenes() -> Vec<Scene> {
     let mut scenes = boards();
     scenes.extend(others());
+    scenes.extend(guide());
     scenes
 }
 
@@ -609,6 +610,63 @@ fn other_boards() -> Vec<Scene> {
         },
         board("b-Blank", BLANK).alerts(&[(MISSILE, MINOR)]),
     ]
+}
+
+// ---------------------------------------------------------------------------
+// The pictures of docs/futuristic-guide.md.
+// ---------------------------------------------------------------------------
+
+/// All with one MFD, and with the key for the design where there is one.
+fn guide() -> Vec<Scene> {
+    use TradeKey::*;
+    let fly = |name| board(name, FLY).near(3_200, 12, 900);
+    let work = |name, mode| board(name, WORK).tool(mode);
+    let mut all = vec![
+        board("start", PageId::INIT),
+        board("all-pages", ALL_PAGES),
+        fly("fly").scm(SeatMode::Flight),
+        fly("day").scm(SeatMode::Flight).day(),
+        fly("quantum").drive(QuantumPhase::Ready, trip(100, 100, Some("Hurston"))),
+        board("travel", FLY)
+            .drive(
+                QuantumPhase::Traveling,
+                Quantum {
+                    eta_seconds: Some(272),
+                    metres: Some(21.2e9),
+                    ..trip(100, 100, Some("Hurston"))
+                },
+            )
+            .ship(|ship| ship.trip_metres = Some(21.2e9 / 0.38))
+            .flight(|flight| {
+                (flight.speed, flight.quantum_fuel) = (78_000_000, Some(58));
+                (flight.altitude, flight.climb) = (None, None);
+            }),
+        board("settings", FLIGHT_SETTINGS),
+        board("seat", FLY_SEAT).scm(SeatMode::Flight),
+        board("fight", FIGHT)
+            .scm(SeatMode::Guns)
+            .ship(|ship| ship.readouts.shield_faces = vec![72, 100, 35, 90])
+            .alerts(&[(RADAR, MAJOR), (HIT, MAJOR_FLASH)]),
+        board("ship", SHIP)
+            .ship(|ship| ship.readouts.shield_faces = vec![72, 100, 18, 90])
+            .alerts(&[("COOL", MINOR)]),
+        board("power-off", SHIP).holding(0, 0.6),
+        board("hold", SHIP).holding(10, 0.6),
+        work("mining", SeatMode::Mining).ore(2),
+        work("scanning", SeatMode::Scan)
+            .stand(|stand| stand.scan(actions::SCAN_HOLD.mul_f64(0.45))),
+        work("salvage", SeatMode::Salvage),
+        board("trade", TRADE).goods(&[System]).goods_more(&[Down(Panel::Goods); 2]),
+        board("details", TRADE).details("Cobalt", &[System, Mineral], &[]),
+        board("filters", FILTERS).goods(&[System, Mineral, Raw, Raw]),
+        board("planets", PLANETS).goods(&[System, System, Place(2), Place(2), Place(5), Place(5)]),
+        board("on-foot", ON_FOOT).controls(|c| c.seat_mode = None),
+        board("set-up", SET_UP),
+    ];
+    for scene in &mut all {
+        scene.stand.design_key = true;
+    }
+    all
 }
 
 // ---------------------------------------------------------------------------
