@@ -7,7 +7,7 @@ use crate::seen::Seen;
 
 use super::Light;
 use super::alerts::{alerts, hold, progress, shown_hold};
-use super::pages::{app, menu, nav, player, settings, ship};
+use super::pages::{app, menu, nav, player, settings, ship, weapons};
 use super::pen::Pen;
 
 pub fn draw(seen: &Seen, light: Light) -> Picture {
@@ -48,6 +48,7 @@ fn page(g: &mut Pen, seen: &Seen) {
         sc::PG_SEAT_MODE | sc::PG_WEAPON_SEAT_MODE | sc::PG_UTIL_SEAT_MODE => {
             settings::modes(g, seen);
         }
+        sc::PG_WEAPON_OPS => weapons::draw(g, seen),
         sc::PG_SHIP_OPS => ship::draw(g, seen),
         sc::PG_PLAYER_OPS => player::draw(g, seen),
         // The blank page and those that are still to come. Only the alerts show.

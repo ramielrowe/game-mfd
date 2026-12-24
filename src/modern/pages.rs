@@ -14,6 +14,7 @@ pub mod nav;
 pub mod player;
 pub mod settings;
 pub mod ship;
+pub mod weapons;
 
 /// SWAP and the three pages of the bottom row, on every page of the game.
 fn bottom_row(g: &mut Pen, seen: &Seen) {
