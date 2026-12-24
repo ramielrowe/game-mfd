@@ -232,7 +232,7 @@ fn put_amount(pen: &mut Pen, x: f64, y: f64, offer: &Offer, color: Rgb) {
     pen.put(words(x, y, text, ROW, if offer.scarce { l.on_warn } else { color }).right());
 }
 
-/// Where the amounts end, from the left of the list. The widest price begins 24 px on:
+/// Where the amounts end, from the left of the list. The widest price, "888,888", begins 24 px on:
 /// closer, the two would read as one number.
 const AMOUNT: f64 = 466.0;
 

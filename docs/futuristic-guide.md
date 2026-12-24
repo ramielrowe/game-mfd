@@ -497,7 +497,7 @@ Each line is one kind of goods, at the best place for it. The highest price is a
 
 - **Wants** is how much the shop still wants, in SCU.
 - **Has** is how much the shop has left. You see it when you are buying.
-- **K** means thousands. **12K** is a little over 12,000 SCU. For the line you are on, the full number is at the top.
+- **K** means thousands. **12K** means at least 12,000 SCU, but less than 13,000. For the line you are on, the full number is at the top.
 - A **dash** means that UEX does not know the amount.
 - A number on **yellow** means that the shop has almost none left, or wants almost no more.
 
@@ -526,8 +526,8 @@ Below it are the best places to sell, and the best places to buy. You see up to 
 - **No margin** means that you can only sell it, or only buy it.
 - **Nobody buys it** means that there is no place to sell it.
 - **Not for sale** means that there is no place to buy it.
-- If you picked a star system, these are only about that system.
-- **Not in the list** means that your filters now leave this item out.
+- If you picked a star system, planets, or a box size, these are only about what you picked.
+- **Not in the list** means that this item does not fit your choices right now.
 
 **Up**, **Down**, and **GAIN** go to another item. Press **Details** again to go back to the list.
 

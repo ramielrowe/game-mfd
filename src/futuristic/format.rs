@@ -65,11 +65,12 @@ pub fn time(seconds: u32) -> String {
     }
 }
 
+/// No space before the M: it stands for a million, and isn't a unit.
 pub fn price(price: i64) -> String {
     match price {
         ..1_000_000 => grouped(price),
-        1_000_000..100_000_000 => format!("{:.2} M", price as f64 / 1e6),
-        _ => format!("{:.1} M", price as f64 / 1e6),
+        1_000_000..99_995_000 => format!("{:.2}M", price as f64 / 1e6),
+        _ => format!("{:.1}M", price as f64 / 1e6),
     }
 }
 
@@ -125,8 +126,8 @@ mod tests {
         assert_eq!(text(distance(431.6e6)), "432 Mm");
         assert_eq!(text(distance(12_345.0)), "12 km");
         assert_eq!([0, 272, 2705, 3661].map(time), ["0:00", "4:32", "45:05", "1:01:01"]);
-        assert_eq!([60, 170_000, 2_200_000].map(price), ["60", "170,000", "2.20 M"]);
-        assert_eq!(price(123_456_789), "123.5 M");
+        assert_eq!([60, 170_000, 2_200_000].map(price), ["60", "170,000", "2.20M"]);
+        assert_eq!([99_994_999, 99_995_000, 123_456_789].map(price), ["99.99M", "100.0M", "123.5M"]);
         assert_eq!([0, 42, 359].map(heading), ["000°", "042°", "359°"]);
         assert_eq!([12, 0, -4].map(g), ["1.2", "0.0", "−0.4"]);
     }
