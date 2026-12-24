@@ -197,14 +197,14 @@ It can also show you whether a change has moved anything. Make the pictures befo
 
 ### Designs
 
-The app has room for three designs: Classic, Modern, and Futuristic. Only Classic is finished, so there is nothing to choose yet. The other two only show a sign that says they are not built.
+The app has room for three designs: Classic, Modern, and Futuristic. Only the finished ones can be chosen.
 
-- `src/design.rs` holds the list of finished designs, called `READY`. Once there is more than one, a key for the design shows up. The app then keeps the choice in a file called `design.txt`.
+- `src/design.rs` holds the list of finished designs, called `READY`. With only one in it, there is nothing to choose. With more, a key for the design shows up, and the app keeps the choice in a file called `design.txt`.
 - `src/classic` draws with Bevy's own nodes. `src/modern` and `src/futuristic` each turn what they see into a list of shapes and texts, and `src/canvas` paints it.
 - `src/seen.rs` holds what a design gets to see. `src/actions.rs` holds what can be sent to the game. All three designs share both.
 - Modern uses the pages and buttons of Classic, from `src/f16`. Futuristic has its own.
 
-To see what the other two draw, put `modern` or `futuristic` in place of `classic` in the command above.
+To see what the other two draw, finished or not, put `modern` or `futuristic` in place of `classic` in the command above.
 
 ## License
 
