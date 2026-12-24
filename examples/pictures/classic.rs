@@ -594,7 +594,7 @@ fn direct(
     let id = scene.page;
     if frame == plan.press {
         if let Some(slot) = scene.down {
-            input.write(MfdInput::SlotPressed { gamepad, slot, page: Some(id), sent: None });
+            input.write(MfdInput::SlotPressed { gamepad, slot, alone: true, page: Some(id), sent: None });
         }
         if let Some(Hold { slot, .. }) = scene.hold {
             let button = registry.get(id).and_then(|page| page.get(slot));
@@ -613,7 +613,7 @@ fn direct(
             // A press from the future counts as one from right now, to the letter.
             let at = Instant::now() + SCENE;
             let sent = Some(SentAction { press, action, at });
-            input.write(MfdInput::SlotPressed { gamepad, slot, page: Some(id), sent });
+            input.write(MfdInput::SlotPressed { gamepad, slot, alone: true, page: Some(id), sent });
         }
     }
     if let Some(hold) = scene.hold {

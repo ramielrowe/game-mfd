@@ -67,13 +67,15 @@ pub struct WinwingButtonEvent {
     /// constants in `crate::buttons` (SIDE_BUTTONS, DAY_BUTTON, ...).
     pub raw_button_id: u8,
     pub pressed: bool,
+    /// Whether no other button of this MFD is down.
+    pub alone: bool,
     /// The page this MFD's buttons worked from, which can be a frame behind the
     /// one on screen. `None` before the MFD is in use.
     pub page: Option<PageId>,
     /// The game action this press started, if any.
     pub sent: Option<SentAction>,
     /// The button was resting (see [`Slots::rests`]), so neither the press nor its
-    /// release does anything.
+    /// release starts anything.
     pub resting: bool,
 }
 
@@ -226,7 +228,7 @@ impl DownButtons {
         });
     }
 
-    /// The MFD is gone.
+    /// The MFD is gone: none of this was let go by the player.
     fn cancel_all(self, outputs: &GameOutputs) {
         for down in self.0.into_values() {
             outputs.cancel(down);
@@ -244,7 +246,7 @@ fn must_be_alone(output: GameOutput) -> bool {
 
 /// Whether a raw button is one that a player presses, and not some other bit of the
 /// report.
-fn is_button(raw: u8) -> bool {
+pub(crate) fn is_button(raw: u8) -> bool {
     const OTHERS: [u8; 7] = [
         DAY_BUTTON, NIGHT_BUTTON, GAIN_UP_BUTTON, GAIN_DOWN_BUTTON, CONT_UP_BUTTON,
         CONT_DOWN_BUTTON, ROOT_BUTTON,
@@ -252,10 +254,10 @@ fn is_button(raw: u8) -> bool {
     SIDE_BUTTONS.contains(&raw) || OTHERS.contains(&raw)
 }
 
-/// Whether `report` has any slot down but the one of `raw`.
-fn another_slot_down(report: &[u8], raw: u8) -> bool {
+/// Whether `report` has any button down but `raw`.
+fn another_button_down(report: &[u8], raw: u8) -> bool {
     let down = |raw: u8| report.get(usize::from(raw / 8)).is_some_and(|b| b & (1 << (raw % 8)) != 0);
-    SIDE_BUTTONS.into_iter().any(|other| other != raw && down(other))
+    (0..=u8::MAX).any(|other| other != raw && is_button(other) && down(other))
 }
 
 /// What the read thread knows of its MFD's buttons.
@@ -302,6 +304,7 @@ impl Panel {
                     device: id.clone(),
                     raw_button_id,
                     pressed,
+                    alone: !another_button_down(report, raw_button_id),
                     page: None,
                     sent: None,
                     resting: false,
@@ -325,7 +328,7 @@ impl Panel {
                     } else if pressed && rests {
                         self.will_rest.insert(slot);
                     }
-                    if output.is_some_and(must_be_alone) && another_slot_down(report, raw_button_id) {
+                    if output.is_some_and(must_be_alone) && !event.alone {
                         output = None;
                     }
                     event.sent = self.down.change(slot, pressed, output, outputs);
@@ -337,6 +340,11 @@ impl Panel {
             }
         }
         events
+    }
+
+    /// The MFD can't be read any more: ends what is held down.
+    fn unplugged(self, outputs: &GameOutputs) {
+        self.down.cancel_all(outputs);
     }
 }
 
@@ -491,7 +499,7 @@ fn run_device_thread(
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
-                panel.down.cancel_all(&outputs);
+                panel.unplugged(&outputs);
                 let _ = tx.send(WinwingEvent::Gone(id));
                 return;
             }
@@ -542,7 +550,8 @@ pub fn drain_winwing_events(
             if ev.resting {
                 out.write(MfdInput::SlotRested { gamepad, slot });
             } else if ev.pressed {
-                out.write(MfdInput::SlotPressed { gamepad, slot, page: ev.page, sent: ev.sent });
+                let WinwingButtonEvent { alone, page, sent, .. } = ev;
+                out.write(MfdInput::SlotPressed { gamepad, slot, alone, page, sent });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad, slot });
             }
@@ -550,6 +559,9 @@ pub fn drain_winwing_events(
         }
         if ev.pressed {
             // DAY/NIGHT/ROOT only fire on release, like Python.
+            if is_button(ev.raw_button_id) {
+                out.write(MfdInput::ControlPressed { gamepad });
+            }
             continue;
         }
         match ev.raw_button_id {
@@ -919,11 +931,64 @@ mod tests {
         }
     }
 
+    const CONTROLS: [u8; 7] = [
+        DAY_BUTTON, NIGHT_BUTTON, GAIN_UP_BUTTON, GAIN_DOWN_BUTTON, CONT_UP_BUTTON,
+        CONT_DOWN_BUTTON, ROOT_BUTTON,
+    ];
+
+    /// The buttons that are no slots count too, before the hold and at the same time.
+    #[test]
+    fn a_hold_that_must_be_alone_does_not_start_beside_a_control() {
+        for control in CONTROLS {
+            for slot in [0, 11, 19] {
+                let mut bench = Bench::new(&[(slot, EJECT)], &[]);
+                bench.raw(control, true);
+                let event = bench.press(slot);
+                assert!(event.sent.is_none() && !event.alone, "{control}, {slot}");
+                bench.raw(control, false);
+                bench.release(slot);
+                assert_eq!(bench.sent(), []);
+
+                bench.set(control, true);
+                bench.set(SIDE_BUTTONS[usize::from(slot)], true);
+                assert!(bench.read().iter().all(|e| e.sent.is_none() && !e.alone));
+                assert_eq!(bench.sent(), [], "{control}, {slot}");
+                bench.raw(control, false);
+                bench.release(slot);
+                // A bit that is no button is nothing to wait for.
+                bench.raw(63, true);
+                let event = bench.press(slot);
+                assert!(event.sent.is_some() && event.alone);
+            }
+        }
+    }
+
+    #[test]
+    fn a_resting_button_ends_a_hold_that_must_be_alone() {
+        let mut bench = Bench::new(&[(10, LIGHTS), (11, EJECT)], &[10]);
+        bench.press(10);
+        bench.release(10);
+        let press = bench.at(100).press(11).sent.unwrap().press;
+        bench.sent();
+        assert!(bench.at(200).press(10).resting);
+        assert_eq!(bench.sent(), [Command::Release { id: press, tap: false }]);
+    }
+
+    #[test]
+    fn pulling_the_plug_turns_nothing_on_and_fires_nothing() {
+        for action in [POWER, POWER.tap_within(LIMIT), EJECT] {
+            let mut bench = Bench::new(&[(3, action)], &[]);
+            let press = bench.press(3).sent.unwrap().press;
+            bench.sent();
+            std::mem::take(&mut bench.panel).unplugged(&bench.outputs);
+            assert_eq!(bench.sent(), [Command::Release { id: press, tap: false }]);
+        }
+    }
+
     #[test]
     fn any_other_button_ends_a_hold_that_must_be_alone_and_sends_nothing_for_it() {
         let mut others: Vec<u8> = SIDE_BUTTONS.into_iter().filter(|raw| *raw != SIDE_BUTTONS[11]).collect();
-        others.extend([DAY_BUTTON, NIGHT_BUTTON, GAIN_UP_BUTTON, GAIN_DOWN_BUTTON]);
-        others.extend([CONT_UP_BUTTON, CONT_DOWN_BUTTON, ROOT_BUTTON]);
+        others.extend(CONTROLS);
         for raw in others {
             let mut bench = Bench::new(&[(11, EJECT)], &[]);
             let press = bench.press(11).sent.unwrap().press;
@@ -1063,6 +1128,77 @@ mod tests {
         assert_ne!(place(&mut app), first);
     }
 
+    /// Each part of it counts: the page, by which a release is judged, and the rests.
+    #[test]
+    fn a_change_of_anything_in_the_snapshot_is_passed_on() {
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let mut app = App::new();
+        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
+        let gamepads = [1, 2].map(|_| app.world_mut().spawn_empty().id());
+        app.insert_resource(registry)
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepads[0])]) })
+            .init_resource::<FastPathSnapshots>()
+            .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
+            .init_resource::<Time<Real>>()
+            .add_systems(Update, update_fast_path_snapshots);
+        let bound = |i: usize| BoundJoystick { gamepad: gamepads[i], name: format!("{i}") };
+        let page = CurrentPage::Registered(PageId::ROOT);
+        let window = app.world_mut().spawn((MfdWindow { index: 1 }, page, bound(0))).id();
+        let now = |app: &mut App| {
+            app.update();
+            let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            (map[&device].page, map[&device].rests.clone())
+        };
+        let show = |app: &mut App, page| {
+            *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(page);
+        };
+        assert_eq!(now(&mut app).0, PageId::ROOT);
+        // Neither page sends anything.
+        show(&mut app, PageId::SYS);
+        assert_eq!(now(&mut app).0, PageId::SYS);
+
+        // The key to swap rests, and comes with the second MFD.
+        app.insert_resource(Design::Futuristic);
+        show(&mut app, futuristic::ALL_PAGES);
+        assert_eq!(now(&mut app), (futuristic::ALL_PAGES, HashSet::new()));
+        app.world_mut().spawn((MfdWindow { index: 2 }, page, bound(1)));
+        assert_eq!(now(&mut app), (futuristic::ALL_PAGES, HashSet::from([10])));
+    }
+
+    #[test]
+    fn a_broken_lock_is_whole_again_after_the_next_change() {
+        let mut bench = Bench::new(&[(3, LIGHTS)], &[]);
+        let snapshots = bench.snapshots.clone();
+        let broken = std::thread::spawn(move || {
+            let _map = snapshots.map.write().unwrap();
+            panic!("on purpose, to break the lock");
+        });
+        assert!(broken.join().is_err());
+        assert_eq!(bench.press(3).sent, None);
+        bench.release(3);
+
+        let gamepad = Entity::PLACEHOLDER;
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let mut app = App::new();
+        app.insert_resource(registry)
+            .insert_resource(WinwingEntities { map: HashMap::from([(bench.id.clone(), gamepad)]) })
+            .insert_resource(bench.snapshots.clone())
+            .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
+            .init_resource::<Time<Real>>()
+            .add_systems(Update, update_fast_path_snapshots);
+        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let page = CurrentPage::Registered(crate::f16::star_citizen::PG_NAV_OPS);
+        app.world_mut().spawn((MfdWindow { index: 1 }, page, bound));
+        app.update();
+        assert!((0..20).any(|slot| bench.press(slot).sent.is_some()));
+    }
+
     #[test]
     fn the_screen_hears_of_a_press_that_was_resting() {
         let (tx, rx) = unbounded();
@@ -1076,11 +1212,22 @@ mod tests {
         for (pressed, resting) in [(true, false), (true, true), (false, false)] {
             let raw_button_id = SIDE_BUTTONS[3];
             let (device, page, sent) = (device.clone(), None, None);
-            let event = WinwingButtonEvent { device, raw_button_id, pressed, page, sent, resting };
+            let alone = true;
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
+            tx.send(WinwingEvent::Button(event)).unwrap();
+        }
+        for raw_button_id in CONTROLS {
+            let (device, page, sent) = (device.clone(), None, None);
+            let (pressed, alone, resting) = (true, true, false);
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
             tx.send(WinwingEvent::Button(event)).unwrap();
         }
         app.update();
-        let events: Vec<_> = app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect();
+        let mut events: Vec<_> = app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect();
+        // The others too, the moment they go down.
+        let controls = events.split_off(3);
+        assert_eq!(controls.len(), CONTROLS.len());
+        assert!(controls.iter().all(|event| matches!(event, MfdInput::ControlPressed { .. })));
         assert!(matches!(
             events[..],
             [

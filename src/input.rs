@@ -26,10 +26,10 @@ use crate::futuristic;
 use crate::mfd_window::MfdWindow;
 use crate::modern;
 use crate::seen::{Ask, Common, Mine, Seen, in_steps};
-use crate::ship::ShipState;
+use crate::ship::{SeatMode, ShipState};
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::{Panel, Trade};
-use crate::winwing::SentAction;
+use crate::winwing::{SentAction, is_button};
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
 /// window can't accidentally claim the same physical device.
@@ -54,12 +54,22 @@ pub enum MfdInput {
     /// A bezel-slot button was just pressed. (Press-vs-release distinction
     /// matters for momentary buttons and vJoy passthrough.) `sent` is the game
     /// action it has already started, if any. `page` is the one the button
-    /// worked from, if the sender knows it.
-    SlotPressed { gamepad: Entity, slot: u8, page: Option<PageId>, sent: Option<SentAction> },
+    /// worked from, if the sender knows it. `alone` is whether no other button of
+    /// this MFD is down.
+    SlotPressed {
+        gamepad: Entity,
+        slot: u8,
+        alone: bool,
+        page: Option<PageId>,
+        sent: Option<SentAction>,
+    },
     /// A bezel-slot button was just pressed while it rests, so neither this nor its
-    /// release does anything.
+    /// release starts anything.
     SlotRested { gamepad: Entity, slot: u8 },
-    /// Special control buttons.
+    /// One of the other buttons went down, those for the contrast included. What
+    /// they do comes with the release.
+    ControlPressed { gamepad: Entity },
+    /// Special control buttons, let go.
     DayPressed { gamepad: Entity },
     NightPressed { gamepad: Entity },
     RootPressed { gamepad: Entity },
@@ -102,15 +112,12 @@ pub fn log_gamepad_connections(mut events: EventReader<GamepadConnectionEvent>) 
 pub fn translate_gamepad_events(
     mut events: EventReader<GamepadButtonChangedEvent>,
     mut out: EventWriter<MfdInput>,
-    gamepads: Query<&Name, With<Gamepad>>,
+    gamepads: Query<(&Name, &Gamepad)>,
 ) {
     for ev in events.read() {
         let entity = ev.entity;
-        let name_owned;
-        let name: &str = match gamepads.get(entity) {
-            Ok(n) => { name_owned = n.as_str(); name_owned }
-            Err(_) => "<unknown>",
-        };
+        let gamepad = gamepads.get(entity);
+        let name = gamepad.map_or("<unknown>", |(name, _)| name.as_str());
         debug!(
             "gamepad button event: name={:?} button={:?} state={:?} value={}",
             name, ev.button, ev.state, ev.value
@@ -136,7 +143,10 @@ pub fn translate_gamepad_events(
 
         if let Some(slot) = slot_for_hid(raw) {
             if pressed {
-                out.write(MfdInput::SlotPressed { gamepad: entity, slot, page: None, sent: None });
+                let another = |down: &GamepadButton| *down != ev.button;
+                let alone = gamepad.is_ok_and(|(_, buttons)| !buttons.get_pressed().any(another));
+                let (page, sent) = (None, None);
+                out.write(MfdInput::SlotPressed { gamepad: entity, slot, alone, page, sent });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad: entity, slot });
             }
@@ -144,6 +154,9 @@ pub fn translate_gamepad_events(
         }
         // Python dispatches DAY/NIGHT/ROOT on release only.
         if pressed {
+            if is_button(raw) {
+                out.write(MfdInput::ControlPressed { gamepad: entity });
+            }
             continue;
         }
         match raw {
@@ -172,21 +185,24 @@ struct HeldSlot {
 /// The buttons physically held on one MFD, and the prompt of a
 /// [`Press::Confirm`] hold. Lives on the MFD window.
 ///
-/// The commands themselves are sent from the HID threads
-/// ([`crate::winwing`]); this only drives what the screen shows.
+/// The commands to the game are sent from the HID threads ([`crate::winwing`]). For
+/// those, this only drives what the screen shows. [`Holding::CloseApp`] is timed by
+/// [`update_prompts`], with nothing behind it.
 #[derive(Component, Debug, Default)]
 pub struct Held {
     slots: Vec<HeldSlot>,
     pub prompt: Option<HoldPrompt>,
     /// A hold that ended early, for [`CANCELLED_SHOWN`]. Its stage is `Ended` at
-    /// the time it was let go. A hold with a [`HoldPrompt::tap`] has probably sent
-    /// that instead.
+    /// the time it was let go. One with a [`HoldPrompt::tap`] may have sent that
+    /// instead. Whether it did can't be told from here: it depends on the hold's
+    /// `tap_within`, which the read thread judges by a clock of its own.
     pub cancelled: Option<HoldPrompt>,
     /// The scan that the game is holding, on whichever MFD it was started.
     pub scan: Option<Scan>,
 }
 
-/// A press of [`actions::SCAN`]: when it began, and when the game lets go.
+/// A press of [`actions::SCAN`]: when it began, and when the game lets go. It is over
+/// sooner if the seat goes to another mode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Scan {
     pub since: Duration,
@@ -252,7 +268,8 @@ pub const CANCELLED_SHOWN: Duration = Duration::from_secs(1);
 
 /// The most that one frame adds to the hold that closes the app. Half of
 /// [`CONFIRM_SETTLE`], as a release can take two frames to get here: after a stall
-/// the frames before it can't end the hold.
+/// the frames before it can't end the hold. Below 40 frames a second it takes longer
+/// to close, and the picture of the hold goes on as slowly.
 const HOLD_STEP: Duration = Duration::from_millis(25);
 
 /// Give up waiting for the outcome after this. Longer than the SDK's own call
@@ -288,12 +305,10 @@ impl Held {
         self.slots.push(HeldSlot { slot, page: None, sent: false });
     }
 
-    /// Starts the hold that closes the app, unless another button is down.
+    /// Starts the hold that closes the app.
     fn start_closing(&mut self, slot: u8, now: Duration) {
-        if self.slots.iter().all(|held| held.slot == slot) {
-            self.cancelled = None;
-            self.prompt = Some(HoldPrompt::close_app(slot, now));
-        }
+        self.cancelled = None;
+        self.prompt = Some(HoldPrompt::close_app(slot, now));
     }
 
     fn is_closing(&self) -> bool {
@@ -347,9 +362,11 @@ impl Held {
     }
 }
 
-/// Moves hold prompts on: the game's answer arrives, or their time is up.
+/// Moves hold prompts on: the game's answer arrives, or their time is up. At the end
+/// of [`Holding::CloseApp`] it closes the app.
 pub fn update_prompts(
     time: Res<Time<Real>>,
+    ship: Res<Ship>,
     mut results: EventReader<ConfirmResult>,
     mut windows: Query<(&mut Held, &CurrentPage)>,
     mut app_exit: EventWriter<AppExit>,
@@ -360,8 +377,9 @@ pub fn update_prompts(
     let stall = now.saturating_sub(std::mem::replace(&mut *last, now)).saturating_sub(HOLD_STEP);
     recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
     recent.extend(results.read().map(|result| (now, *result)));
+    let other_mode = ship.0.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
     for (mut held, page) in &mut windows {
-        if held.scan.is_some_and(|scan| now >= scan.until) {
+        if held.scan.is_some_and(|scan| now >= scan.until || other_mode) {
             held.scan = None;
         }
         if let Some(HoldPrompt { stage: HoldStage::Ended { at, .. }, .. }) = held.cancelled
@@ -499,7 +517,7 @@ pub fn handle_mfd_input(
     let now = time.elapsed();
     for ev in events.read() {
         match *ev {
-            MfdInput::SlotPressed { gamepad, slot, page, sent } => {
+            MfdInput::SlotPressed { gamepad, slot, alone, page, sent } => {
                 let device_claimed = gamepads
                     .get(gamepad)
                     .map(|n| claims.0.contains(n.as_str()))
@@ -520,6 +538,7 @@ pub fn handle_mfd_input(
                     mfd.held.stop_closing(now);
                     mfd.held.press(slot, page, sent.is_some());
                     if *design == Design::Futuristic
+                        && alone
                         && page == *mfd.page
                         && futuristic::closes(&mfd.seen(common), &mfd.futuristic, slot)
                     {
@@ -550,6 +569,9 @@ pub fn handle_mfd_input(
                     mfd.held.stop_closing(now);
                     mfd.held.press_nothing(slot);
                 }
+            }
+            MfdInput::ControlPressed { gamepad } => {
+                stay_open(&mut windows, gamepad, &gamepads, &claims, now);
             }
             MfdInput::SlotReleased { gamepad, slot } => {
                 let gp_name = gamepads.get(gamepad).map(|n| n.as_str().to_string()).unwrap_or_default();
@@ -643,6 +665,7 @@ pub fn handle_mfd_input(
                 turn_page(gamepad, &mut windows, &registry, &ship.0, *design, 1, now);
             }
             MfdInput::Unplugged { gamepad } => {
+                stay_open(&mut windows, gamepad, &gamepads, &claims, now);
                 if let Some(mut mfd) = bound_to(&mut windows, gamepad) {
                     // No longer an MFD to swap with. A hold's prompt ends by
                     // itself, as the read thread has cancelled the hold.
@@ -650,6 +673,23 @@ pub fn handle_mfd_input(
                     commands.entity(mfd.entity).remove::<BoundJoystick>();
                 }
             }
+        }
+    }
+}
+
+/// Ends the hold that closes the app on every window that listens to `gamepad`: the one
+/// it drives, or the start screens if it has none yet.
+fn stay_open(
+    windows: &mut Query<Mfd>,
+    gamepad: Entity,
+    gamepads: &Query<&Name>,
+    claims: &ClaimedJoysticks,
+    now: Duration,
+) {
+    let claimed = gamepads.get(gamepad).is_ok_and(|name| claims.0.contains(name.as_str()));
+    for mut mfd in windows {
+        if mfd.held.is_closing() && accepts_from(mfd.bound, gamepad, mfd.page.is_init(), claimed) {
+            mfd.held.stop_closing(now);
         }
     }
 }
@@ -689,9 +729,11 @@ fn swap_with_next(windows: &mut Query<Mfd>, window: Entity, design: Design) {
 
 /// Shows the pages of another design, on every MFD that is in use. `window` is the
 /// one whose key was pressed. As with a swap, the buttons that are down do nothing
-/// when they are let go, but what they sent to the game still ends.
+/// when they are let go, but what they sent to the game still ends. The start screens
+/// stay, but their buttons aren't the same ones any more.
 fn change_pages(windows: &mut Query<Mfd>, window: Entity, from: Design, to: Design) {
     for mut mfd in windows {
+        mfd.held.disown();
         let CurrentPage::Registered(page) = *mfd.page else { continue };
         let there = |design| design == Design::Futuristic;
         let page = match (there(from), there(to)) {
@@ -708,7 +750,6 @@ fn change_pages(windows: &mut Query<Mfd>, window: Entity, from: Design, to: Desi
             _ => page,
         };
         mfd.page.set_if_neq(CurrentPage::Registered(page));
-        mfd.held.disown();
     }
 }
 
@@ -785,6 +826,8 @@ mod tests {
         gamepad: Entity,
         telemetry: TelemetryHandle,
         sent: Option<SentAction>,
+        /// The slots that are down.
+        down: HashSet<u8>,
     }
 
     /// Whether the app was told to close at any time.
@@ -835,7 +878,8 @@ mod tests {
                 .init_resource::<Closed>()
                 .add_systems(Update, (update_prompts, handle_mfd_input, note_exit).chain());
             let (window, gamepad) = add_mfd(&mut app, 1, PAGE);
-            Self { app, window, gamepad, telemetry: TelemetryHandle::recording().0, sent: None }
+            let telemetry = TelemetryHandle::recording().0;
+            Self { app, window, gamepad, telemetry, sent: None, down: HashSet::new() }
         }
 
         fn at(&mut self, millis: u64) -> &mut Self {
@@ -854,9 +898,12 @@ mod tests {
                 SentAction { press: self.telemetry.press(action), action, at: Instant::now() }
             });
             self.sent = sent.or(self.sent);
+            let alone = self.down.iter().all(|down| *down == slot);
+            self.down.insert(slot);
             self.app.world_mut().send_event(MfdInput::SlotPressed {
                 gamepad,
                 slot,
+                alone,
                 page: None,
                 sent,
             });
@@ -865,6 +912,7 @@ mod tests {
 
         fn release(&mut self, slot: u8) -> &mut Self {
             let gamepad = self.gamepad;
+            self.down.remove(&slot);
             self.app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
             self
         }
@@ -951,7 +999,7 @@ mod tests {
     fn a_press_on_the_page_before_acts_there_and_not_here() {
         let mut bench = Bench::new();
         let (gamepad, slot) = (bench.gamepad, 1);
-        let press = MfdInput::SlotPressed { gamepad, slot, page: Some(OTHER), sent: None };
+        let press = MfdInput::SlotPressed { gamepad, slot, alone: true, page: Some(OTHER), sent: None };
         bench.app.world_mut().send_event(press);
         assert_eq!(bench.release(1).at(100).page(), CurrentPage::Registered(PAGE));
     }
@@ -1178,7 +1226,7 @@ mod tests {
         let (mut bench, other, panel) = designs(PG_WEAPON_OPS);
         // On the other MFD, slot 7 opens another page, and 9 is being held.
         let down = |bench: &mut Bench, slot, sent| {
-            bench.send(MfdInput::SlotPressed { gamepad: panel, slot, page: None, sent });
+            bench.send(MfdInput::SlotPressed { gamepad: panel, slot, alone: true, page: None, sent });
         };
         let press = Press::Confirm { hold: HOLD, tap: None, tap_within: None, alone: false };
         let action = GameAction { name: "v_test", press };
@@ -1364,10 +1412,11 @@ mod tests {
             (bench.window, bench.gamepad)
         };
         type Disturb = fn(&mut Bench, Entity, Entity);
-        let disturb: [(&str, Disturb); 9] = [
+        let disturb: [(&str, Disturb); 10] = [
             ("let go", |b, _, _| { b.release(4); }),
             ("another slot", |b, _, _| { b.press(12); }),
             ("a resting slot", |b, gamepad, _| { b.send(MfdInput::SlotRested { gamepad, slot: 10 }); }),
+            ("a control going down", |b, gamepad, _| { b.send(MfdInput::ControlPressed { gamepad }); }),
             ("the knob", |b, gamepad, _| { b.send(MfdInput::RootPressed { gamepad }); }),
             ("day", |b, gamepad, _| { b.send(MfdInput::DayPressed { gamepad }); }),
             ("night", |b, gamepad, _| { b.send(MfdInput::NightPressed { gamepad }); }),
@@ -1413,6 +1462,101 @@ mod tests {
         assert!(!bench.closed());
     }
 
+    /// However slow the frames are, each one counts for little.
+    #[test]
+    fn slow_frames_close_the_app_later_and_not_sooner() {
+        for (frame, closes) in [(16, 1_550), (25, 1_550), (50, 3_100), (100, 6_200)] {
+            let mut bench = closing();
+            bench.press(4).at(20_000);
+            let mut now = 20_000;
+            while !bench.closed() {
+                now += frame;
+                bench.at(now);
+                assert!(now < 30_000, "it closes");
+            }
+            assert!((closes..closes + 2 * frame).contains(&(now - 20_000)), "{frame}: {now}");
+        }
+    }
+
+    /// Two start screens and two panels that nobody has claimed yet.
+    fn start_screens() -> (Bench, Entity, Entity) {
+        let mut bench = Bench::new();
+        let (other, second) = add_mfd(&mut bench.app, 2, OTHER);
+        for (window, index) in [(bench.window, 1), (other, 2)] {
+            let start = (CurrentPage::Init, InitPage(crate::mfd_window::init_page_for(index)));
+            bench.app.world_mut().entity_mut(window).remove::<BoundJoystick>().insert(start);
+        }
+        bench.app.insert_resource(Design::Futuristic).insert_resource(Designs::of(ALL_READY));
+        bench.at(20_000);
+        (bench, other, second)
+    }
+
+    #[test]
+    fn on_the_start_screen_too_anything_keeps_the_app_open() {
+        type Event = fn(Entity) -> MfdInput;
+        let events: [Event; 3] = [
+            |gamepad| MfdInput::ControlPressed { gamepad },
+            |gamepad| MfdInput::Unplugged { gamepad },
+            |gamepad| MfdInput::SlotReleased { gamepad, slot: 9 },
+        ];
+        for event in events {
+            let (mut bench, other, _) = start_screens();
+            let gamepad = bench.gamepad;
+            bench.press(9).frames(20_016, 21_000);
+            for window in [bench.window, other] {
+                assert_eq!(bench.get::<Held>(window).prompt.unwrap().what, Holding::CloseApp);
+            }
+            bench.send(event(gamepad)).frames(21_010, 24_000);
+            assert!(!bench.closed());
+        }
+        let (mut bench, ..) = start_screens();
+        bench.press(9).frames(20_016, 22_000);
+        assert!(bench.closed(), "nothing came in between");
+    }
+
+    /// Each start screen hears both panels until they are claimed, and never of what is
+    /// let go after that. Nothing of it may stay behind.
+    #[test]
+    fn panels_claimed_at_the_same_time_can_both_close_the_app() {
+        for first in [true, false] {
+            let (mut bench, other, second) = start_screens();
+            bench.press(19);
+            bench.send(MfdInput::SlotPressed { gamepad: second, slot: 18, alone: true, page: None, sent: None });
+            bench.release(19).at(20_100);
+            bench.send(MfdInput::SlotReleased { gamepad: second, slot: 18 }).at(20_200);
+            let home = CurrentPage::Registered(futuristic::ALL_PAGES);
+            for (window, panel) in [(bench.window, bench.gamepad), (other, second)] {
+                assert_eq!(*bench.app.world().get::<CurrentPage>(window).unwrap(), home);
+                assert_eq!(bench.get::<BoundJoystick>(window).gamepad, panel);
+            }
+            let gamepad = if first { bench.gamepad } else { second };
+            bench.send(MfdInput::SlotPressed { gamepad, slot: 4, alone: true, page: None, sent: None });
+            bench.frames(20_216, 22_000);
+            assert!(bench.closed(), "first: {first}");
+        }
+    }
+
+    #[test]
+    fn a_new_design_does_not_find_a_finger_on_the_start_screen() {
+        // The second MFD changes the design while Close app is held on the first.
+        let (mut bench, other, second) = start_screens();
+        let bound = BoundJoystick { gamepad: second, name: "mfd2".into() };
+        let page = CurrentPage::Registered(futuristic::ALL_PAGES);
+        bench.app.world_mut().entity_mut(other).insert((bound, page));
+        bench.app.world_mut().resource_mut::<ClaimedJoysticks>().0.insert("mfd2".into());
+        bench.press(9).frames(20_016, 20_500);
+        assert!(bench.stage().is_some());
+        let slot = Design::SLOT;
+        bench.send(MfdInput::SlotPressed { gamepad: second, slot, alone: true, page: None, sent: None });
+        bench.send(MfdInput::SlotReleased { gamepad: second, slot }).frames(20_516, 20_800);
+        assert_eq!((bench.design(), bench.stage()), (Design::Classic, None));
+        // There, letting go of this button would close the app at once.
+        bench.release(9).frames(20_810, 24_000);
+        assert!(!bench.closed());
+        bench.press(9).release(9).at(24_100);
+        assert!(bench.closed());
+    }
+
     #[test]
     fn only_the_third_design_holds_to_close() {
         let mut bench = Bench::new();
@@ -1442,7 +1586,7 @@ mod tests {
         let press = bench.telemetry.press(actions::SCAN);
         let scan = |bench: &mut Bench| {
             let sent = Some(SentAction { press, action: actions::SCAN, at: Instant::now() });
-            bench.send(MfdInput::SlotPressed { gamepad, slot: 2, page: None, sent });
+            bench.send(MfdInput::SlotPressed { gamepad, slot: 2, alone: true, page: None, sent });
         };
         let running = |bench: &Bench| {
             [bench.window, other].map(|window| bench.get::<Held>(window).scan.is_some())
@@ -1456,6 +1600,24 @@ mod tests {
         bench.release(2).at(5900);
         assert_eq!(running(&bench), [true; 2], "letting go doesn't end it");
         bench.at(6000);
+        assert_eq!(running(&bench), [false; 2]);
+
+        // Another seat mode ends it. No news of the mode doesn't.
+        let mode = |bench: &mut Bench, mode| {
+            bench.app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = mode;
+        };
+        mode(&mut bench, Some(SeatMode::Scan));
+        scan(&mut bench);
+        bench.at(6100);
+        assert_eq!(running(&bench), [true; 2]);
+        mode(&mut bench, None);
+        bench.at(6200);
+        assert_eq!(running(&bench), [true; 2]);
+        mode(&mut bench, Some(SeatMode::Mining));
+        bench.at(6300);
+        assert_eq!(running(&bench), [false; 2]);
+        mode(&mut bench, Some(SeatMode::Scan));
+        bench.at(6400);
         assert_eq!(running(&bench), [false; 2]);
     }
 

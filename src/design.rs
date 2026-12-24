@@ -349,7 +349,7 @@ pub(crate) mod tests {
         /// Presses the DESIGN key on the first MFD.
         fn switch(&mut self) -> Design {
             let (gamepad, slot) = (self.gamepads[0], Design::SLOT);
-            let press = input::MfdInput::SlotPressed { gamepad, slot, page: None, sent: None };
+            let press = input::MfdInput::SlotPressed { gamepad, slot, alone: true, page: None, sent: None };
             self.app.world_mut().send_event(press);
             self.app.update();
             self.app.world_mut().send_event(input::MfdInput::SlotReleased { gamepad, slot });

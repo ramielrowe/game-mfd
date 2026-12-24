@@ -59,7 +59,7 @@ pub enum Press {
         /// that and the end of the hold it sends nothing. `None` for no limit.
         tap_within: Option<Duration>,
         /// Any other button of the same MFD ends it, and sends nothing for it. It
-        /// doesn't even start while another slot is down.
+        /// doesn't even start while one is down.
         alone: bool,
     },
     /// Held in the game for a small step on press, then for as long as the button
@@ -188,5 +188,33 @@ impl ButtonKind {
             }
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hold_can_be_made_strict_in_any_order() {
+        let press = Press::Confirm {
+            hold: Duration::from_secs(1),
+            tap: Some("v_on"),
+            tap_within: None,
+            alone: false,
+        };
+        let power = GameAction { name: "v_off", press };
+        let limit = Duration::from_millis(300);
+        let strict = GameAction {
+            press: Press::Confirm {
+                hold: Duration::from_secs(1),
+                tap: Some("v_on"),
+                tap_within: Some(limit),
+                alone: true,
+            },
+            ..power
+        };
+        assert_eq!(power.alone().tap_within(limit), strict);
+        assert_eq!(power.tap_within(limit).alone(), strict);
     }
 }

@@ -1722,7 +1722,7 @@ mod tests {
         };
         assert_eq!(centre(&mut app, 0), ["NO DATA"]);
         let sent = Some(SentAction { press, action, at });
-        let input = MfdInput::SlotPressed { gamepad, slot: 4, page: Some(PG_SHIP_OPS), sent };
+        let input = MfdInput::SlotPressed { gamepad, slot: 4, alone: true, page: Some(PG_SHIP_OPS), sent };
         app.world_mut().send_event(input);
         assert_eq!(centre(&mut app, 5000), ["LET GO TO", "CANCEL"]);
         assert_eq!(centre(&mut app, 6600), ["STAND BY"]);
@@ -1768,7 +1768,7 @@ mod tests {
         };
         let press = |app: &mut App, slot| {
             let page = Some(PG_COMMODITY);
-            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent: None });
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, alone: true, page, sent: None });
             app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
         };
         has(&mut app, &["BEST\nSELL", "LINE", "DMND", "GOLD", "PYRO GATEWAY", "N", "40", "31,000"]);
@@ -1816,7 +1816,7 @@ mod tests {
         for (slot, below) in [(15, PG_COMMODITY_CONTROL), (16, PG_COMMODITY_PLANETS)] {
             for (from, to) in [(PG_COMMODITY, below), (below, PG_COMMODITY)] {
                 let page = Some(from);
-                app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent: None });
+                app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, alone: true, page, sent: None });
                 app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
                 app.update();
                 let page = *app.world().get::<CurrentPage>(window).unwrap();
@@ -1860,7 +1860,7 @@ mod tests {
                 SentAction { press: telemetry.press(action), action, at: std::time::Instant::now() }
             });
             let page = Some(PG_UTIL_OPS);
-            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent });
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, alone: true, page, sent });
             app.update();
             mode(app, up);
             app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
@@ -1906,7 +1906,7 @@ mod tests {
         let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
         let press = |app: &mut App| {
             let (slot, page) = (16, Some(PG_UTIL_OPS));
-            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page, sent: None });
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, alone: true, page, sent: None });
             app.update();
             app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot });
             app.update();
@@ -1977,7 +1977,7 @@ mod tests {
         };
         assert_eq!(outlined(&mut app), [0; 0]);
         for slot in [7, 12] {
-            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, page: None, sent: None });
+            app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot, alone: true, page: None, sent: None });
         }
         assert_eq!(outlined(&mut app), [7, 12]);
         app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot: 12 });
@@ -1989,7 +1989,7 @@ mod tests {
         use crate::input::MfdInput;
         let (mut app, window) = game(PageId::GAMES);
         let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
-        app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot: 0, page: None, sent: None });
+        app.world_mut().send_event(MfdInput::SlotPressed { gamepad, slot: 0, alone: true, page: None, sent: None });
         app.world_mut().send_event(MfdInput::SlotReleased { gamepad, slot: 0 });
         app.update();
         let last = app.world().get::<Formats>(window).unwrap().current();
