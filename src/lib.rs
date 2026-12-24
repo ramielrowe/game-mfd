@@ -6,6 +6,7 @@
 //! - [`formats`]: the F-16 style row of three pages per MFD, and SWAP.
 //! - [`pages`]: page registry, current-page state, built-in pages.
 //! - [`layout`]: pixel positions for the 20 bezel slots on a 768x768 UI area.
+//! - [`limits`]: from where on a percentage is low or critical.
 //! - [`readout`]: the live status text in the centre of a page.
 //! - [`render`]: per-window camera + UI root and page rebuild on changes.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
@@ -22,6 +23,7 @@ pub mod buttons;
 pub mod formats;
 pub mod input;
 pub mod layout;
+pub mod limits;
 pub mod mfd_window;
 pub mod pages;
 pub mod readout;

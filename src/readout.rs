@@ -3,6 +3,7 @@
 //! Pages build these from the live [`ShipState`](crate::ship::ShipState);
 //! `render` draws them. Nothing here is interactive.
 
+use crate::limits::{self, Level, Limits};
 use crate::ship::Warning;
 
 /// Widest line the centre of a page has room for, in characters.
@@ -44,52 +45,29 @@ pub struct Gauge {
     pub says_low: bool,
 }
 
-/// Whether what a gauge measures is running out, or not there yet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Level {
-    Fine,
-    /// In the colour of a minor warning.
-    Low,
-    /// In that of a major one, with a filled name.
-    Critical,
-}
-
-// The highest percentage that is each level, the worst first. The game's API has
-// no limits of its own; these are the user's choice.
-const FUEL_LIMITS: [(u8, Level); 2] = [(15, Level::Critical), (30, Level::Low)];
-const HULL_LIMITS: [(u8, Level); 2] = [(25, Level::Critical), (50, Level::Low)];
-/// Shields drop and recharge all through a fight, so only one that is gone is
-/// critical.
-const SHIELD_LIMITS: [(u8, Level); 2] = [(0, Level::Critical), (25, Level::Low)];
-/// Health and oxygen, which can go in seconds. CIG's Stream Deck plugin has the
-/// same two limits.
-const VITAL_LIMITS: [(u8, Level); 2] = [(25, Level::Critical), (50, Level::Low)];
-/// Food and water, which go so slowly that there's no hurry before this.
-const SUPPLY_LIMITS: [(u8, Level); 2] = [(10, Level::Critical), (25, Level::Low)];
-
 impl Gauge {
     pub fn new(name: &'static str, percent: u8) -> Self {
         Self { name, percent, level: Level::Fine, limits: &[], says_low: true }
     }
 
     pub fn fuel(name: &'static str, percent: u8) -> Self {
-        Self::limited(name, percent, &FUEL_LIMITS)
+        Self::limited(name, percent, &limits::FUEL)
     }
 
     pub fn hull(percent: u8) -> Self {
-        Self::limited("HULL", percent, &HULL_LIMITS)
+        Self::limited("HULL", percent, &limits::HULL)
     }
 
     pub fn shield(name: &'static str, percent: u8) -> Self {
-        Self { says_low: false, ..Self::limited(name, percent, &SHIELD_LIMITS) }
+        Self { says_low: false, ..Self::limited(name, percent, &limits::SHIELD) }
     }
 
     pub fn vital(name: &'static str, percent: u8) -> Self {
-        Self::limited(name, percent, &VITAL_LIMITS)
+        Self::limited(name, percent, &limits::VITAL)
     }
 
     pub fn supply(name: &'static str, percent: u8) -> Self {
-        Self::limited(name, percent, &SUPPLY_LIMITS)
+        Self::limited(name, percent, &limits::SUPPLY)
     }
 
     /// One that fills up while something gets ready, and isn't fine until it's full.
@@ -98,10 +76,8 @@ impl Gauge {
         Self { level, says_low: false, ..Self::new(name, percent) }
     }
 
-    fn limited(name: &'static str, percent: u8, limits: &'static [(u8, Level)]) -> Self {
-        let level = limits.iter().find(|(limit, _)| percent <= *limit);
-        let level = level.map_or(Level::Fine, |(_, level)| *level);
-        Self { level, limits, ..Self::new(name, percent) }
+    fn limited(name: &'static str, percent: u8, limits: &'static Limits) -> Self {
+        Self { level: limits::level(percent, limits), limits, ..Self::new(name, percent) }
     }
 }
 

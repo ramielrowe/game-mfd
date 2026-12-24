@@ -8,7 +8,8 @@ use std::time::Duration;
 
 use super::*;
 use crate::buttons::{Face, GameAction, Press, Prompt};
-use crate::readout::{Gauge, Level, Line};
+use crate::limits::Level;
+use crate::readout::{Gauge, Line};
 use crate::ship::{
     Controls, Deploy, MasterMode, QuantumPhase, RADAR, Reading, SYSTEMS, SeatMode, ShipState, Tool,
 };

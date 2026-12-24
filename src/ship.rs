@@ -8,7 +8,7 @@
 //! [`ShipState::default`] is "nothing known": not connected, stale data, or a
 //! game that reports nothing for the current seat.
 
-use crate::readout::{self, Level};
+use crate::limits::{self, Level};
 use sc_telemetry_proto::v1::{
     ActorFrame, ActorLocomotionState, ActorOperatorMode, Availability, ContractDetails, Gauge,
     QuantumTravelState,
@@ -341,7 +341,7 @@ impl Readouts {
     fn fuel_light(&self) -> Option<(&'static str, Warning)> {
         let flight = self.flight.as_ref()?;
         let lowest = flight.hydrogen_fuel.into_iter().chain(flight.quantum_fuel).min()?;
-        let warning = match readout::Gauge::fuel(FUEL, lowest).level {
+        let warning = match limits::level(lowest, &limits::FUEL) {
             Level::Fine => Warning::Nominal,
             Level::Low => Warning::Minor,
             Level::Critical => Warning::MajorFlashing,
@@ -353,7 +353,7 @@ impl Readouts {
     /// percent. A tank that hovers there would otherwise make the alert come and
     /// go with every frame.
     pub fn steady_fuel(&mut self, before: &Self) {
-        let level = |percent| readout::Gauge::fuel(FUEL, percent).level;
+        let level = |percent| limits::level(percent, &limits::FUEL);
         let steady = |now: &mut Option<u8>, before: Option<u8>| {
             if let (Some(now), Some(before)) = (now, before)
                 && *now == before + 1
