@@ -58,10 +58,7 @@ impl<'a> Seen<'a> {
         Self {
             ship: common.ship,
             page: *mfd.page,
-            buttons: match *mfd.page {
-                CurrentPage::Init => mfd.init.map(|init| &init.0),
-                CurrentPage::Registered(id) => common.registry.get(id),
-            },
+            buttons: buttons(*mfd.page, mfd.init, common.registry),
             mfd: mfd.window.index,
             in_use: common.in_use,
             held: mfd.held,
@@ -80,6 +77,18 @@ impl<'a> Seen<'a> {
     /// The slot on the start screen that claims a panel for this screen.
     pub fn claim_slot(&self) -> u8 {
         claim_slot(self.mfd)
+    }
+}
+
+/// `buttons` as [`Seen::buttons`] has it.
+pub fn buttons<'a>(
+    page: CurrentPage,
+    init: Option<&'a InitPage>,
+    registry: &'a PageRegistry,
+) -> Option<&'a Page> {
+    match page {
+        CurrentPage::Init => init.map(|init| &init.0),
+        CurrentPage::Registered(id) => registry.get(id),
     }
 }
 
@@ -129,6 +138,24 @@ pub enum Ask {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::f16::PageId;
+
+    #[test]
+    fn the_buttons_are_those_of_the_page() {
+        let mut registry = PageRegistry::default();
+        crate::f16::builtin::register_all(&mut registry);
+        let init = InitPage(crate::mfd_window::init_page_for(2));
+        let slots = |page| {
+            let mut slots: Vec<u8> =
+                buttons(page, Some(&init), &registry).unwrap().buttons.keys().copied().collect();
+            slots.sort();
+            slots
+        };
+        assert_eq!(slots(CurrentPage::Init), [9, 18]);
+        assert_eq!(slots(CurrentPage::Registered(PageId::GAMES)), [0, 7]);
+        let unknown = CurrentPage::Registered(futuristic::ALL_PAGES);
+        assert!(buttons(unknown, Some(&init), &registry).is_none());
+    }
 
     #[test]
     fn time_goes_on_in_steps() {

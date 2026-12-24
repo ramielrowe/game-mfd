@@ -25,7 +25,7 @@ use crate::f16::formats::Formats;
 use crate::futuristic;
 use crate::mfd_window::MfdWindow;
 use crate::modern;
-use crate::seen::{Ask, Common, Mine, Seen, in_steps};
+use crate::seen::{self, Ask, Common, Mine, Seen, in_steps};
 use crate::ship::{SeatMode, ShipState};
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::{Panel, Trade};
@@ -261,7 +261,7 @@ pub enum HoldStage {
 }
 
 /// How long the outcome of a confirmed hold stays on screen.
-const RESULT_SHOWN: Duration = Duration::from_secs(2);
+pub const RESULT_SHOWN: Duration = Duration::from_secs(2);
 
 /// How long a hold that ended early is kept in [`Held::cancelled`].
 pub const CANCELLED_SHOWN: Duration = Duration::from_secs(1);
@@ -453,10 +453,7 @@ impl MfdItem<'_> {
         Seen {
             ship: common.ship,
             page: *self.page,
-            buttons: match *self.page {
-                CurrentPage::Init => Some(&self.init.0),
-                CurrentPage::Registered(id) => common.registry.get(id),
-            },
+            buttons: seen::buttons(*self.page, Some(&*self.init), common.registry),
             mfd: self.window.index,
             in_use: common.in_use,
             held: &self.held,
@@ -1512,6 +1509,47 @@ mod tests {
         let (mut bench, ..) = start_screens();
         bench.press(9).frames(20_016, 22_000);
         assert!(bench.closed(), "nothing came in between");
+    }
+
+    #[test]
+    fn a_control_of_another_mfd_does_not_keep_the_app_open() {
+        let mut bench = closing();
+        let mut others = bench.app.world_mut().query::<&BoundJoystick>();
+        let others: Vec<_> = others.iter(bench.app.world()).map(|bound| bound.gamepad).collect();
+        let other = others.into_iter().find(|panel| *panel != bench.gamepad).unwrap();
+        bench.press(4).frames(20_016, 20_500);
+        bench.send(MfdInput::ControlPressed { gamepad: other }).frames(20_516, 22_000);
+        assert!(bench.closed());
+    }
+
+    /// The way for a panel that Bevy takes for a gamepad.
+    #[test]
+    fn a_gamepad_tells_the_same_as_a_panel() {
+        use bevy::input::ButtonState::{Pressed, Released};
+        let mut app = App::new();
+        app.add_event::<GamepadButtonChangedEvent>()
+            .add_event::<MfdInput>()
+            .add_systems(Update, translate_gamepad_events);
+        let panel = (Name::new("WINWING MFD1"), Gamepad::default());
+        let panel = app.world_mut().spawn(panel).id();
+        let mut change = |raw, state| {
+            let button = GamepadButton::Other(raw);
+            let mut gamepad = app.world_mut().get_mut::<Gamepad>(panel).unwrap();
+            match state {
+                Pressed => gamepad.digital_mut().press(button),
+                Released => gamepad.digital_mut().release(button),
+            }
+            app.world_mut().send_event(GamepadButtonChangedEvent::new(panel, button, state, 1.0));
+            app.update();
+            app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect::<Vec<_>>()
+        };
+        let first = change(crate::buttons::SIDE_BUTTONS[3], Pressed);
+        assert!(matches!(first[..], [MfdInput::SlotPressed { slot: 3, alone: true, .. }]));
+        let second = change(crate::buttons::SIDE_BUTTONS[4], Pressed);
+        assert!(matches!(second[..], [MfdInput::SlotPressed { slot: 4, alone: false, .. }]));
+        assert!(matches!(change(DAY_BUTTON, Pressed)[..], [MfdInput::ControlPressed { .. }]));
+        assert!(matches!(change(DAY_BUTTON, Released)[..], [MfdInput::DayPressed { .. }]));
+        assert!(change(63, Pressed).is_empty());
     }
 
     /// Each start screen hears both panels until they are claimed, and never of what is

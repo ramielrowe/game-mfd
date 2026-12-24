@@ -1222,8 +1222,22 @@ mod tests {
             let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
             tx.send(WinwingEvent::Button(event)).unwrap();
         }
+        for alone in [true, false] {
+            let (device, page, sent) = (device.clone(), None, None);
+            let (raw_button_id, pressed, resting) = (SIDE_BUTTONS[4], true, false);
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
+            tx.send(WinwingEvent::Button(event)).unwrap();
+        }
         app.update();
         let mut events: Vec<_> = app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect();
+        // Whether it is the only one that is down goes along.
+        assert!(matches!(
+            events.split_off(3 + CONTROLS.len())[..],
+            [
+                MfdInput::SlotPressed { slot: 4, alone: true, .. },
+                MfdInput::SlotPressed { slot: 4, alone: false, .. },
+            ]
+        ));
         // The others too, the moment they go down.
         let controls = events.split_off(3);
         assert_eq!(controls.len(), CONTROLS.len());
