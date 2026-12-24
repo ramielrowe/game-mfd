@@ -163,7 +163,7 @@ A few buttons work the same way everywhere.
 - **Red** is a serious warning.
 - A **blank** spot means there is nothing to press. Your ship may not have that feature.
 
-These are the starting colors. Yellow and red change if you pick another set.
+These are the starting colors. Most of the other sets use the same two for warnings. In the yellow set, a small warning is orange. In the red set, a serious warning is orange.
 
 <p align="center">
   <img src="docs/images/menu.png" width="49%" alt="The menu, with all seven pages to choose from">

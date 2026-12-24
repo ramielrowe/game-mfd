@@ -174,12 +174,12 @@ Each set has four colors.
 
 - The **main color** is for normal text.
 - The **second color** marks the letter **M** on prices in the millions.
-- The **small warning color** is yellow in the white set.
-- The **serious warning color** is red in the white set.
+- The **small warning color** is yellow. In the yellow set, it is orange.
+- The **serious warning color** is red. In the red set, it is orange.
 
 The gauges use the two warning colors too.
 
-The warning colors are different in the other sets. A serious warning has a filled box, so you can tell it apart in any color. If the warning flashes, the fill comes and goes.
+Blue and green never mean a warning. A serious warning also has a filled box, so you can tell it apart in any set. If the warning flashes, the fill comes and goes.
 
 ## Warnings
 
@@ -202,7 +202,7 @@ Here is how they work.
 - They appear as soon as the game reports them.
 - **FUEL** is the only one that the app works out by itself. It uses the same limits as the **H2** and **QF** gauges on the **NAV** page. It stays on while your fuel is low.
 - **HIT** stays lit for at least one second, so that you do not miss it.
-- A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
+- A thin box is a small warning, and a filled box is a serious one. They are yellow and red in most [color sets](#colors).
 
 **SHLD** does not show here when it is a steady yellow. That means that one generator has stopped working, and you can see it on the [SHIP page](#the-warning-lights).
 

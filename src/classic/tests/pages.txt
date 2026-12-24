@@ -1965,7 +1965,7 @@ x-hold-no-answer 046511ba804a3114
   SELF
   DEST
   SWAP | NAV | [SHIP] | PLYR | EJECT
-x-colours1 255f4514e6fce566
+x-colours1 5a6a2df64027d190
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -1988,7 +1988,7 @@ x-colours1 255f4514e6fce566
   [PREC]
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
   SWAP | [WPN] | UTIL | TRDE | EJECT
-x-colours2 e6c960369188c0c1
+x-colours2 1702ee71c0e448b5
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | 34,913,568
@@ -2011,7 +2011,7 @@ x-colours2 e6c960369188c0c1
   NEON | TDD NEW BABBAG | S | 9170 | 7,383
   FETCHED 3 MIN AGO | PG 1/4
   SWAP | WPN | UTIL | [TRDE] | RST
-x-colours3 e2609b618ee5e079
+x-colours3 305f170ed1907c21
   MAP | QD | MODE | MSTR | CNTL
   STBY | FLT | SCM
   GEAR
@@ -2040,7 +2040,7 @@ x-colours3 e2609b618ee5e079
   SEAT
   FUEL (highlight)
   SWAP | [NAV] | SHIP | PLYR
-x-colours4 31c74eee535ed1fb
+x-colours4 8d8f51ad938a6721
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -2061,7 +2061,7 @@ x-colours4 31c74eee535ed1fb
   SELF
   DEST
   SWAP | NAV | [SHIP] | PLYR | EJECT
-x-colours5 a761be417320b8f7
+x-colours5 dc6782703c32159b
   MAP | MOBI | INV | RESPAWN
   GLAS
   HEAD
@@ -2086,7 +2086,7 @@ x-colours5 a761be417320b8f7
   LIGHT
   SEAT
   SWAP | NAV | SHIP | [PLYR]
-ore-colours1 010dee6852e2a5e2
+ore-colours1 740cd1f310b8ea8e
   EXP
   BEXALITE | 47,689
   SELL | RUIN STATION, PYRO
@@ -2107,7 +2107,7 @@ ore-colours1 010dee6852e2a5e2
   [PYRO GATEWAY] | [NYX] | -2 (highlight) (cut out)
   FETCHED 3 MIN AGO
   SWAP | WPN | [UTIL] | TRDE
-ore-colours5 45ba4486d391c226
+ore-colours5 dc798e01aed2b99a
   EXP
   BEXALITE | 47,689
   SELL | RUIN STATION, PYRO
