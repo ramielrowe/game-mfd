@@ -613,6 +613,15 @@ fn drawn() -> Vec<(PageId, Stand, State)> {
                 uex.status = UexStatus::Failed(crate::uex::Failure::NoConnection);
             }, &[]));
         }
+        // The longest way to sell and to refine, beside keys of either length.
+        if page == WORK {
+            for mode in [SeatMode::Mining, SeatMode::Scan, SeatMode::Flight] {
+                for bonus in [12, -12] {
+                    add(Stand::new(page, mode).prices(|uex| long_ways(uex, bonus), &[]));
+                }
+                add(Stand::new(page, mode).prices(|uex| uex.refineries = None, &[]));
+            }
+        }
         add(Stand::new(page, SeatMode::Scan).scan(Duration::from_secs(2)));
         for (action, slot) in [(EJECT, 11), (ALL_POWER, 3), (SHIELD_POWER, 1)] {
             for held in [100, 700, 1_800] {
@@ -625,6 +634,25 @@ fn drawn() -> Vec<(PageId, Stand, State)> {
         }
     }
     all_of_them
+}
+
+/// The best refineries of [`crate::samples::long_ways`], but with another bonus.
+fn long_ways(uex: &mut UexData, bonus: i64) {
+    crate::samples::long_ways(uex);
+    if bonus < 0 {
+        refined(uex, &[("Terra Gateway", "Stanton", bonus), ("Stanton Gateway", "Pyro", bonus)]);
+    }
+}
+
+/// These are the refineries of which something is known, for every ore.
+fn refined(uex: &mut UexData, bonuses: &[(&str, &str, i64)]) {
+    let mut all = crate::uex::Refineries::default();
+    for tc in uex.terminal_commodities.iter().filter(|tc| tc.commodity.is_refined_ore) {
+        for (place, system, bonus) in bonuses {
+            all.add(&tc.commodity.name, place, system, *bonus);
+        }
+    }
+    uex.refineries = Some(std::sync::Arc::new(all));
 }
 
 /// The box that a key covers.
@@ -1106,6 +1134,51 @@ fn the_colour_runs_as_far_as_the_hold_has_come() {
         assert_eq!(holds::finger(&seen, 11, key).run, None, "{slot}");
         assert_eq!(holds::finger(&seen, slot, eject).run, None, "{slot}");
     }
+}
+
+/// Work says where to sell the ore that you are on, and where to refine it.
+#[test]
+fn an_ore_says_where_to_refine_it() {
+    let work = |bonuses: &[(&str, &str, i64)]| {
+        Stand::new(WORK, SeatMode::Mining).prices(|uex| refined(uex, bonuses), &[])
+    };
+    // The words of the two lines below the price, and the amber bar.
+    let ways = |stand: &Stand| {
+        let picture = draw(&stand.seen(), &State::default());
+        let mut said: Vec<_> = texts(&picture)
+            .into_iter()
+            .filter(|(_, at)| at[0] > 140.0 && at[2] < 600.0 && at[1] > 205.0 && at[3] < 280.0)
+            .collect();
+        said.sort_by_key(|(_, at)| (at[1] as i32 / 20, at[0] as i32));
+        let bars = picture.shapes.iter().filter(|shape| {
+            matches!(shape, Shape::Rect { w, fill: Some(fill), .. } if *w == 4.0 && *fill == NIGHT.warn)
+        });
+        (said.into_iter().map(|(text, _)| text).collect::<Vec<_>>(), bars.count())
+    };
+    let sell = ["Sell at", "Ruin Station, Pyro", "Refine at"];
+    let says = |stand: &Stand, refine: &[&str], bars| {
+        let (said, seen) = ways(stand);
+        assert_eq!(said, [&sell[..], refine].concat());
+        assert_eq!(seen, bars, "{refine:?}");
+    };
+    says(&work(&[("MIC-L5", "Stanton", 6), ("Levski", "Nyx", 2)]), &["MIC-L5, Stanton", "+6"], 0);
+    let equal = [("ARC-L1", "Stanton", 7), ("Orbituary", "Pyro", 7), ("HUR-L1", "Stanton", 7)];
+    says(&work(&equal), &["Orbituary, Pyro", "3 at +7"], 0);
+    says(&work(&[("Levski", "Nyx", 0)]), &["Levski, Nyx", "0"], 0);
+    // Only this one is less than usual, with a true minus sign.
+    says(&work(&[("Levski", "Nyx", -2)]), &["Levski, Nyx", "−2"], 1);
+    says(&work(&[]), &["Not known"], 0);
+    let none = Stand::new(WORK, SeatMode::Mining).prices(|uex| uex.refineries = None, &[]);
+    says(&none, &["Not loaded"], 0);
+}
+
+/// The place is cut before the letter of its star system is.
+#[test]
+fn a_long_way_keeps_its_star_system() {
+    let long = Stand::new(WORK, SeatMode::Mining).prices(crate::samples::long_ways, &[]);
+    let said = words_of(&long);
+    assert!(said.iter().any(|it| it.starts_with("Area18 Trade and D") && it.ends_with("…, S")));
+    assert!(said.iter().any(|it| it == "Terra Gateway, S"), "{said:?}");
 }
 
 /// Almost none left: the number alone, with amber behind it. The other amounts have none.

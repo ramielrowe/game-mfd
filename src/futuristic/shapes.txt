@@ -373,10 +373,10 @@ on foot, health 10: keys 160 and 160 long
   ink 54x5 at 472,364
 
 work, Flight: keys 148 and 160 long
-  ink 440x36 at 158,303
+  ink 440x35 at 158,307
 
 work, Mining: keys 136 and 160 long
-  ink 452x36 at 146,303
+  ink 452x35 at 146,307
 
 work, Salvage: keys 184 and 160 long
 

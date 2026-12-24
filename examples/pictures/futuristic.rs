@@ -837,6 +837,7 @@ fn long_names() -> Vec<Scene> {
         board(name, page).tool(SeatMode::Mining).stand(|stand| stand.prices(|_| (), keys))
     };
     let down = |line| vec![Down(Panel::Goods); line];
+    let ore = |line| vec![Down(Panel::Ore); line];
     let every = [Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable, Size];
     let hides = [Mineral, Mineral, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable, Buyable, Size, Size];
     vec![
@@ -893,6 +894,13 @@ fn long_names() -> Vec<Scene> {
         real("x-WorkReal", WORK, &[]),
         real("x-WorkSalvageReal", WORK, &[]).tool(SeatMode::Salvage),
         real("x-WorkScanDay", WORK, &[]).tool(SeatMode::Scan).day(),
+        // Where to refine: several as good, nothing known, only bad ones, and no figures.
+        real("x-WorkTie", WORK, &ore(8)),
+        real("x-WorkNotKnown", WORK, &ore(1)),
+        real("x-WorkNegative", WORK, &ore(14)),
+        real("x-WorkNegativeDay", WORK, &ore(14)).day(),
+        real("x-WorkNotLoaded", WORK, &[]).stand(|stand| stand.prices(|uex| uex.refineries = None, &[])),
+        real("x-WorkLong", WORK, &[]).stand(|stand| stand.prices(samples::long_ways, &[])),
         board("x-FightLong", FIGHT).ship(|ship| {
             let stores = ship.readouts.stores.as_mut().unwrap();
             stores.group = "Every weapon on the port side and the two turrets".into();

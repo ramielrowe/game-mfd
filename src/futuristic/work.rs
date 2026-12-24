@@ -3,9 +3,9 @@
 use crate::actions;
 use crate::seen::Seen;
 use crate::ship::{SeatMode, Tool};
-use crate::trade::{Offer, Panel, SALVAGED, Trade, TradeKey};
+use crate::trade::{Offer, Panel, Refining, SALVAGED, Trade, TradeKey};
 
-use super::format::price;
+use super::format::{price, signed};
 use super::keys::{Bar, Deed, Key, Keys};
 use super::look::*;
 use super::pages::WORK_SEAT;
@@ -176,13 +176,49 @@ fn salvage(pen: &mut Pen, trade: &Trade) {
     trade::foot(pen, trade, (x0, x1), "", "");
 }
 
-/// The ore you are on, large, and the list below it.
+/// Where to go with an ore: what for, and the place with its system. If there isn't room for
+/// both, the first letter of the system is enough. `right` stands at the end of the line.
+fn way(pen: &mut Pen, y: f64, (x0, x1): (f64, f64), what: &str, at: (&str, &str), right: &str) {
+    let l = pen.l;
+    let (x, (place, system)) = (x0 + 106.0, at);
+    let taken = if right.is_empty() { 0.0 } else { wide(right, LABEL.strong()) + 24.0 };
+    let room = x1 - x - taken;
+    let tail = match system.chars().next() {
+        None => String::new(),
+        Some(_) if wide(&format!("{place}, {system}"), LABEL) <= room => format!(", {system}"),
+        Some(letter) => format!(", {letter}"),
+    };
+    pen.put(words(x0, y, what, LABEL, l.quiet));
+    let place = fit(place, room - wide(&tail, LABEL), LABEL) + &tail;
+    pen.put(words(x, y, place, LABEL, l.ink));
+    pen.put(words(x1, y, right, LABEL.strong(), l.ink).right());
+}
+
+/// The best refinery, and how much more than usual comes out there. If several are as good,
+/// how many. An amber bar stands before what is less than usual even there.
+fn refine(pen: &mut Pen, y: f64, x: (f64, f64), refining: Refining) {
+    let (best, equal) = match refining {
+        Refining::NotLoaded => return way(pen, y, x, "Refine at", ("Not loaded", ""), ""),
+        Refining::NotKnown => return way(pen, y, x, "Refine at", ("Not known", ""), ""),
+        Refining::Best(best, equal) => (best, equal),
+    };
+    let bonus = signed(best.signed());
+    let bonus = if equal > 1 { format!("{equal} at {bonus}") } else { bonus };
+    if best.bonus < 0 {
+        let left = x.1 - wide(&bonus, LABEL.strong()) - 12.0;
+        pen.block([left, y + 2.0, 4.0, 22.0], 2.0, pen.l.warn);
+    }
+    way(pen, y, x, "Refine at", (&best.place, &best.system), &bonus);
+}
+
+/// The ore you are on, large, with where to sell and to refine it, and the list below.
 fn ores(pen: &mut Pen, seen: &Seen, on: &Offer) {
     let l = pen.l;
     let (x0, x1) = (left_keys(seen) + 20.0, RIGHT);
     pen.put(words(x0, 104.0, fit(&on.name, x1 - x0, TANK), TANK, l.ink));
-    pen.put(trade::per_scu(x0, 145.0, on.price, l.ink));
-    pen.put(words(x0, 228.0, at(on, x1 - x0, LABEL), LABEL, l.ink));
+    pen.put(trade::per_scu(x0, 135.0, on.price, l.ink));
+    way(pen, 211.0, (x0, x1), "Sell at", (&trade::place(on), &on.system), "");
+    refine(pen, 239.0, (x0, x1), seen.trade.refining(on));
 
     // Without a tool the keys are longer. The longest name of the whole list sets the
     // column, so that it doesn't move from page to page.
@@ -191,21 +227,21 @@ fn ores(pen: &mut Pen, seen: &Seen, on: &Offer) {
     let column = names.fold(least, f64::max).min(MOST);
     let columns = [x0, x0 + column, x1];
     for (i, head) in ["Refined ore", "Sells at", "Price"].into_iter().enumerate() {
-        let head = words(columns[i], 276.0, head, SMALL, l.quiet);
+        let head = words(columns[i], 281.0, head, SMALL, l.quiet);
         pen.put(if i > 1 { head.right() } else { head });
     }
     for (i, (offer, chosen)) in seen.trade.ore.visible(LINES).enumerate() {
-        let y = 303.0 + i as f64 * 36.0;
+        let y = 307.0 + i as f64 * 35.0;
         let (ink, quiet) = if chosen { (l.on_ink, l.on_ink) } else { (l.ink, l.quiet) };
         if chosen {
-            pen.block([x0 - 10.0, y, x1 - x0 + 20.0, 36.0], 8.0, l.ink);
+            pen.block([x0 - 10.0, y, x1 - x0 + 20.0, 35.0], 8.0, l.ink);
         }
         let price = price(offer.price);
         let room = x1 - columns[1] - 6.0 - wide(&price, ROW.strong());
-        pen.put(words(columns[0], y + 6.0, fit(&offer.name, column - GAP, ROW), ROW, ink));
+        pen.put(words(columns[0], y + 5.0, fit(&offer.name, column - GAP, ROW), ROW, ink));
         let at = fit(&trade::place(offer), room, SMALL);
-        pen.put(words(columns[1], y + 6.0, at, SMALL, quiet));
-        pen.put(words(x1, y + 6.0, price, ROW.strong(), ink).right());
+        pen.put(words(columns[1], y + 5.0, at, SMALL, quiet));
+        pen.put(words(x1, y + 5.0, price, ROW.strong(), ink).right());
     }
     let page = trade::page_of(&seen.trade.ore, LINES);
     trade::foot(pen, seen.trade, (x0, x1), "", &page);

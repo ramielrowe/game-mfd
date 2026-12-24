@@ -542,6 +542,12 @@ fn pages_say_what_the_ship_reports() {
         say(format!("work, {mode:?}, ore prices hidden"), Stand::new(WORK, mode).prices(|_| (), &[Ores]));
         say(format!("work, {mode:?}, no prices"), Stand::new(WORK, mode).prices(|uex| *uex = UexData::default(), &[]));
     }
+    for (name, line) in [("an ore of which nothing is known", 1), ("an ore that several do as well", 8), ("an ore that all do badly", 14)] {
+        let keys = vec![Down(Panel::Ore); line];
+        say(format!("work, where to refine {name}"), Stand::new(WORK, SeatMode::Mining).prices(|_| (), &keys));
+    }
+    let unknown = Stand::new(WORK, SeatMode::Mining).prices(|uex| uex.refineries = None, &[]);
+    say("work, without the refineries".into(), unknown);
     for millis in [0, 1_000, 2_500, 4_900, 5_000] {
         let stand = Stand::new(WORK, SeatMode::Scan).scan(Duration::from_millis(millis));
         say(format!("work, {millis} ms after Scan"), stand);

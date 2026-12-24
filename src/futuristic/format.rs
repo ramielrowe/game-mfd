@@ -4,7 +4,7 @@
 pub type Figure = (String, &'static str);
 
 /// With a true minus sign.
-fn signed(value: impl ToString) -> String {
+pub fn signed(value: impl ToString) -> String {
     value.to_string().replace('-', "−")
 }
 
