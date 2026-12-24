@@ -80,8 +80,8 @@ pub const ANSWER_REFINE: f64 = 229.0;
 
 /// The names of the columns of a list and a line of it, for goods and for ores, and the
 /// line below both.
-pub const GOODS_TOP: f64 = 231.0;
-pub const GOODS_PITCH: f64 = 32.0;
+pub const GOODS_TOP: f64 = 253.0;
+pub const GOODS_PITCH: f64 = 33.0;
 pub const ORES_TOP: f64 = 280.0;
 pub const ORES_PITCH: f64 = 30.0;
 pub const LIST_FOOT: f64 = 625.0;

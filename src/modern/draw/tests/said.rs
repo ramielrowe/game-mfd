@@ -975,8 +975,8 @@ fn what_is_scarce_is_marked() {
     let list = stand(sc::PG_COMMODITY).prices(|_| (), &[]);
     let offers = list.trade.goods.offers();
     let amber = |amount: &str| colours(&list, amount).contains(&caution);
-    let scarce: Vec<_> = offers[1..11].iter().filter(|it| it.scarce).collect();
-    assert!(!scarce.is_empty() && scarce.len() < 10);
+    let scarce: Vec<_> = offers[1..10].iter().filter(|it| it.scarce).collect();
+    assert!(!scarce.is_empty() && scarce.len() < 9);
     assert!(scarce.iter().all(|it| amber(&crate::modern::figures::short(it.amount.unwrap()))));
     assert_eq!(frames(&list), 0);
 }
@@ -1005,7 +1005,7 @@ fn the_choices_are_said_as_they_are() {
         said.into_iter().map(|it| it.text).find(|it| it.contains('/')).unwrap()
     };
     let down = Down(Panel::Goods);
-    assert!(place(&[down; 10]).starts_with("PAGE 1/") && place(&[down; 11]).starts_with("PAGE 2/"));
+    assert!(place(&[down; 9]).starts_with("PAGE 1/") && place(&[down; 10]).starts_with("PAGE 2/"));
     assert!(place(&[Expand]).starts_with("1/") && place(&[down, Expand]).starts_with("2/"));
     let picked = |keys: &[_]| {
         let stand = trde(keys);

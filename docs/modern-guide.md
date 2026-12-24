@@ -318,7 +318,7 @@ The name of your contract can take two lines. **TIME LEFT** is on the right, if 
 
 The line you have picked is shown in full at the top. The large number is the price for one SCU. The name of the item is above it, and the shop is below it. On the right you see how much the shop wants, or how much it has left.
 
-The list below works as in Classic, with 11 lines on a page.
+The list below works as in Classic, with 10 lines on a page.
 
 - **SELL AT** or **BUY AT** is the shop. The letter after it is the star system. If you have picked a star system, the letter goes away, and the shop names get more room.
 - **DMND** and **STOCK** are made short. **9.2K** means about 9,200. A yellow number means that there is almost none left, or that the shop wants almost no more.

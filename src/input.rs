@@ -1315,8 +1315,7 @@ mod tests {
             bench.send(MfdInput::GainUpPressed { gamepad });
             bench.next_design();
         }
-        assert_eq!(lines, [LINES, 11, 11]);
-        // The answer above the ore prices of the second is a line longer.
+        assert_eq!(lines, [LINES, 10, 11]);
         assert_eq!(modern::lines(Panel::Ore), 10);
     }
 
