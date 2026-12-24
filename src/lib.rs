@@ -6,6 +6,7 @@
 //! - [`design`]: which of the three designs is on, and who asks.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
 //! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
+//! - [`canvas`]: pictures for the two new designs, painted without Bevy.
 //! - [`classic`]: the first design.
 //! - [`modern`]: the second, not finished.
 //! - [`futuristic`]: the third, not finished, with pages of its own.
@@ -21,6 +22,7 @@ use bevy::prelude::*;
 
 pub mod actions;
 pub mod buttons;
+pub mod canvas;
 pub mod classic;
 pub mod design;
 pub mod f16;
@@ -82,6 +84,7 @@ impl Plugin for GameMfdPlugin {
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
                     render::draw_pages().run_if(resource_equals(Design::Classic)),
+                    canvas::show_pictures,
                 )
                     .chain(),
             );

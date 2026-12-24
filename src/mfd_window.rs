@@ -6,6 +6,7 @@ use tracing::{info, warn};
 use bevy::window::{Monitor, WindowPosition, WindowResolution};
 
 use crate::buttons::ButtonKind;
+use crate::canvas::Canvas;
 use crate::classic::settings::MfdSettings;
 use crate::f16::{CurrentPage, InitPage, Page};
 use crate::f16::formats::Formats;
@@ -19,7 +20,7 @@ const MFD_HEIGHT: u32 = 1024;
 /// Marker placed on the MFD window entity itself. It brings along what each MFD
 /// keeps for itself, for whichever design is on.
 #[derive(Component, Debug, Clone, Copy)]
-#[require(Held, Trade, Formats, MfdSettings, modern::Light, futuristic::State)]
+#[require(Held, Trade, Formats, MfdSettings, Canvas, modern::Light, futuristic::State)]
 pub struct MfdWindow {
     pub index: u32,
 }

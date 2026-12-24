@@ -1,0 +1,472 @@
+//! A [`Picture`] to pixels.
+
+use tiny_skia::{
+    Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke,
+    Transform,
+};
+
+use super::font::place;
+use super::{Align, Cap, Join, Line, Picture, Rgb, Run, SIZE, Seg, Shape};
+
+/// How far the handles of a curve reach that goes round a quarter of a circle, as a part
+/// of the radius.
+const QUARTER: f32 = 0.552_284_8;
+
+/// Paints it. `scale` is 1 for an MFD. More makes a larger one, for a guide.
+pub fn paint(picture: &Picture, scale: f32) -> Pixmap {
+    let side = (SIZE * scale).round().max(1.0) as u32;
+    let mut board = Board {
+        pixels: Pixmap::new(side, side).expect("the size of a picture is sensible"),
+        scale: Transform::from_scale(scale, scale),
+        clip: None,
+    };
+    let Rgb(r, g, b) = picture.ground;
+    board.pixels.fill(Color::from_rgba8(r, g, b, 255));
+    for shape in &picture.shapes {
+        board.draw(shape);
+    }
+    board.pixels
+}
+
+struct Board {
+    pixels: Pixmap,
+    scale: Transform,
+    /// The last clip. What follows often has the same.
+    clip: Option<([f32; 4], Mask)>,
+}
+
+impl Board {
+    fn draw(&mut self, shape: &Shape) {
+        match shape {
+            Shape::Rect { x, y, w, h, radii, fill, line } => {
+                if let Some(color) = fill
+                    && let Some(path) = rounded(*x, *y, *w, *h, *radii)
+                {
+                    self.fill(&path, *color, None);
+                }
+                if let Some((width, color)) = line {
+                    let half = width / 2.0;
+                    let radii = radii.map(|r| (r - half).max(0.0));
+                    let inside = rounded(x + half, y + half, w - width, h - width, radii);
+                    let line =
+                        Line { width: *width, color: *color, cap: Cap::Butt, join: Join::Miter };
+                    if let Some(path) = inside {
+                        self.stroke(&path, line, None);
+                    }
+                }
+            }
+            Shape::Path { d, fill, line, clip } => {
+                let Some(path) = path(d) else { return };
+                if let Some(color) = fill {
+                    self.fill(&path, *color, *clip);
+                }
+                if let Some(line) = line {
+                    self.stroke(&path, *line, *clip);
+                }
+            }
+            Shape::Text { x, base, align, runs } => self.write(*x, *base, *align, runs),
+        }
+    }
+
+    fn write(&mut self, x: f32, base: f32, align: Align, runs: &[Run]) {
+        let runs: Vec<_> = runs.iter().map(|run| (run, place(run))).collect();
+        let width: f32 = runs.iter().map(|(_, (_, width))| width).sum();
+        let mut x = match align {
+            Align::Left => x,
+            Align::Center => x - width / 2.0,
+            Align::Right => x - width,
+        };
+        for (run, (glyphs, width)) in runs {
+            let paint = solid(run.color);
+            for glyph in glyphs {
+                let (x, y) = (x + glyph.x, base - glyph.rise);
+                let place = Transform::from_row(glyph.unit, 0.0, 0.0, -glyph.unit, x, y);
+                let place = place.post_concat(self.scale);
+                self.pixels.fill_path(&glyph.outline, &paint, FillRule::Winding, place, None);
+            }
+            x += width;
+        }
+    }
+
+    fn fill(&mut self, path: &Path, color: Rgb, clip: Option<[f32; 4]>) {
+        let Ok(mask) = mask(&mut self.clip, clip, &self.pixels, self.scale) else { return };
+        self.pixels.fill_path(path, &solid(color), FillRule::Winding, self.scale, mask);
+    }
+
+    fn stroke(&mut self, path: &Path, line: Line, clip: Option<[f32; 4]>) {
+        // To tiny-skia, 0 is the thinnest line there is.
+        if line.width.is_nan() || line.width <= 0.0 {
+            return;
+        }
+        let Ok(mask) = mask(&mut self.clip, clip, &self.pixels, self.scale) else { return };
+        let stroke = Stroke {
+            width: line.width,
+            line_cap: match line.cap {
+                Cap::Butt => LineCap::Butt,
+                Cap::Round => LineCap::Round,
+            },
+            line_join: match line.join {
+                Join::Miter => LineJoin::Miter,
+                Join::Round => LineJoin::Round,
+            },
+            ..Stroke::default()
+        };
+        self.pixels.stroke_path(path, &solid(line.color), &stroke, self.scale, mask);
+    }
+}
+
+/// A clip with nothing in it.
+struct Nothing;
+
+/// What lets only `clip` through. None lets everything through.
+fn mask<'a>(
+    last: &'a mut Option<([f32; 4], Mask)>,
+    clip: Option<[f32; 4]>,
+    pixels: &Pixmap,
+    scale: Transform,
+) -> Result<Option<&'a Mask>, Nothing> {
+    let Some(clip) = clip else { return Ok(None) };
+    if last.as_ref().is_none_or(|(has, _)| *has != clip) {
+        let [x, y, w, h] = clip;
+        let window = Rect::from_xywh(x, y, w, h).ok_or(Nothing)?;
+        let mut mask = Mask::new(pixels.width(), pixels.height()).ok_or(Nothing)?;
+        mask.fill_path(&PathBuilder::from_rect(window), FillRule::Winding, true, scale);
+        *last = Some((clip, mask));
+    }
+    Ok(last.as_ref().map(|(_, mask)| mask))
+}
+
+fn solid(Rgb(r, g, b): Rgb) -> Paint<'static> {
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(r, g, b, 255);
+    paint
+}
+
+/// A box with rounded corners. None if there is nothing left of it.
+fn rounded(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Option<Path> {
+    if !(w >= 0.0 && h >= 0.0) {
+        return None;
+    }
+    let [a, b, c, d] = radii.map(|r| r.clamp(0.0, w.min(h) / 2.0));
+    let (right, bottom) = (x + w, y + h);
+    let rest = 1.0 - QUARTER;
+    let mut path = PathBuilder::new();
+    path.move_to(x + a, y);
+    path.line_to(right - b, y);
+    if b > 0.0 {
+        path.cubic_to(right - b * rest, y, right, y + b * rest, right, y + b);
+    }
+    path.line_to(right, bottom - c);
+    if c > 0.0 {
+        path.cubic_to(right, bottom - c * rest, right - c * rest, bottom, right - c, bottom);
+    }
+    path.line_to(x + d, bottom);
+    if d > 0.0 {
+        path.cubic_to(x + d * rest, bottom, x, bottom - d * rest, x, bottom - d);
+    }
+    path.line_to(x, y + a);
+    if a > 0.0 {
+        path.cubic_to(x, y + a * rest, x + a * rest, y, x + a, y);
+    }
+    path.close();
+    path.finish()
+}
+
+fn path(segments: &[Seg]) -> Option<Path> {
+    let mut path = PathBuilder::new();
+    for segment in segments {
+        match *segment {
+            Seg::Move(x, y) => path.move_to(x, y),
+            Seg::Line(x, y) => path.line_to(x, y),
+            Seg::Arc { r, large, sweep, x, y } => arc(&mut path, r, large, sweep, x, y),
+            Seg::Close => path.close(),
+        }
+    }
+    path.finish()
+}
+
+/// Goes round a circle to `x`, `y`, as SVG says: a radius that is too small to get there
+/// grows until it isn't.
+fn arc(path: &mut PathBuilder, r: f32, large: bool, sweep: bool, x: f32, y: f32) {
+    let Some(from) = path.last_point() else { return path.move_to(x, y) };
+    let (dx, dy) = ((x - from.x) / 2.0, (y - from.y) / 2.0);
+    let half = dx * dx + dy * dy;
+    if half == 0.0 {
+        return;
+    }
+    if r <= 0.0 {
+        return path.line_to(x, y);
+    }
+    let r = r.max(half.sqrt());
+    // From the middle between the two ends to the middle of the circle.
+    let side = if large == sweep { -1.0 } else { 1.0 };
+    let away = ((r * r - half).max(0.0) / half).sqrt() * side;
+    let (cx, cy) = (from.x + dx - away * dy, from.y + dy + away * dx);
+
+    let start = (from.y - cy).atan2(from.x - cx);
+    let mut turn = (y - cy).atan2(x - cx) - start;
+    let round = std::f32::consts::TAU;
+    if sweep && turn < 0.0 {
+        turn += round;
+    } else if !sweep && turn > 0.0 {
+        turn -= round;
+    }
+    // One curve for each eighth of the circle, or less.
+    let count = (turn.abs() / (round / 8.0)).ceil().max(1.0);
+    let step = turn / count;
+    let handle = 4.0 / 3.0 * (step / 4.0).tan();
+    for i in 0..count as u32 {
+        let (sin_a, cos_a) = (start + step * i as f32).sin_cos();
+        let (sin_b, cos_b) = (start + step * (i + 1) as f32).sin_cos();
+        path.cubic_to(
+            cx + r * (cos_a - handle * sin_a),
+            cy + r * (sin_a + handle * cos_a),
+            cx + r * (cos_b + handle * sin_b),
+            cy + r * (sin_b - handle * cos_b),
+            cx + r * cos_b,
+            cy + r * sin_b,
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Font;
+    use super::*;
+
+    const BLACK: Rgb = Rgb(0, 0, 0);
+    const RED: Rgb = Rgb(255, 0, 0);
+    const BLUE: Rgb = Rgb(0, 0, 255);
+
+    fn painted(shapes: Vec<Shape>) -> Pixmap {
+        paint(&Picture { ground: BLACK, shapes }, 1.0)
+    }
+
+    fn at(pixels: &Pixmap, x: u32, y: u32) -> Rgb {
+        let color = pixels.pixel(x, y).unwrap();
+        assert_eq!(color.alpha(), 255);
+        Rgb(color.red(), color.green(), color.blue())
+    }
+
+    /// The first and last column, and the first and last row, that aren't black.
+    fn extent(pixels: &Pixmap) -> Option<[u32; 4]> {
+        let side = pixels.width();
+        let lit = (0..side * side)
+            .map(|i| (i % side, i / side))
+            .filter(|(x, y)| at(pixels, *x, *y) != BLACK);
+        lit.fold(None, |all, (x, y)| {
+            let [a, b, c, d] = all.unwrap_or([x, x, y, y]);
+            Some([a.min(x), b.max(x), c.min(y), d.max(y)])
+        })
+    }
+
+    fn boxed(x: f32, y: f32, w: f32, h: f32) -> Vec<Seg> {
+        vec![
+            Seg::Move(x, y),
+            Seg::Line(x + w, y),
+            Seg::Line(x + w, y + h),
+            Seg::Line(x, y + h),
+            Seg::Close,
+        ]
+    }
+
+    #[test]
+    fn a_box_keeps_its_line_inside() {
+        let line = Some((4.0, BLUE));
+        let pixels = painted(vec![Shape::Rect {
+            x: 10.0,
+            y: 20.0,
+            w: 30.0,
+            h: 40.0,
+            radii: [0.0; 4],
+            fill: Some(RED),
+            line,
+        }]);
+        assert_eq!(extent(&pixels), Some([10, 39, 20, 59]));
+        assert_eq!([at(&pixels, 10, 20), at(&pixels, 13, 40), at(&pixels, 39, 59)], [BLUE; 3]);
+        assert_eq!([at(&pixels, 14, 24), at(&pixels, 35, 55)], [RED; 2]);
+    }
+
+    #[test]
+    fn each_corner_has_its_own_radius() {
+        let corners = [(100, 100), (199, 100), (199, 199), (100, 199)];
+        for round in 0..4 {
+            let mut radii = [0.0; 4];
+            radii[round] = 20.0;
+            let pixels = painted(vec![Shape::Rect {
+                x: 100.0,
+                y: 100.0,
+                w: 100.0,
+                h: 100.0,
+                radii,
+                fill: Some(RED),
+                line: None,
+            }]);
+            for (i, (x, y)) in corners.into_iter().enumerate() {
+                assert_eq!(at(&pixels, x, y), if i == round { BLACK } else { RED }, "{round}, {i}");
+            }
+        }
+        // Too large a radius is a disc, and no more than that.
+        let disc = painted(vec![Shape::Rect {
+            x: 100.0,
+            y: 100.0,
+            w: 100.0,
+            h: 100.0,
+            radii: [900.0; 4],
+            fill: Some(RED),
+            line: None,
+        }]);
+        assert_eq!(extent(&disc), Some([100, 199, 100, 199]));
+        assert_eq!([at(&disc, 113, 113), at(&disc, 115, 115)], [BLACK, RED]);
+    }
+
+    #[test]
+    fn nothing_leaves_the_clip() {
+        let all = boxed(0.0, 0.0, 768.0, 768.0);
+        let line = Some(Line { width: 9.0, color: BLUE, cap: Cap::Round, join: Join::Round });
+        let clipped =
+            |clip| Shape::Path { d: all.clone(), fill: Some(RED), line, clip: Some(clip) };
+        let pixels = painted(vec![clipped([100.0, 200.0, 50.0, 20.0])]);
+        assert_eq!(extent(&pixels), Some([100, 149, 200, 219]));
+        // Each shape has its own.
+        let pixels =
+            painted(vec![clipped([100.0, 200.0, 50.0, 20.0]), clipped([300.0, 300.0, 10.0, 10.0])]);
+        assert_eq!(
+            [at(&pixels, 120, 210), at(&pixels, 305, 305), at(&pixels, 305, 210)],
+            [RED, RED, BLACK]
+        );
+        for empty in
+            [[100.0, 100.0, 0.0, 50.0], [100.0, 100.0, -5.0, 50.0], [900.0, 0.0, 10.0, 10.0]]
+        {
+            assert_eq!(extent(&painted(vec![clipped(empty)])), None);
+        }
+    }
+
+    #[test]
+    fn an_arc_goes_the_way_it_is_told() {
+        // From the top to the right end of a circle of 100 about the middle.
+        let quarter = |large, sweep| {
+            let to = Seg::Arc { r: 100.0, large, sweep, x: 484.0, y: 384.0 };
+            let line = Some(Line { width: 4.0, color: RED, cap: Cap::Butt, join: Join::Miter });
+            extent(&painted(vec![Shape::Path {
+                d: vec![Seg::Move(384.0, 284.0), to],
+                fill: None,
+                line,
+                clip: None,
+            }]))
+        };
+        assert_eq!(quarter(false, true), Some([384, 485, 282, 383]));
+        assert_eq!(quarter(false, false).map(|e| [e[0], e[3]]), Some([382, 385]));
+        assert_eq!(quarter(true, true), Some([382, 585, 182, 385]));
+        assert_eq!(quarter(true, false), Some([282, 485, 282, 485]));
+    }
+
+    #[test]
+    fn a_text_is_where_it_should_be() {
+        let write = |align, spacing| {
+            let run = Run {
+                text: "HHHH".into(),
+                font: Font::TitilliumBold,
+                size: 50.0,
+                color: RED,
+                spacing,
+                equal_digits: false,
+            };
+            extent(&painted(vec![Shape::Text { x: 400.0, base: 300.0, align, runs: vec![run] }]))
+                .unwrap()
+        };
+        let [left, center, right] =
+            [Align::Left, Align::Center, Align::Right].map(|a| write(a, 0.0));
+        assert!(left[0] >= 400 && left[0] < 410 && right[1] < 400 && right[1] >= 390);
+        assert!((center[0] + center[1]).abs_diff(799) <= 1, "{center:?}");
+        // Capitals stand on the line.
+        assert_eq!(left[3], 299);
+        assert_eq!(write(Align::Left, 10.0)[1], left[1] + 30);
+    }
+
+    #[test]
+    fn a_scale_makes_all_of_it_larger() {
+        let run = Run {
+            text: "H".into(),
+            font: Font::GeistMedium,
+            size: 50.0,
+            color: RED,
+            spacing: 0.0,
+            equal_digits: false,
+        };
+        let shapes = vec![
+            Shape::Path {
+                d: boxed(100.0, 100.0, 200.0, 50.0),
+                fill: Some(RED),
+                line: None,
+                clip: Some([100.0, 100.0, 20.0, 50.0]),
+            },
+            Shape::Text { x: 100.0, base: 300.0, align: Align::Left, runs: vec![run] },
+        ];
+        let picture = Picture { ground: BLACK, shapes };
+        let (one, two) = (paint(&picture, 1.0), paint(&picture, 2.0));
+        assert_eq!((two.width(), two.height()), (1536, 1536));
+        let (one, two) = (extent(&one).unwrap(), extent(&two).unwrap());
+        assert!(one.iter().zip(two).all(|(a, b)| (a * 2).abs_diff(b) <= 2), "{one:?} {two:?}");
+    }
+
+    /// A design works places out from what the game says, so anything can turn up.
+    #[test]
+    fn odd_figures_do_no_harm() {
+        for odd in [0.0, -1.0, 1e9, -1e9, f32::MAX, f32::INFINITY, f32::NAN] {
+            let run = |size, spacing| Run {
+                text: "A 1".into(),
+                font: Font::GeistLight,
+                size,
+                color: RED,
+                spacing,
+                equal_digits: true,
+            };
+            let line =
+                |width| Some(Line { width, color: BLUE, cap: Cap::Round, join: Join::Round });
+            let arc = |r, x| {
+                vec![Seg::Move(9.0, 9.0), Seg::Arc { r, large: true, sweep: true, x, y: 50.0 }]
+            };
+            painted(vec![
+                Shape::Rect {
+                    x: odd,
+                    y: 0.0,
+                    w: 10.0,
+                    h: 10.0,
+                    radii: [1.0; 4],
+                    fill: Some(RED),
+                    line: Some((2.0, BLUE)),
+                },
+                Shape::Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    w: odd,
+                    h: 10.0,
+                    radii: [odd; 4],
+                    fill: Some(RED),
+                    line: Some((odd, BLUE)),
+                },
+                Shape::Path { d: arc(odd, 90.0), fill: Some(RED), line: line(odd), clip: None },
+                Shape::Path {
+                    d: arc(10.0, odd),
+                    fill: Some(RED),
+                    line: line(3.0),
+                    clip: Some([odd; 4]),
+                },
+                Shape::Path {
+                    d: vec![Seg::Close, arc(10.0, 90.0)[1]],
+                    fill: Some(RED),
+                    line: line(3.0),
+                    clip: None,
+                },
+                Shape::Path { d: vec![], fill: Some(RED), line: line(3.0), clip: None },
+                Shape::Text {
+                    x: odd,
+                    base: odd,
+                    align: Align::Center,
+                    runs: vec![run(odd, 0.0), run(20.0, odd)],
+                },
+            ]);
+        }
+    }
+}
