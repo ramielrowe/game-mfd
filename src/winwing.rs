@@ -377,7 +377,7 @@ struct DeviceFastPathMap {
 /// drive the game directly, decoupled from the Bevy frame rate.
 ///
 /// Written by [`update_fast_path_snapshots`] when what a slot does has changed (a
-/// few times a second at most); read by [`run_device_thread`] on every
+/// few times a second at most); read by [`read_loop`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
 /// meaningfully blocks the latency-critical HID path. See
 /// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.

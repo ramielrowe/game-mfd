@@ -145,7 +145,7 @@ pub fn slots(page: &Page, controls: &Controls) -> Slots {
 }
 
 /// Release-edge behaviour. Nothing here goes to the game: both edges of that are
-/// sent from the HID read thread's fast path (`winwing::run_device_thread`),
+/// sent from the HID read thread's fast path (`winwing::read_loop`),
 /// decoupled from this frame-bound system. `sent` is whether the press has started a
 /// game action.
 pub fn release(button: &mut ButtonKind, sent: bool, controls: &Controls, mfd: &mut Mine) -> Ask {
