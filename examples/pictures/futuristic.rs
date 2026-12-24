@@ -793,6 +793,19 @@ fn extremes() -> Vec<Scene> {
     ]
 }
 
+/// Each place has the longest name there is, and wants almost nothing.
+fn long_places(uex: &mut UexData) {
+    const LONG: [&str; 3] = [
+        "Covalex Distribution Centre S1DC06",
+        "microTech Logistics Depot S4LD13",
+        "Area18 Trade and Development Division",
+    ];
+    for (tc, name) in uex.terminal_commodities.iter_mut().zip(LONG.into_iter().cycle()) {
+        tc.prices.terminal_name = name.into();
+        (tc.prices.status_sell, tc.prices.scu_sell) = (6, "123456".into());
+    }
+}
+
 /// The names of UEX, which can be long, and those of the game.
 fn long_names() -> Vec<Scene> {
     use TradeKey::*;
@@ -829,6 +842,11 @@ fn long_names() -> Vec<Scene> {
                 stand
             }),
         real("x-DetailsReal", TRADE, &[&down(1)[..], &[Expand]].concat()),
+        // A long place and an amount that is almost gone, in one system.
+        real("x-DetailsLong", TRADE, &[]).stand(|stand| {
+            stand.prices(long_places, &[System, Expand])
+        }),
+        real("x-TradeLong", TRADE, &[]).stand(|stand| stand.prices(long_places, &[System])),
         real("x-DetailsRealMost", TRADE, &[&down(8)[..], &[Expand]].concat()).day(),
         real("x-FiltersReal", FILTERS, &hides),
         real("x-FiltersRealOnly", FILTERS, &every).day(),

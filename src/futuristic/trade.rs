@@ -263,10 +263,10 @@ fn list(pen: &mut Pen, trade: &Trade, on: &Offer) {
         false => place(on),
     };
     let room = x1 - x0 - wide(&price(on.price), BIG) - wide(" per SCU", SAY) - 16.0;
+    let at = fit(&at, 2.0 * room, SMALL);
     if wide(&at, LABEL) * 24.0 / 22.0 <= room {
         pen.put(words(x1, 160.0, at, LABEL, l.ink).right());
     } else {
-        let at = fit(&at, 2.0 * room, SMALL);
         let mut first = at.as_str();
         while wide(first, SMALL) > room
             && let Some((shorter, _)) = first.rsplit_once(' ')
@@ -378,7 +378,7 @@ fn details(pen: &mut Pen, trade: &Trade) {
 
 /// The five best places on one side of the market. `words` are for the place, the amount,
 /// and for when there is none.
-fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, amount, none): (&str, &str, &str), list: &[Offer]) {
+fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, much, none): (&str, &str, &str), list: &[Offer]) {
     let (l, x0, x1) = (pen.l, LIST, FAR);
     let every_system = trade.filter.star_system.is_none();
     let title = match list.len() {
@@ -394,12 +394,16 @@ fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, amount, none): (&str, &str,
         return pen.put(words(x0, y + 34.0, text, SAY, l.ink));
     }
     let columns = [x0, x0 + 222.0, x0 + 440.0, x1];
-    pen.put(words(columns[2], y, amount, SMALL, l.quiet).right());
+    pen.put(words(columns[2], y, much, SMALL, l.quiet).right());
     pen.put(words(x1, y, "Price", SMALL, l.quiet).right());
     for (i, offer) in list.iter().take(5).enumerate() {
         let y = y + 29.0 + i as f64 * 32.0;
         let kind = if i == 0 { ROW.strong() } else { ROW };
-        let max = if every_system { 215.0 } else { 360.0 };
+        // The system stands behind the place, or else the amount.
+        let max = match every_system {
+            true => 215.0,
+            false => columns[2] - columns[0] - wide(&amount(offer), ROW) - 18.0,
+        };
         pen.put(words(columns[0], y, fit(&place(offer), max, kind), kind, l.ink));
         if every_system {
             pen.put(words(columns[1], y, fit(&offer.system, 100.0, ROW), ROW, l.quiet));

@@ -568,6 +568,19 @@ fn pages_say_what_the_ship_reports() {
     ] {
         say(name.into(), Stand::new(page, SeatMode::Flight).prices(|_| (), &keys));
     }
+    let long = |uex: &mut UexData| {
+        for tc in &mut uex.terminal_commodities {
+            tc.prices.terminal_name = "Area18 Trade and Development Division".into();
+            (tc.prices.status_sell, tc.prices.scu_sell) = (6, "123456".into());
+        }
+    };
+    for (name, keys) in [
+        ("trade, long places in every system", vec![]),
+        ("trade, long places in Stanton", vec![System]),
+        ("trade, details of long places in Stanton", vec![System, Expand]),
+    ] {
+        say(name.into(), stand(TRADE).prices(long, &keys));
+    }
     let failures = [
         Failure::NoConnection,
         Failure::KeyRejected,

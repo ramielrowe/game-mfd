@@ -150,8 +150,9 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
     let none = Quantum { spool: 0, calibration: 0, destination: None, eta_seconds: None, metres: None };
     let trip = ship.readouts.quantum.as_ref().unwrap_or(&none);
     let traveling = phase == Some(Phase::Traveling);
-    // More hours than there is room for tell nobody anything.
+    // More hours or metres than there is room for tell nobody anything.
     let eta = trip.eta_seconds.filter(|eta| *eta < 100 * 3600);
+    let left = trip.metres.filter(|metres| *metres < 1e13);
 
     if let Some(text) = phase.and_then(|phase| say(phase, trip)) {
         let long = text.chars().count() > 24;
@@ -196,7 +197,7 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
     // Below it, in three columns: the heights near a planet, or the rest of the trip.
     let mut put = |column: usize, value, name| figure(pen, COLUMNS[column], 490.0, value, name, FIGURE);
     if traveling {
-        if let Some(metres) = trip.metres {
+        if let Some(metres) = left {
             put(0, format::distance(metres), "Left to go");
         }
         // Without a time, the speed is in the disc.

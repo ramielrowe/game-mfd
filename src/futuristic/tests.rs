@@ -12,6 +12,7 @@ use crate::canvas::{Align, Picture, Shape, drawn_width};
 use crate::f16::formats::Formats;
 use crate::f16::star_citizen as sc;
 use crate::f16::{CurrentPage, PageId};
+use crate::input::HoldStage;
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::*;
 use crate::stand::Stand;
@@ -1138,10 +1139,42 @@ fn a_scarce_amount_stands_alone_on_amber() {
 fn letting_go_halfway_never_says_stand_by() {
     let millis = Duration::from_millis;
     let mut stand = stand(SHIP).hold(11, EJECT, millis(700));
+    let prompt = stand.held.prompt.unwrap();
+    let (since, whole) = (prompt.since, prompt.hold);
+    // Up to the last moment before the end.
+    for at in [millis(690), whole * 9 / 10, whole - millis(1)] {
+        stand.held.prompt.as_mut().unwrap().stage = HoldStage::Due { at: since + at };
+        assert_eq!(holds::busy(&stand.seen()), None, "{at:?} of {whole:?}");
+        assert!(says(&stand, "Hull") && !says(&stand, "Stand by"));
+    }
+    stand.held.prompt.as_mut().unwrap().stage = HoldStage::Due { at: since + whole };
+    assert!(says(&stand, "Stand by"));
+}
+
+/// Close app was held to the end: the full ring stays until the app is gone.
+#[test]
+fn the_app_closes_without_a_word() {
+    let long = Duration::from_secs(9);
+    let mut stand = stand(ALL_PAGES).hold_to_close(4, long);
+    let before = words_of(&stand);
     let prompt = stand.held.prompt.as_mut().unwrap();
-    prompt.stage = crate::input::HoldStage::Due { at: prompt.since + millis(690) };
-    assert_eq!(holds::busy(&stand.seen()), None);
-    assert!(says(&stand, "Hull") && !says(&stand, "Stand by"));
+    prompt.stage = HoldStage::Due { at: prompt.since + prompt.hold };
+    assert!(matches!(holds::busy(&stand.seen()), Some(holds::Busy::Holding { part: 1.0, .. })));
+    assert_eq!(words_of(&stand), before);
+    assert!(!says(&stand, "Stand by"));
+}
+
+/// A trip that no ship can make: the figure would leave its column.
+#[test]
+fn an_absurd_distance_is_left_out() {
+    let left = |metres| {
+        let trip = |ship: &mut ShipState| {
+            ship.controls.quantum = Reading::Is(QuantumPhase::Traveling);
+            ship.readouts.quantum.as_mut().expect("there is a trip").metres = Some(metres);
+        };
+        says(&stand(FLY).ship(trip), "Left to go")
+    };
+    assert!(left(888.8e9) && !left(1e13) && !left(1e300));
 }
 
 /// The first moments of a power key may still be a tap, which turns it on.
