@@ -85,6 +85,7 @@ pub fn shape_box(shape: &Shape) -> [f64; 4] {
             [it.x0, it.y0, it.x1, it.y1]
         }
         Shape::Rect { x, y, w, h, .. } => [*x, *y, x + w, y + h].map(f64::from),
+        Shape::Symbol { .. } => unreachable!("only Classic has these"),
         Shape::Path { d, line, .. } => {
             let half = line.map_or(0.0, |line| f64::from(line.width) / 2.0);
             let mut all = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
@@ -163,6 +164,7 @@ pub fn faults(shapes: &[Shape]) -> Vec<String> {
         // How near a text may come to the edge, and the edge.
         let (near, lines) = match shape {
             Shape::Text { .. } => continue,
+            Shape::Symbol { .. } => unreachable!("only Classic has these"),
             Shape::Rect { x, y, w, h, line, .. } => {
                 let [x0, y0, x1, y1] = [*x, *y, x + w, y + h].map(f64::from);
                 let near = if line.is_some() { 2.0 } else { 1.0 };

@@ -339,6 +339,7 @@ mod tests {
         let fill_of = |shape: &Shape| match shape {
             Shape::Rect { fill, .. } | Shape::Path { fill, .. } => *fill,
             Shape::Text { .. } => None,
+            Shape::Symbol { .. } => unreachable!("only Classic has these"),
         };
         let marks = shapes.iter().filter(|shape| match shape {
             Shape::Rect { x, w, .. } => *x > 0.0 && x + w <= WORDS_IN as f32,

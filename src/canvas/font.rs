@@ -5,6 +5,9 @@ use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use rustybuzz::ttf_parser::{GlyphId, OutlineBuilder, Tag};
 use rustybuzz::{Face, Feature, UnicodeBuffer, Variation};
+use swash::FontRef;
+use swash::scale::{Render, ScaleContext, Source};
+use swash::zeno::{Placement, Vector};
 use tiny_skia::{Path, PathBuilder};
 
 use super::Run;
@@ -16,9 +19,11 @@ static CASCADIA: &[u8] = include_bytes!("../../assets/fonts/CascadiaMono.ttf");
 
 /// No letter is larger than this. Painting much larger ones can fail.
 const LARGEST: f32 = 10_000.0;
+/// The largest letter that is kept as a [`Stamp`].
+const LARGEST_STAMP: f32 = 200.0;
 
 /// A letter that a font doesn't have is taken from Cascadia Mono. If that doesn't have
-/// it either, it is a question mark.
+/// it either, it is a question mark. In Classic it is the box that the font has for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Font {
     /// 600, of Modern.
@@ -33,6 +38,8 @@ pub enum Font {
     GeistMedium,
     /// 600, of Futuristic.
     GeistSemiBold,
+    /// 400, of Classic. Its letters are stamps, see [`stamp`].
+    CascadiaMono,
 }
 
 /// A font file at one weight.
@@ -46,7 +53,7 @@ struct Cut {
     glyphs: Mutex<HashMap<u16, Option<Arc<Path>>>>,
 }
 
-static CUTS: LazyLock<[Cut; 6]> = LazyLock::new(|| {
+static CUTS: LazyLock<[Cut; 7]> = LazyLock::new(|| {
     [
         Cut::new(TITILLIUM_SEMI_BOLD, None),
         Cut::new(TITILLIUM_BOLD, None),
@@ -54,6 +61,7 @@ static CUTS: LazyLock<[Cut; 6]> = LazyLock::new(|| {
         Cut::new(GEIST, Some(400.0)),
         Cut::new(GEIST, Some(500.0)),
         Cut::new(GEIST, Some(600.0)),
+        Cut::new(CASCADIA, None),
     ]
 });
 static FALLBACK: LazyLock<Cut> = LazyLock::new(|| Cut::new(CASCADIA, None));
@@ -122,7 +130,7 @@ impl OutlineBuilder for Pen {
 
 /// Which font draws a letter, and what is drawn for it.
 fn source(font: Font, letter: char) -> (&'static Cut, char) {
-    if font.cut().has(letter) {
+    if font == Font::CascadiaMono || font.cut().has(letter) {
         (font.cut(), letter)
     } else if FALLBACK.has(letter) {
         (&FALLBACK, letter)
@@ -159,6 +167,8 @@ pub fn baseline(font: Font, size: f32, top: f32, height: f32) -> f32 {
 
 /// A letter in its place in a run.
 pub(super) struct Glyph {
+    /// Its number in the font.
+    pub(super) id: u16,
     pub(super) outline: Arc<Path>,
     /// What a unit of the outline is on the screen. It counts upwards.
     pub(super) unit: f32,
@@ -190,12 +200,46 @@ pub(super) fn place(run: &Run) -> (Vec<Glyph>, f32) {
             if let Some(outline) = cut.outline(info.glyph_id as u16) {
                 let x = x + position.x_offset as f32 * unit;
                 let rise = position.y_offset as f32 * unit;
-                glyphs.push(Glyph { outline, unit, x, rise });
+                glyphs.push(Glyph { id: info.glyph_id as u16, outline, unit, x, rise });
             }
             x += position.x_advance as f32 * unit + run.spacing;
         }
     }
     (glyphs, x)
+}
+
+/// A letter of Cascadia Mono at one size, in pixels.
+pub(super) struct Stamp {
+    /// From where it stands to its first column, and up to its first row.
+    pub(super) left: i32,
+    pub(super) top: i32,
+    pub(super) width: u32,
+    /// How much of each pixel it covers, row by row.
+    pub(super) cover: Vec<u8>,
+}
+
+/// The letter `id` of Cascadia Mono, moved to the right by so many quarters of a pixel.
+/// Its lines are fitted to whole pixels, up and down, by the instructions in the font, so
+/// that small letters are sharp. None if it is too large to need that.
+pub(super) fn stamp(id: u16, size: f32, quarters: u8) -> Option<Arc<Stamp>> {
+    type Stamps = HashMap<(u16, u32, u8), Arc<Stamp>>;
+    static STAMPS: LazyLock<Mutex<(ScaleContext, Stamps)>> = LazyLock::new(Mutex::default);
+    if !(1.0..=LARGEST_STAMP).contains(&size) {
+        return None;
+    }
+    let mut made = STAMPS.lock().unwrap_or_else(PoisonError::into_inner);
+    let (context, stamps) = &mut *made;
+    if let Some(stamp) = stamps.get(&(id, size.to_bits(), quarters)) {
+        return Some(stamp.clone());
+    }
+    let mut scaler = context.builder(FontRef::from_index(CASCADIA, 0)?).size(size).hint(true).build();
+    let image = Render::new(&[Source::Outline])
+        .offset(Vector::new(f32::from(quarters) / 4.0, 0.0))
+        .render(&mut scaler, id)?;
+    let Placement { left, top, width, .. } = image.placement;
+    let stamp = Arc::new(Stamp { left, top, width, cover: image.data });
+    stamps.insert((id, size.to_bits(), quarters), stamp.clone());
+    Some(stamp)
 }
 
 /// The text of a run, split where another font has to help out.
@@ -305,6 +349,38 @@ mod tests {
             assert_eq!(width("船", font, 100.0), width("?", font, 100.0));
             near(drawn(run("船", font)), drawn(run("?", font)));
             assert_eq!(place(&run("\n", font)).0.len(), 1);
+        }
+    }
+
+    /// Its widths are those of the grid that Classic is laid out on.
+    #[test]
+    fn classic_has_all_letters_from_one_font() {
+        for text in ["A", "i", "W", "ö", "Ж", "…", "船"] {
+            assert_eq!(width(text, Font::CascadiaMono, 24.0), 14.0625, "{text}");
+            let run = Run { size: 24.0, ..run(text, Font::CascadiaMono) };
+            assert_eq!(place(&run).0.len(), 1, "{text}");
+        }
+        // The box for a letter that isn't there, and not a question mark.
+        let id = |text| place(&run(text, Font::CascadiaMono)).0[0].id;
+        assert_eq!(id("船"), 0);
+        assert_ne!(id("?"), 0);
+    }
+
+    #[test]
+    fn a_stamp_stands_on_whole_rows() {
+        let h = place(&run("H", Font::CascadiaMono)).0[0].id;
+        let rows = |stamp: &Stamp| -> Vec<u32> {
+            let rows = stamp.cover.chunks_exact(stamp.width as usize);
+            rows.map(|row| row.iter().map(|cover| u32::from(*cover)).sum()).collect()
+        };
+        for quarters in 0..4 {
+            let stamp = stamp(h, 24.0, quarters).unwrap();
+            let rows = rows(&stamp);
+            assert_eq!(stamp.top as usize, rows.len(), "it ends at the line it stands on");
+            assert_eq!(rows[0], rows[rows.len() - 1], "neither is painted in part");
+        }
+        for size in [0.0, -1.0, 1e9, f32::NAN, f32::INFINITY] {
+            assert!(stamp(h, size, 0).is_none(), "{size}");
         }
     }
 

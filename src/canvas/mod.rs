@@ -1,6 +1,6 @@
-//! Pictures for the designs that Bevy's own nodes can't draw: a [`Picture`] is a list
-//! of shapes and texts, [`paint()`] turns it into pixels without a graphics card, and
-//! [`show_pictures`] puts it on the screen of an MFD.
+//! What the designs draw with: a [`Picture`] is a list of shapes and texts, [`paint()`]
+//! turns it into pixels without a graphics card, and [`show_pictures`] puts it on the
+//! screen of an MFD.
 //!
 //! All measures are pixels of the 768 x 768 square that an MFD shows, from its top left
 //! corner.
@@ -64,6 +64,8 @@ pub enum Shape {
     /// Any other shape. The line lies on its edge, half on either side. Nothing is
     /// painted outside `clip`, which is x, y, width and height.
     Path { d: Vec<Seg>, fill: Option<Rgb>, line: Option<Line>, clip: Option<[f32; 4]> },
+    /// A filled shape beside letters of [`Font::CascadiaMono`], with an edge like theirs.
+    Symbol { d: Vec<Seg>, fill: Rgb },
     /// One line of text. `base` is where the letters stand, see [`baseline`]. `x` is
     /// the left end, the middle or the right end of all runs together.
     Text { x: f32, base: f32, align: Align, runs: Vec<Run> },

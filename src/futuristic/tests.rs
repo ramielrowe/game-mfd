@@ -717,6 +717,7 @@ fn day_is_night_in_other_colours() {
         Shape::Path { d, line, clip, .. } => {
             format!("{d:?} {:?} {clip:?}", line.map(|line| line.width))
         }
+        Shape::Symbol { .. } => unreachable!("only Classic has these"),
         Shape::Text { x, base, align, runs } => {
             let runs: Vec<_> =
                 runs.iter().map(|run| (&run.text, run.font, run.size, run.spacing)).collect();

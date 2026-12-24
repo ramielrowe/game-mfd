@@ -1,12 +1,12 @@
 //! A [`Picture`] to pixels.
 
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke,
+    Color, ColorU8, FillRule, LineCap, LineJoin, Mask, Paint, Path, PathBuilder, Pixmap, Rect, Stroke,
     Transform,
 };
 
-use super::font::place;
-use super::{Align, Cap, Join, Line, Picture, Rgb, Run, SIZE, Seg, Shape};
+use super::font::{place, stamp};
+use super::{Align, Cap, Font, Join, Line, Picture, Rgb, Run, SIZE, Seg, Shape};
 
 /// How far the handles of a curve reach that goes round a quarter of a circle, as a part
 /// of the radius.
@@ -16,6 +16,10 @@ const QUARTER: f32 = 0.552_284_8;
 /// tiny-skia can panic, and that would take the buttons down with it. A line that goes
 /// further ends at another angle, so a design has to cut such a line itself.
 const FAR: f32 = 100_000.0;
+
+/// How often each pixel of a [`Shape::Symbol`] is painted, across and down, to find out
+/// how much of it is covered.
+const FINE: u32 = 4;
 
 fn near(v: f32) -> f32 {
     v.clamp(-FAR, FAR)
@@ -73,6 +77,11 @@ impl Board {
                     self.stroke(&path, *line, *clip);
                 }
             }
+            Shape::Symbol { d, fill } => {
+                if let Some(path) = path(d) {
+                    self.symbol(path, *fill);
+                }
+            }
             Shape::Text { x, base, align, runs } => self.write(*x, *base, *align, runs),
         }
     }
@@ -89,6 +98,9 @@ impl Board {
             let paint = solid(run.color);
             for glyph in glyphs {
                 let (x, y) = (near(x + glyph.x), near(base - glyph.rise));
+                if run.font == Font::CascadiaMono && self.stamp(glyph.id, run, x, y) {
+                    continue;
+                }
                 let place = Transform::from_row(glyph.unit, 0.0, 0.0, -glyph.unit, x, y);
                 let place = place.post_concat(self.scale);
                 if place.is_finite() {
@@ -96,6 +108,60 @@ impl Board {
                 }
             }
             x += width;
+        }
+    }
+
+    /// Puts a letter of Cascadia Mono where it stands: to a quarter of a pixel, and up
+    /// and down to a whole one. False if it is too large for that.
+    fn stamp(&mut self, id: u16, run: &Run, x: f32, y: f32) -> bool {
+        let scale = self.scale.sx;
+        let quarters = (x * scale * 4.0 + 0.5).floor() as i32;
+        let (x, y) = (quarters.div_euclid(4), (y * scale).round() as i32);
+        let Some(stamp) = stamp(id, run.size * scale, quarters.rem_euclid(4) as u8) else {
+            return false;
+        };
+        self.mix((x + stamp.left, y - stamp.top), stamp.width, &stamp.cover, run.color);
+        true
+    }
+
+    fn symbol(&mut self, path: Path, color: Rgb) {
+        let Some(path) = path.transform(self.scale) else { return };
+        let side = self.pixels.width() as f32;
+        let bounds = path.bounds();
+        let [left, top] = [bounds.left(), bounds.top()].map(|v| v.floor().clamp(0.0, side));
+        let [right, bottom] = [bounds.right(), bounds.bottom()].map(|v| v.ceil().clamp(0.0, side));
+        let (width, height) = ((right - left) as u32, (bottom - top) as u32);
+        let Some(mut fine) = Mask::new(width * FINE, height * FINE) else { return };
+        let large = Transform::from_translate(-left, -top).post_scale(FINE as f32, FINE as f32);
+        fine.fill_path(&path, FillRule::Winding, true, large);
+
+        let mut cover = vec![0; (width * height) as usize];
+        for (y, row) in (0..).zip(fine.data().chunks_exact((width * FINE) as usize)) {
+            for (x, part) in (0..).zip(row) {
+                cover[(y / FINE * width + x / FINE) as usize] += u32::from(*part);
+            }
+        }
+        let cover: Vec<u8> = cover.iter().map(|sum| (sum / (FINE * FINE)) as u8).collect();
+        self.mix((left as i32, top as i32), width, &cover, color);
+    }
+
+    /// Lays a colour over the pixels from `left`, `top` on, `cover` of it on each, row by
+    /// row. Where it covers a part of one, the two colours are mixed by how much light they
+    /// give, as a graphics card does it. Thin bright lines look bolder that way.
+    fn mix(&mut self, (left, top): (i32, i32), width: u32, cover: &[u8], color: Rgb) {
+        let (light, side) = (light_of(color), self.pixels.width() as i32);
+        let pixels = self.pixels.pixels_mut();
+        for (i, cover) in (0..).zip(cover).filter(|(_, cover)| **cover > 0) {
+            let (x, y) = (left + i % width as i32, top + i / width as i32);
+            if !(0..side).contains(&x) || !(0..side).contains(&y) {
+                continue;
+            }
+            let pixel = &mut pixels[(y * side + x) as usize];
+            let behind = light_of(Rgb(pixel.red(), pixel.green(), pixel.blue()));
+            let part = f32::from(*cover) / 255.0;
+            let [r, g, b] =
+                std::array::from_fn(|i| shade_of(behind[i] + (light[i] - behind[i]) * part));
+            *pixel = ColorU8::from_rgba(r, g, b, 255).premultiply();
         }
     }
 
@@ -124,6 +190,22 @@ impl Board {
         };
         self.pixels.stroke_path(path, &solid(line.color), &stroke, self.scale, mask);
     }
+}
+
+/// How much light red, green and blue give, from 0 to 1. The numbers of a colour go up
+/// more evenly to the eye than that.
+fn light_of(Rgb(r, g, b): Rgb) -> [f32; 3] {
+    [r, g, b].map(|shade| {
+        let shade = f32::from(shade) / 255.0;
+        if shade <= 0.04045 { shade / 12.92 } else { ((shade + 0.055) / 1.055).powf(2.4) }
+    })
+}
+
+/// The number of red, green or blue that gives this much light.
+fn shade_of(light: f32) -> u8 {
+    let shade =
+        if light <= 0.003_130_8 { light * 12.92 } else { 1.055 * light.powf(1.0 / 2.4) - 0.055 };
+    (shade * 255.0).round() as u8
 }
 
 /// A clip with nothing in it.
@@ -404,6 +486,47 @@ mod tests {
         assert_eq!(write(Align::Left, 10.0)[1], left[1] + 30);
     }
 
+    fn classic(text: &str, x: f32, base: f32) -> Pixmap {
+        let run = Run {
+            text: text.into(),
+            font: Font::CascadiaMono,
+            size: 24.0,
+            color: RED,
+            spacing: 0.0,
+            equal_digits: false,
+        };
+        painted(vec![Shape::Text { x, base, align: Align::Left, runs: vec![run] }])
+    }
+
+    /// Up and down they are on whole pixels, and across on quarters.
+    #[test]
+    fn letters_of_classic_are_sharp_wherever_they_are() {
+        let [left, right, top, bottom] = extent(&classic("H", 100.0, 200.0)).unwrap();
+        assert_eq!(bottom, 199);
+        let there = classic("H", 100.0, 200.0);
+        for (x, base) in [(100.1, 200.0), (99.9, 199.6), (100.0, 200.4)] {
+            assert!(classic("H", x, base) == there, "{x} {base}");
+        }
+        assert!(classic("H", 100.25, 200.0) != there);
+        assert_eq!(extent(&classic("H", 101.0, 201.0)), Some([left + 1, right + 1, top + 1, bottom + 1]));
+        // What is off the edge isn't painted, nor does it come in on the other side.
+        assert_eq!(extent(&classic("H", -30.0, 200.0)), None);
+        assert_eq!(extent(&classic("H", 100.0, -5.0)), None);
+        assert_eq!(extent(&classic("H", 760.0, 200.0)).map(|e| e[1]), Some(767));
+    }
+
+    /// Half of the light is more than half of the number.
+    #[test]
+    fn the_edge_of_a_symbol_is_mixed_by_light() {
+        let symbol = Shape::Symbol { d: boxed(100.0, 100.5, 10.0, 10.0), fill: RED };
+        let pixels = painted(vec![symbol]);
+        assert_eq!(extent(&pixels), Some([100, 109, 100, 110]));
+        assert_eq!(at(&pixels, 105, 105), RED);
+        assert_eq!([at(&pixels, 105, 100), at(&pixels, 105, 110)], [Rgb(187, 0, 0); 2]);
+        let far = Shape::Symbol { d: boxed(-20.0, 760.0, 30.0, 90.0), fill: RED };
+        assert_eq!(extent(&painted(vec![far])), Some([0, 9, 760, 767]));
+    }
+
     #[test]
     fn a_scale_makes_all_of_it_larger() {
         let run = Run {
@@ -463,6 +586,7 @@ mod tests {
                 spacing: any(),
                 equal_digits: false,
             };
+            let symbol = Shape::Symbol { d: d.clone(), fill: RED };
             painted(vec![
                 Shape::Path { d, fill: Some(RED), line: Some(line), clip },
                 Shape::Rect {
@@ -474,7 +598,13 @@ mod tests {
                     fill: Some(RED),
                     line: Some((any(), BLUE)),
                 },
-                Shape::Text { x: any(), base: any(), align: Align::Center, runs: vec![run] },
+                Shape::Text {
+                    x: any(),
+                    base: any(),
+                    align: Align::Center,
+                    runs: vec![Run { font: Font::CascadiaMono, ..run.clone() }, run],
+                },
+                symbol,
             ]);
         }
     }
@@ -491,6 +621,7 @@ mod tests {
                 spacing,
                 equal_digits: true,
             };
+            let stamps = |size, spacing| Run { font: Font::CascadiaMono, ..run(size, spacing) };
             let line =
                 |width| Some(Line { width, color: BLUE, cap: Cap::Round, join: Join::Round });
             let arc = |r, x| {
@@ -535,6 +666,15 @@ mod tests {
                     align: Align::Center,
                     runs: vec![run(odd, 0.0), run(20.0, odd)],
                 },
+                Shape::Text {
+                    x: odd,
+                    base: odd,
+                    align: Align::Left,
+                    runs: vec![stamps(odd, 0.0), stamps(20.0, odd)],
+                },
+                Shape::Symbol { d: arc(odd, 90.0), fill: RED },
+                Shape::Symbol { d: arc(10.0, odd), fill: RED },
+                Shape::Symbol { d: vec![], fill: RED },
             ]);
         }
     }

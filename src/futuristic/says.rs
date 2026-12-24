@@ -697,6 +697,7 @@ fn shape(shape: &Shape) -> Option<String> {
     let area = |[x, y, w, h]: [f32; 4]| format!("{w:.0}x{h:.0} at {x:.0},{y:.0}");
     Some(match shape {
         Shape::Text { .. } => return None,
+        Shape::Symbol { .. } => unreachable!("only Classic has these"),
         Shape::Rect { x, y, w, h, fill, line, .. } => {
             let fill = fill.map_or("hollow", name_of);
             let line = line.map(|(_, color)| format!(", edge {}", name_of(color)));

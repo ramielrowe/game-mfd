@@ -2152,6 +2152,7 @@ dependencies = [
  "sc-telemetry-proto",
  "serde",
  "serde_json",
+ "swash",
  "tiny-skia",
  "tokio",
  "tonic",
