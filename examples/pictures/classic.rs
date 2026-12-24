@@ -410,7 +410,9 @@ pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
             .init_resource::<ClaimedJoysticks>()
             .init_resource::<UexData>()
             .init_resource::<Design>()
-            .init_resource::<Designs>()
+            // No key for the others on SYS, however many are finished: it would
+            // only make these pictures differ from older ones.
+            .insert_resource(Designs::of(&[Design::Classic]))
             .add_event::<MfdInput>()
             .add_systems(Startup, (render::load_mfd_font, open))
             .add_systems(First, turn_the_clock.before(TimeSystem))

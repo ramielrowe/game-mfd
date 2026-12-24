@@ -28,7 +28,8 @@ pub const TEST: PageId = PageId("test buttons");
 /// The three that share the fifth button.
 pub const FIFTHS: [PageId; 3] = [TRADE, ON_FOOT, SET_UP];
 
-/// The pages that are in both designs, those of [`crate::f16`] first.
+/// The pages that are kept when the design changes, those of [`crate::f16`] first.
+/// From any other, both ways, it goes to the first page.
 const SAME: [(PageId, PageId); 14] = [
     (PageId::SYS, ALL_PAGES),
     (sc::PG_NAV_OPS, FLY),

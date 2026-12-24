@@ -35,7 +35,7 @@ use crate::design::{Design, Designs};
 use crate::f16::{self, CurrentPage, PageId, PageRegistry};
 use crate::futuristic;
 use crate::input::MfdInput;
-use crate::seen::{Seen, Shown, in_steps};
+use crate::seen::{Common, Seen, Shown};
 use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
@@ -593,7 +593,13 @@ pub fn update_fast_path_snapshots(
 ) {
     // Built before taking the lock, so a press never waits for more than a swap.
     let mut map = HashMap::new();
-    let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
+    let common = Common {
+        ship: &ship.0,
+        registry: &registry,
+        in_use: windows.iter().filter(|mfd| mfd.bound.is_some()).count(),
+        design_key: designs.choice(),
+        now: time.elapsed(),
+    };
     for mfd in &windows {
         let Some(bound) = &mfd.bound else { continue };
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
@@ -604,7 +610,7 @@ pub fn update_fast_path_snapshots(
                 f16::slots(page, &ship.0.controls)
             }
             Design::Futuristic => {
-                let seen = Seen::new(&mfd, &ship.0, in_use, &designs, in_steps(time.elapsed()));
+                let seen = Seen::new(&mfd, common);
                 futuristic::slots(&seen, &mfd.futuristic)
             }
         };

@@ -1,15 +1,19 @@
 //! Which of the three designs is on, for all MFDs together.
 //!
-//! These are the only places that ask:
+//! These are the only places that ask, besides the DESIGN key for its own name:
 //!
 //! | Place | Classic, Modern | Futuristic |
 //! |---|---|---|
 //! | what the slots send, in [`crate::winwing`] | [`f16::slots`] | [`futuristic::slots`] |
+//! | a press, for the hold that closes the app, in [`crate::input`] | nothing | [`futuristic::closes`] |
+//! | a running scan, in [`crate::winwing`] | only Classic can start another | sends nothing |
 //! | a release, in [`crate::input`] | [`f16::release`] | [`futuristic::act`] |
-//! | the knob, DAY, NIGHT, GAIN and SWAP, in [`crate::input`] | each its own | its own |
+//! | where the knob and a new panel start | [`Design::home`] | [`Design::home`] |
+//! | DAY, NIGHT, GAIN and SWAP, in [`crate::input`] | each its own | its own |
 //! | the page after a switch, in [`crate::input`] | the same pages | [`futuristic::enter`], [`futuristic::leave`] |
 //! | drawing, in [`crate::GameMfdPlugin`] | each its own | its own |
 
+use std::io::ErrorKind;
 use std::path::PathBuf;
 
 use bevy::prelude::*;
@@ -77,7 +81,7 @@ impl Designs {
         Self { ready, files: Vec::new() }
     }
 
-    /// The same, but the choice is kept in the first of these files that exists.
+    /// The same, but the choice is kept in one of these files.
     pub fn kept_in(self, files: impl IntoIterator<Item = impl Into<PathBuf>>) -> Self {
         Self { files: files.into_iter().map(Into::into).collect(), ..self }
     }
@@ -93,35 +97,45 @@ impl Designs {
         self.ready.get(next).or(self.ready.first()).copied().unwrap_or_default()
     }
 
-    /// The one that was on last time. Classic if that isn't known.
-    pub fn load(&self) -> Design {
-        let Some(file) = self.files.iter().find(|file| file.exists()) else {
-            return Design::default();
-        };
-        let word = match std::fs::read_to_string(file) {
-            Ok(text) => text.trim_start_matches('\u{feff}').trim().to_string(),
-            Err(e) => {
-                warn!("{} can't be read, so the design is Classic: {e}", file.display());
-                return Design::default();
-            }
-        };
-        let known = Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&word));
-        match known.filter(|design| self.ready.contains(design)) {
-            Some(design) => design,
-            None => {
-                warn!("{} names no design to choose, so it is Classic", file.display());
-                Design::default()
-            }
-        }
+    /// The first file with something in it, and what that is.
+    fn kept(&self) -> Option<(&PathBuf, String)> {
+        self.files.iter().find_map(|file| {
+            let text = match std::fs::read(file) {
+                Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                Err(e) if e.kind() == ErrorKind::NotFound => return None,
+                Err(e) => {
+                    warn!("{} can't be read: {e}", file.display());
+                    return None;
+                }
+            };
+            let word = text.trim_start_matches('\u{feff}').trim().to_string();
+            (!word.is_empty()).then_some((file, word))
+        })
     }
 
-    /// Keeps `design` for the next start. If that fails, it is only for now.
+    /// The one that was on last time. Classic if that isn't known.
+    pub fn load(&self) -> Design {
+        let Some((file, word)) = self.kept() else { return Design::default() };
+        let known = Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&word));
+        known.filter(|design| self.ready.contains(design)).unwrap_or_else(|| {
+            warn!("{} names no design to choose, so it is Classic", file.display());
+            Design::default()
+        })
+    }
+
+    /// Keeps `design` for the next start, where the last choice was found, or else in
+    /// the first file that can be written. If none can, it is only for now.
     pub fn save(&self, design: Design) {
-        let found = self.files.iter().find(|file| file.exists());
-        let Some(file) = found.or(self.files.first()) else { return };
-        match std::fs::write(file, format!("{}\n", design.name().to_lowercase())) {
-            Ok(()) => info!("The design is {}", design.name()),
-            Err(e) => warn!("{} can't be written, so the design is only kept until the end: {e}", file.display()),
+        let word = format!("{}\n", design.name().to_lowercase());
+        let files = match self.kept() {
+            Some((file, _)) => std::slice::from_ref(file),
+            None => &self.files,
+        };
+        for file in files {
+            match std::fs::write(file, &word) {
+                Ok(()) => return info!("The design is {}", design.name()),
+                Err(e) => warn!("{} can't be written: {e}", file.display()),
+            }
         }
     }
 }
@@ -215,18 +229,32 @@ pub(crate) mod tests {
         assert_eq!(read(&[Design::Classic], b"modern"), Design::Classic);
     }
 
+    /// As with the key files, which are looked for in the same two places.
     #[test]
-    fn a_file_that_cant_be_written_changes_nothing_else() {
-        let folder = Folder::new("unwritable");
-        // A folder in its place can be neither read nor written, whoever asks.
+    fn a_file_that_is_no_use_gives_way_to_the_other() {
+        let folder = Folder::new("no-use");
         let [here, above] = folder.files();
-        std::fs::create_dir(&here).unwrap();
         let designs = Designs::of(ALL_READY).kept_in([&here, &above]);
+        // A folder in its place can be neither read nor written, whoever asks.
+        std::fs::create_dir(&here).unwrap();
+        std::fs::write(&above, "modern").unwrap();
+        assert_eq!(designs.load(), Design::Modern);
+        designs.save(Design::Futuristic);
+        assert_eq!(designs.load(), Design::Futuristic);
+        std::fs::remove_dir(&here).unwrap();
+        std::fs::write(&here, " \n").unwrap();
+        assert_eq!(designs.load(), Design::Futuristic);
+    }
+
+    #[test]
+    fn if_nothing_can_be_written_the_app_goes_on() {
+        let folder = Folder::new("unwritable");
+        let [here, _] = folder.files();
+        std::fs::create_dir(&here).unwrap();
+        let nowhere = folder.0.join("none/design.txt");
+        let designs = Designs::of(ALL_READY).kept_in([here, nowhere]);
         designs.save(Design::Modern);
         assert_eq!(designs.load(), Design::Classic);
-        let nowhere = Designs::of(ALL_READY).kept_in([folder.0.join("none/design.txt")]);
-        nowhere.save(Design::Modern);
-        assert_eq!(nowhere.load(), Design::Classic);
     }
 
     #[test]

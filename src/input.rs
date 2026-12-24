@@ -24,7 +24,7 @@ use crate::f16::formats::Formats;
 use crate::futuristic;
 use crate::mfd_window::MfdWindow;
 use crate::modern;
-use crate::seen::{Ask, Mine, Seen, in_steps};
+use crate::seen::{Ask, Common, Mine, Seen, in_steps};
 use crate::ship::ShipState;
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::{Panel, Trade};
@@ -420,23 +420,21 @@ pub struct Mfd {
 }
 
 impl MfdItem<'_> {
-    fn seen<'a>(
-        &'a self,
-        ship: &'a ShipState,
-        in_use: usize,
-        designs: &Designs,
-        now: Duration,
-    ) -> Seen<'a> {
+    fn seen<'a>(&'a self, common: Common<'a>) -> Seen<'a> {
         Seen {
-            ship,
+            ship: common.ship,
             page: *self.page,
+            buttons: match *self.page {
+                CurrentPage::Init => Some(&self.init.0),
+                CurrentPage::Registered(id) => common.registry.get(id),
+            },
             mfd: self.window.index,
-            in_use,
+            in_use: common.in_use,
             held: &self.held,
             trade: &self.trade,
             formats: &self.formats,
-            design_key: designs.choice(),
-            now: in_steps(now),
+            design_key: common.design_key,
+            now: in_steps(common.now),
         }
     }
 
@@ -496,6 +494,13 @@ pub fn handle_mfd_input(
                     .map(|n| claims.0.contains(n.as_str()))
                     .unwrap_or(false);
                 let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
+                let common = Common {
+                    ship: &ship.0,
+                    registry: &registry,
+                    in_use,
+                    design_key: designs.choice(),
+                    now,
+                };
                 for mut mfd in &mut windows {
                     if !accepts_from(mfd.bound, gamepad, mfd.page.is_init(), device_claimed) {
                         continue;
@@ -505,8 +510,7 @@ pub fn handle_mfd_input(
                     mfd.held.press(slot, page, sent.is_some());
                     if *design == Design::Futuristic
                         && page == *mfd.page
-                        && let seen = mfd.seen(&ship.0, in_use, &designs, now)
-                        && futuristic::closes(&seen, &mfd.futuristic, slot)
+                        && futuristic::closes(&mfd.seen(common), &mfd.futuristic, slot)
                     {
                         mfd.held.start_closing(slot, now);
                     }
@@ -569,8 +573,14 @@ pub fn handle_mfd_input(
                             f16::release(button, sent, &ship.0.controls, &mut mine)
                         }
                         Design::Futuristic => {
-                            let seen = mfd.seen(&ship.0, in_use, &designs, now);
-                            let deed = futuristic::deed(&seen, &mfd.futuristic, slot, sent);
+                            let common = Common {
+                                ship: &ship.0,
+                                registry: &registry,
+                                in_use,
+                                design_key: designs.choice(),
+                                now,
+                            };
+                            let deed = futuristic::deed(&mfd.seen(common), &mfd.futuristic, slot, sent);
                             let Some(deed) = deed else { continue };
                             futuristic::act(deed, &mut mfd.mine().0)
                         }
@@ -647,8 +657,9 @@ fn bound_to<'a>(
     windows.iter_mut().find(|mfd| mfd.bound.is_some_and(|b| b.gamepad == gamepad))
 }
 
-/// Trades what `window` shows, its formats and its prices with the next MFD in use. What
-/// each MFD's buttons are holding stays with its own buttons.
+/// Trades what `window` shows with the next MFD in use: the page, the row or the fifth
+/// button, and the prices. What each MFD's buttons are holding stays with its own
+/// buttons.
 fn swap_with_next(windows: &mut Query<Mfd>, window: Entity, design: Design) {
     let mut in_use: Vec<(u32, Entity)> = windows
         .iter()
@@ -1134,10 +1145,9 @@ mod tests {
     #[test]
     fn without_a_choice_the_place_of_the_design_key_does_nothing() {
         let (mut bench, _, _) = designs(PG_NAV_OPS);
-        bench.app.insert_resource(Designs::default());
+        bench.app.insert_resource(Designs::of(&[Design::Classic]));
         bench.next_design();
         assert_eq!((bench.design(), bench.page()), (Design::Classic, CurrentPage::Registered(PageId::SYS)));
-        assert_eq!(Design::READY, [Design::Classic], "change this test with the first new one");
     }
 
     #[test]

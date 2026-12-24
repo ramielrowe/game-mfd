@@ -5,7 +5,7 @@
 //! - [`actions`]: what the buttons can send to the game.
 //! - [`design`]: which of the three designs is on, and who asks.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
-//! - [`f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
+//! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
 //! - [`classic`]: the first design.
 //! - [`modern`]: the second, not finished.
 //! - [`futuristic`]: the third, not finished, with pages of its own.

@@ -397,7 +397,8 @@ impl ShipState {
     ///
     /// Only the drive's state ends a trip. The destination and the distance can
     /// come and go on the way, and nothing at all is reported while the player is
-    /// up from the seat.
+    /// up from the seat. So if someone else ends the trip and starts another in that
+    /// time, it still counts from the start of the first.
     pub fn remember_trip(&mut self, before: &ShipState) {
         let distance = self.readouts.quantum.as_ref().and_then(|trip| trip.metres);
         self.trip_metres = match self.controls.quantum {

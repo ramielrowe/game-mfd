@@ -6,12 +6,12 @@ use std::time::Duration;
 use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
-use crate::design::Designs;
-use crate::f16::CurrentPage;
+use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::f16::formats::Formats;
 use crate::futuristic;
 use crate::input::{BoundJoystick, Held};
 use crate::mfd_window::{MfdWindow, claim_slot};
+use crate::modern;
 use crate::ship::ShipState;
 use crate::trade::Trade;
 
@@ -25,6 +25,9 @@ pub struct Seen<'a> {
     pub ship: &'a ShipState,
     /// [`CurrentPage::Init`] is the start screen, in every design.
     pub page: CurrentPage,
+    /// What the buttons are, on a page of Classic and Modern. The test page has its
+    /// switches here.
+    pub buttons: Option<&'a Page>,
     /// The number of the MFD, from 1.
     pub mfd: u32,
     /// How many MFDs have a panel.
@@ -40,24 +43,32 @@ pub struct Seen<'a> {
     pub now: Duration,
 }
 
+/// What [`Seen`] has that is the same for every MFD.
+#[derive(Clone, Copy)]
+pub struct Common<'a> {
+    pub ship: &'a ShipState,
+    pub registry: &'a PageRegistry,
+    pub in_use: usize,
+    pub design_key: bool,
+    pub now: Duration,
+}
+
 impl<'a> Seen<'a> {
-    pub fn new(
-        mfd: &'a ShownItem,
-        ship: &'a ShipState,
-        in_use: usize,
-        designs: &Designs,
-        now: Duration,
-    ) -> Self {
+    pub fn new(mfd: &'a ShownItem, common: Common<'a>) -> Self {
         Self {
-            ship,
+            ship: common.ship,
             page: *mfd.page,
+            buttons: match *mfd.page {
+                CurrentPage::Init => mfd.init.map(|init| &init.0),
+                CurrentPage::Registered(id) => common.registry.get(id),
+            },
             mfd: mfd.window.index,
-            in_use,
+            in_use: common.in_use,
             held: mfd.held,
             trade: mfd.trade,
             formats: mfd.formats,
-            design_key: designs.choice(),
-            now: in_steps(now),
+            design_key: common.design_key,
+            now: in_steps(common.now),
         }
     }
 
@@ -87,6 +98,8 @@ pub struct Shown {
     pub held: &'static Held,
     pub trade: &'static Trade,
     pub formats: &'static Formats,
+    pub init: Option<&'static InitPage>,
+    pub light: &'static modern::Light,
     pub futuristic: &'static futuristic::State,
     pub bound: Option<&'static BoundJoystick>,
 }

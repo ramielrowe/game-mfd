@@ -1330,6 +1330,7 @@ mod tests {
     #[test]
     fn the_design_key_shows_only_when_there_is_a_choice() {
         let (mut app, _) = game(PageId::SYS);
+        app.insert_resource(Designs::of(&[Design::Classic]));
         assert_eq!(shown(&mut app, Design::SLOT), None);
         app.insert_resource(Designs::of(crate::design::tests::ALL_READY));
         app.world_mut().resource_mut::<Design>().set_changed();
