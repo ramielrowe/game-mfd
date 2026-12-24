@@ -35,11 +35,11 @@ const LIGHTS_GAP: f32 = 10.0;
 const LIGHTS_MARGIN: f32 = 4.0;
 
 /// Top of the alerts, between the last line of a sheet and the format row.
-const ALERTS_TOP: f32 = INSIDE + 640.0;
+pub(super) const ALERTS_TOP: f32 = INSIDE + 640.0;
 /// Width of one, and the space between two. Together they end before the last
 /// button of the bottom row, whose label can have a second line at their height.
-const ALERT_WIDTH: f32 = 74.0;
-const ALERTS_GAP: f32 = 6.0;
+pub(super) const ALERT_WIDTH: f32 = 74.0;
+pub(super) const ALERTS_GAP: f32 = 6.0;
 const ALERTS_LEFT: f32 = 187.0;
 
 /// The bar that fills during a hold, and the space above and below it.
@@ -319,5 +319,44 @@ pub fn sheet(g: &mut Pen, sheet: &Sheet) {
     }
     if let Some(why) = sheet.empty {
         lines(g, &[Line::text(why)], true);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::trade_text::LAST_LINE;
+    use super::*;
+
+    #[test]
+    fn a_sheet_ends_above_the_alerts() {
+        let bottom = SHEET_TOP + (LAST_LINE + 1.0) * SHEET_ROW;
+        assert!(ALERTS_TOP >= bottom, "{bottom}");
+    }
+
+    /// Three to a row, inside the middle of the page.
+    #[test]
+    fn a_row_of_lights_fits() {
+        let gaps = (LIGHTS_IN_ROW - 1) as f32 * LIGHTS_GAP;
+        let width = LIGHTS_IN_ROW as f32 * LIGHT_WIDTH + gaps;
+        assert!(width <= WIDTH, "{width}");
+    }
+
+    #[test]
+    fn a_column_without_room_gives_up_its_gaps_first() {
+        let made = |lines: &[Line]| heights(&parts(lines));
+        let text = || Line::text("A");
+        assert_eq!(made(&[text(), Line::Gap, text()]), [30.0, 15.0, 30.0]);
+        // 17 lines leave 30 for four gaps.
+        let mut lines: Vec<Line> = (0..17).map(|_| text()).collect();
+        lines.extend([const { Line::Gap }; 4]);
+        let some = made(&lines);
+        assert!((some.iter().sum::<f32>() - HEIGHT).abs() < 0.01, "{some:?}");
+        assert!(some[..17].iter().all(|height| *height == TEXT_HEIGHT));
+        assert!(some[17..].iter().all(|gap| *gap == some[17] && *gap > 0.0 && *gap < 15.0));
+        // Then nothing is left to give.
+        lines.extend((0..4).map(|_| text()));
+        let none = made(&lines);
+        assert!(none[17..21].iter().all(|gap| *gap == 0.0), "{none:?}");
+        assert_eq!(none.iter().sum::<f32>(), 21.0 * TEXT_HEIGHT);
     }
 }

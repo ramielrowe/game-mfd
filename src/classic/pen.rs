@@ -61,9 +61,7 @@ impl<'a> Pen<'a> {
     }
 
     pub fn color(&self, class: ColorClass) -> Rgb {
-        use bevy::color::ColorToPacked;
-        let [r, g, b] = self.settings.color(class).to_srgba().to_u8_array_no_alpha();
-        Rgb(r, g, b)
+        self.settings.color(class)
     }
 
     pub fn primary(&self) -> Rgb {

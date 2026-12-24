@@ -1,4 +1,6 @@
-use bevy::prelude::*;
+use bevy::prelude::Component;
+
+use crate::canvas::Rgb;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ColorClass {
@@ -11,14 +13,14 @@ pub enum ColorClass {
 #[derive(Debug, Clone)]
 pub struct ColorPalette {
     pub name: &'static str,
-    pub primary: Color,
-    pub secondary: Color,
-    pub highlight: Color,
-    pub negative: Color,
+    pub primary: Rgb,
+    pub secondary: Rgb,
+    pub highlight: Rgb,
+    pub negative: Rgb,
 }
 
 impl ColorPalette {
-    pub fn color_for(&self, class: ColorClass) -> Color {
+    pub fn color_for(&self, class: ColorClass) -> Rgb {
         match class {
             ColorClass::Primary => self.primary,
             ColorClass::Secondary => self.secondary,
@@ -28,12 +30,12 @@ impl ColorPalette {
     }
 }
 
-const WHITE: Color = Color::srgb(1.0, 1.0, 1.0);
-const YELLOW: Color = Color::srgb(0.980, 0.980, 0.200);
-const ORANGE: Color = Color::srgb(1.0, 0.678, 0.0);
-const RED: Color = Color::srgb(1.0, 0.0, 0.0);
-const BLUE: Color = Color::srgb(0.196, 0.588, 0.961);
-const GREEN: Color = Color::srgb(0.0, 1.0, 0.0);
+const WHITE: Rgb = Rgb(255, 255, 255);
+const YELLOW: Rgb = Rgb(250, 250, 51);
+const ORANGE: Rgb = Rgb(255, 173, 0);
+const RED: Rgb = Rgb(255, 0, 0);
+const BLUE: Rgb = Rgb(50, 150, 245);
+const GREEN: Rgb = Rgb(0, 255, 0);
 
 pub const PALETTES: &[ColorPalette] = &[
     ColorPalette { name: "white",  primary: WHITE,  secondary: GREEN,  highlight: YELLOW, negative: RED },
@@ -45,9 +47,6 @@ pub const PALETTES: &[ColorPalette] = &[
 ];
 
 /// Per-MFD settings (one instance lives on each MFD window entity).
-///
-/// The display font is global, not per-window — it lives in the `MfdFont`
-/// resource (`render.rs`) as a loaded `Handle<Font>`, not here.
 #[derive(Component, Debug, Clone, Default)]
 pub struct MfdSettings {
     pub palette_idx: usize,
@@ -58,7 +57,7 @@ impl MfdSettings {
         &PALETTES[self.palette_idx]
     }
 
-    pub fn color(&self, class: ColorClass) -> Color {
+    pub fn color(&self, class: ColorClass) -> Rgb {
         self.palette().color_for(class)
     }
 

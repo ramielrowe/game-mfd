@@ -172,3 +172,76 @@ pub fn compass(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::readout::MAX_CHARS;
+    use super::super::settings::MfdSettings;
+    use super::*;
+    use crate::canvas::{Shape, paint};
+
+    /// The letters stay between the figure and the ring at every heading, and the
+    /// longest figures in the corners stop short of the ring.
+    #[test]
+    fn nothing_on_the_compass_overlaps() {
+        // From the middle of a letter to its corner: a capital is about as tall as
+        // the triangle.
+        let letter = CHAR.hypot(TRIANGLE.1) / 2.0;
+        assert!(COMPASS_LETTERS + letter < COMPASS_RADIUS - THICK);
+        let figure = (3.0 * CHAR).hypot(TRIANGLE.1) / 2.0;
+        assert!(figure < COMPASS_LETTERS - letter);
+        const { assert!(POINTER.1 + POINTER_GAP <= ROW) };
+        let column = MAX_CHARS as f32 * CHAR;
+        let beside = (column - COMPASS) / 2.0;
+        assert!(8.0 * CHAR < beside, "speed and altitude, next to the widest part");
+        // The climb has a sign too, but its line is further down.
+        let down = CORNER_GAP + ROW;
+        let half_ring = (COMPASS_RADIUS * COMPASS_RADIUS - down * down).sqrt();
+        assert!(9.0 * CHAR < column / 2.0 - half_ring);
+    }
+
+    /// The needle points up when the gauge is empty, and the dial is open where the
+    /// figure is.
+    #[test]
+    fn a_gauge_leaves_its_open_quarter_to_the_figure() {
+        let settings = MfdSettings::default();
+        let mut g = Pen::new(&settings);
+        gauge(&mut g, 0.0, 0.0, &Gauge::fuel("", 0));
+        let picture = g.finish();
+        let symbols: Vec<_> =
+            picture.shapes.iter().filter(|s| matches!(s, Shape::Symbol { .. })).collect();
+        // The dial, the marks of the two limits, and the needle.
+        let [dial, _, _, needle] = symbols[..] else { panic!("{symbols:?}") };
+        let lit = |shape: &Shape| {
+            let alone = crate::canvas::Picture { shapes: vec![shape.clone()], ..picture.clone() };
+            let pixels = paint(&alone, 1.0);
+            move |x: f32, y: f32| pixels.pixel(x as u32, y as u32).unwrap().red()
+        };
+        let (dial, needle) = (lit(dial), lit(needle));
+        let (middle, ring) = (GAUGE / 2.0, GAUGE / 2.0 - GAUGE_RADIUS + 2.0);
+        assert_eq!(needle(middle, ring + 10.0), 255, "up");
+        assert_eq!(needle(middle, middle + 10.0), 0, "not down");
+        assert_eq!(dial(middle, GAUGE - 1.0 - ring), 255, "bottom");
+        assert_eq!(dial(GAUGE - 1.0 - ring, middle), 255, "right");
+        for y in 0..(middle - THICK) as u32 {
+            for x in 0..middle as u32 {
+                assert_eq!(dial(x as f32, y as f32), 0, "{x} {y}");
+            }
+        }
+        assert!(text_width("100") + FIGURE_GAP <= middle, "the figure fits beside the needle");
+    }
+
+    #[test]
+    fn the_triangle_is_solid_and_points_up() {
+        let settings = MfdSettings::default();
+        let mut g = Pen::new(&settings);
+        g.shape(triangle((0.0, 0.0), TRIANGLE, true), g.primary());
+        let pixels = paint(&g.finish(), 1.0);
+        let at = |x: u32, y: u32| pixels.pixel(x, y).unwrap().red();
+        let (right, bottom) = (TRIANGLE.0 as u32 - 1, TRIANGLE.1 as u32 - 1);
+        let middle = TRIANGLE.0 as u32 / 2;
+        assert_eq!([at(0, 0), at(right, 0), at(0, bottom / 2)], [0; 3]);
+        assert!((1..=right).all(|x| at(x, bottom) > 128));
+        assert!((4..=bottom).all(|y| at(middle, y) == 255));
+    }
+}

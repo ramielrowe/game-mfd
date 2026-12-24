@@ -11,7 +11,7 @@
 //! | where the knob and a new panel start | [`Design::home`] | [`Design::home`] |
 //! | DAY, NIGHT, GAIN and SWAP, in [`crate::input`] | each its own | its own |
 //! | the page after a switch, in [`crate::input`] | the same pages | [`futuristic::enter`], [`futuristic::leave`] |
-//! | drawing | [`crate::classic::render`], only while it is on; [`modern::draw`] | [`futuristic::draw`] |
+//! | drawing | [`classic::draw`], [`modern::draw`] | [`futuristic::draw`] |
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -25,7 +25,7 @@ use crate::f16;
 use crate::f16::{PageId, PageRegistry};
 use crate::seen::{Common, Seen, Shown};
 use crate::telemetry::Ship;
-use crate::{futuristic, modern};
+use crate::{classic, futuristic, modern};
 
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Design {
@@ -144,8 +144,7 @@ impl Designs {
 }
 
 /// Draws every MFD in the design that is on. It does so in each frame, but only a
-/// picture that differs from the last one is painted. In Classic there is none:
-/// that draws with nodes, in [`crate::classic::render`].
+/// picture that differs from the last one is painted.
 pub fn draw_pictures(
     design: Res<Design>,
     designs: Res<Designs>,
@@ -164,9 +163,9 @@ pub fn draw_pictures(
     for (mfd, mut canvas) in &mut windows {
         let seen = Seen::new(&mfd, common);
         canvas.set_if_neq(Canvas(match *design {
-            Design::Classic => None,
-            Design::Modern => Some(modern::draw(&seen, *mfd.light)),
-            Design::Futuristic => Some(futuristic::draw(&seen, mfd.futuristic)),
+            Design::Classic => classic::draw(&seen, mfd.colours),
+            Design::Modern => modern::draw(&seen, *mfd.light),
+            Design::Futuristic => futuristic::draw(&seen, mfd.futuristic),
         }));
     }
 }
@@ -174,8 +173,7 @@ pub fn draw_pictures(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::canvas::show_pictures;
-    use crate::classic::render;
+    use crate::canvas::{Picture, paint, show_pictures};
     use crate::f16::formats::Formats;
     use crate::f16::{self, CurrentPage, InitPage, Page, star_citizen as sc};
     use crate::input::{self, BoundJoystick};
@@ -300,6 +298,7 @@ pub(crate) mod tests {
         designs.save(Design::Modern);
         assert_eq!(designs.load(), Design::Classic);
     }
+
     /// Two MFDs in the app as it is, from the presses to the pictures. Only the
     /// panels, the game and the graphics card are missing.
     struct Bench {
@@ -317,21 +316,13 @@ pub(crate) mod tests {
                 .init_asset::<Image>()
                 .insert_resource(registry)
                 .insert_resource(Designs::of(ALL_READY))
-                .insert_resource(render::MfdFont::default())
                 .init_resource::<Design>()
                 .init_resource::<Ship>()
                 .init_resource::<input::ClaimedJoysticks>()
                 .add_event::<input::MfdInput>()
                 .add_systems(
                     Update,
-                    (
-                        render::setup_mfd_ui,
-                        input::handle_mfd_input,
-                        render::draw_pages().run_if(resource_equals(Design::Classic)),
-                        draw_pictures,
-                        show_pictures,
-                    )
-                        .chain(),
+                    (input::handle_mfd_input, draw_pictures, show_pictures).chain(),
                 );
             let gamepads = [1, 2].map(|i| app.world_mut().spawn(Name::new(format!("mfd{i}"))).id());
             let pages = [PageId::SYS, sc::PG_COMMODITY];
@@ -339,7 +330,8 @@ pub(crate) mod tests {
                 let bound = BoundJoystick { gamepad: gamepads[i], name: format!("mfd{}", i + 1) };
                 let page = CurrentPage::Registered(pages[i]);
                 let window = MfdWindow { index: i as u32 + 1 };
-                let row = Formats::at_start(window.index, 2);
+                let mut row = Formats::at_start(window.index, 2);
+                row.come_back(pages[i]);
                 app.world_mut().spawn((window, page, InitPage(Page::new()), row, bound)).id()
             });
             app.update();
@@ -361,21 +353,20 @@ pub(crate) mod tests {
             self.app.world().get::<T>(self.windows[mfd]).unwrap().clone()
         }
 
-        /// For each picture on a screen, whether it can be seen.
-        fn on_screen(&mut self) -> Vec<bool> {
+        /// The pictures of both, after a look at the images: there is one on each screen,
+        /// and it is what its window has to show.
+        fn pictures(&mut self) -> [Picture; 2] {
+            let pictures = [0, 1].map(|mfd| self.get::<Canvas>(mfd).0);
             let world = self.app.world_mut();
-            let mut nodes = world.query_filtered::<&Visibility, With<ImageNode>>();
-            nodes.iter(world).map(|visibility| *visibility != Visibility::Hidden).collect()
-        }
-
-        /// The nodes of the pages of Classic, on both screens.
-        fn classic_nodes(&mut self) -> Vec<Entity> {
-            let world = self.app.world_mut();
-            let mut roots = world.query::<(&render::MfdUiRoot, &Children)>();
-            let nodes = roots.iter(world).flat_map(|(_, children)| children.to_vec());
-            let mut nodes: Vec<_> = nodes.collect();
-            nodes.sort();
-            nodes
+            let mut nodes = world.query::<&ImageNode>();
+            let handles: Vec<_> = nodes.iter(world).map(|node| node.image.clone()).collect();
+            let images = world.resource::<Assets<Image>>();
+            let pixels = handles.iter().map(|image| images.get(image).unwrap().data.as_ref());
+            let on_screen: Vec<_> = pixels.map(|pixels| pixels.unwrap().as_slice()).collect();
+            let painted = pictures.each_ref().map(|picture| paint(picture, 1.0));
+            assert_eq!(on_screen.len(), 2);
+            assert!(painted.iter().all(|picture| on_screen.contains(&picture.data())));
+            pictures
         }
     }
 
@@ -383,36 +374,33 @@ pub(crate) mod tests {
     fn a_switch_goes_all_the_way_to_the_screen_and_back() {
         let mut bench = Bench::new();
         let pages = |bench: &Bench| [0, 1].map(|mfd| bench.get::<CurrentPage>(mfd));
-        let before = pages(&bench);
-        for turn in 0..2 {
-            assert!(!bench.classic_nodes().is_empty());
-            assert_eq!([0, 1].map(|mfd| bench.get::<Canvas>(mfd)), [Canvas(None), Canvas(None)]);
-            assert_eq!(bench.on_screen(), if turn == 0 { vec![] } else { vec![false; 2] });
-
-            let mut behind = Vec::new();
+        let (before, classic) = (pages(&bench), bench.pictures());
+        for _ in 0..2 {
+            assert!(classic[0] != classic[1], "each MFD has its own page");
+            let mut last = classic.clone();
             // The MFD with the key goes to where the key is in the next design.
             let with_key = [PageId::SYS, futuristic::ALL_PAGES];
             for (design, page) in [Design::Modern, Design::Futuristic].into_iter().zip(with_key) {
                 assert_eq!(bench.switch(), design);
                 assert_eq!(pages(&bench)[0], CurrentPage::Registered(page));
-                let [one, two] = [0, 1].map(|mfd| bench.get::<Canvas>(mfd).0.unwrap());
-                assert!(one != two, "{design:?}: each MFD has its own page");
-                assert_eq!(bench.on_screen(), [true; 2]);
-                behind.push(bench.classic_nodes());
+                let now = bench.pictures();
+                assert!(now[0] != now[1], "{design:?}: each MFD has its own page");
+                assert!(now[0] != last[0] && now[1] != last[1], "{design:?} looks different");
+                last = now;
             }
             assert_eq!(bench.switch(), Design::Classic);
             assert_eq!(pages(&bench), before);
-            // Classic rests while another is on, and is drawn anew when it comes back.
-            assert_eq!(behind[0], behind[1]);
-            assert_ne!(bench.classic_nodes(), behind[1]);
+            assert!(bench.pictures() == classic);
         }
     }
 
     #[test]
     fn day_and_night_are_for_one_mfd() {
         let mut bench = Bench::new();
-        for design in [Design::Modern, Design::Futuristic] {
-            assert_eq!(bench.switch(), design);
+        for design in [Design::Classic, Design::Modern, Design::Futuristic] {
+            if design != Design::Classic {
+                assert_eq!(bench.switch(), design);
+            }
             let canvas = |bench: &Bench| [0, 1].map(|mfd| bench.get::<Canvas>(mfd));
             let before = canvas(&bench);
             let gamepad = bench.gamepads[1];

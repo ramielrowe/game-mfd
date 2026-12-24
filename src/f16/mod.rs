@@ -224,8 +224,7 @@ pub struct InitPage(pub Page);
 /// A page with no `update` fn (every built-in page today) is never accessed
 /// mutably, so this system is free until a data-driven page is introduced. A
 /// page that *does* have an update fn flags its store changed every frame it is
-/// visible, which makes `rebuild_pages` re-render it — intended, since such a
-/// page refreshes its own contents.
+/// visible.
 pub fn tick_pages(
     time: Res<Time>,
     mut registry: ResMut<PageRegistry>,

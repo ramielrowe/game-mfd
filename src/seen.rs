@@ -6,6 +6,7 @@ use std::time::Duration;
 use bevy::ecs::query::QueryData;
 use bevy::prelude::*;
 
+use crate::classic::settings::MfdSettings;
 use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
 use crate::f16::formats::Formats;
 use crate::futuristic;
@@ -108,6 +109,7 @@ pub struct Shown {
     pub trade: &'static Trade,
     pub formats: &'static Formats,
     pub init: Option<&'static InitPage>,
+    pub colours: &'static MfdSettings,
     pub light: &'static modern::Light,
     pub futuristic: &'static futuristic::State,
     pub bound: Option<&'static BoundJoystick>,

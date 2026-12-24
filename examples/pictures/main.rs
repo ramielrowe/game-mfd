@@ -7,9 +7,7 @@
 //! ```
 //!
 //! `<design>` is `classic`, `modern` or `futuristic`, and its scenes are in the file of
-//! that name here. `classic-bevy` has the scenes of Classic as the app still draws them,
-//! and `odd-bevy` and `odd` have other states of it, drawn the two ways. Those with Bevy
-//! need a graphics card, or a software one.
+//! that name here. No graphics card is needed.
 //!
 //! Each picture is 768 x 768 pixels. `--compare` looks for the picture of the same
 //! name in another folder, prints how many pixels differ, and writes them to
@@ -26,10 +24,8 @@ use std::process::ExitCode;
 use game_mfd::canvas::{Picture, paint};
 
 mod classic;
-mod classic_bevy;
 mod futuristic;
 mod modern;
-mod odd;
 mod samples;
 // Not every design needs all of it.
 #[allow(dead_code)]
@@ -105,8 +101,6 @@ fn run(options: &Options) -> Result<bool, String> {
     let wanted = |name: &str| options.names.is_empty() || options.names.iter().any(|n| n == name);
     let known = match options.design.as_str() {
         "classic" => classic::names(),
-        "classic-bevy" => classic_bevy::names(),
-        "odd" | "odd-bevy" => Vec::new(),
         "modern" => modern::names(),
         "futuristic" => futuristic::names(),
         other => return Err(format!("no design is called {other}")),
@@ -119,15 +113,6 @@ fn run(options: &Options) -> Result<bool, String> {
     let shots = match options.design.as_str() {
         "modern" => modern::shots(wanted),
         "futuristic" => futuristic::shots(wanted),
-        "classic-bevy" => classic_bevy::shots(wanted),
-        "odd-bevy" => classic_bevy::odd_shots(),
-        "odd" => {
-            let shot = |i| {
-                let (stand, colours) = odd::stand(i, std::time::Duration::from_secs(60) + odd::beat(i));
-                painted(odd::name(i), &game_mfd::classic::draw(&stand.seen(), &colours))
-            };
-            (0..odd::COUNT).map(shot).collect()
-        }
         _ => classic::shots(wanted),
     };
 

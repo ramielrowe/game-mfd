@@ -148,7 +148,7 @@ fn label(g: &mut Pen, slot: u8, face: &Face) {
     // Beside the screen, a longer label grows both ways, so that it stays level with its
     // button. The page ends two lines of the frame earlier than its area.
     let y = match pos.anchor.vertical {
-        Vertical::Top | Vertical::Center => pos.y,
+        Vertical::Top => pos.y,
         Vertical::Bottom => {
             let grows = match pos.anchor.horizontal {
                 Horizontal::Center => 0.0,

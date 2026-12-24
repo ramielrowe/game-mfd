@@ -6,7 +6,7 @@
 //! - [`design`]: which of the three designs is on, which are finished, and who asks.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
 //! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
-//! - [`canvas`]: pictures for the two new designs, painted without Bevy.
+//! - [`canvas`]: the pictures that the designs draw, painted without Bevy.
 //! - [`classic`]: the first design.
 //! - [`modern`]: the second.
 //! - [`futuristic`]: the third, with pages of its own.
@@ -51,8 +51,7 @@ pub(crate) mod samples;
 #[path = "../examples/pictures/stand.rs"]
 pub(crate) mod stand;
 
-use classic::render;
-use design::{Design, Designs};
+use design::Designs;
 
 /// Where the choice of design is kept, looked for like the key files.
 const DESIGN_FILES: [&str; 2] = ["design.txt", "../design.txt"];
@@ -76,12 +75,10 @@ impl Plugin for GameMfdPlugin {
             .add_plugins(telemetry::TelemetryPlugin)
             .add_plugins(winwing::WinwingPlugin)
             .add_plugins(uex::UexPlugin)
-            .add_systems(Startup, render::load_mfd_font)
             .add_systems(
                 Update,
                 (
                     mfd_window::discover_and_spawn_mfds,
-                    render::setup_mfd_ui,
                     f16::tick_pages,
                     telemetry::update_ship,
                     input::update_prompts,
@@ -95,7 +92,6 @@ impl Plugin for GameMfdPlugin {
                     trade::fill_lists,
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
-                    render::draw_pages().run_if(resource_equals(Design::Classic)),
                     design::draw_pictures,
                     canvas::show_pictures,
                 )

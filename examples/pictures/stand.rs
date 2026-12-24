@@ -1,5 +1,5 @@
-//! One MFD set up by hand, with all that a design looks at. The scenes of the two new
-//! designs are made of it. The tests of the app have it too, as `crate::stand`.
+//! One MFD set up by hand, with all that a design looks at. The scenes of every
+//! design are made of it. The tests of the app have it too, as `crate::stand`.
 
 use std::time::Duration;
 
