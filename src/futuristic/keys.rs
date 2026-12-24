@@ -242,7 +242,7 @@ pub fn keys(seen: &Seen, my: &State) -> Keys {
         ALL_PAGES => all_pages(&mut keys, seen),
         SWITCH_GAME => {
             keys.put(19, Key::open_page("Switch\ngame", ALL_PAGES));
-            keys.put(0, Key::once("Star\nCitizen").does(Deed::Open(my.last())));
+            keys.put(0, Key::once("Star\nCitizen").does(Deed::Open(my.last())).rests());
         }
         BLANK => keys.put(17, Key::open_page("Blank\nscreen", ALL_PAGES)),
         TEST => test(&mut keys, my),
@@ -283,7 +283,7 @@ fn tabs(keys: &mut Keys, seen: &Seen, page: PageId, fifth: PageId) {
 
 fn all_pages(keys: &mut Keys, seen: &Seen) {
     for (slot, page) in (0..).zip(FIFTHS) {
-        keys.put(slot, Key::page(name(page), page));
+        keys.put(slot, Key::page(name(page), page).rests());
     }
     keys.put(4, Key::closes_app("Close\napp"));
     keys.put(19, Key::page("Switch\ngame", SWITCH_GAME));

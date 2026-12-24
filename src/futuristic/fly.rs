@@ -150,6 +150,8 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
     let none = Quantum { spool: 0, calibration: 0, destination: None, eta_seconds: None, metres: None };
     let trip = ship.readouts.quantum.as_ref().unwrap_or(&none);
     let traveling = phase == Some(Phase::Traveling);
+    // More hours than there is room for tell nobody anything.
+    let eta = trip.eta_seconds.filter(|eta| *eta < 100 * 3600);
 
     if let Some(text) = phase.and_then(|phase| say(phase, trip)) {
         let long = text.chars().count() > 24;
@@ -180,7 +182,7 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
     solids::disc(pen, WELL, solid);
 
     let (cx, cy) = WELL;
-    let (value, unit) = match trip.eta_seconds {
+    let (value, unit) = match eta {
         Some(eta) if traveling => (format::time(eta), "to go"),
         _ => format::speed(flight.speed),
     };
@@ -198,7 +200,7 @@ pub fn middle(pen: &mut Pen, seen: &Seen) {
             put(0, format::distance(metres), "Left to go");
         }
         // Without a time, the speed is in the disc.
-        if trip.eta_seconds.is_some() {
+        if eta.is_some() {
             put(1, format::speed(flight.speed), "Speed");
         }
     } else if let Some(altitude) = flight.altitude {

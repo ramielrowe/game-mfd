@@ -306,8 +306,48 @@ pub fn no_data(pen: &mut Pen) {
 pub fn chevron(pen: &mut Pen, (x, y): (f64, f64), way: (f64, f64), color: Rgb) {
     let (dx, dy) = way;
     // Across the way, then along it to the tip.
-    let points = [(-1.0, -1.0), (0.0, 1.0), (1.0, -1.0)]
-        .map(|(across, along)| (x + across * 6.0 * dy.abs() + along * 3.0 * dx, y + across * 6.0 * dx.abs() + along * 3.0 * dy));
+    let place = |(across, along): (f64, f64)| {
+        (x + across * 6.0 * dy.abs() + along * 3.0 * dx, y + across * 6.0 * dx.abs() + along * 3.0 * dy)
+    };
+    let points = [(-1.0, -1.0), (0.0, 1.0), (1.0, -1.0)].map(place);
     let clip = [x - 10.0, y - 10.0, 20.0, 20.0];
     pen.path(through(points), None, Some(line(2.4, color)), Some(clip));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+    use crate::canvas::Shape;
+
+    /// The slabs that say how strong a shield is, by their middle.
+    fn slabs(faces: &[u8]) -> Vec<((f32, f32), Rgb)> {
+        let mut pen = Pen::new(&NIGHT, NIGHT.ground, Duration::ZERO);
+        shields(&mut pen, (0.0, 0.0), 100.0, 10.0, faces);
+        let slab = |shape: &Shape| match shape {
+            Shape::Rect { x, y, w, h, fill: Some(fill), .. } if *fill != NIGHT.dim => {
+                Some(((x + w / 2.0, y + h / 2.0), *fill))
+            }
+            _ => None,
+        };
+        pen.picture.shapes.iter().filter_map(slab).collect()
+    }
+
+    #[test]
+    fn each_shield_is_on_its_own_side() {
+        let (ink, bad) = (NIGHT.ink, NIGHT.bad);
+        let [front, back, left, right] = [(0.0, -95.0), (0.0, 95.0), (-95.0, 0.0), (95.0, 0.0)];
+        let sides = [front, back, left, right];
+        for (i, side) in sides.into_iter().enumerate() {
+            let mut faces = [100; 4];
+            faces[i] = 0;
+            let slabs = slabs(&faces);
+            for (at, color) in slabs {
+                assert_eq!(color, if at == side { bad } else { ink }, "{i}");
+            }
+        }
+        assert_eq!(slabs(&[100, 0]), [(front, ink), (back, bad)]);
+        assert_eq!(slabs(&[100, 100, 100]), [], "there is no ship with three");
+    }
 }

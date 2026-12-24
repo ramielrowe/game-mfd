@@ -1,0 +1,291 @@
+The words between the keys: rows / and | columns. See says.rs.
+init: 1 / Screen / Press the button at the top / It ties these buttons to this screen
+init, no connection: 1 / Screen / Press the button at the top / It ties these buttons to this screen
+all pages: All pages / Trade, On foot and Set up share / the last button below. It keeps / the one you opened last. / Star Citizen is connected
+all pages, no connection: All pages / Trade, On foot and Set up share / the last button below. It keeps / the one you opened last. / amber dot No connection to Star Citizen
+switch game: Pick a game / It opens on the page you had
+switch game, no connection: Pick a game / It opens on the page you had
+blank screen: 
+blank screen, no connection: 
+test buttons: Test buttons / Left and bottom switch on and off / Top and right react while you press / Top 4 takes you back, as the knob does
+test buttons, no connection: Test buttons / Left and bottom switch on and off / Top and right react while you press / Top 4 takes you back, as the knob does
+fly: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, no connection: No data / The game is not sending any
+fly, flight settings: 1.2 / g now / 6.4 g | 210 m/s / Peak | Speed
+fly, flight settings, no connection: No data / The game is not sending any
+fly, seat mode: Flight / Seat mode
+fly, seat mode, no connection: No data / The game is not sending any
+fight: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, no connection: No data / The game is not sending any
+fight, seat mode: Flight / Seat mode
+fight, seat mode, no connection: No data / The game is not sending any
+ship: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+ship, no connection: No data / The game is not sending any
+work: Quantainium / 173,040 per SCU / Ruin Station, Pyro / Refined ore | Sells at | Price / Quantainium | Ruin Station | 173,040 / Stileron | Ruin Station | 145,745 / Riccite | TDD New Babba… | 119,432 / Bexalite | Ruin Station | 47,689 / Taranite | Ruin Station | 40,067 / Borase | TDD New Babbage | 32,421 / Gold | Ruin Station | 6,602 / Laranite | Ruin Station | 3,198 / Agricium | TDD New Babbage | 2,782 / 3 min old | Page 1 of 3
+work, seat mode: Flight / Seat mode
+work, seat mode, no connection: No data / The game is not sending any
+trade: Year of the Rat Envelope / TDD New Babbage, / Stanton / 34.91 M per SCU / Demand not known / Goods | Sell at | Wants | Price / Year of the Rat En… | TDD New Babba…, S | – | 34.91 M / Re-Authorizer Cry… | Ruin Station, P | 5,240 | 1.29 M / Quantainium | Ruin Station, P | – | 173,040 / Stileron | Ruin S…, P | amber(Low 9,170) | 145,745 / Riccite | TDD New B…, S | 3,930 | 119,432 / Quantainium (Raw) | TDD New Ba…, S | 1,310 | 84,840 / Bexalite | Ruin Station, P | 6,550 | 47,689 / Taranite | Ruin Station, P | 5,240 | 40,067 / Borase | TDD New Babba…, S | – | 32,421 / Recycled Material… | TDD New B…, S | 7,860 | 9,332 / WiDoW | Ruin…, P | amber(Low 3,930) | 8,476 / 3 min old | Page 1 of 5
+trade, filters: 47 kinds of goods / Best to sell | Price / Year of the Rat Envelope | 34.91 M / Re-Authorizer Cryptok… | 1.29 M / Quantainium | 173,040 / Stileron | 145,745 / Riccite | 119,432 / Quantainium (Raw) | 84,840 / 3 min old
+trade, planets: Pick a system first / With System, at the top
+on foot: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, no connection: No data / The game is not sending any
+set up: vJoy buttons / Open the game’s / 1 / key settings / Pick the command / 2 / to set / Press its button / 3 / here
+set up, no connection: vJoy buttons / Open the game’s / 1 / key settings / Pick the command / 2 / to set / Press its button / 3 / here
+start screen of the second: 2 / Screen / Press the button at the top / It ties these buttons to this screen
+fly, drive Is(Off), to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Off), nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Standby), to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Standby), nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Spooling), to Hurston: blue well up to 117 / Quantum drive spooling / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Spooling), nowhere: blue well up to 117 / Quantum drive spooling / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Spooled), to Hurston: blue well up to 117 / Not pointing at Hurston yet / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Spooled), nowhere: blue well up to 117 / Drive spooled, no destination / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Calibrating), to Hurston: blue well up to 117 / Spooling and calibrating / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Calibrating), nowhere: blue well up to 117 / Spooling and calibrating / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Ready), to Hurston: blue well full 164 / Quantum drive ready / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Ready), nowhere: blue well full 164 / Quantum drive ready / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Aligning), to Hurston: Lining up with Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Aligning), nowhere: Lining up / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Traveling), to Hurston: blue well up to 118 / Hurston / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 42.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Traveling), nowhere: blue well up to 118 / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 42.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Cooldown), to Hurston: Quantum drive cooling down / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Cooldown), nowhere: Quantum drive cooling down / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Unknown, to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Unknown, nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive NotFitted, to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive NotFitted, nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, on a trip, no time: Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 42.0 Gm | 940 m / Left to go | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, on a trip, 99:59:59: Hurston / N / E / blue(042°) / blue(99:59:59) / blue(to go) / W / S / 42.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, on a trip, 100 hours: Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 42.0 Gm | 940 m / Left to go | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, on a trip, no end: Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 42.0 Gm | 940 m / Left to go | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, fuel 24, quantum fuel 63, boost 77: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 24 low | 63 | 77 / Fuel | Quantum fuel | Boost / amber(Fuel low)
+fly, fuel 9, quantum fuel 63, boost 77: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / red(9 low) | 63 | 77 / red(Fuel) | Quantum fuel | Boost / red(Fuel critical)
+fly, fuel 88, quantum fuel 24, boost 77: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 24 low | 77 / Fuel | Quantum fuel | Boost / amber(Fuel low)
+fly, fuel 88, quantum fuel 9, boost 77: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | red(9 low) | 77 / Fuel | red(Quantum fuel) | Boost / red(Fuel critical)
+fly, fuel 88, quantum fuel 63, boost 0: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | red(0 low) / Fuel | Quantum fuel | red(Boost)
+fly, boost low: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 20 low / Fuel | Quantum fuel | Boost
+seat mode unknown: No data / The seat mode is not known
+seat mode Inactive: No seat mode / Pick one
+seat mode Flight: Flight / Seat mode
+seat mode Guns: Guns / Seat mode
+seat mode Turret: Turret / Seat mode
+seat mode Missile: Missiles / Seat mode
+seat mode Scan: Scanning / Seat mode
+seat mode Mining: Mining / Seat mode
+seat mode Quantum: Quantum / Seat mode
+seat mode Refuel: Refuel / Seat mode
+seat mode Salvage: Salvage / Seat mode
+fight, radar Nominal: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, radar Off: 24 | 12 / Decoys | Noise / Group 1 | Radar off / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, radar Minor: 24 | 12 / Decoys | Noise / Group 1 | amber dot Targeted / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, radar MinorFlashing: 24 | 12 / Decoys | Noise / Group 1 | amber dot Targeted / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, radar Major: 24 | 12 / Decoys | Noise / Group 1 | red(Enemy aiming) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, radar MajorFlashing: 24 | 12 / Decoys | Noise / Group 1 | red(Enemy aiming) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, hull 60: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, hull 5: 24 | 12 / Decoys | Noise / red(Hull low 5) / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, a gun, powered false, ready false, in the group false: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
+fight, a gun, powered false, ready false, in the group true: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
+fight, a gun, powered false, ready true, in the group false: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
+fight, a gun, powered false, ready true, in the group true: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
+fight, a gun, powered true, ready false, in the group false: 24 | 12 / Decoys | Noise / Group 1 / Gun | Wait
+fight, a gun, powered true, ready false, in the group true: 24 | 12 / Decoys | Noise / Group 1 / Gun | Wait
+fight, a gun, powered true, ready true, in the group false: 24 | 12 / Decoys | Noise / Group 1 / Gun | Ready
+fight, a gun, powered true, ready true, in the group true: 24 | 12 / Decoys | Noise / Group 1 / lit(Gun) | lit(Ready)
+fight, 12 guns: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready / M6A Laser Cannon | Ready / M6A Laser Cannon | Ready / M6A Laser Cannon | Wait / M6A Laser Cannon | Off / and 3 more
+fight, no guns: 24 | 12 / Decoys | Noise / No guns
+ship, PWR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power off | Drive / Thrusters | Coolers / Weapons | Shields
+ship, PWR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber dot Power short | Drive / Thrusters | Coolers / Weapons | Shields
+ship, PWR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber dot Power misfire | Drive / Thrusters | Coolers / Weapons | Shields
+ship, PWR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(No power) | Drive / Thrusters | Coolers / Weapons | Shields
+ship, PWR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Power too hot) | Drive / Thrusters | Coolers / Weapons | Shields
+ship, THR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters off | Coolers / Weapons | Shields
+ship, THR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / amber dot Thruster weak | Coolers / Weapons | Shields
+ship, THR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / amber dot Thruster misfire | Coolers / Weapons | Shields
+ship, THR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / red(Thruster out) | Coolers / Weapons | Shields
+ship, THR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / red(Thruster hot) | Coolers / Weapons | Shields
+ship, WPN Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / Weapons off | Shields
+ship, WPN Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / amber dot Weapon weak | Shields
+ship, WPN MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / amber dot Weapon misfire | Shields
+ship, WPN Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / red(Weapon out) | Shields
+ship, WPN MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / red(Weapon hot) | Shields
+ship, QDRV Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive off / Thrusters | Coolers / Weapons | Shields
+ship, QDRV Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | amber dot Drive boost out / Thrusters | Coolers / Weapons | Shields
+ship, QDRV MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | amber dot Drive boost out / Thrusters | Coolers / Weapons | Shields
+ship, QDRV Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | red(Drive out) / Thrusters | Coolers / Weapons | Shields
+ship, QDRV MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | red(Drive breaking) / Thrusters | Coolers / Weapons | Shields
+ship, COOL Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers off / Weapons | Shields
+ship, COOL Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | amber dot Cooler weak / Weapons | Shields
+ship, COOL MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | amber dot Cooler weak / Weapons | Shields
+ship, COOL Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | red(Cooler out) / Weapons | Shields
+ship, COOL MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | red(Cooler out) / Weapons | Shields
+ship, SHLD Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / Weapons | Shields off
+ship, SHLD Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Power | Drive / Thrusters | Coolers / Weapons | amber dot Shield unit out
+ship, SHLD MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Shield fault)
+ship, SHLD Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(No shields)
+ship, SHLD MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Shields hot)
+ship, hull 60: Front / 91 / Left | Right / 73 | 60 | 64 / Hull / Back / 82 / All systems normal
+ship, hull 5: Front / 91 / Left | Right / 73 | 5 | 64 / Hull low / Back / 82
+ship, shields [40, 0, 82, 91]: Front / 40 / Left | Right / 82 | 87 | 91 / Hull / red(Back) / red(0)
+ship, shields [91, 40]: Front / 91 / 87 / Hull / Back / 40 / All systems normal
+ship, shields [73]: 87 / Hull / Shield / 73 / All systems normal
+ship, shields [0]: 87 / Hull / red(Shield) / red(0)
+ship, shields []: 87 / Hull / All systems normal
+alert PROX Nominal: 
+alert PROX Off: 
+alert PROX Minor: amber(Crash risk)
+alert PROX MinorFlashing: amber(Crash risk)
+alert PROX Major: red(Crash close)
+alert PROX MajorFlashing: red(Crash close)
+alert MISL Nominal: 
+alert MISL Off: 
+alert MISL Minor: amber(Locking on)
+alert MISL MinorFlashing: amber(Locking on)
+alert MISL Major: red(Locked on)
+alert MISL MajorFlashing: red(Incoming)
+alert HIT Nominal: 
+alert HIT Off: 
+alert HIT Minor: amber(Under fire)
+alert HIT MinorFlashing: amber(Under fire)
+alert HIT Major: red(Under fire)
+alert HIT MajorFlashing: red(Under fire)
+alert SHLD Nominal: 
+alert SHLD Off: 
+alert SHLD Minor: 
+alert SHLD MinorFlashing: amber(Shield fault)
+alert SHLD Major: red(No shields)
+alert SHLD MajorFlashing: red(Shields hot)
+alert FUEL Minor: amber(Fuel low)
+alert FUEL Major: red(Fuel critical)
+alert for quantum fuel: red(Fuel critical)
+work, Flight: Quantainium / 173,040 per SCU / Ruin Station, Pyro / Refined ore | Sells at | Price / Quantainium | Ruin Station | 173,040 / Stileron | Ruin Station | 145,745 / Riccite | TDD New Babba… | 119,432 / Bexalite | Ruin Station | 47,689 / Taranite | Ruin Station | 40,067 / Borase | TDD New Babbage | 32,421 / Gold | Ruin Station | 6,602 / Laranite | Ruin Station | 3,198 / Agricium | TDD New Babbage | 2,782 / 3 min old | Page 1 of 3
+work, Flight, ore prices hidden: No tools / Pick a seat mode on the left / Ore prices are hidden
+work, Flight, no prices: Loading prices
+work, Mining: Quantainium / 173,040 per SCU / Ruin Station, Pyro / Refined ore | Sells at | Price / Quantainium | Ruin Station | 173,040 / Stileron | Ruin Station | 145,745 / Riccite | TDD New Babbage | 119,432 / Bexalite | Ruin Station | 47,689 / Taranite | Ruin Station | 40,067 / Borase | TDD New Babbage | 32,421 / Gold | Ruin Station | 6,602 / Laranite | Ruin Station | 3,198 / Agricium | TDD New Babbage | 2,782 / 3 min old | Page 1 of 3
+work, Mining, ore prices hidden: Mining / Ore prices are hidden
+work, Mining, no prices: Loading prices
+work, Scan: Quantainium / 173,040 per SCU / Ruin Station, Pyro / Refined ore | Sells at | Price / Quantainium | Ruin Station | 173,040 / Stileron | Ruin Station | 145,745 / Riccite | TDD New Babbage | 119,432 / Bexalite | Ruin Station | 47,689 / Taranite | Ruin Station | 40,067 / Borase | TDD New Babbage | 32,421 / Gold | Ruin Station | 6,602 / Laranite | Ruin Station | 3,198 / Agricium | TDD New Babbage | 2,782 / 3 min old | Page 1 of 3
+work, Scan, ore prices hidden: Scanning / Ore prices are hidden
+work, Scan, no prices: Loading prices
+work, Salvage: Recycled Material Composite / 9,332 per SCU / TDD New Babbage, Stanton / TDD Orison, Stanton | 9,240 / Area18 Trade and…, Stanton | 9,055 / Checkmate, Pyro | 8,870 / Construction Materials / 2,044 per SCU / Ruin Station, Pyro / TDD New Babbage, Stanton | 2,004 / CBD Lorville, Stanton | 1,965 / Pyro Gateway, Stanton | 1,925 / 3 min old
+work, Salvage, ore prices hidden: Recycled Material Composite / 9,332 per SCU / TDD New Babbage, Stanton / TDD Orison, Stanton | 9,240 / Area18 Trade and…, Stanton | 9,055 / Checkmate, Pyro | 8,870 / Construction Materials / 2,044 per SCU / Ruin Station, Pyro / TDD New Babbage, Stanton | 2,004 / CBD Lorville, Stanton | 1,965 / Pyro Gateway, Stanton | 1,925 / 3 min old
+work, Salvage, no prices: Loading prices
+work, 0 ms after Scan: Scanning / 5 s to go
+work, 1000 ms after Scan: blue well up to 139 / Scanning / 4 s to go
+work, 2500 ms after Scan: blue well up to 148 / Scanning / 3 s to go
+work, 4900 ms after Scan: blue well up to 163 / Scanning / 1 s to go
+work, 5000 ms after Scan: blue well full 164 / Scanning / Done
+work, mining while a scan runs: Quantainium / 173,040 per SCU / Ruin Station, Pyro / Refined ore | Sells at | Price / Quantainium | Ruin Station | 173,040 / Stileron | Ruin Station | 145,745 / Riccite | TDD New Babbage | 119,432 / Bexalite | Ruin Station | 47,689 / Taranite | Ruin Station | 40,067 / Borase | TDD New Babbage | 32,421 / Gold | Ruin Station | 6,602 / Laranite | Ruin Station | 3,198 / Agricium | TDD New Babbage | 2,782 / 3 min old | Page 1 of 3
+trade, to sell in every system: Year of the Rat Envelope / TDD New Babbage, / Stanton / 34.91 M per SCU / Demand not known / Goods | Sell at | Wants | Price / Year of the Rat En… | TDD New Babba…, S | – | 34.91 M / Re-Authorizer Cry… | Ruin Station, P | 5,240 | 1.29 M / Quantainium | Ruin Station, P | – | 173,040 / Stileron | Ruin S…, P | amber(Low 9,170) | 145,745 / Riccite | TDD New B…, S | 3,930 | 119,432 / Quantainium (Raw) | TDD New Ba…, S | 1,310 | 84,840 / Bexalite | Ruin Station, P | 6,550 | 47,689 / Taranite | Ruin Station, P | 5,240 | 40,067 / Borase | TDD New Babba…, S | – | 32,421 / Recycled Material… | TDD New B…, S | 7,860 | 9,332 / WiDoW | Ruin…, P | amber(Low 3,930) | 8,476 / 3 min old | Page 1 of 5
+trade, to buy in every system: Recycled Material Composite / Rat's Nest, Pyro / 7,452 per SCU / Has 2,080 SCU / Goods | Buy at | Has | Price / Recycled Material… | Rat's Nest, P | 2,080 | 7,452 / WiDoW | Rat's Nest, P | 1,820 | 6,679 / Neon | Rat's Nest, P | 1,300 | 6,026 / Maze | Levski, N | 2,080 | 5,561 / Gold | Levski, N | 520 | 5,440 / SLAM | Checkmate, P | 1,040 | 5,203 / E'tam | Rat's Nest, P | 2,080 | 4,618 / Ammunition - Size 4 | Levski, N | 1,300 | 2,697 / Laranite | Rat's Nest, P | 1,040 | 2,585 / Agricium | Levski, N | 1,820 | 2,306 / Beryl | Rat's Nest, P | 1,820 | 2,106 / 3 min old | Page 1 of 3
+trade, to sell in Stanton: Year of the Rat Envelope / TDD New Babbage / 34.91 M per SCU / Demand not known / Goods | Sell at | Wants | Price / Year of the Rat En… | TDD New Babbage | – | 34.91 M / Re-Authorizer Cry… | TDD Orison | 5,240 | 1.25 M / Quantainium | TDD Ne… | amber(Low 6,550) | 169,680 / Stileron | TDD Orison | 9,170 | 141,500 / Riccite | TDD New Ba… | 3,930 | 119,432 / Quantainium (Raw) | TDD New Bab… | 1,310 | 84,840 / Bexalite | TDD New Ba… | 2,620 | 46,763 / Taranite | TDD Orison | 5,240 | 38,900 / Borase | TDD New Babbage | – | 32,421 / Recycled Material… | TDD New Bab… | 7,860 | 9,332 / WiDoW | TDD Orison | 3,930 | 8,230 / 3 min old | Page 1 of 5
+trade, the next line: Re-Authorizer Cryptokey (Recalled) / Ruin Station, Pyro / 1.29 M per SCU / Wants 5,240 SCU / Goods | Sell at | Wants | Price / Year of the Rat Env… | TDD New Babba…, S | – | 34.91 M / Re-Authorizer Cry… | Ruin Station, P | 5,240 | 1.29 M / Quantainium | Ruin Station, P | – | 173,040 / Stileron | Ruin S…, P | amber(Low 9,170) | 145,745 / Riccite | TDD New B…, S | 3,930 | 119,432 / Quantainium (Raw) | TDD New Ba…, S | 1,310 | 84,840 / Bexalite | Ruin Station, P | 6,550 | 47,689 / Taranite | Ruin Station, P | 5,240 | 40,067 / Borase | TDD New Babba…, S | – | 32,421 / Recycled Material… | TDD New B…, S | 7,860 | 9,332 / WiDoW | Ruin…, P | amber(Low 3,930) | 8,476 / 3 min old | Page 1 of 5
+trade, only minerals: Quantainium / Ruin Station, Pyro / 173,040 per SCU / Demand not known / Goods | Sell at | Wants | Price / Quantainium | Ruin Station, P | – | 173,040 / Stileron | Ruin S…, P | amber(Low 9,170) | 145,745 / Riccite | TDD New B…, S | 3,930 | 119,432 / Quantainium (Raw) | TDD New Ba…, S | 1,310 | 84,840 / Bexalite | Ruin Station, P | 6,550 | 47,689 / Taranite | Ruin Station, P | 5,240 | 40,067 / Borase | TDD New Babba…, S | – | 32,421 / Gold | Ruin Station, P | 2,620 | 6,602 / Laranite | Ruin S…, P | amber(Low 1,310) | 3,198 / Gold (Ore) | Ruin Station, P | 3,930 | 3,141 / Agricium | TDD New B…, S | 6,550 | 2,782 / 3 min old. Only minerals | Page 1 of 3
+trade, no minerals: Year of the Rat Envelope / TDD New Babbage, / Stanton / 34.91 M per SCU / Demand not known / Goods | Sell at | Wants | Price / Year of the Rat En… | TDD New Babba…, S | – | 34.91 M / Re-Authorizer Cry… | Ruin Station, P | 5,240 | 1.29 M / Recycled Material… | TDD New B…, S | 7,860 | 9,332 / WiDoW | Ruin…, P | amber(Low 3,930) | 8,476 / Neon | TDD New B…, S | 9,170 | 7,383 / Maze | Ruin Station, P | 1,310 | 7,302 / SLAM | Ruin Station, P | – | 6,859 / E'tam | TDD New B…, S | 5,240 | 6,251 / Altruciatoxin | Ruin Station, P | 5,240 | 5,253 / Ammunition - Size 4 | Ruin Station, P | 6,550 | 3,337 / Ammunition - Size 1 | TDD New B…, S | 3,930 | 2,353 / 3 min old. No minerals | Page 1 of 3
+trade, only raw and refined: No matches / Clear all brings everything back
+trade, details: Recycled Material Composite / 1,880 margin per SCU / Sell at, 5 of 8 | Wants | Price / TDD New Babbage | Stanton | 7,860 | 9,332 / TDD Orison | Stanton | amber(Low 1,310) | 9,240 / Area18 Trade and D… | Stanton | – | 9,055 / Checkmate | Pyro | amber(Low 9,170) | 8,870 / Orbituary | Pyro | 5,240 | 8,778 / Buy at, 5 of 6 | Has | Price / Rat's Nest | Pyro | 2,080 | 7,452 / Levski | Nyx | 1,040 | 7,533 / Orbituary | Pyro | 1,820 | 7,695 / Checkmate | Pyro | 520 | 7,776 / Area18 Trade and D… | Stanton | 1,300 | 7,938 / 3 min old | 10 of 47
+trade, details in Nyx: Gold | Mineral, refined / 521 margin per SCU / Sell at | Wants | Price / Levski | 5,240 | 5,961 / Buy at | Has | Price / Levski | 520 | 5,440 / 3 min old | 10 of 31
+filters, only illegal: 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / 3 min old
+filters, to buy: 32 kinds of goods / Dearest to buy | Price / Recycled Material Com… | 7,452 / WiDoW | 6,679 / Neon | 6,026 / Maze | 5,561 / Gold | 5,440 / SLAM | 5,203 / 3 min old
+planets, no system: Pick a system first / With System, at the top
+planets, Pyro: 47 kinds of goods / Best to sell | Price / Year of the Rat Envelope | 33.19 M / Re-Authorizer Cryptok… | 1.29 M / Quantainium | 173,040 / Stileron | 145,745 / Riccite | 113,520 / Quantainium (Raw) | 80,640 / 3 min old
+trade, no prices, Loading: Loading prices
+filters, old prices, Loading: 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / 3 min old
+trade, no prices, NoKey: No UEX key / Put your key in uexkeys.txt
+filters, old prices, NoKey: 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot No UEX key
+trade, no prices, Failed(NoConnection): No connection to UEX / Check your internet connection
+filters, old prices, Failed(NoConnection): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot No connection to UEX
+trade, no prices, Failed(KeyRejected): Key rejected / Check the key in uexkeys.txt
+filters, old prices, Failed(KeyRejected): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot Key rejected
+trade, no prices, Failed(Blocked): UEX blocked us / The app tries again by itself
+filters, old prices, Failed(Blocked): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot UEX blocked us
+trade, no prices, Failed(RateLimited): UEX asked us to wait / The app tries again by itself
+filters, old prices, Failed(RateLimited): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot UEX asked us to wait
+trade, no prices, Failed(UexError): UEX has a problem / The app tries again by itself
+filters, old prices, Failed(UexError): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29 M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot UEX has a problem
+on foot, health low: 40 / amber(Health low) / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, health critical: red(10) / red(Health low) / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, oxygen low: 92 / Health / 40 low | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, food critical: 92 / Health / 100 | red(3 low) | 48 / Oxygen | red(Food) | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, bad air, a crime: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Not safe | Banned | 3 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, no law: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Allowed | 0 / Air | Weapons | Crime / None / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, a law not known: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Allowed | 0 / Air | Weapons | Crime / Not known / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, nothing but health: 92 / Health / Deliver medical supplies / Contract, 45:05 left
+set up, L1 down: 86 / vJoy / Next target / Pressed on vJoy
+set up, L2 down: 87 / vJoy / Previous target / Pressed on vJoy
+set up, L3 down: 82 / vJoy / Inner thoughts / Pressed on vJoy
+set up, L4 down: 96 / vJoy / Jump point / Pressed on vJoy
+set up, L5 down: 76 / vJoy / Get up / Pressed on vJoy
+set up, R5 down: 95 / vJoy / Fire mode / Pressed on vJoy
+set up, R4 down: 88 / vJoy / First target / Pressed on vJoy
+set up, R3 down: 57 / vJoy / Split evenly / Pressed on vJoy
+set up, R2 down: 52 / vJoy / More to shields / Pressed on vJoy
+set up, R1 down: 49 / vJoy / More to engines / Pressed on vJoy
+set up, T3 down: 75 / vJoy / Respawn / Pressed on vJoy
+set up, T1 down: 55 / vJoy / More to weapons / Pressed on vJoy
+v_eject held for 0.7 s: red well up to 147 / red(Eject)
+v_eject held to the end: Eject / Stand by / Waiting for the game
+v_eject Accepted: Eject / Sent / Check your ship
+v_eject NoAnswer: Eject / No answer / It may still have worked
+v_eject Refused: red(Eject) / red(Not sent) / red(The game refused)
+v_eject NotConnected: red(Eject) / red(Not sent) / red(No connection to the game)
+v_eject TooSoon: red(Eject) / red(Not sent) / red(Too soon, wait a moment)
+v_eject Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_self_destruct held for 0.7 s: red well up to 147 / red(Self) / red(destruct)
+v_self_destruct held to the end: Self destruct / Stand by / Waiting for the game
+v_self_destruct Accepted: Self destruct / Sent / Check your ship
+v_self_destruct NoAnswer: Self destruct / No answer / It may still have worked
+v_self_destruct Refused: red(Self destruct) / red(Not sent) / red(The game refused)
+v_self_destruct NotConnected: red(Self destruct) / red(Not sent) / red(No connection to the game)
+v_self_destruct TooSoon: red(Self destruct) / red(Not sent) / red(Too soon, wait a moment)
+v_self_destruct Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_emergency_exit held for 0.7 s: blue well up to 147 / Leave seat
+v_emergency_exit held to the end: Leave seat / Stand by / Waiting for the game
+v_emergency_exit Accepted: Leave seat / Sent / Check your ship
+v_emergency_exit NoAnswer: Leave seat / No answer / It may still have worked
+v_emergency_exit Refused: red(Leave seat) / red(Not sent) / red(The game refused)
+v_emergency_exit NotConnected: red(Leave seat) / red(Not sent) / red(No connection to the game)
+v_emergency_exit TooSoon: red(Leave seat) / red(Not sent) / red(Too soon, wait a moment)
+v_emergency_exit Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_power_set_thrusters_off held for 0.7 s: blue well up to 154 / Turning / engines off
+v_power_set_thrusters_off held to the end: Engines off / Stand by / Waiting for the game
+v_power_set_thrusters_off Accepted: Engines off / Sent / Check your ship
+v_power_set_thrusters_off NoAnswer: Engines off / No answer / It may still have worked
+v_power_set_thrusters_off Refused: red(Engines off) / red(Not sent) / red(The game refused)
+v_power_set_thrusters_off NotConnected: red(Engines off) / red(Not sent) / red(No connection to the game)
+v_power_set_thrusters_off TooSoon: red(Engines off) / red(Not sent) / red(Too soon, wait a moment)
+v_power_set_thrusters_off Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_power_set_shields_off held for 0.7 s: blue well up to 154 / Turning / shields off
+v_power_set_shields_off held to the end: Shields off / Stand by / Waiting for the game
+v_power_set_shields_off Accepted: Shields off / Sent / Check your ship
+v_power_set_shields_off NoAnswer: Shields off / No answer / It may still have worked
+v_power_set_shields_off Refused: red(Shields off) / red(Not sent) / red(The game refused)
+v_power_set_shields_off NotConnected: red(Shields off) / red(Not sent) / red(No connection to the game)
+v_power_set_shields_off TooSoon: red(Shields off) / red(Not sent) / red(Too soon, wait a moment)
+v_power_set_shields_off Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_power_set_weapons_off held for 0.7 s: blue well up to 154 / Turning / weapons off
+v_power_set_weapons_off held to the end: Weapons off / Stand by / Waiting for the game
+v_power_set_weapons_off Accepted: Weapons off / Sent / Check your ship
+v_power_set_weapons_off NoAnswer: Weapons off / No answer / It may still have worked
+v_power_set_weapons_off Refused: red(Weapons off) / red(Not sent) / red(The game refused)
+v_power_set_weapons_off NotConnected: red(Weapons off) / red(Not sent) / red(No connection to the game)
+v_power_set_weapons_off TooSoon: red(Weapons off) / red(Not sent) / red(Too soon, wait a moment)
+v_power_set_weapons_off Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_power_set_off held for 0.7 s: blue well up to 154 / Turning / all power off
+v_power_set_off held to the end: All power off / Stand by / Waiting for the game
+v_power_set_off Accepted: All power off / Sent / Check your ship
+v_power_set_off NoAnswer: All power off / No answer / It may still have worked
+v_power_set_off Refused: red(All power off) / red(Not sent) / red(The game refused)
+v_power_set_off NotConnected: red(All power off) / red(Not sent) / red(No connection to the game)
+v_power_set_off TooSoon: red(All power off) / red(Not sent) / red(Too soon, wait a moment)
+v_power_set_off Cancelled: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / All systems normal
+v_jettison_volatile_cargo held for 0.7 s: red well up to 147 / red(Drop) / red(volatile)
+v_jettison_volatile_cargo held to the end: Drop volatile / Stand by / Waiting for the game
+v_jettison_volatile_cargo Accepted: Drop volatile / Sent / Check your ship
+v_jettison_volatile_cargo NoAnswer: Drop volatile / No answer / It may still have worked
+v_jettison_volatile_cargo Refused: red(Drop volatile) / red(Not sent) / red(The game refused)
+v_jettison_volatile_cargo NotConnected: red(Drop volatile) / red(Not sent) / red(No connection to the game)
+v_jettison_volatile_cargo TooSoon: red(Drop volatile) / red(Not sent) / red(Too soon, wait a moment)
+v_jettison_volatile_cargo Cancelled: Quantainium / 173,040 per SCU / Ruin Station, Pyro / Refined ore | Sells at | Price / Quantainium | Ruin Station | 173,040 / Stileron | Ruin Station | 145,745 / Riccite | TDD New Babba… | 119,432 / Bexalite | Ruin Station | 47,689 / Taranite | Ruin Station | 40,067 / Borase | TDD New Babbage | 32,421 / Gold | Ruin Station | 6,602 / Laranite | Ruin Station | 3,198 / Agricium | TDD New Babbage | 2,782 / 3 min old | Page 1 of 3
+close app held for 0.7 s: blue well up to 147 / Close app
+close app held to the end: blue well full 164 / Close app
+close app let go: All pages / Trade, On foot and Set up share / the last button below. It keeps / the one you opened last. / Star Citizen is connected

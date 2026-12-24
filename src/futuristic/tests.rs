@@ -4,25 +4,28 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
+use bevy::prelude::World;
+
 use crate::actions::*;
 use crate::buttons::{GameAction, GameOutput, Press};
 use crate::canvas::{Align, Picture, Shape, drawn_width};
+use crate::f16::formats::Formats;
 use crate::f16::star_citizen as sc;
 use crate::f16::{CurrentPage, PageId};
-use crate::seen::{Ask, Seen};
+use crate::seen::{Ask, Mine, Seen};
 use crate::ship::*;
 use crate::stand::Stand;
 use crate::telemetry::Outcome;
-use crate::trade::{Panel, SIZES, TradeKey};
+use crate::trade::{Panel, SIZES, Trade, TradeKey};
 use crate::uex::{UexData, UexStatus};
 
 use super::keys::{Deed, Key, Kind, keys};
 use super::look::*;
 use super::pages::*;
-use super::{State, closes, deed, draw, slots};
+use super::{Look, State, closes, deed, draw, slots};
 use super::{holds, label};
 
-const PAGES: [PageId; 18] = [
+pub(super) const EVERY_PAGE: [PageId; 18] = [
     PageId::INIT,
     ALL_PAGES,
     SWITCH_GAME,
@@ -43,7 +46,7 @@ const PAGES: [PageId; 18] = [
     SET_UP,
 ];
 
-const MODES: [Option<SeatMode>; 11] = [
+pub(super) const MODES: [Option<SeatMode>; 11] = [
     None,
     Some(SeatMode::Inactive),
     Some(SeatMode::Flight),
@@ -57,7 +60,7 @@ const MODES: [Option<SeatMode>; 11] = [
     Some(SeatMode::Salvage),
 ];
 
-const DRIVES: [QuantumPhase; 9] = [
+pub(super) const DRIVES: [QuantumPhase; 9] = [
     QuantumPhase::Off,
     QuantumPhase::Standby,
     QuantumPhase::Spooling,
@@ -73,7 +76,7 @@ const STATES: [Reading<bool>; 4] =
     [Reading::Unknown, Reading::NotFitted, Reading::Is(true), Reading::Is(false)];
 
 /// Everything that can be on or off is `state`.
-fn all(c: &mut Controls, state: Reading<bool>) {
+pub(super) fn all(c: &mut Controls, state: Reading<bool>) {
     let part = match state {
         Reading::Unknown => Reading::Unknown,
         Reading::NotFitted => Reading::NotFitted,
@@ -140,14 +143,14 @@ fn every_controls() -> Vec<Controls> {
     every
 }
 
-fn stand(page: PageId) -> Stand {
+pub(super) fn stand(page: PageId) -> Stand {
     Stand::new(page, SeatMode::Flight)
 }
 
 /// Every page with every one of those, and what else makes a difference to its keys.
 fn for_every_state(mut look: impl FnMut(PageId, &Stand, &State)) {
     let every = every_controls();
-    for page in PAGES {
+    for page in EVERY_PAGE {
         let my = State::default();
         for controls in &every {
             let stand = stand(page).ship(|ship| ship.controls = *controls);
@@ -171,7 +174,7 @@ fn for_every_state(mut look: impl FnMut(PageId, &Stand, &State)) {
 }
 
 /// Settings of the prices.
-fn presses() -> Vec<Vec<TradeKey>> {
+pub(super) fn presses() -> Vec<Vec<TradeKey>> {
     use TradeKey::*;
     let filters = [Mineral, Refined, Raw, Harvest, Illegal, Buyable];
     let mut all = vec![
@@ -201,7 +204,7 @@ fn page_of(stand: &Stand) -> PageId {
     }
 }
 
-fn flat(key: &Key) -> String {
+pub(super) fn flat(key: &Key) -> String {
     key.name.replace('\n', " ")
 }
 
@@ -277,70 +280,8 @@ fn every_action_is_known_and_none_is_missing() {
     assert_eq!(sent, known);
 }
 
-/// What the game gets from each button, on every page: once if it is always the same, or
-/// else with the thing on, off, and not known. Whoever changes a line here has to be
-/// sure of it: a wrong one can drop the cargo.
-#[test]
-fn each_button_sends_what_it_says() {
-    let mut table = String::new();
-    let name = |output: Option<GameOutput>| match output {
-        None => "nothing".to_string(),
-        Some(GameOutput::VJoy(button)) => format!("vJoy {button}"),
-        Some(GameOutput::Action(action)) => match action.press {
-            Press::Confirm { tap, alone: true, .. } if tap.is_none() => {
-                format!("held alone {}", action.name)
-            }
-            Press::Confirm { tap: Some(tap), alone: false, .. } => {
-                format!("tap {tap}, held {}", action.name)
-            }
-            Press::Tap => action.name.to_string(),
-            Press::HoldFor(time) => format!("{} for {} s", action.name, time.as_secs()),
-            Press::Repeat => format!("{} for as long as it is down", action.name),
-            other => panic!("{} {other:?}", action.name),
-        },
-    };
-    let flight = [SeatMode::Flight].as_slice();
-    let tools = [SeatMode::Flight, SeatMode::Mining, SeatMode::Scan, SeatMode::Salvage];
-    for page in PAGES {
-        for mode in if page == WORK { tools.as_slice() } else { flight } {
-            let sent = [Reading::Is(true), Reading::Is(false), Reading::Unknown].map(|state| {
-                let stand = Stand::new(page, *mode).ship(|ship| {
-                    all(&mut ship.controls, state);
-                    ship.controls.master_mode = match state {
-                        Reading::Is(true) => Reading::Is(MasterMode::Nav),
-                        Reading::Is(false) => Reading::Is(MasterMode::Scm),
-                        _ => Reading::Unknown,
-                    };
-                });
-                let keys = keys(&stand.seen(), &State::default());
-                let of = |(slot, key): (u8, &Key)| (slot, (flat(key), name(key.sends)));
-                keys.iter().map(of).collect::<BTreeMap<_, _>>()
-            });
-            let [on, off, unknown] = &sent;
-            if on.values().all(|(_, sent)| sent == "nothing") {
-                continue;
-            }
-            table += &format!("{}, {mode:?}\n", page.0);
-            for (slot, (key, on)) in on {
-                let all = [on, &off[slot].1, &unknown[slot].1];
-                let sent = match all {
-                    _ if all.iter().all(|sent| *sent == "nothing") => continue,
-                    [on, off, unknown] if on == off && off == unknown => on.to_string(),
-                    [on, off, unknown] => format!("{on} / {off} / {unknown}"),
-                };
-                table += &format!("  {} {key}: {sent}\n", place(*slot));
-            }
-        }
-    }
-    let wanted = include_str!("sends.txt");
-    for (is, wanted) in table.lines().zip(wanted.lines()) {
-        assert_eq!(is, wanted);
-    }
-    assert_eq!(table.lines().count(), wanted.lines().count());
-}
-
 /// The name of a slot: the side, and the button on it, from the left or the top.
-fn place(slot: u8) -> String {
+pub(super) fn place(slot: u8) -> String {
     match slot {
         0..5 => format!("L{}", slot + 1),
         5..10 => format!("B{}", slot - 4),
@@ -397,6 +338,30 @@ fn holds_are_strict_where_it_matters() {
             });
         }
     });
+}
+
+/// Whatever a release puts under the finger, the second press of a double one reaches
+/// nothing in the game: the key rests, unless what comes there sends nothing either.
+#[test]
+fn a_double_press_sends_nothing_twice() {
+    let lasts = [FLY, FIGHT, SHIP, WORK, TRADE, ON_FOOT, SET_UP];
+    let double = |page, stand: &Stand, my: &State| {
+        let (keys, now) = (keys(&stand.seen(), my), slots(&stand.seen(), my));
+        for (slot, key) in keys.iter() {
+            let Some(Deed::Open(to)) = key.deed else { continue };
+            let there = Stand { page: CurrentPage::Registered(to), ..stand_like(stand) };
+            let mut then = my.clone();
+            then.opens(to);
+            let sends = slots(&there.seen(), &then).outputs.contains_key(&slot);
+            assert!(!sends || now.rests.contains(&slot), "{page:?} {slot}, to {to:?}");
+        }
+    };
+    for_every_state(double);
+    for page in EVERY_PAGE {
+        for last in lasts {
+            double(page, &stand(page), &State { last: Some(last), ..State::default() });
+        }
+    }
 }
 
 /// How a button is used, by what it does. Every one is in one of the three.
@@ -536,10 +501,10 @@ fn stand_like(stand: &Stand) -> Stand {
 // ---------------------------------------------------------------------------
 
 /// A box: left, top, right and bottom.
-type Box = [f64; 4];
+pub(super) type Box = [f64; 4];
 
 /// The words of a picture, each with the box round its capitals.
-fn texts(picture: &Picture) -> Vec<(String, Box)> {
+pub(super) fn texts(picture: &Picture) -> Vec<(String, Box)> {
     let text = |shape: &Shape| {
         let Shape::Text { x, base, align, runs } = shape else { return None };
         let w = f64::from(drawn_width(runs));
@@ -603,7 +568,7 @@ fn at_its_worst(ship: &mut ShipState) {
 /// a picture takes longer.
 fn drawn() -> Vec<(PageId, Stand, State)> {
     let mut all_of_them = Vec::new();
-    for page in PAGES {
+    for page in EVERY_PAGE {
         let mut add = |stand: Stand| all_of_them.push((page, stand, State::default()));
         for mode in MODES.into_iter().flatten() {
             let new = || Stand::new(page, mode);
@@ -662,7 +627,7 @@ fn drawn() -> Vec<(PageId, Stand, State)> {
 }
 
 /// The box that a key covers.
-fn covered(slot: u8, key: &Key, sides: [f64; 2]) -> Box {
+pub(super) fn covered(slot: u8, key: &Key, sides: [f64; 2]) -> Box {
     let len = if slot < 5 { sides[0] } else { sides[1] };
     let [x, y, w, h] = label::plate(slot, key, len);
     [x, y, x + w, y + h]
@@ -828,10 +793,10 @@ fn each_page_has_one_in_the_other_designs() {
         assert!(registry.get(from).is_some(), "{from:?}");
         let mut my = State::default();
         let page = enter(&mut my, from);
-        assert!(PAGES.contains(&page) && page != PageId::INIT, "{from:?}: {page:?}");
+        assert!(EVERY_PAGE.contains(&page) && page != PageId::INIT, "{from:?}: {page:?}");
         assert_eq!(my.fifth, Some(main_page(page)).filter(|page| FIFTHS.contains(page)));
     }
-    for page in &PAGES[1..] {
+    for page in &EVERY_PAGE[1..] {
         for pressed in [false, true] {
             let to = leave(*page, pressed);
             assert!(registry.get(to).is_some(), "{page:?}: {to:?}");
@@ -873,12 +838,112 @@ fn keys_that_change_places_rest() {
         assert_eq!(rests(page, SeatMode::Flight), [0, 1, 2, 3, 4, 13, 14, 17, 18, 19]);
     }
     assert_eq!(rests(WORK, SeatMode::Flight), [2, 3, 4]);
-    assert_eq!(rests(ALL_PAGES, SeatMode::Flight), [10]);
+    assert_eq!(rests(ALL_PAGES, SeatMode::Flight), [0, 1, 2, 10]);
+    assert_eq!(rests(SWITCH_GAME, SeatMode::Flight), [0]);
     assert!(rests(SHIP, SeatMode::Flight).is_empty() && rests(FIGHT, SeatMode::Flight).is_empty());
     let my = State::default();
     let swap = deed(&stand(ALL_PAGES).seen(), &my, 10, false);
     assert_eq!(swap, Some(Deed::Ask(Ask::Swap)));
     assert_eq!(deed(&stand(ALL_PAGES).mfd(1, 1).seen(), &my, 10, false), None);
+}
+
+/// The fifth button has the page that was picked, then the one that is open, and until
+/// then two MFDs share out the first two.
+#[test]
+fn the_fifth_button_has_the_page_that_was_picked() {
+    let fifth = |page, mfd, in_use, picked| {
+        let stand = stand(page).mfd(mfd, in_use);
+        super::keys::fifth(&stand.seen(), &State { fifth: picked, ..State::default() })
+    };
+    assert_eq!(fifth(FLY, 1, 1, None), TRADE);
+    assert_eq!(fifth(FLY, 1, 2, None), ON_FOOT);
+    assert_eq!(fifth(FLY, 2, 2, None), TRADE);
+    assert_eq!(fifth(TRADE, 1, 2, None), TRADE);
+    assert_eq!(fifth(FILTERS, 1, 2, None), TRADE);
+    assert_eq!(fifth(SET_UP, 2, 2, None), SET_UP);
+    for page in [FLY, ON_FOOT] {
+        assert_eq!(fifth(page, 2, 2, Some(SET_UP)), SET_UP);
+    }
+}
+
+/// Does these deeds on an MFD that has `page` and `trade`, one after the other. What is
+/// left of it, and what the last one asks.
+fn after(page: PageId, trade: Trade, deeds: &[Deed]) -> (PageId, Trade, State, Ask) {
+    let mut world = World::new();
+    let parts = (CurrentPage::Registered(page), trade, Formats::default(), State::default());
+    let mfd = world.spawn(parts).id();
+    let mut ask = Ask::Nothing;
+    for deed in deeds {
+        let mut query =
+            world.query::<(&mut CurrentPage, &mut Trade, &mut Formats, &mut State)>();
+        let (page, trade, formats, futuristic) = query.get_mut(&mut world, mfd).unwrap();
+        ask = super::act(*deed, &mut Mine { page, trade, formats, futuristic });
+    }
+    let mfd = world.entity(mfd);
+    let CurrentPage::Registered(page) = *mfd.get::<CurrentPage>().unwrap() else {
+        panic!("it has a page");
+    };
+    let (trade, my) = (mfd.get::<Trade>().unwrap(), mfd.get::<State>().unwrap());
+    (page, trade.clone(), my.clone(), ask)
+}
+
+#[test]
+fn deeds_leave_the_mfd_as_they_should() {
+    let expanded = || stand(TRADE).prices(|_| (), &[TradeKey::Expand]).trade;
+    assert!(expanded().expanded);
+    // The details close behind another page, but not behind one of their own keys.
+    let (page, trade, my, ask) = after(TRADE, expanded(), &[Deed::Open(SHIP)]);
+    assert_eq!((page, trade.expanded, ask), (SHIP, false, Ask::Nothing));
+    assert_eq!((my.last(), my.fifth), (SHIP, None));
+    assert!(after(TRADE, expanded(), &[Deed::Trade(TradeKey::Price)]).1.expanded);
+    // Below a page, that is the page to come back to. All pages is none to come back to.
+    let plain = || stand(TRADE).trade;
+    let way = [Deed::Open(FILTERS), Deed::Open(ALL_PAGES), Deed::Open(SWITCH_GAME)];
+    let (page, _, my, _) = after(FLY, plain(), &way);
+    assert_eq!((page, my.last(), my.fifth), (SWITCH_GAME, TRADE, Some(TRADE)));
+    // The other MFD gets the page that was open before All pages, without its details.
+    let way = [Deed::Open(FIGHT), Deed::Open(ALL_PAGES), Deed::Ask(Ask::Swap)];
+    let (page, trade, _, ask) = after(ALL_PAGES, expanded(), &way);
+    assert_eq!((page, trade.expanded, ask), (FIGHT, false, Ask::Swap));
+    assert!(!after(ALL_PAGES, expanded(), &way[2..]).1.expanded);
+    // The switches are off when the test page opens, and each turns itself.
+    let turns = [Deed::Open(TEST), Deed::Test(3), Deed::Test(9), Deed::Test(3), Deed::Test(0)];
+    let my = after(ALL_PAGES, plain(), &turns).2;
+    let on: Vec<_> = (0..20).filter(|slot| my.is_on(*slot)).collect();
+    assert_eq!(on, [0, 9]);
+    let again = [&turns[..], &[Deed::Open(ALL_PAGES), Deed::Open(TEST)]].concat();
+    assert_eq!(after(ALL_PAGES, plain(), &again).2.on, 0);
+    for ask in [Ask::Claim, Ask::NextDesign] {
+        assert_eq!(after(ALL_PAGES, plain(), &[Deed::Ask(ask)]).3, ask);
+    }
+}
+
+#[test]
+fn what_goes_along_with_a_swap() {
+    let mut one = State { fifth: Some(TRADE), look: Look::Day, last: Some(FLY), on: 1 };
+    let mut two = State { fifth: Some(SET_UP), look: Look::Night, last: Some(SHIP), on: 0 };
+    one.swap(&mut two);
+    assert_eq!((one.fifth, one.last, one.look), (Some(SET_UP), Some(SHIP), Look::Day));
+    assert_eq!((two.fifth, two.last, two.look), (Some(TRADE), Some(FLY), Look::Night));
+}
+
+/// GAIN turns the list that is on the screen, and nothing where there is none.
+#[test]
+fn gain_turns_the_list_that_is_there() {
+    let list = |page, mode, keys: &[TradeKey]| {
+        let stand = Stand::new(page, mode).prices(|_| (), keys);
+        super::list(page, &stand.ship, &stand.trade)
+    };
+    for page in EVERY_PAGE {
+        let wanted = match page {
+            TRADE => Some((Panel::Goods, super::trade::LINES)),
+            WORK => Some((Panel::Ore, super::work::LINES)),
+            _ => None,
+        };
+        assert_eq!(list(page, SeatMode::Mining, &[]), wanted, "{page:?}");
+    }
+    assert_eq!(list(WORK, SeatMode::Salvage, &[]), None);
+    assert_eq!(list(WORK, SeatMode::Mining, &[TradeKey::Ores]), None);
 }
 
 // ---------------------------------------------------------------------------
@@ -894,7 +959,7 @@ fn says(stand: &Stand, text: &str) -> bool {
     words_of(stand).iter().any(|words| words == text)
 }
 
-const EVERY_OUTCOME: [Outcome; 6] = [
+pub(super) const EVERY_OUTCOME: [Outcome; 6] = [
     Outcome::Accepted,
     Outcome::NoAnswer,
     Outcome::Refused,
@@ -954,6 +1019,28 @@ fn the_colour_runs_as_far_as_the_hold_has_come() {
     assert!(run(&back(40)).is_some_and(|part| part < 0.5 && part > 0.2));
     assert_eq!(run(&back(300)), None);
     assert_eq!(run(&stand(SHIP).down(11)), None);
+    // The other keys have nothing to do with it, even one that does the same.
+    let (held, my) = (held(775), State::default());
+    let seen = held.seen();
+    let keys = keys(&seen, &my);
+    let eject = keys.get(11).unwrap();
+    for (slot, key) in keys.iter().filter(|(slot, _)| *slot != 11) {
+        assert_eq!(holds::finger(&seen, slot, key).run, None, "{slot}");
+        assert_eq!(holds::finger(&seen, 11, key).run, None, "{slot}");
+        assert_eq!(holds::finger(&seen, slot, eject).run, None, "{slot}");
+    }
+}
+
+/// Let go halfway, a hold still waits for the answer. The page is back at once, and says
+/// nothing of a hold that came to nothing.
+#[test]
+fn letting_go_halfway_never_says_stand_by() {
+    let millis = Duration::from_millis;
+    let mut stand = stand(SHIP).hold(11, EJECT, millis(700));
+    let prompt = stand.held.prompt.as_mut().unwrap();
+    prompt.stage = crate::input::HoldStage::Due { at: prompt.since + millis(690) };
+    assert_eq!(holds::busy(&stand.seen()), None);
+    assert!(says(&stand, "Hull") && !says(&stand, "Stand by"));
 }
 
 /// The first moments of a power key may still be a tap, which turns it on.

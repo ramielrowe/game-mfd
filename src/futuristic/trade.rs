@@ -271,14 +271,15 @@ fn list(pen: &mut Pen, trade: &Trade, on: &Offer) {
     if wide(&at, LABEL) * 24.0 / 22.0 <= room {
         pen.put(words(x1, 160.0, at, LABEL, l.ink).right());
     } else {
+        let at = fit(&at, 2.0 * room, SMALL);
         let mut first = at.as_str();
         while wide(first, SMALL) > room
             && let Some((shorter, _)) = first.rsplit_once(' ')
         {
             first = shorter;
         }
-        let rest = at[first.len()..].trim_start();
-        for (i, text) in [first, rest].into_iter().enumerate() {
+        let rest = fit(at[first.len()..].trim_start(), room, SMALL);
+        for (i, text) in [fit(first, room, SMALL), rest].into_iter().enumerate() {
             pen.put(words(x1, 136.0 + i as f64 * 25.0, text, SMALL, l.ink).right());
         }
     }
@@ -410,7 +411,7 @@ fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, amount, none): (&str, &str,
         let max = if every_system { 215.0 } else { 360.0 };
         pen.put(words(columns[0], y, fit(&place(offer), max, kind), kind, l.ink));
         if every_system {
-            pen.put(words(columns[1], y, offer.system.as_str(), ROW, l.quiet));
+            pen.put(words(columns[1], y, fit(&offer.system, 100.0, ROW), ROW, l.quiet));
         }
         put_amount(pen, columns[2], y, offer, l.quiet);
         pen.put(words(x1, y, price(offer.price), ROW.strong(), l.ink).right());

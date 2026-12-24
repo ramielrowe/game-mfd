@@ -146,9 +146,9 @@ fn scan(pen: &mut Pen, part: f64) {
     pen.put(words(cx, cy + 14.0, text, SAY, l.on_ink).center().steady());
 }
 
-/// The place and its system. A long place is cut, and never the system.
+/// The place and its system. A long place is cut before the system is.
 fn at(offer: &Offer, max: f64, kind: Type) -> String {
-    let system = format!(", {}", offer.system);
+    let system = fit(&format!(", {}", offer.system), max / 2.0, kind);
     fit(&trade::place(offer), max - wide(&system, kind), kind) + &system
 }
 
@@ -180,14 +180,14 @@ fn salvage(pen: &mut Pen, trade: &Trade) {
 fn ores(pen: &mut Pen, seen: &Seen, on: &Offer) {
     let l = pen.l;
     let (x0, x1) = (left_keys(seen) + 20.0, RIGHT);
-    pen.put(words(x0, 104.0, on.name.as_str(), TANK, l.ink));
+    pen.put(words(x0, 104.0, fit(&on.name, x1 - x0, TANK), TANK, l.ink));
     pen.put(trade::per_scu(x0, 145.0, on.price, l.ink));
     pen.put(words(x0, 228.0, at(on, x1 - x0, LABEL), LABEL, l.ink));
 
     // Without a tool the keys are longer. The longest name of the whole list sets the
     // column, so that it doesn't move from page to page.
     let least = if tool(seen).is_some() { 146.0 } else { 138.0 };
-    let names = seen.trade.ore.offers().iter().map(|offer| wide(&offer.name, ROW) + GAP);
+    let names = seen.trade.ore.offers().iter().take(100).map(|offer| wide(&fit(&offer.name, MOST, ROW), ROW) + GAP);
     let column = names.fold(least, f64::max).min(MOST);
     let columns = [x0, x0 + column, x1];
     for (i, head) in ["Refined ore", "Sells at", "Price"].into_iter().enumerate() {

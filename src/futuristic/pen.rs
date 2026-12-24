@@ -151,25 +151,41 @@ pub fn closed(points: impl IntoIterator<Item = (f64, f64)>) -> Vec<Seg> {
     path
 }
 
-/// How wide a text is, counted as on the boards: in thousandths of its size, and as
-/// medium unless it is strong.
-pub fn wide(text: &str, kind: Type) -> f64 {
+/// The width of a letter in thousandths of its size, as medium unless it is strong.
+fn thousandths(letter: char, kind: Type) -> f64 {
     let font = if kind.font == Font::GeistSemiBold { kind.font } else { Font::GeistMedium };
-    let mut letter = [0; 4];
-    let thousandths = |c: char| canvas::width(c.encode_utf8(&mut letter), font, 1000.0).round();
-    f64::from(text.chars().map(thousandths).sum::<f32>()) * kind.size / 1000.0
+    f64::from(canvas::width(letter.encode_utf8(&mut [0; 4]), font, 1000.0).round())
 }
+
+/// How wide a text is, counted as on the boards.
+pub fn wide(text: &str, kind: Type) -> f64 {
+    text.chars().map(|letter| thousandths(letter, kind)).sum::<f64>() * kind.size / 1000.0
+}
+
+/// More letters than any line on the screen has room for. The names come from the game
+/// and from UEX, and nothing says how long they can be.
+const MOST: usize = 200;
 
 /// The text, cut to `max` with an ellipsis if it is wider.
 pub fn fit(text: &str, max: f64, kind: Type) -> String {
-    if wide(text, kind) <= max {
+    let most = max * 1000.0 / kind.size;
+    let dots = thousandths('…', kind);
+    // How much of it there is room for, and how much with the ellipsis behind it.
+    let (mut so_far, mut cut, mut whole) = (0.0, 0, true);
+    for (i, (at, letter)) in text.char_indices().enumerate() {
+        so_far += thousandths(letter, kind);
+        if so_far > most || i >= MOST {
+            whole = false;
+            break;
+        }
+        if so_far + dots <= most {
+            cut = at + letter.len_utf8();
+        }
+    }
+    if whole {
         return text.to_string();
     }
-    let mut cut = text;
-    while !cut.is_empty() && wide(cut, kind) + wide("…", kind) > max {
-        cut = &cut[..cut.floor_char_boundary(cut.len() - 1)];
-    }
-    format!("{}…", cut.trim_end_matches([' ', ',', '.']))
+    format!("{}…", text[..cut].trim_end_matches([' ', ',', '.']))
 }
 
 #[cfg(test)]
@@ -190,5 +206,9 @@ mod tests {
         assert_eq!(fit("Hurston, Stanton", wide("Hurston, …", SMALL), SMALL), "Hurston…");
         assert_eq!(fit("ÄÄÄÄ", wide("ÄÄ…", SMALL), SMALL), "ÄÄ…");
         assert_eq!(fit("Hurston", 1.0, SMALL), "…");
+        assert_eq!(fit("", 100.0, SMALL), "");
+        // Not even a text of letters without a width is ever longer.
+        assert!(fit(&"\u{300}".repeat(100_000), 400.0, SAY).chars().count() <= MOST + 1);
+        assert_eq!(fit(&"M".repeat(1_000_000), 400.0, SAY), fit(&"M".repeat(99), 400.0, SAY));
     }
 }

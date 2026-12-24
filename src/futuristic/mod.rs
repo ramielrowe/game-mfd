@@ -29,6 +29,8 @@ mod label;
 mod look;
 pub mod pages;
 mod pen;
+#[cfg(test)]
+mod says;
 mod seat;
 mod settings;
 mod setup;
@@ -126,10 +128,7 @@ pub fn deed(seen: &Seen, my: &State, slot: u8, sent: bool) -> Option<Deed> {
 pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
     match deed {
         Deed::Open(page) => {
-            // The details of one item don't stay open behind another page.
-            if mfd.trade.expanded {
-                mfd.trade.press(TradeKey::Expand);
-            }
+            close_details(mfd);
             mfd.futuristic.opens(page);
             *mfd.page = CurrentPage::Registered(page);
             Ask::Nothing
@@ -144,10 +143,18 @@ pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
         }
         Deed::Ask(Ask::Swap) => {
             // The other MFD gets the page that was open here, not this list of them.
+            close_details(mfd);
             *mfd.page = CurrentPage::Registered(mfd.futuristic.last());
             Ask::Swap
         }
         Deed::Ask(ask) => ask,
+    }
+}
+
+/// The details of one item don't stay open behind another page.
+fn close_details(mfd: &mut Mine) {
+    if mfd.trade.expanded {
+        mfd.trade.press(TradeKey::Expand);
     }
 }
 

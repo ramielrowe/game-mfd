@@ -1,0 +1,812 @@
+What each key looks like, says and does. See says.rs.
+
+init
+  T1 Screen 1 (here): asks Claim
+  B5 Close app (hold): closes the app
+
+all pages
+  T1 Switch game (page): opens switch game
+  T3 Blank screen (page): opens blank screen
+  T4 Test buttons (page): opens test buttons
+  L1 Trade (page): opens trade, rests
+  L2 On foot (page): opens on foot, rests
+  L3 Set up (page): opens set up, rests
+  L5 Close app (hold): closes the app
+  R1 Design (none of 1) "Futuristic": asks NextDesign
+  R5 Swap screens: asks Swap, rests
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+switch game
+  T1 Switch game (open): opens all pages
+  L1 Star Citizen: opens fly, rests
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+blank screen
+  T3 Blank screen (open): opens all pages
+
+test buttons
+  T1 Top 1: nothing
+  T2 Top 2: nothing
+  T3 Top 3: nothing
+  T4 Test buttons (open): opens all pages
+  T5 Top 5: nothing
+  L1 Left 1 (off): turns L1
+  L2 Left 2 (off): turns L2
+  L3 Left 3 (off): turns L3
+  L4 Left 4 (off): turns L4
+  L5 Left 5 (off): turns L5
+  R1 Right 1: nothing
+  R2 Right 2: nothing
+  R3 Right 3: nothing
+  R4 Right 4: nothing
+  R5 Right 5: nothing
+  B1 Bottom 1 (off): turns B1
+  B2 Bottom 2 (off): turns B2
+  B3 Bottom 3 (off): turns B3
+  B4 Bottom 4 (off): turns B4
+  B5 Bottom 5 (off): turns B5
+
+fly
+  T1 Star map: v_starmap
+  T2 Master (2 of 2) "SCM": v_master_mode_set_nav
+  T3 Quantum mode (off): v_set_quantum_mode, rests
+  T4 Drive "Standby": v_toggle_qdrive_engagement, rests
+  T5 Jump point: vJoy 96
+  L1 Flight ready: v_flightready
+  L2 [on] Lights (on): v_lights_off
+  L2 [off] Lights (off): v_lights_on
+  L2 [unknown] Lights (hollow): v_lights
+  L2 [not fitted] no key
+  L3 [on] Gear (on) "Down": v_retract_landing_system
+  L3 [off] Gear (off) "Up": v_deploy_landing_system
+  L3 [unknown] Gear (hollow): v_toggle_landing_system
+  L3 [not fitted] no key
+  L4 [on] VTOL (on) "On": v_vtol_off
+  L4 [off] VTOL (off) "Off": v_vtol_on
+  L4 [unknown] VTOL (hollow): v_vtol_toggle
+  L4 [not fitted] no key
+  L5 [on] Wings (on) "Out": v_transform_retract
+  L5 [off] Wings (off) "In": v_transform_deploy
+  L5 [unknown] Wings (hollow): v_transform_cycle
+  L5 [not fitted] no key
+  R1 Call tower: v_atc_request
+  R2 Ask to dock: v_toggle_docking_request
+  R3 Loading area: v_atc_loading_area_request
+  R4 Flight settings (page): opens fly, flight settings
+  R5 Seat mode (page) "Flight": opens fly, seat mode
+  B1 Fly (open): opens all pages
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+fly, flight settings
+  T1 [on] ESP (on) "Aim help": v_ifcs_toggle_esp
+  T1 [off] ESP (off) "Aim help": v_ifcs_toggle_esp
+  T1 [unknown] ESP (hollow) "Aim help": v_ifcs_toggle_esp
+  T1 [not fitted] no key
+  T2 [on] G-force safety (on): v_ifcs_toggle_gforce_safety
+  T2 [off] G-force safety (off): v_ifcs_toggle_gforce_safety
+  T2 [unknown] G-force safety (hollow): v_ifcs_toggle_gforce_safety
+  T2 [not fitted] no key
+  T3 [on] Cruise mode (on): v_ifcs_throttle_swap_mode
+  T3 [off] Cruise mode (off): v_ifcs_throttle_swap_mode
+  T3 [unknown] Cruise mode (hollow): v_ifcs_throttle_swap_mode
+  T3 [not fitted] no key
+  T4 [on] Coupled (on): v_ifcs_vector_decoupling_toggle
+  T4 [off] Coupled (off): v_ifcs_vector_decoupling_toggle
+  T4 [unknown] Coupled (hollow): v_ifcs_vector_decoupling_toggle
+  T4 [not fitted] no key
+  T5 [on] Stability assist (on): v_ifcs_stability_toggle
+  T5 [off] Stability assist (off): v_ifcs_stability_toggle
+  T5 [unknown] Stability assist (hollow): v_ifcs_stability_toggle
+  T5 [not fitted] no key
+  L1 [on] Light amplification (on): v_light_amplification_off
+  L1 [off] Light amplification (off): v_light_amplification_on
+  L1 [unknown] Light amplification (hollow): v_light_amplification_toggle
+  L1 [not fitted] no key
+  L2 [on] Wind compensation (on): v_ifcs_wind_compensation_toggle
+  L2 [off] Wind compensation (off): v_ifcs_wind_compensation_toggle
+  L2 [unknown] Wind compensation (hollow): v_ifcs_wind_compensation_toggle
+  L2 [not fitted] no key
+  L3 [on] Gravity compensation (on): v_ifcs_gravity_compensation_toggle
+  L3 [off] Gravity compensation (off): v_ifcs_gravity_compensation_toggle
+  L3 [unknown] Gravity compensation (hollow): v_ifcs_gravity_compensation_toggle
+  L3 [not fitted] no key
+  L4 [on] Proximity assist (on): v_ifcs_proximity_assist_toggle
+  L4 [off] Proximity assist (off): v_ifcs_proximity_assist_toggle
+  L4 [unknown] Proximity assist (hollow): v_ifcs_proximity_assist_toggle
+  L4 [not fitted] no key
+  L5 [on] Command behavior (on): v_ifcs_command_off
+  L5 [off] Command behavior (off): v_ifcs_command_on
+  L5 [unknown] Command behavior (hollow): v_ifcs_command_toggle
+  L5 [not fitted] no key
+  R1 Limit up (up): v_ifcs_speed_limiter_up as long as it is down
+  R2 Limit down (down): v_ifcs_speed_limiter_down as long as it is down
+  R3 [on] Speed limiter (on): v_ifcs_speed_limiter_toggle
+  R3 [off] Speed limiter (off): v_ifcs_speed_limiter_toggle
+  R3 [unknown] Speed limiter (hollow): v_ifcs_speed_limiter_toggle
+  R3 [not fitted] no key
+  R4 Flight settings (open): opens fly
+  R5 Reset peak: v_ifcs_reset_gmeter_max
+  B1 Fly (open): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+fly, seat mode
+  T1 Turret 1 (off): v_enter_remote_turret_1, opens fly, rests
+  T2 Turret 2 (off): v_enter_remote_turret_2, opens fly, rests
+  T3 Turret 3 (off): v_enter_remote_turret_3, opens fly, rests
+  L1 Flight (on): v_set_flight_mode, opens fly, rests
+  L2 Guns (off): v_set_guns_mode, opens fly, rests
+  L3 Scanning (off): v_set_scan_mode, opens fly, rests
+  L4 Mining (off): v_set_mining_mode, opens fly, rests
+  L5 Salvage (off): v_set_salvage_mode, opens fly, rests
+  R1 Quantum (off): v_set_quantum_mode, opens fly, rests
+  R2 Refuel (off): v_set_refuel_mode, opens fly, rests
+  R5 Seat mode (open): opens fly
+  B1 Fly (open): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+fight
+  T1 More to weapons: vJoy 55
+  T2 [on] Gimbals (2 of 2) "Fixed": v_weapon_gimbals_state_set_unlocked
+  T2 [off] Gimbals (1 of 2) "Free": v_weapon_gimbals_state_set_locked
+  T2 [unknown] Gimbals (none of 2): v_weapon_gimbals_state_toggle
+  T2 [not fitted] no key
+  T3 [on] Stagger (on): v_weapon_staggered_fire_off
+  T3 [off] Stagger (off): v_weapon_staggered_fire_on
+  T3 [unknown] Stagger (hollow): v_weapon_staggered_fire_toggle
+  T3 [not fitted] no key
+  T4 [on] Aim marks (2 of 2) "Per gun": v_weapon_pip_combination_type_set_combined_weapon_group
+  T4 [off] Aim marks (1 of 2) "Per group": v_weapon_pip_combination_type_set_single
+  T4 [unknown] Aim marks (none of 2): nothing
+  T4 [not fitted] no key
+  L1 Next target (up): vJoy 86
+  L2 Previous target (down): vJoy 87
+  L3 Hail target: v_target_hail
+  L4 [on] Aim by (2 of 2) "Lag": v_weapon_pip_set_lead
+  L4 [off] Aim by (1 of 2) "Lead": v_weapon_pip_set_lag
+  L4 [unknown] Aim by (none of 2): v_weapon_pip_toggle_lead_lag
+  L4 [not fitted] no key
+  L5 [on] Precision lines (on): v_weapon_pip_prec_line_off
+  L5 [off] Precision lines (off): v_weapon_pip_prec_line_on
+  L5 [unknown] Precision lines (hollow): v_weapon_pip_prec_line_toggle
+  L5 [not fitted] no key
+  R1 More to engines: vJoy 49
+  R2 More to shields: vJoy 52
+  R3 Split evenly: vJoy 57
+  R4 First target: vJoy 88
+  R5 Seat mode (page) "Flight": opens fight, seat mode
+  B1 Fly (tab): opens fly
+  B2 Fight (open): opens all pages
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+fight, seat mode
+  T1 Turret 1 (off): v_enter_remote_turret_1, opens fight, rests
+  T2 Turret 2 (off): v_enter_remote_turret_2, opens fight, rests
+  T3 Turret 3 (off): v_enter_remote_turret_3, opens fight, rests
+  L1 Flight (on): v_set_flight_mode, opens fight, rests
+  L2 Guns (off): v_set_guns_mode, opens fight, rests
+  L3 Scanning (off): v_set_scan_mode, opens fight, rests
+  L4 Mining (off): v_set_mining_mode, opens fight, rests
+  L5 Salvage (off): v_set_salvage_mode, opens fight, rests
+  R1 Quantum (off): v_set_quantum_mode, opens fight, rests
+  R2 Refuel (off): v_set_refuel_mode, opens fight, rests
+  R5 Seat mode (open): opens fight
+  B1 Fly (tab): opens fly
+  B2 Fight (open): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+ship
+  T3 [on] Doors (on) "Open": v_close_all_doors
+  T3 [off] Doors (off) "Closed": v_open_all_doors
+  T3 [unknown] Doors (hollow): v_toggle_all_doors
+  T3 [not fitted] no key
+  T4 [on] Locks (on) "Locked": v_unlock_all_doors
+  T4 [off] Locks (off) "Unlocked": v_lock_all_doors
+  T4 [unknown] Locks (hollow): v_toggle_all_doorlocks
+  T4 [not fitted] no key
+  T5 Leave seat (hold): held alone v_emergency_exit
+  L1 [on] Engines (on): tap v_power_set_thrusters_on, held v_power_set_thrusters_off
+  L1 [off] Engines (off): v_power_set_thrusters_on
+  L1 [unknown] Engines (hollow): tap v_power_set_thrusters_on, held v_power_set_thrusters_off
+  L1 [not fitted] no key
+  L2 [on] Shields (on): tap v_power_set_shields_on, held v_power_set_shields_off
+  L2 [off] Shields (off): v_power_set_shields_on
+  L2 [unknown] Shields (hollow): tap v_power_set_shields_on, held v_power_set_shields_off
+  L2 [not fitted] no key
+  L3 [on] Weapons (on): tap v_power_set_weapons_on, held v_power_set_weapons_off
+  L3 [off] Weapons (off): v_power_set_weapons_on
+  L3 [unknown] Weapons (hollow): tap v_power_set_weapons_on, held v_power_set_weapons_off
+  L3 [not fitted] no key
+  L4 [on] All power (on): tap v_power_set_on, held v_power_set_off
+  L4 [off] All power (off): v_power_set_on
+  L4 [unknown] All power (hollow): tap v_power_set_on, held v_power_set_off
+  L4 [not fitted] no key
+  R4 Eject (deadly): held alone v_eject
+  R5 Self destruct (deadly): held alone v_self_destruct
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (open): opens all pages
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+work, seat mode Flight
+  T1 Ping: v_invoke_ping
+  T2 [on] Lights (on): v_lights_off
+  T2 [off] Lights (off): v_lights_on
+  T2 [unknown] Lights (hollow): v_lights
+  T2 [not fitted] no key
+  T4 Ore prices (on): prices Ores
+  L1 Up (up): prices Up(Ore)
+  L2 Down (down): prices Down(Ore)
+  L3 Mining: v_set_mining_mode, rests
+  L4 Scanning: v_set_scan_mode, rests
+  L5 Salvage: v_set_salvage_mode, rests
+  R4 Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R5 Seat mode (page) "Flight": opens work, seat mode
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (open): opens all pages
+  B5 On foot (tab): opens on foot
+
+work, seat mode Mining
+  T1 Ping: v_invoke_ping
+  T2 [on] Lights (on): v_lights_off
+  T2 [off] Lights (off): v_lights_on
+  T2 [unknown] Lights (hollow): v_lights
+  T2 [not fitted] no key
+  T4 Ore prices (on): prices Ores
+  L1 Up (up): prices Up(Ore)
+  L2 Down (down): prices Down(Ore)
+  L3 Laser type: v_toggle_mining_laser_type
+  L4 Fixed module: v_mining_use_permanent_modifier
+  R1 Module 1: v_mining_use_consumable1
+  R2 Module 2: v_mining_use_consumable2
+  R3 Module 3: v_mining_use_consumable3
+  R4 Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R5 Seat mode (page) "Mining": opens work, seat mode
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (open): opens all pages
+  B5 On foot (tab): opens on foot
+
+work, seat mode Scan
+  T1 Ping: v_invoke_ping
+  T2 [on] Lights (on): v_lights_off
+  T2 [off] Lights (off): v_lights_on
+  T2 [unknown] Lights (hollow): v_lights
+  T2 [not fitted] no key
+  T4 Ore prices (on): prices Ores
+  L1 Up (up): prices Up(Ore)
+  L2 Down (down): prices Down(Ore)
+  R1 Scan: v_scanning_trigger_scan for 5 s
+  R2 Focus up (up): v_inc_scan_focus_level
+  R3 Focus down (down): v_dec_scan_focus_level
+  R4 Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R5 Seat mode (page) "Scanning": opens work, seat mode
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (open): opens all pages
+  B5 On foot (tab): opens on foot
+
+work, seat mode Salvage
+  T1 Ping: v_invoke_ping
+  T2 Aim mode: v_salvage_toggle_gimbal_mode
+  T3 Left head: v_salvage_focus_left
+  T4 All heads: v_salvage_focus_all_heads
+  T5 Right head: v_salvage_focus_right
+  L1 Beams wider (up): v_salvage_increase_beam_spacing
+  L2 Beams closer (down): v_salvage_decrease_beam_spacing
+  L3 Beam axis: v_salvage_toggle_beam_spacing_axis
+  L4 Fracture: v_salvage_focus_fracture
+  L5 Disintegrate: v_salvage_focus_disintegrate
+  R1 Head module: v_salvage_cycle_modifiers_focused
+  R2 Left module: v_salvage_cycle_modifiers_left
+  R3 Right module: v_salvage_cycle_modifiers_right
+  R4 Structure module: v_salvage_cycle_modifiers_structural
+  R5 Seat mode (page) "Salvage": opens work, seat mode
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (open): opens all pages
+  B5 On foot (tab): opens on foot
+
+work, seat mode
+  T1 Turret 1 (off): v_enter_remote_turret_1, opens work, rests
+  T2 Turret 2 (off): v_enter_remote_turret_2, opens work, rests
+  T3 Turret 3 (off): v_enter_remote_turret_3, opens work, rests
+  L1 Flight (on): v_set_flight_mode, opens work, rests
+  L2 Guns (off): v_set_guns_mode, opens work, rests
+  L3 Scanning (off): v_set_scan_mode, opens work, rests
+  L4 Mining (off): v_set_mining_mode, opens work, rests
+  L5 Salvage (off): v_set_salvage_mode, opens work, rests
+  R1 Quantum (off): v_set_quantum_mode, opens work, rests
+  R2 Refuel (off): v_set_refuel_mode, opens work, rests
+  R5 Seat mode (open): opens work
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (open): opens work
+  B5 On foot (tab): opens on foot
+
+trade
+  T1 System (1 of 4) "All": prices System
+  T2 Where to (1 of 2) "Sell": prices Price
+  T4 Filters (page) "None": opens trade, filters
+  T5 Clear all: prices Reset
+  L1 Up (up): prices Up(Goods)
+  L2 Down (down): prices Down(Goods)
+  L3 Details (page): prices Expand
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 Trade (open): opens all pages
+
+trade, filters
+  T1 System (1 of 4) "All": prices System
+  T2 Where to (1 of 2) "Sell": prices Price
+  T4 Filters (open) "None": opens trade
+  T5 Clear all: prices Reset
+  L1 Mineral (1 of 3) "Any": prices Mineral
+  L2 Refined (1 of 3) "Any": prices Refined
+  R1 Raw (1 of 3) "Any": prices Raw
+  R2 Harvested (1 of 3) "Any": prices Harvest
+  R3 Illegal (1 of 3) "Any": prices Illegal
+  R4 In shops (1 of 3) "Any": prices Buyable
+  R5 Box size (1 of 8) "Any": prices Size
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 Trade (open): opens trade
+
+trade, planets
+  T1 System (1 of 4) "All": prices System
+  T2 Where to (1 of 2) "Sell": prices Price
+  T3 Planets (open) "All": opens trade
+  T4 Filters (page) "None": opens trade, filters
+  T5 Clear all: prices Reset
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 Trade (open): opens trade
+
+on foot
+  T1 mobiGlas: mobiglas
+  T2 Inventory: pc_pit_inventory
+  T3 Star map: v_starmap
+  T5 Respawn: vJoy 75
+  L1 Flashlight: toggle_flashlight
+  L2 Wipe visor: visor_wipe
+  L3 Inner thoughts: vJoy 82
+  L4 Helmet: toggleEquipHelmet
+  L5 Get up: vJoy 76
+  R1 Head tracking: headtrack_enabled
+  R2 Center head: headtrack_recenter_device
+  R3 Fire mode: vJoy 95
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (open): opens all pages
+
+set up
+  T1 55 "More to weapons": vJoy 55
+  T3 75 "Respawn": vJoy 75
+  L1 86 "Next target": vJoy 86
+  L2 87 "Previous target": vJoy 87
+  L3 82 "Inner thoughts": vJoy 82
+  L4 96 "Jump point": vJoy 96
+  L5 76 "Get up": vJoy 76
+  R1 49 "More to engines": vJoy 49
+  R2 52 "More to shields": vJoy 52
+  R3 57 "Split evenly": vJoy 57
+  R4 88 "First target": vJoy 88
+  R5 95 "Fire mode": vJoy 95
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 Set up (open): opens all pages
+
+fly, by the drive (spool 71%, calibration 23%)
+  T1 Star map: v_starmap
+  T2 Master (2 of 2) "SCM": v_master_mode_set_nav
+  T3 Quantum mode (off): v_set_quantum_mode, rests
+  T4 [Is(Off)] Drive "Off": v_toggle_qdrive_engagement, rests
+  T4 [Is(Standby)] Drive "Standby": v_toggle_qdrive_engagement, rests
+  T4 [Is(Spooling)] Drive "71%": v_toggle_qdrive_engagement, rests
+  T4 [Is(Spooled)] Drive "Spooled": v_toggle_qdrive_engagement, rests
+  T4 [Is(Calibrating)] Drive "23%": v_toggle_qdrive_engagement, rests
+  T4 [Is(Ready)] Drive (GO) "Go": v_toggle_qdrive_engagement, rests
+  T4 [Is(Aligning)] Cancel trip (STOP): v_toggle_qdrive_engagement, rests
+  T4 [Is(Traveling)] Stop trip (STOP): v_toggle_qdrive_engagement, rests
+  T4 [Is(Cooldown)] Drive "Cooling": v_toggle_qdrive_engagement, rests
+  T4 [Unknown] Drive: v_toggle_qdrive_engagement, rests
+  T4 [NotFitted] no key
+  T5 Jump point: vJoy 96
+  L1 Flight ready: v_flightready
+  L2 Lights (on): v_lights_off
+  L3 Gear (off) "Up": v_deploy_landing_system
+  L4 VTOL (off) "Off": v_vtol_on
+  L5 Wings (hollow): v_transform_cycle
+  R1 Call tower: v_atc_request
+  R2 Ask to dock: v_toggle_docking_request
+  R3 Loading area: v_atc_loading_area_request
+  R4 Flight settings (page): opens fly, flight settings
+  R5 Seat mode (page) "Flight": opens fly, seat mode
+
+fly, by the master mode
+  T1 Star map: v_starmap
+  T2 [Is(Nav)] Master (1 of 2) "Nav": v_master_mode_set_scm
+  T2 [Is(Scm)] Master (2 of 2) "SCM": v_master_mode_set_nav
+  T2 [Is(Stealth)] Master (none of 2) "Stealth": v_master_mode_set_scm
+  T2 [Is(Smp)] Master (none of 2) "SMP": v_master_mode_set_scm
+  T2 [Unknown] Master (none of 2): v_master_mode_cycle
+  T2 [NotFitted] no key
+  T3 Quantum mode (off): v_set_quantum_mode, rests
+  T4 Drive "Standby": v_toggle_qdrive_engagement, rests
+  T5 Jump point: vJoy 96
+  L1 Flight ready: v_flightready
+  L2 Lights (on): v_lights_off
+  L3 Gear (off) "Up": v_deploy_landing_system
+  L4 VTOL (off) "Off": v_vtol_on
+  L5 Wings (hollow): v_transform_cycle
+  R1 Call tower: v_atc_request
+  R2 Ask to dock: v_toggle_docking_request
+  R3 Loading area: v_atc_loading_area_request
+  R4 Flight settings (page): opens fly, flight settings
+  R5 Seat mode (page) "Flight": opens fly, seat mode
+
+fly, while the parts move
+  L3 Gear (moving) "Moving": v_toggle_landing_system
+  L4 VTOL (moving) "Moving": v_vtol_toggle
+  L5 Wings (moving) "Moving": v_transform_cycle
+
+fly, by the seat mode
+  T1 Star map: v_starmap
+  T2 Master (2 of 2) "SCM": v_master_mode_set_nav
+  T3 [unknown] Quantum mode (hollow): v_set_quantum_mode, rests
+  T3 [others] Quantum mode (off): v_set_quantum_mode, rests
+  T3 [Quantum] Quantum mode (on): v_set_flight_mode, rests
+  T4 Drive "Standby": v_toggle_qdrive_engagement, rests
+  T5 Jump point: vJoy 96
+  L1 Flight ready: v_flightready
+  L2 Lights (on): v_lights_off
+  L3 Gear (off) "Up": v_deploy_landing_system
+  L4 VTOL (off) "Off": v_vtol_on
+  L5 Wings (hollow): v_transform_cycle
+  R1 Call tower: v_atc_request
+  R2 Ask to dock: v_toggle_docking_request
+  R3 Loading area: v_atc_loading_area_request
+  R4 Flight settings (page): opens fly, flight settings
+  R5 [unknown] Seat mode (page): opens fly, seat mode
+  R5 [Inactive] Seat mode (page) "No mode": opens fly, seat mode
+  R5 [Flight] Seat mode (page) "Flight": opens fly, seat mode
+  R5 [Guns] Seat mode (page) "Guns": opens fly, seat mode
+  R5 [Turret] Seat mode (page) "Turret": opens fly, seat mode
+  R5 [Missile] Seat mode (page) "Missiles": opens fly, seat mode
+  R5 [Scan] Seat mode (page) "Scanning": opens fly, seat mode
+  R5 [Mining] Seat mode (page) "Mining": opens fly, seat mode
+  R5 [Quantum] Seat mode (page) "Quantum": opens fly, seat mode
+  R5 [Refuel] Seat mode (page) "Refuel": opens fly, seat mode
+  R5 [Salvage] Seat mode (page) "Salvage": opens fly, seat mode
+
+fly, seat mode, by the seat mode
+  T1 [unknown; Turret] Turret 1 (hollow): v_enter_remote_turret_1, opens fly, rests
+  T1 [others] Turret 1 (off): v_enter_remote_turret_1, opens fly, rests
+  T2 [unknown; Turret] Turret 2 (hollow): v_enter_remote_turret_2, opens fly, rests
+  T2 [others] Turret 2 (off): v_enter_remote_turret_2, opens fly, rests
+  T3 [unknown; Turret] Turret 3 (hollow): v_enter_remote_turret_3, opens fly, rests
+  T3 [others] Turret 3 (off): v_enter_remote_turret_3, opens fly, rests
+  L1 [unknown] Flight (hollow): v_set_flight_mode, opens fly, rests
+  L1 [others] Flight (off): v_set_flight_mode, opens fly, rests
+  L1 [Flight] Flight (on): v_set_flight_mode, opens fly, rests
+  L2 [unknown] Guns (hollow): v_set_guns_mode, opens fly, rests
+  L2 [others] Guns (off): v_set_guns_mode, opens fly, rests
+  L2 [Guns] Guns (on): v_set_guns_mode, opens fly, rests
+  L3 [unknown] Scanning (hollow): v_set_scan_mode, opens fly, rests
+  L3 [others] Scanning (off): v_set_scan_mode, opens fly, rests
+  L3 [Scan] Scanning (on): v_set_scan_mode, opens fly, rests
+  L4 [unknown] Mining (hollow): v_set_mining_mode, opens fly, rests
+  L4 [others] Mining (off): v_set_mining_mode, opens fly, rests
+  L4 [Mining] Mining (on): v_set_mining_mode, opens fly, rests
+  L5 [unknown] Salvage (hollow): v_set_salvage_mode, opens fly, rests
+  L5 [others] Salvage (off): v_set_salvage_mode, opens fly, rests
+  L5 [Salvage] Salvage (on): v_set_salvage_mode, opens fly, rests
+  R1 [unknown] Quantum (hollow): v_set_quantum_mode, opens fly, rests
+  R1 [others] Quantum (off): v_set_quantum_mode, opens fly, rests
+  R1 [Quantum] Quantum (on): v_set_quantum_mode, opens fly, rests
+  R2 [unknown] Refuel (hollow): v_set_refuel_mode, opens fly, rests
+  R2 [others] Refuel (off): v_set_refuel_mode, opens fly, rests
+  R2 [Refuel] Refuel (on): v_set_refuel_mode, opens fly, rests
+  R5 Seat mode (open): opens fly
+
+work, by the seat mode
+  T1 Ping: v_invoke_ping
+  T2 [others] Lights (on): v_lights_off
+  T2 [Salvage] Aim mode: v_salvage_toggle_gimbal_mode
+  T3 [others] no key
+  T3 [Salvage] Left head: v_salvage_focus_left
+  T4 [others] Ore prices (on): prices Ores
+  T4 [Salvage] All heads: v_salvage_focus_all_heads
+  T5 [others] no key
+  T5 [Salvage] Right head: v_salvage_focus_right
+  L1 [others] Up (up): prices Up(Ore)
+  L1 [Salvage] Beams wider (up): v_salvage_increase_beam_spacing
+  L2 [others] Down (down): prices Down(Ore)
+  L2 [Salvage] Beams closer (down): v_salvage_decrease_beam_spacing
+  L3 [unknown; Turret; Mining] Laser type: v_toggle_mining_laser_type
+  L3 [others] Mining: v_set_mining_mode, rests
+  L3 [Scan] no key
+  L3 [Salvage] Beam axis: v_salvage_toggle_beam_spacing_axis
+  L4 [unknown; Turret; Mining] Fixed module: v_mining_use_permanent_modifier
+  L4 [others] Scanning: v_set_scan_mode, rests
+  L4 [Scan] no key
+  L4 [Salvage] Fracture: v_salvage_focus_fracture
+  L5 [unknown; Turret; Scan; Mining] no key
+  L5 [others] Salvage: v_set_salvage_mode, rests
+  L5 [Salvage] Disintegrate: v_salvage_focus_disintegrate
+  R1 [unknown; Turret; Mining] Module 1: v_mining_use_consumable1
+  R1 [others] no key
+  R1 [Scan] Scan: v_scanning_trigger_scan for 5 s
+  R1 [Salvage] Head module: v_salvage_cycle_modifiers_focused
+  R2 [unknown; Turret; Mining] Module 2: v_mining_use_consumable2
+  R2 [others] no key
+  R2 [Scan] Focus up (up): v_inc_scan_focus_level
+  R2 [Salvage] Left module: v_salvage_cycle_modifiers_left
+  R3 [unknown; Turret; Mining] Module 3: v_mining_use_consumable3
+  R3 [others] no key
+  R3 [Scan] Focus down (down): v_dec_scan_focus_level
+  R3 [Salvage] Right module: v_salvage_cycle_modifiers_right
+  R4 [others] Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R4 [Salvage] Structure module: v_salvage_cycle_modifiers_structural
+  R5 [unknown] Seat mode (page): opens work, seat mode
+  R5 [Inactive] Seat mode (page) "No mode": opens work, seat mode
+  R5 [Flight] Seat mode (page) "Flight": opens work, seat mode
+  R5 [Guns] Seat mode (page) "Guns": opens work, seat mode
+  R5 [Turret] Seat mode (page) "Turret": opens work, seat mode
+  R5 [Missile] Seat mode (page) "Missiles": opens work, seat mode
+  R5 [Scan] Seat mode (page) "Scanning": opens work, seat mode
+  R5 [Mining] Seat mode (page) "Mining": opens work, seat mode
+  R5 [Quantum] Seat mode (page) "Quantum": opens work, seat mode
+  R5 [Refuel] Seat mode (page) "Refuel": opens work, seat mode
+  R5 [Salvage] Seat mode (page) "Salvage": opens work, seat mode
+
+work, in a turret
+  T1 Ping: v_invoke_ping
+  T2 [Mining before] Lights (on): v_lights_off
+  T2 [Salvage before] Aim mode: v_salvage_toggle_gimbal_mode
+  T3 [Mining before] no key
+  T3 [Salvage before] Left head: v_salvage_focus_left
+  T4 [Mining before] Ore prices (on): prices Ores
+  T4 [Salvage before] All heads: v_salvage_focus_all_heads
+  T5 [Mining before] no key
+  T5 [Salvage before] Right head: v_salvage_focus_right
+  L1 [Mining before] Up (up): prices Up(Ore)
+  L1 [Salvage before] Beams wider (up): v_salvage_increase_beam_spacing
+  L2 [Mining before] Down (down): prices Down(Ore)
+  L2 [Salvage before] Beams closer (down): v_salvage_decrease_beam_spacing
+  L3 [Mining before] Laser type: v_toggle_mining_laser_type
+  L3 [Salvage before] Beam axis: v_salvage_toggle_beam_spacing_axis
+  L4 [Mining before] Fixed module: v_mining_use_permanent_modifier
+  L4 [Salvage before] Fracture: v_salvage_focus_fracture
+  L5 [Mining before] no key
+  L5 [Salvage before] Disintegrate: v_salvage_focus_disintegrate
+  R1 [Mining before] Module 1: v_mining_use_consumable1
+  R1 [Salvage before] Head module: v_salvage_cycle_modifiers_focused
+  R2 [Mining before] Module 2: v_mining_use_consumable2
+  R2 [Salvage before] Left module: v_salvage_cycle_modifiers_left
+  R3 [Mining before] Module 3: v_mining_use_consumable3
+  R3 [Salvage before] Right module: v_salvage_cycle_modifiers_right
+  R4 Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R5 Seat mode (page) "Turret": opens work, seat mode
+
+work, scanning
+  T1 Ping: v_invoke_ping
+  T2 Lights (on): v_lights_off
+  T4 Ore prices (on): prices Ores
+  L1 [still] Up (up): prices Up(Ore)
+  L1 [while a scan runs] no key
+  L2 [still] Down (down): prices Down(Ore)
+  L2 [while a scan runs] no key
+  R1 [still] Scan: v_scanning_trigger_scan for 5 s
+  R1 [while a scan runs] Scan: nothing
+  R2 Focus up (up): v_inc_scan_focus_level
+  R3 Focus down (down): v_dec_scan_focus_level
+  R4 Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R5 Seat mode (page) "Scanning": opens work, seat mode
+
+ship, by the power
+  L1 [only the engines on] Engines (on): tap v_power_set_thrusters_on, held v_power_set_thrusters_off
+  L1 [others] Engines (off): v_power_set_thrusters_on
+  L2 [others] Shields (off): v_power_set_shields_on
+  L2 [only the shields on] Shields (on): tap v_power_set_shields_on, held v_power_set_shields_off
+  L3 [others] Weapons (off): v_power_set_weapons_on
+  L3 [only the weapons on] Weapons (on): tap v_power_set_weapons_on, held v_power_set_weapons_off
+  L4 [others] All power (off): tap v_power_set_on, held v_power_set_off
+  L4 [none on] All power (off): v_power_set_on
+
+work, after pressing
+  T1 Ping: v_invoke_ping
+  T2 Lights (on): v_lights_off
+  T4 [at first; no prices] Ore prices (on): prices Ores
+  T4 [Ores] Ore prices (off): prices Ores
+  L1 [at first] Up (up): prices Up(Ore)
+  L1 [Ores; no prices] no key
+  L2 [at first] Down (down): prices Down(Ore)
+  L2 [Ores; no prices] no key
+  L3 Laser type: v_toggle_mining_laser_type
+  L4 Fixed module: v_mining_use_permanent_modifier
+  R1 Module 1: v_mining_use_consumable1
+  R2 Module 2: v_mining_use_consumable2
+  R3 Module 3: v_mining_use_consumable3
+  R4 Drop volatile (deadly): held alone v_jettison_volatile_cargo
+  R5 Seat mode (page) "Mining": opens work, seat mode
+
+trade, after pressing
+  T1 [others] System (1 of 4) "All": prices System
+  T1 [System; System, first planet only; System, second planet hidden] System (2 of 4) "Stanton": prices System
+  T1 [System twice] System (3 of 4) "Pyro": prices System
+  T2 [others] Where to (1 of 2) "Sell": prices Price
+  T2 [Price] Where to (2 of 2) "Buy": prices Price
+  T3 [others] no key
+  T3 [System; System twice] Planets (page) "All": opens trade, planets
+  T3 [System, first planet only] Planets (page) "ArcCorp": opens trade, planets
+  T3 [System, second planet hidden] Planets (page) "All but 1": opens trade, planets
+  T4 [others] Filters (page) "None": opens trade, filters
+  T4 [Mineral; Refined twice; Raw; Harvest twice; Illegal; Buyable; Size; Size twice] Filters (page) "1 set": opens trade, filters
+  T5 Clear all: prices Reset
+  L1 [others] Up (up): prices Up(Goods)
+  L1 [no prices] no key
+  L2 [others] Down (down): prices Down(Goods)
+  L2 [no prices] no key
+  L3 [others] Details (page): prices Expand
+  L3 [Expand] Details (open): prices Expand
+  L3 [no prices] no key
+
+trade, filters, after pressing
+  T1 [others] System (1 of 4) "All": prices System
+  T1 [System; System, first planet only; System, second planet hidden] System (2 of 4) "Stanton": prices System
+  T1 [System twice] System (3 of 4) "Pyro": prices System
+  T2 [others] Where to (1 of 2) "Sell": prices Price
+  T2 [Price] Where to (2 of 2) "Buy": prices Price
+  T3 [others] no key
+  T3 [System; System twice] Planets (page) "All": opens trade, planets
+  T3 [System, first planet only] Planets (page) "ArcCorp": opens trade, planets
+  T3 [System, second planet hidden] Planets (page) "All but 1": opens trade, planets
+  T4 [others] Filters (open) "None": opens trade
+  T4 [Mineral; Refined twice; Raw; Harvest twice; Illegal; Buyable; Size; Size twice] Filters (open) "1 set": opens trade
+  T5 Clear all: prices Reset
+  L1 [others] Mineral (1 of 3) "Any": prices Mineral
+  L1 [Mineral] Mineral (2 of 3) "Only": prices Mineral
+  L2 [others] Refined (1 of 3) "Any": prices Refined
+  L2 [Refined twice] Refined (3 of 3) "Hide": prices Refined
+  R1 [others] Raw (1 of 3) "Any": prices Raw
+  R1 [Raw] Raw (2 of 3) "Only": prices Raw
+  R2 [others] Harvested (1 of 3) "Any": prices Harvest
+  R2 [Harvest twice] Harvested (3 of 3) "Hide": prices Harvest
+  R3 [others] Illegal (1 of 3) "Any": prices Illegal
+  R3 [Illegal] Illegal (2 of 3) "Only": prices Illegal
+  R4 [others] In shops (1 of 3) "Any": prices Buyable
+  R4 [Price] no key
+  R4 [Buyable] In shops (2 of 3) "Only": prices Buyable
+  R5 [others] Box size (1 of 8) "Any": prices Size
+  R5 [Size] Box size (2 of 8) "32 SCU": prices Size
+  R5 [Size twice] Box size (3 of 8) "24 SCU": prices Size
+
+trade, planets, after pressing
+  T1 [others] System (1 of 4) "All": prices System
+  T1 [System; System, first planet only; System, second planet hidden] System (2 of 4) "Stanton": prices System
+  T1 [System twice] System (3 of 4) "Pyro": prices System
+  T2 [others] Where to (1 of 2) "Sell": prices Price
+  T2 [Price] Where to (2 of 2) "Buy": prices Price
+  T3 [others] Planets (open) "All": opens trade
+  T3 [System, first planet only] Planets (open) "ArcCorp": opens trade
+  T3 [System, second planet hidden] Planets (open) "All but 1": opens trade
+  T4 [others] Filters (page) "None": opens trade, filters
+  T4 [Mineral; Refined twice; Raw; Harvest twice; Illegal; Buyable; Size; Size twice] Filters (page) "1 set": opens trade, filters
+  T5 Clear all: prices Reset
+  L1 [others] no key
+  L1 [System; System, second planet hidden] ArcCorp (1 of 3) "Any": prices Place(0)
+  L1 [System twice] Pyro I (1 of 3) "Any": prices Place(0)
+  L1 [System, first planet only] ArcCorp (2 of 3) "Only": prices Place(0)
+  L2 [others] no key
+  L2 [System; System, first planet only] Crusader (1 of 3) "Any": prices Place(1)
+  L2 [System twice] Monox (1 of 3) "Any": prices Place(1)
+  L2 [System, second planet hidden] Crusader (3 of 3) "Hide": prices Place(1)
+  R1 [others] no key
+  R1 [System; System, first planet only; System, second planet hidden] Hurston (1 of 3) "Any": prices Place(2)
+  R1 [System twice] Bloom (1 of 3) "Any": prices Place(2)
+  R2 [others] no key
+  R2 [System; System, first planet only; System, second planet hidden] MicroTech (1 of 3) "Any": prices Place(3)
+  R2 [System twice] Pyro IV (1 of 3) "Any": prices Place(3)
+  R3 [others] no key
+  R3 [System twice] Pyro V (1 of 3) "Any": prices Place(4)
+  R4 [others] no key
+  R4 [System twice] Terminus (1 of 3) "Any": prices Place(5)
+
+all pages, by the MFD
+  T1 Switch game (page): opens switch game
+  T3 Blank screen (page): opens blank screen
+  T4 Test buttons (page): opens test buttons
+  L1 Trade (page): opens trade, rests
+  L2 On foot (page): opens on foot, rests
+  L3 Set up (page): opens set up, rests
+  L5 Close app (hold): closes the app
+  R1 Design (none of 1) "Futuristic": asks NextDesign
+  R5 [the only one] no key
+  R5 [1 of 2; 2 of 2] Swap screens: asks Swap, rests
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 [the only one; 2 of 2] Trade (tab): opens trade
+  B5 [1 of 2] On foot (tab): opens on foot
+
+the start screen
+  T1 [screen 1] Screen 1 (here): asks Claim
+  T1 [others] no key
+  T2 [others] no key
+  T2 [screen 2] Screen 2 (here): asks Claim
+  T3 [others] no key
+  T3 [screen 3] Screen 3 (here): asks Claim
+  T4 [others] no key
+  T4 [screen 4] Screen 4 (here): asks Claim
+  B5 Close app (hold): closes the app
+
+switch game, by the page that was open last
+  T1 Switch game (open): opens all pages
+  L1 [ship] Star Citizen: opens ship, rests
+  L1 [trade] Star Citizen: opens trade, rests
+  B1 Fly (tab): opens fly
+  B2 Fight (tab): opens fight
+  B3 Ship (tab): opens ship
+  B4 Work (tab): opens work
+  B5 On foot (tab): opens on foot
+
+the test page
+  T1 Top 1: nothing
+  T2 Top 2: nothing
+  T3 Top 3: nothing
+  T4 Test buttons (open): opens all pages
+  T5 Top 5: nothing
+  L1 Left 1 (on): turns L1
+  L2 Left 2 (off): turns L2
+  L3 Left 3 (on): turns L3
+  L4 Left 4 (off): turns L4
+  L5 Left 5 (off): turns L5
+  R1 Right 1: nothing
+  R2 Right 2: nothing
+  R3 Right 3: nothing
+  R4 Right 4: nothing
+  R5 Right 5: nothing
+  B1 Bottom 1 (off): turns B1
+  B2 Bottom 2 (off): turns B2
+  B3 Bottom 3 (off): turns B3
+  B4 Bottom 4 (off): turns B4
+  B5 Bottom 5 (on): turns B5

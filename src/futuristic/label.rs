@@ -7,7 +7,7 @@ use crate::canvas::{Align, Rgb};
 use super::holds::Finger;
 use super::keys::{Bar, Key, Kind};
 use super::look::*;
-use super::pen::{Area, Pen, closed, line, through, wide, words};
+use super::pen::{Area, Pen, closed, fit, line, through, wide, words};
 use super::solids::chevron;
 
 #[derive(Clone, Copy, PartialEq)]
@@ -262,7 +262,9 @@ struct TextLine {
 /// The words of a key: its name, its setting, stronger, and a hint. `room` is how far
 /// they may run in.
 fn lines(side: Side, key: &Key, room: f64) -> Vec<TextLine> {
-    let small = |text: &str, high| TextLine { text: text.into(), kind: SMALL, quiet: true, high };
+    // Some of the names are those of planets.
+    let most = if side.is_upright() { room - WORDS_IN - 4.0 } else { TOP_WIDE - 4.0 };
+    let small = |text: &str, high| TextLine { text: fit(text, most, SMALL), kind: SMALL, quiet: true, high };
     let strong = matches!(
         key.kind,
         Kind::Toggle(Bar::On) | Kind::Page { open: true } | Kind::Stop | Kind::Go | Kind::Here
@@ -271,7 +273,7 @@ fn lines(side: Side, key: &Key, room: f64) -> Vec<TextLine> {
         Some(_) => small(text, 24.0),
         None => {
             let kind = if strong { LABEL.strong() } else { LABEL };
-            TextLine { text: text.into(), kind, quiet: false, high: 25.0 }
+            TextLine { text: fit(text, most, kind), kind, quiet: false, high: 25.0 }
         }
     };
     let mut lines: Vec<_> = key.name.split('\n').map(name).collect();
@@ -283,7 +285,7 @@ fn lines(side: Side, key: &Key, room: f64) -> Vec<TextLine> {
             false if wide(text, LABEL.strong()) < TOP_WIDE - 9.0 => LABEL.strong(),
             false => SMALL.strong(),
         };
-        lines.push(TextLine { text: text.into(), kind, quiet: false, high: 26.0 });
+        lines.push(TextLine { text: fit(text, most, kind), kind, quiet: false, high: 26.0 });
     }
     lines.extend(key.hint.map(|hint| small(hint, 22.0)));
     if lines.len() > 2 {
@@ -316,13 +318,150 @@ fn tab(pen: &mut Pen, slot: u8, key: &Key, open: bool, finger: Finger) {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::canvas::{Seg, Shape};
 
     #[test]
     fn what_moves_goes_to_and_fro() {
         let (a, b) = (Rgb(200, 0, 0), Rgb(0, 100, 0));
         assert_eq!([0.0, 0.5, 1.0].map(|turns| between(a, b, turns)), [a, b, a]);
         assert_eq!(between(a, b, 0.25), Rgb(100, 50, 0));
+    }
+
+    /// What a key on the left, in the row of L1, is made of: the colour of its plate, of
+    /// what stands in the gutter, and of its words.
+    fn drawn(key: Key, finger: Finger) -> (Vec<Shape>, Rgb, Vec<Rgb>, Vec<Rgb>) {
+        let mut pen = Pen::new(&NIGHT, NIGHT.ground, Duration::ZERO);
+        label(&mut pen, 0, &key, SIDE, finger);
+        let shapes = pen.picture.shapes;
+        let fill_of = |shape: &Shape| match shape {
+            Shape::Rect { fill, .. } | Shape::Path { fill, .. } => *fill,
+            Shape::Text { .. } => None,
+        };
+        let marks = shapes.iter().filter(|shape| match shape {
+            Shape::Rect { x, w, .. } => *x > 0.0 && x + w <= WORDS_IN as f32,
+            _ => false,
+        });
+        let marks = marks.filter_map(fill_of).collect();
+        let words = shapes.iter().filter_map(|shape| match shape {
+            Shape::Text { runs, .. } => Some(runs[0].color),
+            _ => None,
+        });
+        let words = words.collect();
+        let plate = fill_of(&shapes[0]).expect("a key has a plate");
+        (shapes, plate, marks, words)
+    }
+
+    fn still(kind: Kind) -> (Rgb, Vec<Rgb>, Vec<Rgb>) {
+        let (_, plate, marks, words) = drawn(Key::new(kind, "Name"), Finger::default());
+        (plate, marks, words)
+    }
+
+    #[test]
+    fn a_key_looks_like_what_it_is() {
+        let l = &NIGHT;
+        assert_eq!(still(Kind::Once), (l.plate, vec![], vec![l.ink]));
+        assert_eq!(still(Kind::Toggle(Bar::On)), (l.tab, vec![l.on_tab], vec![l.on_tab]));
+        assert_eq!(still(Kind::Toggle(Bar::Off)), (l.plate, vec![l.dim], vec![l.ink]));
+        // Hollow: a line round nothing.
+        assert_eq!(still(Kind::Toggle(Bar::Unknown)), (l.plate, vec![], vec![l.ink]));
+        assert_eq!(still(Kind::Toggle(Bar::Moving)), (l.plate, vec![l.ink], vec![l.ink]));
+        // Blue starts something, white ends it.
+        assert_eq!(still(Kind::Go), (l.live, vec![], vec![l.on_live]));
+        assert_eq!(still(Kind::Here).0, l.live);
+        assert_eq!(still(Kind::Stop), (l.ink, vec![l.on_ink], vec![l.on_ink]));
+        assert_eq!(still(Kind::Page { open: true }).0, l.tab);
+        assert_eq!(still(Kind::Page { open: false }).0, l.plate);
+        // The first setting is at the top.
+        let choice = |lit| still(Kind::Choice { n: 3, lit }).1;
+        assert_eq!(choice(Some(0)), [l.ink, l.dim, l.dim]);
+        assert_eq!(choice(Some(2)), [l.dim, l.dim, l.ink]);
+        assert_eq!(choice(None), [l.dim; 3]);
+    }
+
+    #[test]
+    fn arrows_point_the_way_they_go() {
+        // The y of the last point of the triangle, its tip, against that of the first.
+        let tip = |up| {
+            let (shapes, ..) = drawn(Key::step("Name", up), Finger::default());
+            let path = shapes.into_iter().find_map(|shape| match shape {
+                Shape::Path { d, .. } => Some(d),
+                _ => None,
+            });
+            match path.expect("a step has an arrow")[..] {
+                [Seg::Move(_, base), _, Seg::Line(_, tip), _] => tip - base,
+                _ => panic!("it is a triangle"),
+            }
+        };
+        assert!(tip(true) < 0.0 && tip(false) > 0.0);
+        let into = |open| {
+            let (shapes, ..) = drawn(Key::new(Kind::Page { open }, "Name"), Finger::default());
+            let path = shapes.into_iter().find_map(|shape| match shape {
+                Shape::Path { d, .. } => Some(d),
+                _ => None,
+            });
+            match path.expect("a page has a chevron")[..] {
+                [Seg::Move(from, _), Seg::Line(tip, _), _] => tip - from,
+                _ => panic!("it is a chevron"),
+            }
+        };
+        assert!(into(false) > 0.0 && into(true) < 0.0);
+    }
+
+    /// The track, the colour that runs along it, and the stop at its end.
+    #[test]
+    fn a_hold_has_a_track_and_a_stop() {
+        let l = &NIGHT;
+        let deadly = || Key::hold("Name", true, crate::actions::EJECT);
+        let plain = || Key::hold("Name", false, crate::actions::LEAVE_SEAT);
+        let power = || {
+            let key = Key::toggle("Name", Bar::On);
+            key.sends(crate::actions::SHIELD_POWER.tap_within(crate::actions::POWER_TAP))
+        };
+        let rects = |key, run| {
+            let (shapes, ..) = drawn(key, Finger { down: true, run });
+            let rects = shapes.into_iter().filter_map(|shape| match shape {
+                Shape::Rect { x, w, h, fill: Some(fill), .. } if h == SIDE_HIGH as f32 => {
+                    Some((x, x + w, fill))
+                }
+                _ => None,
+            });
+            rects.collect::<Vec<_>>()
+        };
+        let (body, end) = ((SIDE - STOP - STOP_GAP) as f32, SIDE as f32);
+        let stop = end - STOP as f32;
+        assert_eq!(rects(deadly(), None), [(0.0, body, l.deadly), (stop, end, l.stop_bad)]);
+        assert_eq!(rects(plain(), None), [(0.0, body, l.plate), (stop, end, l.stop)]);
+        assert_eq!(rects(power(), None), [(0.0, body, l.tab), (stop, end, l.stop)]);
+        let half = (BEZEL + (SIDE - STOP - STOP_GAP - BEZEL) / 2.0) as f32;
+        for (key, plate, run, end_piece) in [
+            (deadly(), l.deadly, l.run_bad, l.bad),
+            (plain(), l.plate, l.run, l.stop),
+            (power(), l.tab, l.run_lit, l.stop),
+        ] {
+            let wanted = [(0.0, body, plate), (0.0, half, run), (stop, end, end_piece)];
+            assert_eq!(rects(key.clone(), Some(0.5)), wanted);
+            assert_eq!(rects(key, Some(1.0))[1].1, body, "it ends at the stop");
+        }
+    }
+
+    #[test]
+    fn a_key_under_the_finger_has_a_line_round_it() {
+        let line_of = |key: Key, down| {
+            let (shapes, ..) = drawn(key, Finger { down, run: None });
+            shapes.into_iter().find_map(|shape| match shape {
+                Shape::Rect { fill: None, line: Some((2.0, color)), h, .. } if h > 40.0 => Some(color),
+                _ => None,
+            })
+        };
+        let once = || Key::once("Name");
+        assert_eq!(line_of(once(), false), None);
+        assert_eq!(line_of(once(), true), Some(NIGHT.ink));
+        assert_eq!(line_of(Key::hold("Name", true, crate::actions::EJECT), true), Some(NIGHT.ink));
+        // White on white would not be seen.
+        assert_eq!(line_of(Key::new(Kind::Stop, "Name"), true), Some(NIGHT.mid));
     }
 
     #[test]
