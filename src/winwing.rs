@@ -41,6 +41,8 @@ use crate::vjoy::{VJoyHandle, VJoyOutput};
 
 #[cfg(any(test, feature = "rehearsal"))]
 mod rehearsal;
+#[cfg(test)]
+mod session;
 
 pub const WINWING_VENDOR_ID: u16 = 0x4098;
 
