@@ -11,7 +11,7 @@ use super::super::figures::{money, short};
 use super::super::legends::Legend;
 use super::super::lines;
 use super::super::lists::{
-    Column, Headline, Row, footer, headline, price_message, table, why_empty,
+    Column, Headline, Missing, Row, footer, headline, price_message, table, why_empty,
 };
 use super::super::look::{Ink, LIST_PITCH, LIST_TOP};
 use super::super::pen::{Pen, words};
@@ -23,9 +23,15 @@ fn ores(g: &mut Pen, seen: &Seen) {
     let trade = seen.trade;
     let count = lines(Panel::Ore);
     let (x, w) = (148.0, 500.0);
+    let ends = [x + 8.0, x + w - 8.0];
     if trade.ore.is_empty() {
         // The choices on TRDE change nothing here.
-        return price_message(g, 398.0, why_empty(trade, false), "");
+        let why = match why_empty(trade, false) {
+            Missing::Nothing => Missing::NoOre,
+            why => why,
+        };
+        price_message(g, x + w / 2.0, why, "");
+        return footer(g, ends, trade, "", "");
     }
     let small = words(21.0).ink(Ink::Dim);
     let columns = [
@@ -52,7 +58,7 @@ fn ores(g: &mut Pen, seen: &Seen) {
     let rows: Vec<_> = trade.ore.visible(count).map(row).collect();
     table(g, [x, LIST_TOP, w], LIST_PITCH, &columns, &rows);
     let place = format!("PAGE {}/{}", trade.ore.page(count) + 1, trade.ore.pages(count));
-    footer(g, [x + 8.0, x + w - 8.0], trade, "", &place);
+    footer(g, ends, trade, "", &place);
 }
 
 fn mining(g: &mut Pen) {

@@ -805,7 +805,7 @@ fn the_choices_are_said_as_they_are() {
 fn what_is_wrong_with_the_prices_is_said() {
     use crate::trade::TradeKey::*;
     use crate::uex::{Failure::*, UexStatus::*};
-    const ALL: [&str; 10] = [
+    const ALL: [&str; 11] = [
         "NO UEX KEY",
         "KEY REJECTED",
         "NO CONNECTION",
@@ -815,6 +815,7 @@ fn what_is_wrong_with_the_prices_is_said() {
         "LOADING",
         "NO MATCHES",
         "NO PRICES",
+        "NO ORE PRICES",
         "NOTHING FITS YOUR CHOICES",
     ];
     let only = |stand: &Stand, says: &[&str]| {
@@ -839,12 +840,27 @@ fn what_is_wrong_with_the_prices_is_said() {
         only(&stand(page).prices(|uex| *uex = UexData::default(), &[]), &["LOADING"]);
         // Nothing to list, without and with a choice. That one is only about TRDE.
         let gone = |uex: &mut UexData| uex.terminal_commodities.clear();
-        only(&stand(page).prices(gone, &[]), &["NO PRICES"]);
-        let chosen = stand(page).prices(gone, &[Raw]);
-        match page {
-            sc::PG_UTIL_OPS => only(&chosen, &["NO PRICES"]),
-            _ => only(&chosen, &["NO MATCHES", "NOTHING FITS YOUR CHOICES"]),
+        let ore = page == sc::PG_UTIL_OPS;
+        let none = if ore { "NO ORE PRICES" } else { "NO PRICES" };
+        only(&stand(page).prices(gone, &[]), &[none]);
+        for choice in [Raw, Size, System] {
+            let chosen = stand(page).prices(gone, &[choice]);
+            match ore {
+                true => only(&chosen, &[none]),
+                false => only(&chosen, &["NO MATCHES", "NOTHING FITS YOUR CHOICES"]),
+            }
         }
+        // The list can be empty because the last prices are old, so that is there too.
+        let old = |uex: &mut UexData| {
+            uex.terminal_commodities.clear();
+            uex.status = Failed(KeyRejected);
+        };
+        let old = stand(page).prices(old, &[]);
+        only(&old, &[none, "KEY REJECTED"]);
+        assert!(says(&old, "FETCHED 3 MIN AGO"));
+        let mut older = stand(page);
+        older.trade.age = Some(crate::trade::Age::Hours(2));
+        assert!(says(&older, "FETCHED 2 H AGO"));
     }
 }
 

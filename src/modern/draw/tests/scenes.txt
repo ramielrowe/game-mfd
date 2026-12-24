@@ -137,7 +137,8 @@ f9aeaecd354828d1 util-unknown
 9a0feeeff1aa5863 util-unknown-dark
 e845f6ad1e500445 util-scan
 9ca6814be38eff01 util-old
-f83db09e4b76cef0 util-no-ores
+1ab90d73aef6b759 util-no-ores
+dd1d8b86be4d3787 util-no-ores-old
 05cfd6c5ec9fd06a trde-no-offers
 aeaac0576d87d443 filters-one
 e6f237edf0dd1f49 util-no-prices

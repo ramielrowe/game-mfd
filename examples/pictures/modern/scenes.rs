@@ -435,6 +435,7 @@ fn states() -> Vec<Scene> {
         scene("util-scan", util(SeatMode::Scan)),
         scene("util-old", util(SeatMode::Mining).prices(|uex| uex.status = UexStatus::Failed(Failure::RateLimited), &[])),
         scene("util-no-ores", util(SeatMode::Mining).prices(unwanted, &[])),
+        scene("util-no-ores-old", util(SeatMode::Mining).prices(|uex| { unwanted(uex); uex.status = UexStatus::Failed(Failure::KeyRejected); }, &[])),
         scene("trde-no-offers", trde().prices(|uex| uex.terminal_commodities.clear(), &[])),
         scene("filters-one", filters().prices(unwanted, &[Price, Raw])),
         scene("util-no-prices", util(SeatMode::Mining).prices(failed(Failure::KeyRejected), &[])),

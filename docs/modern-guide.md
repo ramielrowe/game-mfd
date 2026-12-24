@@ -2,7 +2,7 @@
 
 This guide covers the Modern design. It explains everything that looks different from Classic.
 
-Modern has the same pages as Classic. Every button does the same thing, in the same place. So this guide does not teach you the buttons again. The [main guide](main-guide.md) and the [advanced guide](advanced-guide.md) do that. Their pictures show Classic, but what they say about the buttons is true here too.
+Modern has the same pages as Classic. Almost every button does the same thing, in the same place. Only [**DAY** and **NIGHT**](#colors-and-brightness) work in a new way. So this guide does not teach you the buttons again. The [main guide](main-guide.md) and the [advanced guide](advanced-guide.md) do that. Their pictures show Classic, but what they say about the buttons is true here too.
 
 <p align="center">
   <img src="images/modern/nav.png" width="49%" alt="The navigation page in Modern, with the heading at the top, the speed on the left, the height on the right, and the quantum drive in the middle">
@@ -39,7 +39,7 @@ Each press of **DESIGN** goes on to the next design. All your MFDs change togeth
 There is a small mark between each name and its button. The mark tells you what kind of button it is.
 
 - **A short bar** is a simple press.
-- **A thin arrowhead** opens a page. It points at the button.
+- **A thin arrowhead** opens a page. It points at the button. On the **MODE** page, it sets the mode and then goes back.
 - **A row of small cells** is a setting with a few choices. The filled cell is the one you have now. Each press goes on to the next one.
 - **One cell and a box around the name** is a switch. If both are filled, it is on. If both are empty, it is off.
 - **Stripes** mean that you need to hold the button.
@@ -48,7 +48,7 @@ There is a small mark between each name and its button. The mark tells you what 
 
 If there is no name and no mark, the button does nothing right now.
 
-A bright filled block touches the edge of the screen. It is the page you are on, or the mode you are in.
+A bright filled block at the edge is the page you are on, or the mode you are in.
 
 While you press a button, a white frame shows around its name.
 
@@ -56,11 +56,11 @@ While you press a button, a white frame shows around its name.
 
 A setting has two lines. The small line is the name. The white line is the setting you have now. When you see **GEAR** with **UP** below it, your landing gear is up.
 
-While the gear, the wings, or the vertical thrust is moving, the white line says **MOVING**. The filled part of the mark then sits between the two cells.
+While the gear or the vertical thrust is moving, the white line says **MOVING**. The filled part of the mark then sits between the two cells.
 
 ### When the game does not report something
 
-Two dashes mean that the game does not report the setting. All the cells are empty then. The button still works.
+Two dashes mean that the game does not report the setting. All the cells are empty then. A switch gets two empty cells too, in place of its box. The button still works.
 
 Some words stand outside the usual choices. **MASTER** has two cells, one for **SCM** and one for **NAV**. If your ship is in **STEALTH** or **SMP**, both cells are empty.
 
@@ -109,7 +109,7 @@ When the bar is full, that line goes away. From then on, letting go changes noth
 Then the page tells you what happened.
 
 - **STAND BY** means that the app is waiting for the game to answer.
-- **SENT** means that the game took the command. **CHECK YOUR SHIP** is there for a reason. The game does not say if your ship did it.
+- **SENT** means that the game took the command. It does not say if your ship did it, so the page adds **CHECK YOUR SHIP**.
 - **CANCELLED** means that you let go in time, and **NOTHING WAS SENT**.
 - **NOT SENT** comes with the reason. It says **NO CONNECTION**, **TOO SOON**, or **GAME REFUSED**.
 - **NO ANSWER** means that the game did not reply. The command **MAY HAVE BEEN SENT**.
@@ -152,7 +152,7 @@ Hydrogen and quantum fuel say **CRITICAL** when they are very low. If all your s
 
 The page is laid out like the display in front of the pilot.
 
-- **At the top** is your heading. The number in the box is in degrees. The scale behind it moves as you turn. If no letter for north, east, south, or west fits on the scale, an arrow at one end points to the nearest one.
+- **At the top** is your heading. The number in the box is in degrees. The compass below it turns with your ship.
 - **On the left** is your speed, with a scale. At 10,000 meters per second and above, there is no scale. You only see the number.
 - **On the right** is your height above sea level. You only see it near a planet.
 - **In the middle** is the one thing that counts right now.
@@ -163,6 +163,8 @@ The middle changes as you fly.
 - Most of the time, you see a full compass.
 - Close to the ground, you see **GROUND** and your height above it.
 - During a quantum trip, you see the step you are on.
+
+When the middle is busy, a short scale takes the place of the compass. You may see **N**, **E**, **S**, or **W** on it. If the nearest one is too far off, an arrow at the end of the scale points to it. If you are flying almost straight at one, its letter is hidden behind the number.
 
 **CLIMB** is how fast you go up. A minus sign means that you are going down. When the middle is busy with a trip, your height above the ground moves below **CLIMB**.
 
@@ -184,7 +186,7 @@ The steps are the same [as in Classic](advanced-guide.md#quantum-travel). The wo
 
 If quantum mode is the next step, the page says **PRESS QD FOR QUANTUM MODE**. Once the drive is warm and you are in that mode, it shows **MAP** and says **PICK A PLACE THEN FACE IT**. Press **MAP** to open the star map. If you have picked a place already, just point your ship at it.
 
-**SPOOL** and **CAL** are the two things that have to be full. The large number is the one you are waiting for. The other one is small, below it.
+**SPOOL** and **CAL** are the two things that have to be full. The large number is the one you are waiting for. The other one is small, below it. As long as the page asks for quantum mode, **CAL** is not there yet.
 
 Take care with **ABORT**. It has a white frame, because a press now ends your trip.
 
@@ -198,7 +200,7 @@ While the drive cools down, the page says **PRESS QD FOR FLIGHT MODE** if you ar
 
 ### CNTL, the flight settings
 
-Every switch has its full name here. The large number is the force you feel now. The highest one and your speed are below it.
+The switches have longer names here. The large number is the force you feel now. The highest one and your speed are below it.
 
 The **LIMIT** triangles change the speed limit. They are double, because they keep going while you hold them.
 
@@ -208,7 +210,7 @@ The **LIMIT** triangles change the speed limit. They are double, because they ke
 
 ### MODE, the seat modes
 
-The mode you are in is in the middle, in large letters. If it has a button on this page, that one is filled. The last line says which page you go back to.
+The mode you are in is in the middle, in large letters. If it has a button on this page, that one is filled. The three turret buttons are never filled, because the game does not say which turret you are in. The last line says which page you go back to.
 
 ### WPN, the weapons page
 
@@ -272,7 +274,7 @@ The tools change with your mode, just as in Classic. When there is no ore list, 
 
 **SCAN** counts down. One press holds the scan for five seconds, and the label shows how many are left.
 
-The ore list has 14 lines on a page. The bottom right corner says which page you are on.
+The ore list has 14 lines on a page. The bottom right corner says which page you are on. If UEX has no prices for ore, you see **NO ORE PRICES** in place of the list.
 
 <p align="center">
   <img src="images/modern/mining.png" width="49%" alt="The utility page with mining tools on the left and the ore prices in the middle">
@@ -318,6 +320,7 @@ If something is wrong with the prices, a yellow frame at the bottom left says wh
 
 ### The other pages
 
+- **The start screen** asks **WHICH PANEL IS THIS?** Press the button at the label, [as in Classic](main-guide.md#your-first-start).
 - **The menu** tells you in a few words what is on each page. The line at the top says which page you are about to replace.
 - **BINDS** shows the number of each vJoy button above its name. The presses reach the game here too.
 - **BLK** makes the whole screen black. Only the warnings stay.

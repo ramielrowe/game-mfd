@@ -92,6 +92,8 @@ pub enum Missing {
     NoMatches,
     /// The same without any choice.
     Nothing,
+    /// Prices, but none of an ore.
+    NoOre,
     NoSystem,
     Fault(&'static str),
 }
@@ -127,6 +129,7 @@ impl Missing {
             Self::Loading => ("LOADING", ["THE FIRST PRICES", "ARE ON THEIR WAY"]),
             Self::NoMatches => ("NO MATCHES", ["NOTHING FITS YOUR CHOICES", "RESET CLEARS THEM"]),
             Self::Nothing => ("NO PRICES", ["UEX HAS NOTHING TO LIST", ""]),
+            Self::NoOre => ("NO ORE PRICES", ["UEX HAS NONE TO LIST", ""]),
             Self::NoSystem => {
                 ("SELECT A SYSTEM", ["PRESS SYSTEM TO PICK ONE", "THEN CHOOSE ITS PLANETS"])
             }

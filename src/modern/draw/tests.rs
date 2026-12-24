@@ -14,6 +14,7 @@ mod cases;
 mod faults;
 mod kept;
 mod said;
+mod states;
 
 use cases::{PAGES, every_case};
 use faults::{Text, faults, line_meets, shape_box, texts};
