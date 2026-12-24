@@ -1,9 +1,9 @@
 //! Built-in pages mirroring `mfd_pages/__init__.py`.
 
 use crate::buttons::ButtonKind;
-use crate::formats::FormatKey;
-use crate::pages::star_citizen;
-use crate::pages::{Page, PageId, PageRegistry};
+use crate::f16::{Page, PageId, PageRegistry};
+use crate::f16::formats::FormatKey;
+use crate::f16::star_citizen;
 
 pub fn register_all(reg: &mut PageRegistry) {
     reg.register(PageId::ROOT, root_page());

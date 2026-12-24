@@ -1,16 +1,14 @@
 //! Star Citizen pages — the Rust port of `mfd_pages/star_citizen/`. The pages
-//! that control the game are in [`ops`]; the page ids, the root page and the
+//! that control the game are in `ops.rs`; the page ids, the root page and the
 //! commodity pages are here.
 //!
 //! The prices on the UTIL and commodity pages, and the filters that the commodity
 //! pages set, are in [`crate::trade`].
 
 use crate::buttons::ButtonKind;
-use crate::formats::FormatKey;
-use crate::pages::{Page, PageId, PageRegistry};
+use crate::f16::{Page, PageId, PageRegistry, ops};
+use crate::f16::formats::FormatKey;
 use crate::trade::{Panel, TradeKey};
-
-mod ops;
 
 // Star Citizen page ids — mirrors the `PG_*` strings in `const.py`.
 pub const PG_ROOT: PageId = PageId("star_citizen");
@@ -54,7 +52,7 @@ pub fn register(reg: &mut PageRegistry) {
     reg.register(PG_COMMODITY_PLANETS, commodity_planets_page());
 }
 
-fn page_select(label: &str, dest: PageId) -> ButtonKind {
+pub(super) fn page_select(label: &str, dest: PageId) -> ButtonKind {
     ButtonKind::PageSelect { label: label.into(), destination: dest }
 }
 
@@ -80,7 +78,7 @@ fn swap(page: Page) -> Page {
 
 /// Adds the row shared by the menu and every page below it: SWAP
 /// at the bottom left and the three formats in the middle, as on the F-16.
-fn format_row(page: Page) -> Page {
+pub(super) fn format_row(page: Page) -> Page {
     swap(page)
         .with(6, ButtonKind::Format(FormatKey::Slot(0)))
         .with(7, ButtonKind::Format(FormatKey::Slot(1)))

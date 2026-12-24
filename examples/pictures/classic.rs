@@ -20,12 +20,12 @@ use bevy::winit::WinitPlugin;
 use crossbeam_channel::{Sender, unbounded};
 
 use game_mfd::buttons::{ButtonKind, GameAction, GameOutput, Press};
-use game_mfd::formats::{FormatKey, Formats};
+use game_mfd::classic::render::{self, MfdFont, MfdWindow};
+use game_mfd::classic::settings::MfdSettings;
+use game_mfd::f16::{self, CurrentPage, InitPage, Page, PageId, PageRegistry};
+use game_mfd::f16::formats::{FormatKey, Formats};
+use game_mfd::f16::star_citizen as sc;
 use game_mfd::input::{self, BoundJoystick, ClaimedJoysticks, Held, MfdInput};
-use game_mfd::pages::star_citizen as sc;
-use game_mfd::pages::{self, CurrentPage, InitPage, Page, PageId, PageRegistry};
-use game_mfd::render::{self, MfdFont, MfdWindow};
-use game_mfd::settings::MfdSettings;
 use game_mfd::ship::{
     Boost, Deploy, MasterMode, Quantum, QuantumPhase, Reading, SeatMode, ShipState,
     Warning,
@@ -35,8 +35,8 @@ use game_mfd::trade::{self, Panel, Trade, TradeKey};
 use game_mfd::uex::{Failure, UexData, UexStatus};
 use game_mfd::winwing::SentAction;
 
-use crate::samples::{self, guns, light};
 use crate::{SIZE, Shot};
+use crate::samples::{self, guns, light};
 
 /// The screen is taller than what can be seen of it.
 const HEIGHT: usize = 1024;
@@ -377,7 +377,7 @@ pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
         (1u32..).zip(scenes()).filter(|(_, scene)| wanted(scene.name)).collect();
     let (sender, shots) = unbounded();
     let mut registry = PageRegistry::default();
-    pages::builtin::register_all(&mut registry);
+    f16::builtin::register_all(&mut registry);
     let window = WindowPlugin {
         primary_window: None,
         exit_condition: ExitCondition::DontExit,

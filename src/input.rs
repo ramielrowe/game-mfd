@@ -16,14 +16,14 @@ use crate::buttons::{
     ButtonEvent, ButtonKind, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON,
     NIGHT_BUTTON, Press, ROOT_BUTTON, slot_for_hid,
 };
-use crate::formats::{FormatKey, Formats};
-use crate::pages::{CurrentPage, InitPage, PageId, PageRegistry, star_citizen};
-use crate::render::MfdWindow;
-use crate::settings::MfdSettings;
+use crate::classic::render::MfdWindow;
+use crate::classic::settings::MfdSettings;
+use crate::classic::trade_text::LINES;
+use crate::f16::{CurrentPage, InitPage, PageId, PageRegistry, star_citizen};
+use crate::f16::formats::{FormatKey, Formats};
 use crate::ship::Controls;
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::Trade;
-use crate::trade_text::LINES;
 use crate::winwing::SentAction;
 
 /// Tracks which gamepad names are already bound to an MFD window, so a second
@@ -528,7 +528,7 @@ fn on_release(button: &mut ButtonKind, controls: &Controls) -> ButtonEvent {
 mod tests {
     use super::*;
     use crate::buttons::GameAction;
-    use crate::pages::Page;
+    use crate::f16::Page;
     use crate::telemetry::TelemetryHandle;
 
     use std::time::Instant;
@@ -835,7 +835,7 @@ mod tests {
         let set = |bench: &Bench| {
             [bench.window, other].map(|window| {
                 let trade = bench.app.world().get::<Trade>(window).unwrap();
-                crate::trade_text::face(trade, TradeKey::Raw).unwrap().label
+                crate::classic::trade_text::face(trade, TradeKey::Raw).unwrap().label
             })
         };
         bench.press(2).release(2).at(100);

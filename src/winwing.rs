@@ -30,8 +30,8 @@ use crate::buttons::{
     DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, GameOutput, NIGHT_BUTTON, Press,
     ROOT_BUTTON, slot_for_hid,
 };
+use crate::f16::{CurrentPage, PageId, PageRegistry};
 use crate::input::{BoundJoystick, MfdInput};
-use crate::pages::{CurrentPage, PageId, PageRegistry};
 use crate::telemetry::{PressId, Ship, Telemetry, TelemetryHandle};
 use crate::vjoy::{VJoyHandle, VJoyOutput};
 
@@ -540,7 +540,7 @@ pub fn update_fast_path_snapshots(
 mod tests {
     use super::*;
     use crate::buttons::{ButtonKind, Face};
-    use crate::pages::Page;
+    use crate::f16::Page;
     use crate::ship::Reading;
     use crate::telemetry::Command;
     use std::time::Duration;

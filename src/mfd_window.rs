@@ -6,11 +6,11 @@ use tracing::{info, warn};
 use bevy::window::{Monitor, WindowPosition, WindowResolution};
 
 use crate::buttons::ButtonKind;
-use crate::formats::Formats;
+use crate::classic::render::MfdWindow;
+use crate::classic::settings::MfdSettings;
+use crate::f16::{CurrentPage, InitPage, Page};
+use crate::f16::formats::Formats;
 use crate::input::Held;
-use crate::pages::{CurrentPage, InitPage, Page};
-use crate::render::MfdWindow;
-use crate::settings::MfdSettings;
 use crate::trade::Trade;
 
 const MFD_WIDTH: u32 = 768;

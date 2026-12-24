@@ -11,18 +11,18 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::WindowRef;
 
 use crate::buttons::ButtonKind;
-use crate::formats::Formats;
+use crate::classic::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
+use crate::classic::prompts;
+use crate::classic::readout::{Gauge, Line, MAX_CHARS};
+use crate::classic::settings::{ColorClass, MfdSettings};
+use crate::classic::trade_text::{self, Sheet, Shown, TradeFace};
+use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
+use crate::f16::formats::Formats;
 use crate::input::{BoundJoystick, Held, HoldPrompt, HoldStage};
-use crate::layout::{Horizontal, SlotPos, UI_AREA, UI_FRAME_LEFT, UI_FRAME_TOP, Vertical, slot_position};
 use crate::limits::Level;
-use crate::pages::{CurrentPage, InitPage, Page, PageRegistry};
-use crate::prompts;
-use crate::readout::{Gauge, Line, MAX_CHARS};
-use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
 use crate::trade::{Trade, TradeKey};
-use crate::trade_text::{self, Sheet, Shown, TradeFace};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -1234,7 +1234,7 @@ fn spawn_sheet(
 mod tests {
     use super::*;
     use crate::buttons::{Face, GameAction};
-    use crate::pages::PageId;
+    use crate::f16::PageId;
     use crate::ship::{Flight, Reading};
 
     const PAGE: PageId = PageId("test_page");
@@ -1298,7 +1298,7 @@ mod tests {
         assert_eq!(shown(&mut app, 3), Some(("LIGHTS".into(), false)));
 
         let formats = &mut *app.world_mut().get_mut::<Formats>(window).unwrap();
-        formats.press(crate::formats::FormatKey::Slot(1), CurrentPage::Registered(PAGE));
+        formats.press(crate::f16::formats::FormatKey::Slot(1), CurrentPage::Registered(PAGE));
         assert_eq!(shown(&mut app, 7), Some(("WPN".into(), true)));
     }
 
@@ -1324,7 +1324,7 @@ mod tests {
     /// The real pages on one window, and the MFD that drives it.
     fn game(page: PageId) -> (App, Entity) {
         let mut registry = PageRegistry::default();
-        crate::pages::builtin::register_all(&mut registry);
+        crate::f16::builtin::register_all(&mut registry);
         let mut app = App::new();
         app.insert_resource(registry)
             .insert_resource(MfdFont::default())
@@ -1372,8 +1372,8 @@ mod tests {
     /// format row, and tell their severity by colour.
     #[test]
     fn alerts_have_a_place_and_a_colour_of_their_own() {
-        use crate::pages::star_citizen::PG_NAV_OPS;
-        let centre_bottom = SHEET_TOP + (crate::trade_text::LAST_LINE + 1.0) * SHEET_ROW_HEIGHT;
+        use crate::f16::star_citizen::PG_NAV_OPS;
+        let centre_bottom = SHEET_TOP + (crate::classic::trade_text::LAST_LINE + 1.0) * SHEET_ROW_HEIGHT;
         let format_row = slot_position(5).y - LABEL_LINE_HEIGHT - 10.0;
         assert!(ALERTS_TOP >= centre_bottom, "{centre_bottom}");
         assert!(ALERTS_TOP + MFD_ROW_HEIGHT + 2.0 <= format_row, "{format_row}");
@@ -1404,7 +1404,7 @@ mod tests {
     /// page that is rebuilt in between doesn't put them out of step.
     #[test]
     fn a_launched_missile_flashes_and_a_lock_does_not() {
-        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::f16::star_citizen::PG_NAV_OPS;
         let (mut app, window) = game(PG_NAV_OPS);
         let mut look = |warning, millis, rebuild| {
             let mut time = Time::<Real>::default();
@@ -1451,7 +1451,7 @@ mod tests {
 
     #[test]
     fn a_pair_that_changes_with_the_mode_is_captioned_only_then() {
-        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::f16::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
         let (mut app, window) = game(PG_UTIL_OPS);
         let mut captioned = |mode| {
@@ -1467,7 +1467,7 @@ mod tests {
     /// Pages that show nothing else of the ship get them too.
     #[test]
     fn a_missile_warning_comes_and_goes_on_every_page() {
-        use crate::pages::star_citizen::{PG_BINDS, PG_COMMODITY, PG_ROOT, PG_WEAPON_OPS};
+        use crate::f16::star_citizen::{PG_BINDS, PG_COMMODITY, PG_ROOT, PG_WEAPON_OPS};
         for page in [PG_WEAPON_OPS, PG_COMMODITY, PG_BINDS, PG_ROOT, PageId::SYS] {
             let (mut app, window) = game(page);
             let mut warned = |state| {
@@ -1499,7 +1499,7 @@ mod tests {
     /// Low fuel can stay on for long, so it may not hide the end of a list.
     #[test]
     fn a_list_ends_above_the_alerts() {
-        use crate::pages::star_citizen::PG_COMMODITY;
+        use crate::f16::star_citizen::PG_COMMODITY;
         let (mut app, window) = game(PG_COMMODITY);
         app.insert_resource(gold());
         set_fuel(&mut app, 10);
@@ -1523,7 +1523,7 @@ mod tests {
 
     #[test]
     fn the_weapon_page_draws_the_radar_light() {
-        let (mut app, window) = game(crate::pages::star_citizen::PG_WEAPON_OPS);
+        let (mut app, window) = game(crate::f16::star_citizen::PG_WEAPON_OPS);
         let shown = texts(&mut app, window);
         assert!(!shown.contains(&"RADR".to_string()));
         app.world_mut().resource_mut::<Ship>().0.readouts.warnings =
@@ -1535,7 +1535,7 @@ mod tests {
     /// A light that comes on next to another doesn't push it aside.
     #[test]
     fn every_alert_keeps_its_place() {
-        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::f16::star_citizen::PG_NAV_OPS;
         let (mut app, _) = game(PG_NAV_OPS);
         let mut place = |name: &str, lit: &[&'static str]| {
             set_fuel(&mut app, if lit.contains(&"FUEL") { 10 } else { 100 });
@@ -1559,7 +1559,7 @@ mod tests {
     /// Empty is at the top, half at the lower right and full at the left.
     #[test]
     fn a_needle_turns_clockwise_from_the_top() {
-        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::f16::star_citizen::PG_NAV_OPS;
         let (mut app, window) = game(PG_NAV_OPS);
         let mut needle = |percent, figure: &str| {
             set_fuel(&mut app, percent);
@@ -1581,7 +1581,7 @@ mod tests {
     /// way, together.
     #[test]
     fn the_compass_turns_the_heading_to_the_top() {
-        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::f16::star_citizen::PG_NAV_OPS;
         use crate::ship::Flight;
         let (mut app, window) = game(PG_NAV_OPS);
         let mut north = |heading, figure: &str| {
@@ -1665,7 +1665,7 @@ mod tests {
 
     #[test]
     fn swap_shows_on_every_mfd_while_there_are_two() {
-        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::f16::star_citizen::PG_NAV_OPS;
         let (mut app, first) = game(PG_NAV_OPS);
         let has_swap = |app: &mut App, window| texts(app, window).contains(&"SWAP".to_string());
         assert!(!has_swap(&mut app, first));
@@ -1680,7 +1680,7 @@ mod tests {
     fn the_prompt_says_what_letting_go_does_only_while_it_does() {
         use crate::buttons::GameOutput;
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::PG_SHIP_OPS;
+        use crate::f16::star_citizen::PG_SHIP_OPS;
         use crate::telemetry::{ConfirmResult, TelemetryHandle};
         use crate::winwing::SentAction;
 
@@ -1736,7 +1736,7 @@ mod tests {
     #[test]
     fn the_commodity_page_shows_what_its_own_buttons_select() {
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::PG_COMMODITY;
+        use crate::f16::star_citizen::PG_COMMODITY;
         let (mut app, window) = game(PG_COMMODITY);
         assert!(texts(&mut app, window).contains(&"LOADING".to_string()));
         app.insert_resource(gold());
@@ -1788,7 +1788,7 @@ mod tests {
     #[test]
     fn the_pages_below_the_prices_go_back_up_with_the_same_button() {
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::{
+        use crate::f16::star_citizen::{
             PG_COMMODITY, PG_COMMODITY_CONTROL, PG_COMMODITY_PLANETS,
         };
         let (mut app, window) = game(PG_COMMODITY);
@@ -1812,7 +1812,7 @@ mod tests {
     fn the_ore_line_moves_with_buttons_that_salvage_takes_over() {
         use crate::buttons::GameOutput;
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::f16::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
         use crate::trade::tests::offers;
         use crate::telemetry::TelemetryHandle;
@@ -1874,7 +1874,7 @@ mod tests {
     #[test]
     fn a_button_hides_the_ore_prices_and_shows_them_again() {
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::f16::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
         use crate::trade::tests::offers;
         use crate::trade::Panel;
@@ -1899,7 +1899,7 @@ mod tests {
             let shown = texts(app, window);
             let list = ["REFINED ORE", "LINE"].map(|text| shown.contains(&text.to_string()));
             let trade = app.world().get::<Trade>(window).unwrap();
-            let page = trade.list(Panel::Ore).unwrap().page(crate::trade_text::LINES);
+            let page = trade.list(Panel::Ore).unwrap().page(crate::classic::trade_text::LINES);
             (self::shown(app, 16).unwrap(), list, page)
         };
         assert_eq!(state(&mut app), (("ORES".into(), true), [true; 2], 1));
@@ -1914,7 +1914,7 @@ mod tests {
 
     #[test]
     fn the_ore_prices_make_way_for_the_salvage_tools() {
-        use crate::pages::star_citizen::PG_UTIL_OPS;
+        use crate::f16::star_citizen::PG_UTIL_OPS;
         use crate::ship::SeatMode;
         let (mut app, window) = game(PG_UTIL_OPS);
         app.insert_resource(gold());
@@ -1941,7 +1941,7 @@ mod tests {
     #[test]
     fn a_button_is_outlined_while_it_is_held() {
         use crate::input::MfdInput;
-        use crate::pages::star_citizen::PG_NAV_OPS;
+        use crate::f16::star_citizen::PG_NAV_OPS;
         let (mut app, window) = game(PG_NAV_OPS);
         let gamepad = app.world().get::<BoundJoystick>(window).unwrap().gamepad;
         let outlined = |app: &mut App| {
@@ -1978,6 +1978,6 @@ mod tests {
     }
 
     fn live_format(slot: usize) -> ButtonKind {
-        ButtonKind::Format(crate::formats::FormatKey::Slot(slot))
+        ButtonKind::Format(crate::f16::formats::FormatKey::Slot(slot))
     }
 }

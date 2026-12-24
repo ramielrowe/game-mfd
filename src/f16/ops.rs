@@ -3,14 +3,16 @@
 //! What the buttons send is in [`crate::actions`]; here is where they are, what
 //! they say and what the pages show.
 
-use super::*;
+use super::star_citizen::*;
+use super::{Page, PageId};
 use crate::actions::*;
-use crate::buttons::{Face, GameAction};
+use crate::buttons::{ButtonKind, Face, GameAction};
+use crate::classic::readout::{Gauge, Line};
 use crate::limits::Level;
-use crate::readout::{Gauge, Line};
 use crate::ship::{
     Controls, Deploy, MasterMode, QuantumPhase, RADAR, Reading, SYSTEMS, SeatMode, ShipState, Tool,
 };
+use crate::trade::{Panel, TradeKey};
 
 fn vjoy(label: &str, vbutton: u32) -> ButtonKind {
     ButtonKind::VJoy { label: label.into(), vbutton }
@@ -700,8 +702,10 @@ pub(super) fn binds_page() -> Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::f16::PageRegistry;
+    use crate::f16::formats::FormatKey;
     use crate::buttons::{GameOutput, Press};
-    use crate::prompts::prompt;
+    use crate::classic::prompts::prompt;
     use std::collections::BTreeSet;
     use std::time::Duration;
 
@@ -1329,7 +1333,7 @@ mod tests {
         ];
         for (page, name) in all {
             assert!(picks.contains(&page), "{name} isn't in the menu");
-            let face = crate::formats::Formats::default().face(FormatKey::Pick(page), false);
+            let face = crate::f16::formats::Formats::default().face(FormatKey::Pick(page), false);
             assert_eq!(face.unwrap().0, name);
         }
         for id in picks.into_iter().chain([

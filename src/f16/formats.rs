@@ -10,11 +10,11 @@
 
 use bevy::prelude::*;
 
-use crate::pages::star_citizen::{
+use crate::f16::{CurrentPage, PageId};
+use crate::f16::star_citizen::{
     PG_BINDS, PG_COMMODITY, PG_NAV_OPS, PG_PLAYER_OPS, PG_ROOT, PG_SHIP_OPS, PG_UTIL_OPS,
     PG_WEAPON_OPS,
 };
-use crate::pages::{CurrentPage, PageId};
 
 /// How many formats the bottom row holds.
 pub const FORMAT_COUNT: usize = 3;
@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn a_page_below_a_format_goes_back_up_to_it() {
-        use crate::pages::star_citizen::PG_FLIGHT_CONTROLS;
+        use crate::f16::star_citizen::PG_FLIGHT_CONTROLS;
         let mut formats = Formats::default();
         let up = formats.press(FormatKey::Slot(0), on(PG_FLIGHT_CONTROLS));
         assert_eq!(up, Some(PG_NAV_OPS));

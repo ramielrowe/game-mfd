@@ -6,8 +6,8 @@
 
 use std::time::Duration;
 
-use crate::formats::FormatKey;
-use crate::pages::PageId;
+use crate::f16::PageId;
+use crate::f16::formats::FormatKey;
 use crate::ship::Controls;
 use crate::trade::TradeKey;
 
@@ -150,7 +150,7 @@ pub enum ButtonKind {
     /// ship doesn't have.
     Live(fn(&Controls) -> Option<Face>),
     /// Changes which page this MFD shows, on release. Its look depends on the
-    /// window's [`Formats`](crate::formats::Formats).
+    /// window's [`Formats`](crate::f16::formats::Formats).
     Format(FormatKey),
     /// Works on this MFD's prices, on release. Its look depends on the window's
     /// [`Trade`](crate::trade::Trade).

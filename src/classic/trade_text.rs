@@ -7,8 +7,8 @@
 //! Columns are measured in *characters*, not pixels: the MFD font is monospace
 //! (Cascadia Mono), so `render` can turn them into exact positions.
 
-use crate::readout::Line;
-use crate::settings::ColorClass;
+use crate::classic::readout::Line;
+use crate::classic::settings::ColorClass;
 use crate::trade::{Age, List, Market, Offer, Panel, Trade, TradeKey};
 use crate::uex::{AggMode, Failure, UexStatus};
 

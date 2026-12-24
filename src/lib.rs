@@ -1,52 +1,42 @@
 //! game-mfd: software-defined controller for WinWing MFDs.
 //!
 //! The Bevy app is split into focused modules:
-//! - [`settings`]: per-MFD color palette + font state.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
-//! - [`formats`]: the F-16 style row of three pages per MFD, and SWAP.
-//! - [`pages`]: page registry, current-page state, built-in pages.
-//! - [`layout`]: pixel positions for the 20 bezel slots on a 768x768 UI area.
-//! - [`limits`]: from where on a percentage is low or critical.
-//! - [`prompts`]: the words shown during a hold.
-//! - [`readout`]: the live status text in the centre of a page.
-//! - [`render`]: per-window camera + UI root and page rebuild on changes.
+//! - [`f16`]: the pages and their buttons, page registry, and the row of three.
+//! - [`classic`]: how these pages look.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
 //! - [`ship`]: the live ship state the pages show.
+//! - [`limits`]: from where on a percentage is low or critical.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
 //! - [`trade`]: the price lists and each MFD's filters for them.
-//! - [`trade_text`]: the words of the prices, in columns.
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 use bevy::prelude::*;
 
 pub mod actions;
 pub mod buttons;
-pub mod formats;
+pub mod classic;
+pub mod f16;
 pub mod input;
-pub mod layout;
 pub mod limits;
 pub mod mfd_window;
-pub mod pages;
-pub mod prompts;
-pub mod readout;
-pub mod render;
-pub mod settings;
 pub mod ship;
 pub mod telemetry;
 pub mod trade;
-pub mod trade_text;
 pub mod uex;
 pub mod vjoy;
 pub mod winwing;
+
+use classic::render;
 
 pub struct GameMfdPlugin;
 
 impl Plugin for GameMfdPlugin {
     fn build(&self, app: &mut App) {
-        let mut registry = pages::PageRegistry::default();
-        pages::builtin::register_all(&mut registry);
+        let mut registry = f16::PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
 
         app.insert_resource(registry)
             .init_resource::<mfd_window::MfdsSpawned>()
@@ -62,7 +52,7 @@ impl Plugin for GameMfdPlugin {
                 (
                     mfd_window::discover_and_spawn_mfds,
                     render::setup_mfd_ui,
-                    pages::tick_pages,
+                    f16::tick_pages,
                     telemetry::update_ship,
                     input::update_prompts,
                     input::log_gamepad_connections,

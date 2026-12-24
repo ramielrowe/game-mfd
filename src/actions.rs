@@ -441,7 +441,7 @@ pub fn is_known(action: &GameAction) -> bool {
 mod tests {
     use super::*;
     use crate::buttons::{ButtonKind, GameOutput};
-    use crate::pages::{PageRegistry, star_citizen::register};
+    use crate::f16::{PageRegistry, star_citizen::register};
     use crate::ship::Tool;
     use std::collections::BTreeSet;
 

@@ -33,7 +33,7 @@ pub fn prompt(action: &'static str) -> Prompt {
 mod tests {
     use super::*;
     use crate::buttons::{GameOutput, Press};
-    use crate::pages::{PageRegistry, star_citizen::register};
+    use crate::f16::{PageRegistry, star_citizen::register};
     use crate::ship::{Controls, SeatMode};
 
     #[test]

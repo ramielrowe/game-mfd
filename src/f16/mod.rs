@@ -9,11 +9,13 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
 use crate::buttons::ButtonKind;
-use crate::readout::Line;
+use crate::classic::readout::Line;
 use crate::ship::{Controls, ShipState};
 use crate::trade::Panel;
 
 pub mod builtin;
+pub mod formats;
+mod ops;
 pub mod star_citizen;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
