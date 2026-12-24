@@ -238,3 +238,26 @@ pub const ALERT_HIGH: f64 = 32.0;
 pub const ALERT_LEFT: f64 = 21.0;
 pub const ALERT_WIDE: f64 = 141.0;
 pub const ALERT_GAP: f64 = 5.0;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What means something else has another colour, by day as at night.
+    #[test]
+    fn no_two_meanings_have_one_colour() {
+        for l in [&NIGHT, &DAY] {
+            let keys = [l.ground, l.plate, l.tab, l.deadly, l.live, l.ink, l.warn, l.bad];
+            let wells = [l.field, l.tide, l.danger];
+            let halves = [l.bad, l.bad_dim];
+            let ends = [l.stop, l.stop_bad, l.plate, l.deadly];
+            let runs = [l.run, l.run_bad, l.plate, l.deadly];
+            let bars = [l.dim, l.on_tab, l.warn, l.bad, l.mid];
+            for group in [&keys[..], &wells, &halves, &ends, &runs, &bars] {
+                for (i, color) in group.iter().enumerate() {
+                    assert!(!group[..i].contains(color), "{color:?}");
+                }
+            }
+        }
+    }
+}

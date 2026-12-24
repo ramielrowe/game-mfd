@@ -1,0 +1,434 @@
+What is drawn between the keys, from back to front. See says.rs.
+
+fly: keys 160 and 160 long
+  field 328x328 at 220,142
+  quiet 5x5 at 351,158
+  quiet 5x5 at 428,162
+  quiet 5x5 at 527,273
+  quiet 5x5 at 523,350
+  quiet 5x5 at 412,449
+  quiet 5x5 at 335,445
+  quiet 5x5 at 236,334
+  quiet 5x5 at 240,257
+  ink path in 36x26 at 366,178
+  ink 196x196 at 286,208
+  dim 112x5 at 184,614
+  ink 99x5 at 184,614
+  dim 112x5 at 328,614
+  ink 71x5 at 328,614
+  dim 112x5 at 472,614
+  ink 86x5 at 472,614
+
+fly, spool 40: keys 160 and 160 long
+  field 328x328 at 220,142
+  tide 215x215 at 276,198, edge live
+  quiet 5x5 at 351,158
+  quiet 5x5 at 428,162
+  quiet 5x5 at 527,273
+  quiet 5x5 at 523,350
+  quiet 5x5 at 412,449
+  quiet 5x5 at 335,445
+  quiet 5x5 at 236,334
+  quiet 5x5 at 240,257
+  ink path in 36x26 at 366,178
+  ink 196x196 at 286,208
+  dim 112x5 at 184,614
+  ink 99x5 at 184,614
+  dim 112x5 at 328,614
+  ink 71x5 at 328,614
+  dim 112x5 at 472,614
+  ink 86x5 at 472,614
+
+fly, spool 100, calibration 60: keys 160 and 160 long
+  field 328x328 at 220,142
+  tide 255x255 at 257,179, edge live
+  quiet 5x5 at 351,158
+  quiet 5x5 at 428,162
+  quiet 5x5 at 527,273
+  quiet 5x5 at 523,350
+  quiet 5x5 at 412,449
+  quiet 5x5 at 335,445
+  quiet 5x5 at 236,334
+  quiet 5x5 at 240,257
+  ink path in 36x26 at 366,178
+  ink 196x196 at 286,208
+  dim 112x5 at 184,614
+  ink 99x5 at 184,614
+  dim 112x5 at 328,614
+  ink 71x5 at 328,614
+  dim 112x5 at 472,614
+  ink 86x5 at 472,614
+
+fly, ready: keys 160 and 160 long
+  field 328x328 at 220,142
+  tide 328x328 at 220,142, edge live
+  ink 5x5 at 351,158
+  ink 5x5 at 428,162
+  ink 5x5 at 527,273
+  ink 5x5 at 523,350
+  ink 5x5 at 412,449
+  ink 5x5 at 335,445
+  ink 5x5 at 236,334
+  ink 5x5 at 240,257
+  ink path in 36x26 at 366,178
+  live 196x196 at 286,208
+  dim 112x5 at 184,614
+  ink 99x5 at 184,614
+  dim 112x5 at 328,614
+  ink 71x5 at 328,614
+  dim 112x5 at 472,614
+  ink 86x5 at 472,614
+
+fly, a quarter of the way: keys 160 and 160 long
+  field 328x328 at 220,142
+  tide 218x218 at 275,197, edge live
+  quiet 5x5 at 351,158
+  quiet 5x5 at 428,162
+  quiet 5x5 at 527,273
+  quiet 5x5 at 523,350
+  quiet 5x5 at 412,449
+  quiet 5x5 at 335,445
+  quiet 5x5 at 236,334
+  quiet 5x5 at 240,257
+  ink path in 36x26 at 366,178
+  live 196x196 at 286,208
+  dim 112x5 at 184,614
+  ink 99x5 at 184,614
+  dim 112x5 at 328,614
+  ink 71x5 at 328,614
+  dim 112x5 at 472,614
+  ink 86x5 at 472,614
+
+fly, fuel 24, quantum fuel 9, boost 0: keys 160 and 160 long
+  field 328x328 at 220,142
+  quiet 5x5 at 351,158
+  quiet 5x5 at 428,162
+  quiet 5x5 at 527,273
+  quiet 5x5 at 523,350
+  quiet 5x5 at 412,449
+  quiet 5x5 at 335,445
+  quiet 5x5 at 236,334
+  quiet 5x5 at 240,257
+  ink path in 36x26 at 366,178
+  ink 196x196 at 286,208
+  dim 112x5 at 184,614
+  warn 27x5 at 184,614
+  bad 156x74 at 306,576
+  bad_dim 112x5 at 328,614
+  white 10x5 at 328,614
+  bad 132x74 at 462,576
+  bad_dim 112x5 at 472,614
+  bad 141x32 at 605,673
+
+flight settings: keys 212 and 212 long
+  ink 196x196 at 286,208
+
+seat mode: keys 160 and 160 long
+  ink 196x196 at 286,208
+
+ship: keys 174 and 174 long
+  dim 194x4 at 287,178
+  ink 177x12 at 296,174
+  dim 194x4 at 287,398
+  ink 159x12 at 304,394
+  dim 4x194 at 272,193
+  ink 12x142 at 268,219
+  dim 4x194 at 492,193
+  ink 12x124 at 488,228
+  mid path in 189x172 at 290,197
+  ink path in 189x150 at 290,219
+
+ship, hull 45, shields 20, 0, 40, 100: keys 174 and 174 long
+  dim 194x4 at 287,178
+  warn 39x12 at 365,174
+  bad 194x4 at 287,398
+  dim 4x194 at 272,193
+  ink 12x78 at 268,251
+  dim 4x194 at 492,193
+  ink 12x194 at 488,193
+  bad 72x60 at 348,413
+  mid path in 189x172 at 290,197
+  ink path in 189x77 at 290,291
+  warn 100x28 at 334,328
+
+ship, hull 20, shields 70, 30: keys 174 and 174 long
+  dim 194x4 at 287,178
+  ink 136x12 at 316,174
+  dim 194x4 at 287,398
+  ink 58x12 at 355,394
+  bad path in 189x172 at 290,197
+
+ship, hull 100, shield 25: keys 174 and 174 long
+  dim path to 384,180
+  warn path to 494,290
+  ink path in 172x157 at 298,205
+
+ship, hull 0, shield 0: keys 174 and 174 long
+  bad path to 384,180
+  bad 72x60 at 348,413
+  bad path in 172x157 at 298,205
+
+fight: keys 160 and 160 long
+  dim 143x4 at 312,112
+  ink 131x11 at 319,108
+  dim 143x4 at 312,277
+  ink 118x11 at 325,273
+  dim 4x143 at 300,124
+  ink 11x105 at 296,144
+  dim 4x143 at 465,124
+  ink 11x92 at 461,150
+  mid path in 133x121 at 317,135
+  ink path in 133x105 at 317,151
+  tab 408x82 at 180,380
+  white 5x36 at 193,403
+  tab 408x82 at 180,472
+  white 5x36 at 193,495
+  plate 408x82 at 180,564
+  dim 5x36 at 193,587
+
+fight, hull 45, shields 20, 0, 40, 100: keys 160 and 160 long
+  dim 143x4 at 312,112
+  warn 29x11 at 370,108
+  bad 143x4 at 312,277
+  dim 4x143 at 300,124
+  ink 11x57 at 296,167
+  dim 4x143 at 465,124
+  ink 11x143 at 461,124
+  mid path in 133x121 at 317,135
+  ink path in 133x54 at 317,201
+  warn 140x30 at 314,292
+  tab 408x82 at 180,380
+  white 5x36 at 193,403
+  tab 408x82 at 180,472
+  white 5x36 at 193,495
+  plate 408x82 at 180,564
+  dim 5x36 at 193,587
+
+fight, hull 20, shields 70, 30: keys 160 and 160 long
+  dim 143x4 at 312,112
+  ink 100x11 at 334,108
+  dim 143x4 at 312,277
+  ink 43x11 at 362,273
+  bad path in 133x121 at 317,135
+  bad 140x30 at 314,292
+  tab 408x82 at 180,380
+  white 5x36 at 193,403
+  tab 408x82 at 180,472
+  white 5x36 at 193,495
+  plate 408x82 at 180,564
+  dim 5x36 at 193,587
+
+fight, hull 100, shield 25: keys 160 and 160 long
+  dim path to 384,114
+  warn path to 466,196
+  ink path in 111x101 at 329,146
+  tab 408x82 at 180,380
+  white 5x36 at 193,403
+  tab 408x82 at 180,472
+  white 5x36 at 193,495
+  plate 408x82 at 180,564
+  dim 5x36 at 193,587
+
+fight, hull 0, shield 0: keys 160 and 160 long
+  bad path to 384,114
+  bad path in 111x101 at 329,146
+  bad 140x30 at 314,292
+  tab 408x82 at 180,380
+  white 5x36 at 193,403
+  tab 408x82 at 180,472
+  white 5x36 at 193,495
+  plate 408x82 at 180,564
+  dim 5x36 at 193,587
+
+fight, radar Off: keys 160 and 160 long
+  dim 143x4 at 312,112
+  ink 131x11 at 319,108
+  dim 143x4 at 312,277
+  ink 118x11 at 325,273
+  dim 4x143 at 300,124
+  ink 11x105 at 296,144
+  dim 4x143 at 465,124
+  ink 11x92 at 461,150
+  mid path in 133x121 at 317,135
+  ink path in 133x105 at 317,151
+  plate 137x34 at 451,338
+  hollow 10x10 at 459,350, edge mid
+  tab 408x82 at 180,380
+  white 5x36 at 193,403
+  tab 408x82 at 180,472
+  white 5x36 at 193,495
+  plate 408x82 at 180,564
+  dim 5x36 at 193,587
+
+fight, 12 guns: keys 160 and 160 long
+  dim 110x3 at 329,111
+  ink 100x9 at 334,108
+  dim 110x3 at 329,238
+  ink 90x9 at 339,235
+  dim 3x110 at 319,121
+  ink 9x80 at 316,136
+  dim 3x110 at 446,121
+  ink 9x70 at 443,141
+  mid path in 103x94 at 333,129
+  ink path in 103x81 at 333,141
+  tab 408x29 at 180,340
+  white 5x15 at 193,347
+  tab 408x29 at 180,372
+  white 5x15 at 193,379
+  tab 408x29 at 180,404
+  white 5x15 at 193,411
+  tab 408x29 at 180,436
+  white 5x15 at 193,443
+  plate 408x29 at 180,468
+  dim 5x15 at 193,475
+  plate 408x29 at 180,500
+  dim 5x15 at 193,507
+  plate 408x29 at 180,532
+  dim 5x15 at 193,539
+  plate 408x29 at 180,564
+  dim 5x15 at 193,571
+  plate 408x29 at 180,596
+  dim 5x15 at 193,603
+
+ship, faults and serious alerts, lit: keys 174 and 174 long
+  dim 194x4 at 287,178
+  ink 177x12 at 296,174
+  dim 194x4 at 287,398
+  ink 159x12 at 304,394
+  dim 4x194 at 272,193
+  ink 12x142 at 268,219
+  dim 4x194 at 492,193
+  ink 12x124 at 488,228
+  mid path in 189x172 at 290,197
+  ink path in 189x150 at 290,219
+  bad 198x34 at 184,512
+  white 10x10 at 192,524
+  bad 198x34 at 184,551
+  white 10x10 at 192,563
+  plate 198x34 at 184,590
+  hollow 10x10 at 192,602, edge mid
+  plate 198x34 at 386,551
+  warn 10x10 at 394,563
+  bad 141x32 at 21,673
+  bad 141x32 at 167,673
+  bad 141x32 at 313,673
+  bad 141x32 at 459,673
+  bad 141x32 at 605,673
+
+ship, faults and serious alerts, dark: keys 174 and 174 long
+  dim 194x4 at 287,178
+  ink 177x12 at 296,174
+  dim 194x4 at 287,398
+  ink 159x12 at 304,394
+  dim 4x194 at 272,193
+  ink 12x142 at 268,219
+  dim 4x194 at 492,193
+  ink 12x124 at 488,228
+  mid path in 189x172 at 290,197
+  ink path in 189x150 at 290,219
+  bad 198x34 at 184,512
+  white 10x10 at 192,524
+  bad_dim 198x34 at 184,551
+  white 10x10 at 192,563
+  plate 198x34 at 184,590
+  hollow 10x10 at 192,602, edge mid
+  plate 198x34 at 386,551
+  warn 10x10 at 394,563
+  bad_dim 141x32 at 21,673
+  bad_dim 141x32 at 167,673
+  bad_dim 141x32 at 313,673
+  bad 141x32 at 459,673
+  bad_dim 141x32 at 605,673
+
+small alerts never flash: keys 160 and 160 long
+  warn 141x32 at 21,673
+  warn 141x32 at 167,673
+  warn 141x32 at 313,673
+  warn 141x32 at 459,673
+  warn 141x32 at 605,673
+
+on foot: keys 160 and 160 long
+  mid 196x196 at 286,108
+  ink path to 286,206 in 196x180 at 286,124
+  dim 112x5 at 184,364
+  ink 112x5 at 184,364
+  dim 112x5 at 328,364
+  ink 68x5 at 328,364
+  dim 112x5 at 472,364
+  ink 54x5 at 472,364
+
+on foot, health 40, oxygen 40, food 20, water 3: keys 160 and 160 long
+  mid 196x196 at 286,108
+  ink path to 286,206 in 196x78 at 286,226
+  warn 124x29 at 322,250
+  dim 112x5 at 184,364
+  warn 45x5 at 184,364
+  dim 112x5 at 328,364
+  warn 22x5 at 328,364
+  bad 132x74 at 462,326
+  bad_dim 112x5 at 472,364
+  white 5x5 at 472,364
+
+on foot, health 10: keys 160 and 160 long
+  bad 196x196 at 286,108
+  dim 112x5 at 184,364
+  ink 112x5 at 184,364
+  dim 112x5 at 328,364
+  ink 68x5 at 328,364
+  dim 112x5 at 472,364
+  ink 54x5 at 472,364
+
+work, Flight: keys 148 and 160 long
+  ink 440x36 at 158,303
+
+work, Mining: keys 136 and 160 long
+  ink 452x36 at 146,303
+
+work, Salvage: keys 184 and 160 long
+
+work, half of a scan: keys 136 and 160 long
+  field 328x328 at 220,142
+  tide 297x297 at 236,158, edge live
+  ink 260x260 at 254,176
+
+trade: keys 136 and 160 long
+  ink 600x34 at 146,258
+  warn 117x28 at 494,364
+  warn 124x28 at 487,602
+
+trade, the third line: keys 136 and 160 long
+  ink 600x34 at 146,326
+  warn 117x28 at 494,364
+  warn 124x28 at 487,602
+
+trade, details: keys 136 and 160 long
+  ink 600x118 at 146,104
+  warn 124x28 at 479,298
+  warn 114x28 at 489,362
+
+set up, L1 down: keys 226 and 226 long
+  ink 196x196 at 286,208
+
+all pages, no connection: keys 160 and 160 long
+  warn 10x10 at 227,516
+
+engines off, half: keys 174 and 174 long
+  field 328x328 at 220,142
+  tide 297x297 at 236,158, edge live
+  ink 260x260 at 254,176
+
+eject, half: keys 174 and 174 long
+  field 328x328 at 220,142
+  danger 297x297 at 236,158, edge bad
+  bad 260x260 at 254,176
+
+eject, almost: keys 174 and 174 long
+  field 328x328 at 220,142
+  danger 327x327 at 220,142, edge bad
+  bad 260x260 at 254,176
+
+eject, refused: keys 174 and 174 long
+  bad 380x176 at 194,218
+
+eject, accepted: keys 174 and 174 long
+  plate 380x176 at 194,218

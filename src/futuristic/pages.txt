@@ -34,26 +34,37 @@ set up, no connection: vJoy buttons / Open the game’s / 1 / key settings / Pic
 start screen of the second: 2 / Screen / Press the button at the top / It ties these buttons to this screen
 fly, drive Is(Off), to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Off), nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Off), warm, to a station: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Standby), to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Standby), nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Standby), warm, to a station: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Spooling), to Hurston: blue well up to 117 / Quantum drive spooling / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Spooling), nowhere: blue well up to 117 / Quantum drive spooling / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Spooling), warm, to a station: blue well up to 121 / Quantum drive spooling / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Spooled), to Hurston: blue well up to 117 / Not pointing at Hurston yet / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Spooled), nowhere: blue well up to 117 / Drive spooled, no destination / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Spooled), warm, to a station: blue well up to 121 / Not pointing at your destination yet / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Calibrating), to Hurston: blue well up to 117 / Spooling and calibrating / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Calibrating), nowhere: blue well up to 117 / Spooling and calibrating / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Calibrating), warm, to a station: blue well up to 121 / Quantum drive calibrating / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Ready), to Hurston: blue well full 164 / Quantum drive ready / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Ready), nowhere: blue well full 164 / Quantum drive ready / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Ready), warm, to a station: blue well full 164 / Quantum drive ready / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Aligning), to Hurston: Lining up with Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Aligning), nowhere: Lining up / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
-fly, drive Is(Traveling), to Hurston: blue well up to 118 / Hurston / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 42.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
-fly, drive Is(Traveling), nowhere: blue well up to 118 / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 42.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Aligning), warm, to a station: To ARC-L1 Wide Forest Station / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Traveling), to Hurston: blue well up to 126 / Hurston / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 21.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Traveling), nowhere: blue well up to 126 / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 21.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Traveling), warm, to a station: blue well up to 126 / ARC-L1 Wide Forest Station / N / E / blue(042°) / blue(2:05) / blue(to go) / W / S / 21.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Cooldown), to Hurston: Quantum drive cooling down / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Is(Cooldown), nowhere: Quantum drive cooling down / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Is(Cooldown), warm, to a station: Quantum drive cooling down / N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Unknown, to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive Unknown, nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive Unknown, warm, to a station: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive NotFitted, to Hurston: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, drive NotFitted, nowhere: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
+fly, drive NotFitted, warm, to a station: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, on a trip, no time: Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 42.0 Gm | 940 m / Left to go | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, on a trip, 99:59:59: Hurston / N / E / blue(042°) / blue(99:59:59) / blue(to go) / W / S / 42.0 Gm | 210 m/s | 940 m / Left to go | Speed | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
 fly, on a trip, 100 hours: Hurston / N / E / blue(042°) / blue(210) / blue(m/s) / W / S / 42.0 Gm | 940 m / Left to go | Ground / 88 | 63 | 77 / Fuel | Quantum fuel | Boost
@@ -63,6 +74,7 @@ fly, fuel 9, quantum fuel 63, boost 77: N / E / 042° / 210 / m/s / W / S / 1,25
 fly, fuel 88, quantum fuel 24, boost 77: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 24 low | 77 / Fuel | Quantum fuel | Boost / amber(Fuel low)
 fly, fuel 88, quantum fuel 9, boost 77: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | red(9 low) | 77 / Fuel | red(Quantum fuel) | Boost / red(Fuel critical)
 fly, fuel 88, quantum fuel 63, boost 0: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | red(0 low) / Fuel | Quantum fuel | red(Boost)
+fly, fuel 31, quantum fuel 31, boost 1: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 31 | 31 | 1 / Fuel | Quantum fuel | Boost
 fly, boost low: N / E / 042° / 210 / m/s / W / S / 1,250 m | −18 m/s | 940 m / Height | Climb | Ground / 88 | 63 | 20 low / Fuel | Quantum fuel | Boost
 seat mode unknown: No data / The seat mode is not known
 seat mode Inactive: No seat mode / Pick one
@@ -81,8 +93,11 @@ fight, radar Minor: 24 | 12 / Decoys | Noise / Group 1 | amber dot Targeted / li
 fight, radar MinorFlashing: 24 | 12 / Decoys | Noise / Group 1 | amber dot Targeted / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
 fight, radar Major: 24 | 12 / Decoys | Noise / Group 1 | red(Enemy aiming) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
 fight, radar MajorFlashing: 24 | 12 / Decoys | Noise / Group 1 | red(Enemy aiming) / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, radar Major and a missile: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready / amber(Locking on)
 fight, hull 60: 24 | 12 / Decoys | Noise / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+fight, hull 45: 24 | 12 / Decoys | Noise / amber(Hull low 45) / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
 fight, hull 5: 24 | 12 / Decoys | Noise / red(Hull low 5) / Group 1 / lit(CF-337 Panther Repeater) | lit(Ready) / lit(CF-337 Panther Repeater) | lit(Ready) / M6A Laser Cannon | Ready
+flight settings, no g: No g reading / 210 m/s / Speed
 fight, a gun, powered false, ready false, in the group false: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
 fight, a gun, powered false, ready false, in the group true: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
 fight, a gun, powered false, ready true, in the group false: 24 | 12 / Decoys | Noise / Group 1 / Gun | Off
@@ -124,8 +139,10 @@ ship, SHLD MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back
 ship, SHLD Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(No shields)
 ship, SHLD MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Shields hot)
 ship, hull 60: Front / 91 / Left | Right / 73 | 60 | 64 / Hull / Back / 82 / All systems normal
+ship, hull 45: Front / 91 / Left | Right / 73 | 45 | 64 / amber(Hull low) / Back / 82
 ship, hull 5: Front / 91 / Left | Right / 73 | 5 | 64 / Hull low / Back / 82
 ship, shields [40, 0, 82, 91]: Front / 40 / Left | Right / 82 | 87 | 91 / Hull / red(Back) / red(0)
+ship, shields [20, 91, 82, 73]: Front / 20 / Left | Right / 82 | 87 | 73 / Hull / Back / 91
 ship, shields [91, 40]: Front / 91 / 87 / Hull / Back / 40 / All systems normal
 ship, shields [73]: 87 / Hull / Shield / 73 / All systems normal
 ship, shields [0]: 87 / Hull / red(Shield) / red(0)
@@ -205,7 +222,8 @@ filters, old prices, Failed(UexError): 7 kinds of goods / Best to sell | Price /
 on foot, health low: 40 / amber(Health low) / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
 on foot, health critical: red(10) / red(Health low) / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
 on foot, oxygen low: 92 / Health / 40 low | 61 | 48 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
-on foot, food critical: 92 / Health / 100 | red(3 low) | 48 / Oxygen | red(Food) | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, food and water at the levels where health is low: 92 / Health / 100 | 40 | 26 / Oxygen | Food | Water / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
+on foot, food low, water critical: 92 / Health / 100 | 20 low | red(3 low) / Oxygen | Food | red(Water) / Safe | Banned | 0 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
 on foot, bad air, a crime: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Not safe | Banned | 3 / Air | Weapons | Crime / Hurston Dynamics / Law / Deliver medical supplies / Contract, 45:05 left
 on foot, no law: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Allowed | 0 / Air | Weapons | Crime / None / Law / Deliver medical supplies / Contract, 45:05 left
 on foot, a law not known: 92 / Health / 100 | 61 | 48 / Oxygen | Food | Water / Safe | Allowed | 0 / Air | Weapons | Crime / Not known / Law / Deliver medical supplies / Contract, 45:05 left

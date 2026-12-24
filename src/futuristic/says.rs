@@ -1,6 +1,7 @@
-//! What the screen says, in two files that can be read: `keys.txt` has every key with its
-//! look, its words and what it does, `pages.txt` has the words between the keys, row by
-//! row. Both next to the state of the ship that they are for.
+//! What the screen says, in three files that can be read: `keys.txt` has every key with
+//! its look, its words and what it does, `pages.txt` has the words between the keys, row
+//! by row, and `shapes.txt` what is drawn there besides words. All of it next to the state
+//! of the ship that it is for.
 //!
 //! No other test would notice a wrong word, and one can cost a ship. After a change that
 //! is meant, `WRITE_SAYS=1 cargo test says` writes the files again. Read the difference
@@ -11,19 +12,20 @@ use std::time::Duration;
 
 use crate::actions::*;
 use crate::buttons::{GameAction, GameOutput, Press};
-use crate::canvas::{Picture, Rgb, Shape};
-use crate::f16::PageId;
+use crate::canvas::{Picture, Rgb, Seg, Shape};
+use crate::f16::{CurrentPage, PageId};
 use crate::ship::*;
 use crate::stand::Stand;
-use crate::telemetry::Outcome;
+use crate::telemetry::{CONFIRM_SETTLE, Outcome};
 use crate::trade::{Panel, TradeKey};
 use crate::uex::{Failure, UexData, UexStatus};
 
 use super::keys::{Bar, Deed, Key, Kind, keys};
 use super::look::*;
 use super::pages::*;
+use super::pen::Pen;
 use super::tests::*;
-use super::{State, draw};
+use super::{State, draw, holds, label};
 
 fn check(name: &str, is: &str, kept: &str) {
     if std::env::var_os("WRITE_SAYS").is_some() {
@@ -396,6 +398,8 @@ fn light(stand: Stand, name: &str, warning: Warning) -> Stand {
     stand.ship(|ship| crate::samples::light(ship, name, warning))
 }
 
+const STATION: &str = "ARC-L1 Wide Forest Station";
+
 const WARNINGS: [Warning; 6] = [
     Warning::Nominal,
     Warning::Off,
@@ -431,12 +435,16 @@ fn pages_say_what_the_ship_reports() {
                     calibration: 23,
                     destination: to.map(String::from),
                     eta_seconds: Some(125),
-                    metres: Some(42e9),
+                    metres: Some(21e9),
                 });
             })
         };
         say(format!("fly, drive {phase:?}, to Hurston"), trip(Some("Hurston")));
         say(format!("fly, drive {phase:?}, nowhere"), trip(None));
+        // Too long for the whole sentence, and with the drive warm.
+        say(format!("fly, drive {phase:?}, warm, to a station"), trip(Some(STATION)).ship(|ship| {
+            ship.readouts.quantum.as_mut().unwrap().spool = 100;
+        }));
     }
     let travel = |eta| {
         plain(FLY).ship(|ship| {
@@ -448,7 +456,7 @@ fn pages_say_what_the_ship_reports() {
     say("fly, on a trip, 99:59:59".into(), travel(Some(359_999)));
     say("fly, on a trip, 100 hours".into(), travel(Some(360_000)));
     say("fly, on a trip, no end".into(), travel(Some(u32::MAX)));
-    for [hydrogen, quantum, boost] in [[24, 63, 77], [9, 63, 77], [88, 24, 77], [88, 9, 77], [88, 63, 0]] {
+    for [hydrogen, quantum, boost] in [[24, 63, 77], [9, 63, 77], [88, 24, 77], [88, 9, 77], [88, 63, 0], [31, 31, 1]] {
         say(format!("fly, fuel {hydrogen}, quantum fuel {quantum}, boost {boost}"), plain(FLY).ship(|ship| {
             let flight = ship.readouts.flight.as_mut().unwrap();
             (flight.hydrogen_fuel, flight.quantum_fuel) = (Some(hydrogen), Some(quantum));
@@ -468,8 +476,14 @@ fn pages_say_what_the_ship_reports() {
     for warning in WARNINGS {
         say(format!("fight, radar {warning:?}"), light(plain(FIGHT), RADAR, warning));
     }
-    say("fight, hull 60".into(), plain(FIGHT).ship(|ship| ship.readouts.hull = Some(60)));
-    say("fight, hull 5".into(), plain(FIGHT).ship(|ship| ship.readouts.hull = Some(5)));
+    let missile = light(plain(FIGHT), RADAR, Warning::Major);
+    say("fight, radar Major and a missile".into(), light(missile, ALERTS[1], Warning::Minor));
+    for hull in [60, 45, 5] {
+        say(format!("fight, hull {hull}"), plain(FIGHT).ship(|ship| ship.readouts.hull = Some(hull)));
+    }
+    say("flight settings, no g".into(), plain(FLIGHT_SETTINGS).ship(|ship| {
+        ship.readouts.flight.as_mut().unwrap().g = None;
+    }));
     for i in 0..8 {
         let [powered, ready, selected] = [i & 4 != 0, i & 2 != 0, i & 1 != 0];
         say(
@@ -490,10 +504,10 @@ fn pages_say_what_the_ship_reports() {
             say(format!("ship, {system} {warning:?}"), light(plain(SHIP), system, *warning));
         }
     }
-    for hull in [60, 5] {
+    for hull in [60, 45, 5] {
         say(format!("ship, hull {hull}"), plain(SHIP).ship(|ship| ship.readouts.hull = Some(hull)));
     }
-    for faces in [vec![40, 0, 82, 91], vec![91, 40], vec![73], vec![0], vec![]] {
+    for faces in [vec![40, 0, 82, 91], vec![20, 91, 82, 73], vec![91, 40], vec![73], vec![0], vec![]] {
         say(format!("ship, shields {faces:?}"), plain(SHIP).ship(|ship| {
             ship.readouts.shield_faces = faces.clone();
         }));
@@ -578,7 +592,8 @@ fn pages_say_what_the_ship_reports() {
     foot("health low", |p| p.health = Some(40));
     foot("health critical", |p| p.health = Some(10));
     foot("oxygen low", |p| p.oxygen = Some(40));
-    foot("food critical", |p| p.food = Some(3));
+    foot("food and water at the levels where health is low", |p| (p.food, p.water) = (Some(40), Some(26)));
+    foot("food low, water critical", |p| (p.food, p.water) = (Some(20), Some(3)));
     foot("bad air, a crime", |p| (p.breathable, p.crime_stat) = (Some(false), Some(3)));
     foot("no law", |p| p.place = Some(crate::ship::Place { law: None, armistice: false }));
     foot("a law not known", |p| {
@@ -629,4 +644,176 @@ fn pages_say_what_the_ship_reports() {
     say("close app let go".into(), close(700).ended(Outcome::Cancelled, Duration::from_millis(50)));
 
     check("pages.txt", &text, include_str!("pages.txt"));
+}
+
+// ---------------------------------------------------------------------------
+// What is drawn between them.
+// ---------------------------------------------------------------------------
+
+/// The colour as the look calls it.
+fn name_of(color: Rgb) -> &'static str {
+    let l = &NIGHT;
+    let names = [
+        (l.field, "field"),
+        (l.plate, "plate"),
+        (l.tide, "tide"),
+        (l.tab, "tab"),
+        (l.dim, "dim"),
+        (l.mid, "mid"),
+        (l.ink, "ink"),
+        (l.on_tab, "white"),
+        (l.quiet, "quiet"),
+        (l.live, "live"),
+        (l.warn, "warn"),
+        (l.bad, "bad"),
+        (l.bad_dim, "bad_dim"),
+        (l.danger, "danger"),
+    ];
+    names.into_iter().find(|(known, _)| *known == color).map_or("another colour", |(_, name)| name)
+}
+
+/// The box, its colour, and for a path what is seen of it.
+fn shape(shape: &Shape) -> Option<String> {
+    let area = |[x, y, w, h]: [f32; 4]| format!("{w:.0}x{h:.0} at {x:.0},{y:.0}");
+    Some(match shape {
+        Shape::Text { .. } => return None,
+        Shape::Rect { x, y, w, h, fill, line, .. } => {
+            let fill = fill.map_or("hollow", name_of);
+            let line = line.map(|(_, color)| format!(", edge {}", name_of(color)));
+            format!("{fill} {}{}", area([*x, *y, *w, *h]), line.unwrap_or_default())
+        }
+        Shape::Path { d, fill, line, clip } => {
+            let color = fill.or(line.map(|line| line.color)).map_or("hollow", name_of);
+            // An arc is told by its end.
+            let end = d.iter().rev().find_map(|seg| match seg {
+                Seg::Arc { x, y, .. } => Some(format!(" to {x:.0},{y:.0}")),
+                _ => None,
+            });
+            let clip = clip.map(|clip| format!(" in {}", area(clip)));
+            format!("{color} path{}{}", end.unwrap_or_default(), clip.unwrap_or_default())
+        }
+    })
+}
+
+/// All that is no word and belongs to no key.
+fn drawn_between(stand: &Stand, my: &State) -> String {
+    let seen = stand.seen();
+    let sides = draw::sides(&seen);
+    let look = if seen.page == CurrentPage::Registered(BLANK) { &DARK } else { &NIGHT };
+    let mut pen = Pen::new(look, look.ground, seen.now);
+    for (slot, key) in keys(&seen, my).iter() {
+        let len = if slot < 5 { sides[0] } else { sides[1] };
+        label::label(&mut pen, slot, key, len, holds::finger(&seen, slot, key));
+    }
+    let of_keys = pen.picture.shapes;
+    let picture = draw(&seen, my);
+    let shapes = picture.shapes.iter().filter(|shape| !of_keys.contains(shape));
+    let shapes = shapes.filter_map(shape).map(|shape| format!("\n  {shape}"));
+    format!("keys {:.0} and {:.0} long{}", sides[0], sides[1], shapes.collect::<String>())
+}
+
+/// The bars, the ship, the shields, the discs, the wells and the places of the alerts. A
+/// bar that is wrong is as bad as a wrong word.
+#[test]
+fn shapes_show_what_the_ship_reports() {
+    let mut text = String::from("What is drawn between the keys, from back to front. See says.rs.\n");
+    let mut say = |name: &str, stand: Stand| {
+        writeln!(text, "\n{name}: {}", drawn_between(&stand, &State::default())).unwrap();
+    };
+    let trip = |phase, spool, calibration, metres| {
+        plain(FLY).ship(|ship| {
+            ship.controls.quantum = Reading::Is(phase);
+            ship.trip_metres = Some(80e9);
+            let trip = ship.readouts.quantum.as_mut().unwrap();
+            (trip.spool, trip.calibration, trip.metres) = (spool, calibration, Some(metres));
+        })
+    };
+    say("fly", plain(FLY));
+    say("fly, spool 40", trip(QuantumPhase::Spooling, 40, 0, 0.0));
+    say("fly, spool 100, calibration 60", trip(QuantumPhase::Calibrating, 100, 60, 0.0));
+    say("fly, ready", trip(QuantumPhase::Ready, 100, 100, 0.0));
+    say("fly, a quarter of the way", trip(QuantumPhase::Traveling, 100, 100, 60e9));
+    say("fly, fuel 24, quantum fuel 9, boost 0", plain(FLY).ship(|ship| {
+        let flight = ship.readouts.flight.as_mut().unwrap();
+        (flight.hydrogen_fuel, flight.quantum_fuel) = (Some(24), Some(9));
+        flight.boost = Some(Boost { reserve: 0, low: true });
+    }));
+    say("flight settings", plain(FLIGHT_SETTINGS));
+    say("seat mode", plain(FLY_SEAT));
+
+    for (page, name) in [(SHIP, "ship"), (FIGHT, "fight")] {
+        let hurt = |hull, faces: &[u8]| {
+            plain(page).ship(|ship| {
+                ship.readouts.hull = Some(hull);
+                ship.readouts.shield_faces = faces.to_vec();
+            })
+        };
+        say(name, plain(page));
+        say(&format!("{name}, hull 45, shields 20, 0, 40, 100"), hurt(45, &[20, 0, 40, 100]));
+        say(&format!("{name}, hull 20, shields 70, 30"), hurt(20, &[70, 30]));
+        say(&format!("{name}, hull 100, shield 25"), hurt(100, &[25]));
+        say(&format!("{name}, hull 0, shield 0"), hurt(0, &[0]));
+    }
+    say("fight, radar Off", light(plain(FIGHT), RADAR, Warning::Off));
+    say("fight, 12 guns", plain(FIGHT).ship(|ship| crate::samples::guns(ship, 12)));
+    // One of each, all of them lit and then all dark.
+    let faults = || {
+        let kinds = [
+            ("PWR", Warning::Major),
+            ("THR", Warning::MajorFlashing),
+            ("WPN", Warning::Off),
+            ("COOL", Warning::Minor),
+        ];
+        let stand = plain(SHIP).ship(|ship| {
+            ship.readouts.flight.as_mut().unwrap().hydrogen_fuel = Some(9);
+        });
+        let stand = kinds.into_iter().fold(stand, |stand, (name, kind)| light(stand, name, kind));
+        let alerts = [Warning::Major, Warning::MajorFlashing, Warning::MajorFlashing, Warning::Major];
+        ALERTS.into_iter().zip(alerts).fold(stand, |stand, (name, kind)| light(stand, name, kind))
+    };
+    say("ship, faults and serious alerts, lit", faults());
+    let mut dark = faults();
+    dark.now += Duration::from_millis(600);
+    say("ship, faults and serious alerts, dark", dark);
+    let mut small = plain(BLANK).ship(|ship| {
+        ship.readouts.flight.as_mut().unwrap().hydrogen_fuel = Some(24);
+    });
+    for (name, kind) in ALERTS.into_iter().zip([Warning::Minor, Warning::Minor, Warning::Minor, Warning::MinorFlashing]) {
+        small = light(small, name, kind);
+    }
+    small.now += Duration::from_millis(600);
+    say("small alerts never flash", small);
+
+    say("on foot", plain(ON_FOOT));
+    say("on foot, health 40, oxygen 40, food 20, water 3", plain(ON_FOOT).ship(|ship| {
+        let player = ship.readouts.player.as_mut().unwrap();
+        (player.health, player.oxygen) = (Some(40), Some(40));
+        (player.food, player.water) = (Some(20), Some(3));
+    }));
+    say("on foot, health 10", plain(ON_FOOT).ship(|ship| {
+        ship.readouts.player.as_mut().unwrap().health = Some(10);
+    }));
+
+    for mode in [SeatMode::Flight, SeatMode::Mining, SeatMode::Salvage] {
+        say(&format!("work, {mode:?}"), Stand::new(WORK, mode));
+    }
+    say("work, half of a scan", Stand::new(WORK, SeatMode::Scan).scan(SCAN_HOLD / 2));
+    say("trade", stand(TRADE));
+    say("trade, the third line", stand(TRADE).prices(|_| (), &[TradeKey::Down(Panel::Goods); 2]));
+    say("trade, details", stand(TRADE).prices(|_| (), &[TradeKey::Expand]));
+    say("set up, L1 down", stand(SET_UP).down(0));
+    say("all pages, no connection", stand(ALL_PAGES).ship(|ship| *ship = ShipState::default()));
+
+    // Of the time that the hold takes. It isn't over a moment before the end.
+    let held = |slot, action: GameAction, part: f64| {
+        let Press::Confirm { hold, .. } = action.press else { panic!("it is held") };
+        plain(SHIP).hold(slot, action, (hold + CONFIRM_SETTLE).mul_f64(part))
+    };
+    say("engines off, half", held(0, ENGINE_POWER, 0.5));
+    say("eject, half", held(11, EJECT, 0.5));
+    say("eject, almost", held(11, EJECT, 0.99));
+    say("eject, refused", held(11, EJECT, 1.0).ended(Outcome::Refused, Duration::ZERO));
+    say("eject, accepted", held(11, EJECT, 1.0).ended(Outcome::Accepted, Duration::ZERO));
+
+    check("shapes.txt", &text, include_str!("shapes.txt"));
 }
