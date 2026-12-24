@@ -434,8 +434,10 @@ fn states() -> Vec<Scene> {
         scene("trde-rate-limited", trde().prices(failed(Failure::RateLimited), &[])),
         scene("trde-uex-error", trde().prices(failed(Failure::UexError), &[])),
         scene("trde-nothing", trde().prices(|uex| uex.status = UexStatus::Failed(Failure::NoConnection), &[System, System, System, Price, Size, Size, Size, Size, Size, Size, Size, Raw, Illegal, Harvest, Mineral, Refined])),
-        scene("detail-nobody", trde().prices(none, &[Expand, System, System, System, Size, Size, Size, Size, Size, Size, Size])),
-        scene("detail-loss", trde().prices(costly, &[Expand])),
+        scene("detail-nobody", trde().prices(unwanted, &[Price, System, Size, Expand])),
+        scene("detail-not-here", trde().prices(none, &[Expand, System, System, System, Size, Size, Size, Size, Size, Size, Size])),
+        scene("detail-loss", trde().prices(costly, &[Down(Panel::Goods), Expand])),
+        scene("detail-dear", trde().prices(costly, &[Expand])),
         scene("detail-gone", trde().prices(none, &[Expand, Raw, Illegal])),
         scene("filters-all", filters().prices(none, &[Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable])),
         scene("filters-old", filters().prices(|uex| uex.status = UexStatus::Failed(Failure::NoConnection), &[Price])),
@@ -516,6 +518,24 @@ fn costly(uex: &mut UexData) {
         row.prices.status_sell = 7;
         row.prices.status_buy = 1;
     }
+}
+
+/// Something of every kind that nobody buys.
+fn unwanted(uex: &mut UexData) {
+    let goods = Offered {
+        name: "Altruciatoxin",
+        at: "Orison Gift Shop",
+        system: "Stanton",
+        planet: "Crusader",
+        buy: 5_100,
+        stock: 40,
+        scarce: true,
+        ..Default::default()
+    };
+    only(uex, &[goods], 0);
+    let kinds = &mut uex.terminal_commodities[0].commodity;
+    (kinds.is_mineral, kinds.is_refined, kinds.is_raw) = (1, 1, 1);
+    (kinds.is_harvestable, kinds.is_illegal) = (1, 1);
 }
 
 /// Lights up these switches of the test page.

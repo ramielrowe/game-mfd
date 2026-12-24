@@ -150,8 +150,10 @@ aa37164b5bcc7cf7 trde-no-connection
 ee5e820b4614f1cb trde-rate-limited
 ef541b33911c760c trde-uex-error
 6e54e930f3275e78 trde-nothing
-5c5160a367b88f19 detail-nobody
-988599197c9ad403 detail-loss
+4cf3c1de5ba210a5 detail-nobody
+5c5160a367b88f19 detail-not-here
+00dd719cba99a3ed detail-loss
+988599197c9ad403 detail-dear
 351fc9aa79469caf detail-gone
 7dab87986e42a2f2 filters-all
 8c02a4f3c5fa9662 filters-old

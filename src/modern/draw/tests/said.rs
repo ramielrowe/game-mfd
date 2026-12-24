@@ -8,6 +8,7 @@ use crate::ship::{
     Boost, Flight, MasterMode, Place, Player, Quantum, QuantumPhase as Phase, Reading,
 };
 use crate::telemetry::CONFIRM_SETTLE;
+use crate::uex::UexData;
 
 const MS: fn(u64) -> Duration = Duration::from_millis;
 
@@ -112,6 +113,16 @@ fn a_hold_fills_the_stripes_of_its_own_button_only() {
     elsewhere.page = CurrentPage::Registered(sc::PG_BINDS);
     assert_eq!(filled_stripes(&elsewhere), [0.0; 0]);
     assert!(says(&elsewhere, "SELF DESTRUCT") && says(&elsewhere, "LET GO TO CANCEL"));
+    // Not even if that one has to be held too.
+    let held = |ms| Stand::new(sc::PG_SHIP_OPS, SeatMode::Mining).hold(9, EJECT, MS(ms));
+    let bars = |mut stand: Stand, page| {
+        stand.page = CurrentPage::Registered(page);
+        let bar =
+            |shape: &Shape| matches!(shape, Shape::Rect { y: 736.0, h: 12.0, fill: Some(_), .. });
+        draw(&stand.seen(), Light::Standard).shapes.iter().filter(|it| bar(it)).count()
+    };
+    assert_eq!(bars(held(1_000), sc::PG_SHIP_OPS), 1);
+    assert_eq!(bars(held(1_000), sc::PG_UTIL_OPS), 0);
 }
 
 #[test]
@@ -438,6 +449,64 @@ fn wpn_counts_only_the_guns_that_fire() {
     });
     check(&stand, "WPN", &["1 OF 3 READY", "OFF", "RDY", "DECOY", "17", "NOISE", "5"], &[]);
     assert_eq!(said(&stand).iter().filter(|it| it.text == "RDY").count(), 2);
+}
+
+/// Each switch on WPN shows its own setting.
+#[test]
+fn the_switches_of_wpn_are_told_apart() {
+    for on in [true, false] {
+        let stand = stand(sc::PG_WEAPON_OPS).ship(|ship| {
+            ship.controls.staggered_fire = Reading::Is(on);
+            ship.controls.precision_lines = Reading::Is(!on);
+        });
+        let told = |slot| screen(&stand.seen(), Light::Standard).legends[&slot].told();
+        let word = |on| if on { "on" } else { "off" };
+        assert_eq!(told(18), format!("STAGGER [{}]", word(on)));
+        assert_eq!(told(4), format!("PREC LINE [{}]", word(!on)));
+    }
+}
+
+/// What is earned or lost with a commodity, what it is, and that there is no trade in it.
+#[test]
+fn the_detail_of_a_commodity_is_true() {
+    use crate::trade::TradeKey::*;
+    let trade = |sell: &'static str, buy: &'static str, raw| {
+        move |uex: &mut UexData| {
+            uex.terminal_commodities.truncate(1);
+            let row = &mut uex.terminal_commodities[0];
+            (row.prices.price_sell, row.prices.price_buy) = (sell.into(), buy.into());
+            (row.prices.status_sell, row.prices.status_buy) = (3, 3);
+            let it = &mut row.commodity;
+            (it.is_mineral, it.is_harvestable, it.is_illegal) = (0, 0, 1);
+            (it.is_raw, it.is_refined) = (raw, 1 - raw);
+        }
+    };
+    let on =
+        |sell, buy, raw, keys: &[_]| stand(sc::PG_COMMODITY).prices(trade(sell, buy, raw), keys);
+    let earned = on("900", "250", 1, &[Expand]);
+    let never = ["LOSS PER SCU", "NOT FOR SALE", "NOBODY BUYS IT"];
+    check(&earned, "a margin", &["650", "MARGIN PER SCU", "RAW, ILLEGAL"], &never);
+    let lost = on("250", "900", 0, &[Expand]);
+    check(&lost, "a loss", &["-650", "LOSS PER SCU", "REFINED, ILLEGAL"], &["MARGIN PER SCU"]);
+    let unwanted = on("0", "900", 0, &[Price, Expand]);
+    let never = ["MARGIN PER SCU", "LOSS PER SCU", "NOT FOR SALE"];
+    check(&unwanted, "what nobody buys", &["NOBODY BUYS IT"], &never);
+    let sold_out = on("250", "0", 0, &[Expand]);
+    let never = ["MARGIN PER SCU", "LOSS PER SCU", "NOBODY BUYS IT"];
+    check(&sold_out, "what nobody sells", &["NOT FOR SALE"], &never);
+}
+
+/// BUYABLE has no button and no meaning while the list is about buying, so it isn't
+/// counted then either.
+#[test]
+fn a_filter_that_does_nothing_is_not_counted() {
+    use crate::trade::TradeKey::*;
+    let filters = |keys: &[_]| {
+        let stand = stand(sc::PG_COMMODITY).prices(|_| (), keys);
+        screen(&stand.seen(), Light::Standard).legends[&15].told()
+    };
+    assert_eq!(filters(&[Raw, Buyable]), "FILTERS 2 [page]");
+    assert_eq!(filters(&[Raw, Buyable, Price]), "FILTERS 1 [page]");
 }
 
 /// Whatever the game sends, a picture has only so much in it.
