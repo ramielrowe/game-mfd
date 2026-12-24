@@ -283,7 +283,7 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
     // Fuel, flight and quantum travel, each always in the same place.
     let mut lines = Vec::new();
     if let Some(flight) = &ship.readouts.flight {
-        let mut gauges = vec![Gauge::fuel("H2", flight.hydrogen_fuel)];
+        let mut gauges = Vec::from_iter(flight.hydrogen_fuel.map(|fuel| Gauge::fuel("H2", fuel)));
         gauges.extend(flight.quantum_fuel.map(|fuel| Gauge::fuel("QF", fuel)));
         gauges.extend(flight.boost.map(|boost| Gauge {
             level: if boost.low { Level::Low } else { Level::Fine },
@@ -1196,7 +1196,7 @@ mod tests {
             climb: Some(12),
             boost: None,
             heading: 7,
-            hydrogen_fuel: 80,
+            hydrogen_fuel: Some(80),
             quantum_fuel: None,
             g: None,
         };

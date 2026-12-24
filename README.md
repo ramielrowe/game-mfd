@@ -19,7 +19,7 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 
 - **Control your ship.** You can work the landing gear, lights, doors, power, weapons, and more.
 - **Show live status.** You can see your speed and route. A compass shows your heading. Round gauges show your fuel, shields, and hull. On foot, they show your health, oxygen, food, and water.
-- **Warn you.** You see it on every page when you are about to crash, or when a missile locks on to you. You also see it when a ship fires at you, or when your shields are down. The gauges change color when something runs low.
+- **Warn you.** You see it on every page when you are about to crash, or when a missile locks on to you. You also see it when a ship fires at you, when your shields are down, or when your fuel is low. The gauges change color when something runs low.
 - **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
 
 ## The pages

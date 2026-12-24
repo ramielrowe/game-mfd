@@ -19,7 +19,7 @@ use crate::readout::{Gauge, Level, Line, MAX_CHARS};
 use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
-use crate::table::{Row, Sheet};
+use crate::table::Sheet;
 use crate::trade::{Shown, Trade, TradeFace, TradeKey};
 
 /// Marker placed on the MFD window entity itself.
@@ -367,8 +367,7 @@ pub fn rebuild_pages(
                 {
                     match trade.show(panel) {
                         Shown::Sheet(sheet) => {
-                            let bottom = if alerts.is_empty() { UI_AREA } else { ALERTS_TOP };
-                            spawn_sheet(frame, &sheet, bottom, &settings, &font);
+                            spawn_sheet(frame, &sheet, &settings, &font);
                         }
                         Shown::Lines(lines) => {
                             spawn_centre(frame, |c| spawn_lines(c, &lines, &settings, &font));
@@ -1069,13 +1068,12 @@ fn spawn_warning(
     });
 }
 
-/// Top of the alerts, right above the format row. While there are any they take
-/// the place of a sheet's last line, which tells its age and page.
+/// Top of the alerts, between the last line of a sheet and the format row.
 const ALERTS_TOP: f32 = 640.0;
 /// Width of one, and the space between two. Together they end before the last
 /// button of the bottom row, whose label can have a second line at their height.
-const ALERT_WIDTH: f32 = 90.0;
-const ALERTS_GAP: f32 = 10.0;
+const ALERT_WIDTH: f32 = 74.0;
+const ALERTS_GAP: f32 = 6.0;
 
 /// The warnings shown on every page, each in a place of its own, so that none
 /// moves when another comes or goes.
@@ -1163,28 +1161,29 @@ fn spawn_prompt(
 const MFD_CHAR_WIDTH: f32 = 14.0625;
 
 /// Vertical pitch of one line of text, in logical pixels. Comfortably larger than
-/// the 24px glyph box, and small enough for a full page of prices.
+/// the 24px glyph box.
 const MFD_ROW_HEIGHT: f32 = 30.0;
 
 /// Top of a sheet's first line: clear of two-line labels along the top.
 const SHEET_TOP: f32 = 84.0;
 
+/// Vertical pitch of a sheet's lines: just small enough for a full page of prices
+/// to end above the alerts, which can stay on for as long as fuel is low.
+const SHEET_ROW_HEIGHT: f32 = 29.0;
+
 /// How far the fill of a selected line reaches past its text on either side.
 const FILL_MARGIN: f32 = 4.0;
 
 /// Draws text in columns straight onto the page. Every cell is placed by its
-/// column, so nothing can push the rest of a line aside. Lines that reach below
-/// `bottom` are left out.
+/// column, so nothing can push the rest of a line aside.
 fn spawn_sheet(
     parent: &mut ChildSpawnerCommands,
     sheet: &Sheet,
-    bottom: f32,
     settings: &MfdSettings,
     font: &MfdFont,
 ) {
     let primary = settings.color(ColorClass::Primary);
-    let fits = |row: &&Row| SHEET_TOP + (row.line + 1.0) * MFD_ROW_HEIGHT <= bottom;
-    for row in sheet.rows.iter().filter(fits) {
+    for row in &sheet.rows {
         let (width, fill) = match row.filled {
             Some(chars) => (chars as f32 * MFD_CHAR_WIDTH + 2.0 * FILL_MARGIN, primary),
             None => (0.0, Color::NONE),
@@ -1192,9 +1191,9 @@ fn spawn_sheet(
         let line = Node {
             position_type: PositionType::Absolute,
             left: Val::Px(sheet.left - FILL_MARGIN),
-            top: Val::Px(SHEET_TOP + row.line * MFD_ROW_HEIGHT),
+            top: Val::Px(SHEET_TOP + row.line * SHEET_ROW_HEIGHT),
             width: Val::Px(width),
-            height: Val::Px(MFD_ROW_HEIGHT),
+            height: Val::Px(SHEET_ROW_HEIGHT),
             ..default()
         };
         parent.spawn((line, BackgroundColor(fill))).with_children(|line| {
@@ -1213,7 +1212,7 @@ fn spawn_sheet(
                     Node {
                         position_type: PositionType::Absolute,
                         left: Val::Px(FILL_MARGIN + column as f32 * MFD_CHAR_WIDTH),
-                        height: Val::Px(MFD_ROW_HEIGHT),
+                        height: Val::Px(SHEET_ROW_HEIGHT),
                         ..default()
                     },
                     BackgroundColor(if cut_out { Color::BLACK } else { Color::NONE }),
@@ -1233,7 +1232,7 @@ mod tests {
     use super::*;
     use crate::buttons::{Face, GameAction};
     use crate::pages::PageId;
-    use crate::ship::Reading;
+    use crate::ship::{Flight, Reading};
 
     const PAGE: PageId = PageId("test_page");
 
@@ -1371,7 +1370,7 @@ mod tests {
     #[test]
     fn alerts_have_a_place_and_a_colour_of_their_own() {
         use crate::pages::star_citizen::PG_NAV_OPS;
-        let centre_bottom = SHEET_TOP + (crate::table::LINES as f32 + 2.25) * MFD_ROW_HEIGHT;
+        let centre_bottom = SHEET_TOP + (crate::trade::LAST_LINE + 1.0) * SHEET_ROW_HEIGHT;
         let format_row = slot_position(5).y - LABEL_LINE_HEIGHT - 10.0;
         assert!(ALERTS_TOP >= centre_bottom, "{centre_bottom}");
         assert!(ALERTS_TOP + MFD_ROW_HEIGHT + 2.0 <= format_row, "{format_row}");
@@ -1478,7 +1477,37 @@ mod tests {
             assert!(!warned(Warning::Nominal), "{page:?}");
             assert!(warned(Warning::Major), "{page:?}");
             assert!(!warned(Warning::Nominal), "{page:?}");
+
+            let mut fuel_warned = |percent| {
+                set_fuel(&mut app, percent);
+                texts(&mut app, window).contains(&"FUEL".to_string())
+            };
+            assert!(!fuel_warned(31), "{page:?}");
+            assert!(fuel_warned(30), "{page:?}");
+            assert!(!fuel_warned(31), "{page:?}");
         }
+    }
+
+    fn set_fuel(app: &mut App, percent: u8) {
+        let flight = Flight { hydrogen_fuel: Some(percent), ..Default::default() };
+        app.world_mut().resource_mut::<Ship>().0.readouts.flight = Some(flight);
+    }
+
+    /// Low fuel can stay on for long, so it may not hide the end of a list.
+    #[test]
+    fn a_list_ends_above_the_alerts() {
+        use crate::pages::star_citizen::PG_COMMODITY;
+        let (mut app, window) = game(PG_COMMODITY);
+        app.insert_resource(gold());
+        set_fuel(&mut app, 10);
+        let shown = texts(&mut app, window);
+        assert!(shown.contains(&"FUEL".to_string()));
+        let world = app.world_mut();
+        let mut texts = world.query::<(&Text, &ChildOf)>();
+        let (_, line) = texts.iter(world).find(|(text, _)| text.0 == "PG 1/1").unwrap();
+        let line = world.get::<Node>(line.parent()).unwrap();
+        let (Val::Px(top), Val::Px(height)) = (line.top, line.height) else { panic!("{line:?}") };
+        assert!(top + height <= ALERTS_TOP, "{top} {height}");
     }
 
     /// Three to a row, inside the middle of the page.
@@ -1506,6 +1535,7 @@ mod tests {
         use crate::pages::star_citizen::PG_NAV_OPS;
         let (mut app, _) = game(PG_NAV_OPS);
         let mut place = |name: &str, lit: &[&'static str]| {
+            set_fuel(&mut app, if lit.contains(&"FUEL") { 10 } else { 100 });
             app.world_mut().resource_mut::<Ship>().0.readouts.warnings =
                 lit.iter().map(|name| (*name, Warning::Major)).collect();
             app.update();
@@ -1527,20 +1557,9 @@ mod tests {
     #[test]
     fn a_needle_turns_clockwise_from_the_top() {
         use crate::pages::star_citizen::PG_NAV_OPS;
-        use crate::ship::Flight;
         let (mut app, window) = game(PG_NAV_OPS);
         let mut needle = |percent, figure: &str| {
-            app.world_mut().resource_mut::<Ship>().0.readouts.flight = Some(Flight {
-                speed: 0,
-                radar_altitude: None,
-                altitude: None,
-                climb: None,
-                boost: None,
-                heading: 0,
-                hydrogen_fuel: percent,
-                quantum_fuel: None,
-                g: None,
-            });
+            set_fuel(&mut app, percent);
             let shown = texts(&mut app, window);
             let name = if percent > 30 { "H2" } else { "H2 LOW" };
             assert!([figure, name].iter().all(|text| shown.contains(&text.to_string())));
@@ -1570,7 +1589,7 @@ mod tests {
                 climb: None,
                 boost: None,
                 heading,
-                hydrogen_fuel: 80,
+                hydrogen_fuel: Some(80),
                 quantum_fuel: None,
                 g: None,
             };
@@ -1732,15 +1751,13 @@ mod tests {
         };
         has(&mut app, &["BEST\nSELL", "LINE", "DMND", "GOLD", "PYRO GATEWAY", "N", "40", "31,000"]);
         has(&mut app, &["PG 1/1", "FETCHED 0 MIN AGO"]);
-        // A warning takes the place of that line, and of nothing else.
+        // A warning has a place of its own, and hides nothing.
         let warn = |app: &mut App, warnings| {
             app.world_mut().resource_mut::<Ship>().0.readouts.warnings = warnings;
         };
         warn(&mut app, vec![("MISL", Warning::Major)]);
-        has(&mut app, &["MISL", "GOLD", "31,000"]);
-        assert!(!texts(&mut app, window).contains(&"PG 1/1".to_string()));
+        has(&mut app, &["MISL", "GOLD", "31,000", "PG 1/1"]);
         warn(&mut app, vec![]);
-        has(&mut app, &["PG 1/1"]);
         press(&mut app, 19);
         has(&mut app, &["BEST\nBUY", "STOCK", "250K", "29,000"]);
         press(&mut app, 17);

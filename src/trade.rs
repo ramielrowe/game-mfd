@@ -31,7 +31,9 @@ const SYSTEMS: [(&str, &[&str]); 3] = [
     ("Nyx", &["Delamar"]),
 ];
 /// Where the text below a list starts, in lines.
-const NOTE_LINE: f32 = LINES as f32 + 1.25;
+const NOTE_LINE: f32 = LINES as f32 + 1.15;
+/// The lowest line of all: the age of the prices, and the page.
+pub const LAST_LINE: f32 = NOTE_LINE + 1.0;
 /// How many offers the expanded view lists for each direction.
 const OFFERS: usize = 5;
 
@@ -432,7 +434,7 @@ impl Trade {
     fn footer(&self, width: usize, note: String, place: Option<String>) -> [Row; 2] {
         let mut below = vec![Cell::new(0, self.age.as_deref().unwrap_or_default())];
         below.extend(place.map(|place| Cell::right(0, width, &place)));
-        [Row::new(NOTE_LINE, vec![Cell::new(0, note)]), Row::new(NOTE_LINE + 1.0, below)]
+        [Row::new(NOTE_LINE, vec![Cell::new(0, note)]), Row::new(LAST_LINE, below)]
     }
 
     /// What is wrong with the updates, if there are prices for it to matter to.
@@ -1073,7 +1075,7 @@ mod tests {
             let Shown::Sheet(sheet) = trade.show(panel) else { panic!("not a sheet") };
             let lines: Vec<_> = sheet.rows.iter().map(|row| row.line).collect();
             assert!(lines.windows(2).all(|pair| pair[1] - pair[0] >= 1.0), "{lines:?}");
-            assert_eq!(lines.last(), Some(&(NOTE_LINE + 1.0)));
+            assert_eq!(lines.last(), Some(&LAST_LINE));
             for row in &sheet.rows {
                 let mut spans: Vec<_> = row
                     .cells

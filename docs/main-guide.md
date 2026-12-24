@@ -136,7 +136,7 @@ Three round gauges are at the top.
 
 The number on each gauge is a percentage. The needle points straight up when the gauge is empty. It turns clockwise as the gauge fills, and it points left when the gauge is full.
 
-The fuel gauges turn yellow at 30 and red at 15. The word **LOW** shows next to the name. You only see this on the **NAV** page, so check your fuel now and then.
+The fuel gauges turn yellow at 30 and red at 15. The word **LOW** shows next to the name. You also see a [warning](#warnings) on every page.
 
 Below the gauges is a compass. It turns as your ship turns. The small triangle at the top points at the way you are heading. The number in the middle is your heading in degrees.
 
@@ -214,12 +214,13 @@ These four buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons) too.
 
 ### Warnings
 
-Four warnings can light up on any of the Star Citizen pages. They show just above the bottom row.
+Five warnings can light up on any of the Star Citizen pages. They show just above the bottom row.
 
 - **PROX** means that you are about to crash into something. Yellow means that you have about four seconds. Red means that you have about two.
 - **MISL** is about missiles. Yellow means that a missile is trying to lock on to you. Red means that it has locked on. Flashing red means that it is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red. It can light up even if the shots miss.
 - **SHLD** is about your shields. Red means that they are all down. Flashing red means that a shield generator is too hot. Flashing yellow means that one is misfiring.
+- **FUEL** is about your hydrogen fuel and your quantum fuel. The lower one decides the color. Yellow means that it is at 30 percent or less. Flashing red means that it is at 15 percent or less.
 
 ## Looking after your ship
 

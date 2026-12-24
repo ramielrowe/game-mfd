@@ -8,6 +8,7 @@
 //! [`ShipState::default`] is "nothing known": not connected, stale data, or a
 //! game that reports nothing for the current seat.
 
+use crate::readout::{self, Level};
 use sc_telemetry_proto::v1::{
     ActorFrame, ActorLocomotionState, ActorOperatorMode, Availability, ContractDetails, Gauge,
     QuantumTravelState,
@@ -209,7 +210,7 @@ pub struct Readouts {
     pub contract: Option<Contract>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Flight {
     /// Metres per second.
     pub speed: i32,
@@ -222,8 +223,8 @@ pub struct Flight {
     pub boost: Option<Boost>,
     /// Degrees, 0 to 359.
     pub heading: u16,
-    /// Percent.
-    pub hydrogen_fuel: u8,
+    /// Percent. `None` when the game sends something that is no number.
+    pub hydrogen_fuel: Option<u8>,
     /// Percent. `None` when the ship has no quantum fuel tank.
     pub quantum_fuel: Option<u8>,
     /// Current and peak G, in tenths.
@@ -323,15 +324,48 @@ impl Readouts {
     }
 
     /// The warnings that need an answer at once, whatever page is showing: a
-    /// crash ahead, a missile that is locking on or coming, being fired at, and
-    /// the loss of the shields. In the order of [`ALERTS`].
+    /// crash ahead, a missile that is locking on or coming, being fired at, the
+    /// loss of the shields, and little fuel. In the order of [`ALERTS`].
     pub fn alerts(&self) -> Vec<(&'static str, Warning)> {
         // One generator less can wait. A misfire can't: the game then shows that
         // light even when all the shields are down.
         let urgent = |name, warning: Warning| {
             warning.is_lit() && (name, warning) != (SHIELDS, Warning::Minor)
         };
-        ALERTS.into_iter().filter_map(|name| self.light(name)).filter(|(name, w)| urgent(*name, *w)).collect()
+        let light = |name| if name == FUEL { self.fuel_light() } else { self.light(name) };
+        ALERTS.into_iter().filter_map(light).filter(|(name, w)| urgent(*name, *w)).collect()
+    }
+
+    /// The game has no light for fuel, so this one follows the gauges on NAV: the
+    /// lower of hydrogen and quantum fuel decides.
+    fn fuel_light(&self) -> Option<(&'static str, Warning)> {
+        let flight = self.flight.as_ref()?;
+        let lowest = flight.hydrogen_fuel.into_iter().chain(flight.quantum_fuel).min()?;
+        let warning = match readout::Gauge::fuel(FUEL, lowest).level {
+            Level::Fine => Warning::Nominal,
+            Level::Low => Warning::Minor,
+            Level::Critical => Warning::MajorFlashing,
+        };
+        Some((FUEL, warning))
+    }
+
+    /// Keeps a fuel figure of `before` when it has risen past a limit by a single
+    /// percent. A tank that hovers there would otherwise make the alert come and
+    /// go with every frame.
+    pub fn steady_fuel(&mut self, before: &Self) {
+        let level = |percent| readout::Gauge::fuel(FUEL, percent).level;
+        let steady = |now: &mut Option<u8>, before: Option<u8>| {
+            if let (Some(now), Some(before)) = (now, before)
+                && *now == before + 1
+                && level(*now) != level(before)
+            {
+                *now = before;
+            }
+        };
+        if let (Some(now), Some(before)) = (&mut self.flight, &before.flight) {
+            steady(&mut now.hydrogen_fuel, before.hydrogen_fuel);
+            steady(&mut now.quantum_fuel, before.quantum_fuel);
+        }
     }
 }
 
@@ -362,12 +396,13 @@ const PROXIMITY: &str = "PROX";
 /// Someone else's radar: aiming at this ship, or locked on to it.
 pub const RADAR: &str = "RADR";
 const SHIELDS: &str = "SHLD";
+const FUEL: &str = "FUEL";
 
 /// The lights of the ship's own systems.
 pub const SYSTEMS: [&str; 6] = ["PWR", "THR", "WPN", SHIELDS, "COOL", "QDRV"];
 
 /// The lights that can show on every page, in the order of their places there.
-pub const ALERTS: [&str; 4] = [PROXIMITY, MISSILE, HIT, SHIELDS];
+pub const ALERTS: [&str; 5] = [PROXIMITY, MISSILE, HIT, SHIELDS, FUEL];
 
 fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
     let ShipState { controls, readouts } = state;
@@ -547,8 +582,8 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
             low: boost.critical && boost.engaged,
         }),
         heading: i.heading.round().rem_euclid(360.0) as u16,
-        hydrogen_fuel: percent(i.hydrogen_fuel),
-        quantum_fuel: i.quantum_fuel.map(percent),
+        hydrogen_fuel: Some(i.hydrogen_fuel).filter(|fuel| fuel.is_finite()).map(percent),
+        quantum_fuel: i.quantum_fuel.filter(|fuel| fuel.is_finite()).map(percent),
         g: i.g_meter.as_ref().map(|g| (tenths(g.current), tenths(g.max))),
     });
 }
@@ -740,6 +775,8 @@ mod tests {
         let mut shown: Vec<_> = SYSTEMS.into_iter().chain(ALERTS).chain([RADAR]).collect();
         sent.sort();
         shown.sort();
+        // FUEL comes from the gauge instead of the panel.
+        shown.retain(|name| *name != FUEL);
         // SHLD is both on SHIP and on every page.
         shown.dedup();
         assert_eq!(sent, shown);
@@ -855,7 +892,7 @@ mod tests {
         assert_eq!(alerts(&[]), []);
         let (minor, major) = (Warning::Minor, Warning::Major);
         let (minor_flashing, major_flashing) = (Warning::MinorFlashing, Warning::MajorFlashing);
-        for name in ALERTS {
+        for name in ALERTS.into_iter().filter(|name| *name != FUEL) {
             for warning in [Warning::Nominal, Warning::Off] {
                 assert_eq!(alerts(&[(name, warning)]), []);
             }
@@ -870,6 +907,51 @@ mod tests {
             alerts(&[(SHIELDS, major), (PROXIMITY, minor), ("RADR", major), (HIT, major), (MISSILE, minor)]),
             [(PROXIMITY, minor), (MISSILE, minor), (HIT, major), (SHIELDS, major)]
         );
+    }
+
+    #[test]
+    fn the_lower_of_both_fuels_decides_the_alert() {
+        let alerts = |hydrogen_fuel, quantum_fuel| {
+            let instruments = VehicleFlightInstruments {
+                hydrogen_fuel,
+                quantum_fuel,
+                ..Default::default()
+            };
+            let flight = VehicleFlight { instruments: Some(instruments), ..Default::default() };
+            vehicle(VehicleState { flight: Some(flight), ..Default::default() }).readouts.alerts()
+        };
+        for full in [1.0, 0.31] {
+            assert_eq!(alerts(full, Some(0.31)), [], "{full}");
+            assert_eq!(alerts(full, None), [], "{full}, without a quantum tank");
+        }
+        for low in [0.3, 0.16] {
+            for (hydrogen, quantum) in [(low, 1.0), (1.0, low), (low, low)] {
+                let shown = alerts(hydrogen, Some(quantum));
+                assert_eq!(shown, [(FUEL, Warning::Minor)], "{hydrogen} {quantum}");
+            }
+        }
+        for critical in [0.15, 0.01, 0.0] {
+            for (hydrogen, quantum) in [(critical, 1.0), (1.0, critical), (critical, 0.3), (0.3, critical)] {
+                let shown = alerts(hydrogen, Some(quantum));
+                assert_eq!(shown, [(FUEL, Warning::MajorFlashing)], "{hydrogen} {quantum}");
+            }
+        }
+        // Nothing is said about fuel that the game doesn't report.
+        assert_eq!(alerts(f32::NAN, None), []);
+        assert_eq!(alerts(f32::NAN, Some(0.2)), [(FUEL, Warning::Minor)]);
+        let flight = Some(VehicleFlight::default());
+        assert_eq!(vehicle(VehicleState { flight, ..Default::default() }).readouts.alerts(), []);
+        // It comes last, next to the lights of the panel.
+        let mut readouts = vehicle(VehicleState {
+            flight: Some(VehicleFlight {
+                instruments: Some(VehicleFlightInstruments { hydrogen_fuel: 0.2, ..Default::default() }),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .readouts;
+        readouts.warnings = vec![(SHIELDS, Warning::Major)];
+        assert_eq!(readouts.alerts(), [(SHIELDS, Warning::Major), (FUEL, Warning::Minor)]);
     }
 
     #[test]
@@ -981,7 +1063,7 @@ mod tests {
         assert_eq!(state.readouts.shield_level, Some(90));
         let flight = state.readouts.flight.unwrap();
         assert_eq!((flight.speed, flight.radar_altitude, flight.heading), (210, None, 0));
-        assert_eq!((flight.hydrogen_fuel, flight.quantum_fuel), (70, Some(30)));
+        assert_eq!((flight.hydrogen_fuel, flight.quantum_fuel), (Some(70), Some(30)));
         assert_eq!(flight.g, Some((12, 64)));
     }
 

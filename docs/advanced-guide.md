@@ -175,25 +175,26 @@ The warning colors are different in the other sets. A serious warning has a fill
 
 ## Warnings
 
-Four warnings can show just above the bottom row. They work on every page after the start screen. Each one has its own place, so it never moves.
+Five warnings can show just above the bottom row. They work on every page after the start screen. Each one has its own place, so it never moves.
 
 - **PROX** is yellow when you are about four seconds from a crash. It is red when you have about two seconds.
 - **MISL** is yellow while a missile tries to lock on to you. It is red once the missile has locked on. It flashes red when the missile is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red, and it can light up even if the shots miss.
 - **SHLD** is red when all your shields are down. It flashes red when a shield generator is too hot. It flashes yellow when a generator is misfiring.
+- **FUEL** is yellow when your hydrogen fuel or your quantum fuel is at 30 percent or less. It flashes red at 15 percent or less. If both are low, the lower one decides the color.
 
 Here is how they work.
 
 - They appear as soon as the game reports them.
+- **FUEL** is the only one that the app works out by itself. It uses the same limits as the **H2** and **QF** gauges on the **NAV** page. It stays on while your fuel is low.
 - **HIT** stays lit for at least one second, so that you do not miss it.
 - A thin box is a small warning, which is yellow in the white set. A filled box is a serious one, which is red.
-- On the price pages, they cover the line with the age and the page number.
 
 **SHLD** does not show here when it is a steady yellow. That means that one generator has stopped working, and you can see it on the [SHIP page](#the-warning-lights).
 
 Take flashing yellow seriously. The game shows it when a generator misfires, even if all your shields are down. Open the **SHIP** page or the **WPN** page to see how strong your shields are.
 
-Low fuel, a damaged hull, and low health do not show here. You only see them on the gauges of the **NAV**, **WPN**, **SHIP**, and **PLYR** pages.
+A damaged hull and low health do not show here. You only see them on the gauges of the **WPN**, **SHIP**, and **PLYR** pages.
 
 These lights depend on data from the game. If there is no data, there is no warning. This can happen when the game is not connected. It may also happen when you control a turret from another seat. Please do not rely on the lights alone.
 
@@ -239,7 +240,7 @@ The page has three parts. Each part always stays in the same place.
 
 The number on a gauge is a percentage. The needle points straight up at zero. It turns clockwise, and it points left at 100. The small marks around the gauge are at 25, 50, 75, and 100.
 
-The two fuel gauges also have colored marks, in place of the one at 25. When your fuel is down to the yellow mark at 30, the gauge turns yellow and says **LOW**. At the red mark at 15, it turns red and its name has a filled box. The game does not say how much fuel is low. We picked these numbers ourselves.
+The two fuel gauges also have colored marks, in place of the one at 25. When your fuel is down to the yellow mark at 30, the gauge turns yellow and says **LOW**. At the red mark at 15, it turns red and its name has a filled box. Low fuel also turns on the **FUEL** [warning](#warnings) on every page. The game does not say how much fuel is low. We picked these numbers ourselves.
 
 **The compass in the middle**
 
@@ -509,7 +510,7 @@ The other four are about what is around you.
 - **HIT** tells you that a ship is firing at you.
 - **MISL** tells you about missiles.
 
-You only see the last three when they light up. They then show on every page. See [warnings](#warnings).
+You only see the last three when they light up. They then show on every page. See [warnings](#warnings). The **FUEL** warning is not one of these lights. The app makes it from your fuel gauges.
 
 Each light has four states.
 

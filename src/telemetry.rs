@@ -221,6 +221,7 @@ pub fn update_ship(
             *hit = warning;
         }
     }
+    latest.readouts.steady_fuel(&ship.0.readouts);
     if latest == ship.0 {
         return;
     }
@@ -511,7 +512,10 @@ mod tests {
     use crate::ship::Reading;
     use sc_telemetry_mock::{AfterFrames, MockServer};
     use tonic::Code;
-    use sc_telemetry_proto::v1::{FrameHeader, TelemetryStreamResponse, WeaponsFrame, WeaponsSettings};
+    use sc_telemetry_proto::v1::{
+        FrameHeader, TelemetryStreamResponse, VehicleFlight, VehicleFlightInstruments, VehicleFrame,
+        VehicleState, WeaponsFrame, WeaponsSettings,
+    };
 
     const WAIT: Duration = Duration::from_secs(5);
     const LIGHTS: GameAction = GameAction::tap("v_lights");
@@ -907,6 +911,35 @@ mod tests {
         assert_eq!(alerts(500, off, off), [("HIT", lit)]);
         assert_eq!(alerts(600, off, off), []);
         assert_eq!(alerts(20, off, lit), [("HIT", lit)]);
+
+        // Fuel that hovers around a limit doesn't make its alert flicker.
+        step(1000, &panel(off, off));
+        let mut fuels = |hydrogen_fuel, quantum| {
+            let instruments = VehicleFlightInstruments {
+                hydrogen_fuel,
+                quantum_fuel: Some(quantum),
+                ..Default::default()
+            };
+            let flight = VehicleFlight { instruments: Some(instruments), ..Default::default() };
+            let state = VehicleState { flight: Some(flight), ..Default::default() };
+            let state = ShipState::from_frame(&TelemetryStreamResponse {
+                vehicle: Some(VehicleFrame { state: Some(state), ..Default::default() }),
+                ..Default::default()
+            });
+            step(20, &|s| s.readouts.flight = state.readouts.flight.clone()).readouts.alerts()
+        };
+        let (low, critical) = ([("FUEL", Warning::Minor)], [("FUEL", lit)]);
+        for quantum in [false, true] {
+            let mut fuel = |level| if quantum { fuels(1.0, level) } else { fuels(level, 1.0) };
+            assert_eq!(fuel(0.31), []);
+            assert_eq!(fuel(0.30), low, "at once");
+            assert_eq!(fuel(0.31), low);
+            assert_eq!(fuel(0.30), low);
+            assert_eq!(fuel(0.15), critical);
+            assert_eq!(fuel(0.16), critical);
+            assert_eq!(fuel(0.17), low);
+            assert_eq!(fuel(0.32), [], "refuelled");
+        }
 
         use crate::ship::{SeatMode, Tool};
         step(20, &|s| s.controls.seat_mode = Some(SeatMode::Salvage));
