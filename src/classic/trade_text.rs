@@ -5,7 +5,7 @@
 //! filled line is the selected one.
 //!
 //! Columns are measured in *characters*, not pixels: the MFD font is monospace
-//! (Cascadia Mono), so `render` can turn them into exact positions.
+//! (Cascadia Mono), so `centre` can turn them into exact positions.
 
 use crate::classic::readout::Line;
 use crate::classic::settings::ColorClass;

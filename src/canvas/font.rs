@@ -1,4 +1,4 @@
-//! The fonts of the new designs: how wide a text is, and which letters it takes.
+//! The fonts of the designs: how wide a text is, and which letters it takes.
 
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
@@ -38,7 +38,7 @@ pub enum Font {
     GeistMedium,
     /// 600, of Futuristic.
     GeistSemiBold,
-    /// 400, of Classic. Its letters are stamps, see [`stamp`].
+    /// 400, of Classic. Its letters are drawn as stamps.
     CascadiaMono,
 }
 
@@ -382,6 +382,14 @@ mod tests {
         for size in [0.0, -1.0, 1e9, f32::NAN, f32::INFINITY] {
             assert!(stamp(h, size, 0).is_none(), "{size}");
         }
+    }
+
+    /// The file holds every weight. Classic uses the one that it opens with, 400.
+    #[test]
+    fn a_stamp_is_as_heavy_as_the_letter() {
+        let h = place(&run("H", Font::CascadiaMono)).0[0].id;
+        let ink: u32 = stamp(h, 24.0, 0).unwrap().cover.iter().map(|cover| u32::from(*cover)).sum();
+        assert_eq!((f64::from(ink) / 255.0).round(), 93.0);
     }
 
     #[test]

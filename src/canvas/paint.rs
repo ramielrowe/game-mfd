@@ -372,6 +372,17 @@ mod tests {
         ]
     }
 
+    /// Half the light of white is 188, not 128.
+    #[test]
+    fn colours_are_mixed_by_their_light() {
+        for shade in 0..=255 {
+            assert_eq!(shade_of(light_of(Rgb(shade, 0, 0))[0]), shade);
+        }
+        assert_eq!([shade_of(0.0), shade_of(0.5), shade_of(1.0)], [0, 188, 255]);
+        let [_, half, _] = light_of(Rgb(0, 188, 0));
+        assert!((half - 0.5).abs() < 0.01, "{half}");
+    }
+
     #[test]
     fn a_box_keeps_its_line_inside() {
         let line = Some((4.0, BLUE));

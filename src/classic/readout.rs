@@ -1,7 +1,7 @@
 //! The status text in the centre of a page, as a list of lines.
 //!
 //! Pages build these from the live [`ShipState`](crate::ship::ShipState);
-//! `render` draws them. Nothing here is interactive.
+//! `centre` draws them. Nothing here is interactive.
 
 use crate::limits::{self, Level, Limits};
 use crate::ship::Warning;

@@ -82,6 +82,7 @@ impl Part<'_> {
             Part::Line(line) => match line {
                 Line::Gap => (ROW / 2.0, 0.0),
                 Line::Fill | Line::Warnings(_) => fixed(0.0),
+                Line::Gauges(gauges) if gauges.is_empty() => fixed(0.0),
                 Line::Gauges(_) => fixed(GAUGE + ROW),
                 Line::Compass { .. } => fixed(COMPASS_HEIGHT),
                 Line::Flanked { .. } => fixed(LIGHT_HEIGHT + 2.0 * LIGHTS_MARGIN),

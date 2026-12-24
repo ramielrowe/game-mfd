@@ -502,6 +502,49 @@ fn the_compass_turns_the_heading_to_the_top() {
     assert!(north(270, "270").abs_diff_eq(Vec2::X, 1e-4), "heading west, on the right");
 }
 
+/// A craft may have none of the three gauges. The row they stand in takes no room then.
+#[test]
+fn no_gauges_leave_no_hole_above_the_compass() {
+    let (mut app, window) = game(PG_NAV_OPS);
+    let mut compass = |hydrogen_fuel| {
+        let flight = Flight { heading: 42, hydrogen_fuel, ..Default::default() };
+        ship(&mut app).0.readouts.flight = Some(flight);
+        let all = written(&picture(&mut app, window));
+        all.iter().find(|text| text.text == "042").unwrap().base
+    };
+    // A gauge and the name below it.
+    assert_eq!(compass(Some(80)) - compass(None), 126.0);
+}
+
+#[test]
+fn a_needle_stops_at_the_end() {
+    let (mut app, window) = game(PG_NAV_OPS);
+    let mut drawn = |percent| {
+        set_fuel(&mut app, percent);
+        let mut picture = picture(&mut app, window);
+        picture.shapes.retain(|shape| !matches!(shape, Shape::Text { .. }));
+        picture
+    };
+    assert_eq!(drawn(200), drawn(100));
+    assert_ne!(drawn(99), drawn(100));
+}
+
+#[test]
+fn a_page_that_classic_does_not_have_stays_black() {
+    let (mut app, window) = game(PageId("elsewhere"));
+    assert_eq!(picture(&mut app, window), Picture::new(BLACK));
+}
+
+/// No panel is claimed there yet, so nobody is looking at a ship.
+#[test]
+fn the_start_screen_has_no_alerts() {
+    let (mut app, window) = game(PG_NAV_OPS);
+    ship(&mut app).0.readouts.warnings = vec![("MISL", Warning::Major)];
+    assert!(texts(&mut app, window).contains(&"MISL".to_string()));
+    app.world_mut().entity_mut(window).insert(CurrentPage::Init);
+    assert!(!texts(&mut app, window).contains(&"MISL".to_string()));
+}
+
 #[test]
 fn swap_shows_on_every_mfd_while_there_are_two() {
     let (mut app, first) = game(PG_NAV_OPS);
