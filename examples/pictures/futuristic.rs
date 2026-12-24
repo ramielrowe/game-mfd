@@ -650,12 +650,8 @@ fn guide() -> Vec<Scene> {
         board("ship", SHIP)
             .ship(|ship| ship.readouts.shield_faces = vec![72, 100, 18, 90])
             .alerts(&[("COOL", MINOR)]),
-        board("faults", SHIP)
-            .ship(|ship| {
-                ship.readouts.shield_faces = vec![62, 48, 20, 77];
-                ship.readouts.hull = Some(58);
-            })
-            .alerts(&[("PWR", MINOR), ("THR", MAJOR), ("COOL", MINOR), ("QDRV", OFF)]),
+        fly("warnings").scm(SeatMode::Flight).ship(samples::all_warnings),
+        board("faults", SHIP).ship(samples::faults),
         board("power-off", SHIP).holding(0, 0.6),
         board("hold", SHIP).holding(10, 0.6),
         work("mining", SeatMode::Mining).ore(2),

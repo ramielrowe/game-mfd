@@ -128,6 +128,10 @@ The five [warnings](advanced-guide.md#warnings) are the same as in Classic. They
 | **SHLD** | | **MISFIRE** | **DOWN** | **TOO HOT** |
 | **FUEL** | **LOW** | | | **CRITICAL** |
 
+<p align="center">
+  <img src="images/modern/warnings.png" width="49%" alt="The navigation page with five warnings in a row. PROX CLOSING and FUEL LOW have yellow frames. MISL LOCKED, HIT FIRED AT, and SHLD DOWN are filled red blocks.">
+</p>
+
 A yellow warning is a frame. A red warning is a filled block. The words stay on the screen while a warning flashes.
 
 If you see **CAUTION** or **WARNING**, the game has sent something that we do not know yet. Take it seriously.
@@ -250,6 +254,10 @@ When your hull is low, its name changes to **HULL LOW** and the number turns yel
 </p>
 
 The six [warning lights](advanced-guide.md#the-warning-lights) are below the ring. When one lights up, a word tells you why.
+
+<p align="center">
+  <img src="images/modern/faults.png" width="49%" alt="The ship page with several problems. PWR says TOO LOW and COOL says DEGRADED, both in yellow. THR says FAILED in red, and QDRV says OFF.">
+</p>
 
 | Word | What it means |
 |---|---|

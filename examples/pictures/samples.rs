@@ -111,6 +111,41 @@ pub fn light(ship: &mut ShipState, name: &str, warning: Warning) {
     }
 }
 
+/// All five warnings at once, some of them small and some serious, low above a planet.
+/// For the pictures of the guides, so that they show the same in every design.
+pub fn all_warnings(ship: &mut ShipState) {
+    let kinds = [
+        ("PROX", Warning::Minor),
+        ("MISL", Warning::Major),
+        ("HIT", Warning::MajorFlashing),
+        ("SHLD", Warning::Major),
+    ];
+    for (name, warning) in kinds {
+        light(ship, name, warning);
+    }
+    let flight = ship.readouts.flight.as_mut().expect("the sample ship flies");
+    flight.hydrogen_fuel = Some(26);
+    (flight.altitude, flight.climb, flight.radar_altitude) = (Some(3_200), Some(-85), Some(900));
+    // On the way to nowhere.
+    let trip = ship.readouts.quantum.as_mut().expect("the sample ship has a drive");
+    (trip.destination, trip.eta_seconds, trip.metres) = (None, None, None);
+}
+
+/// Several systems with a fault, one that is off, and a shield that is low.
+pub fn faults(ship: &mut ShipState) {
+    let kinds = [
+        ("PWR", Warning::Minor),
+        ("THR", Warning::Major),
+        ("COOL", Warning::Minor),
+        ("QDRV", Warning::Off),
+    ];
+    for (name, warning) in kinds {
+        light(ship, name, warning);
+    }
+    ship.readouts.shield_faces = vec![62, 48, 20, 77];
+    ship.readouts.hull = Some(58);
+}
+
 /// Gives the ship `count` guns, one of them not ready and one without power.
 pub fn guns(ship: &mut ShipState, count: usize) {
     let stores = ship.readouts.stores.as_mut().expect("the sample ship has guns");

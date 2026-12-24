@@ -147,6 +147,12 @@ Five warnings can light up just above the bottom row. They show on every page af
 
 Yellow is a small warning. Red is a serious one. Red ones that need you right now flash.
 
+<p align="center">
+  <img src="images/futuristic/warnings.png" width="49%" alt="The Fly page with five warnings above the bottom row. Crash risk and Fuel low are yellow. Locked on, Under fire, and No shields are red.">
+</p>
+
+You will rarely see all five at once. This picture shows where each one lights up.
+
 **Crash**
 
 - **Crash risk** means that you have about four seconds.

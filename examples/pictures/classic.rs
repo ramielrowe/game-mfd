@@ -193,6 +193,8 @@ fn scenes() -> Vec<Scene> {
         on("modes", sc::PG_SEAT_MODE, Flight),
         on("menu", sc::PG_ROOT, Flight),
         on("ship", sc::PG_SHIP_OPS, Flight),
+        on("warnings", sc::PG_NAV_OPS, Flight).ship(samples::all_warnings),
+        on("faults", sc::PG_SHIP_OPS, Flight).ship(samples::faults),
         on("player", sc::PG_PLAYER_OPS, Flight),
         on("weapons", sc::PG_WEAPON_OPS, Guns).ship(|s| light(s, "MISL", Warning::Major)),
         on("mining", sc::PG_UTIL_OPS, Mining),

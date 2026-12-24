@@ -218,6 +218,12 @@ These four buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons) too.
 
 Five warnings can light up on any of the Star Citizen pages. They show just above the bottom row.
 
+<p align="center">
+  <img src="images/warnings.png" width="49%" alt="The navigation page with five warnings above the bottom row. PROX and FUEL have thin yellow boxes. MISL, HIT, and SHLD have filled red boxes.">
+</p>
+
+You will rarely see all five at once. This picture shows where each one lights up. The place never changes.
+
 - **PROX** means that you are about to crash into something. Yellow means that you have about four seconds. Red means that you have about two.
 - **MISL** is about missiles. Yellow means that a missile is trying to lock on to you. Red means that it has locked on. Flashing red means that it is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red. It can light up even if the shots miss.
@@ -263,6 +269,12 @@ A bar fills up while you hold. A quick press never turns anything off.
 ### Checking for problems
 
 The six boxes below the gauges are warning lights. A thin white box means that all is well. Yellow means a small problem. A filled red box means a serious problem.
+
+<p align="center">
+  <img src="images/faults.png" width="49%" alt="The ship page with several problems. PWR and COOL are yellow, THR is red, and QDRV is off. The gauge of the left shield is yellow.">
+</p>
+
+In this picture, the ship is short of power and a cooler is not working well. A thruster has stopped working. The quantum drive is off, so it has no box.
 
 Here are some examples.
 

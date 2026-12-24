@@ -178,6 +178,12 @@ The warning colors are different in the other sets. A serious warning has a fill
 
 Five warnings can show just above the bottom row. They work on every page after the start screen. Each one has its own place, so it never moves.
 
+<p align="center">
+  <img src="images/warnings.png" width="49%" alt="The navigation page with five warnings above the bottom row. PROX and FUEL have thin yellow boxes. MISL, HIT, and SHLD have filled red boxes.">
+</p>
+
+In this picture, all five are lit. You are about four seconds from a crash. A missile has locked on, a ship is firing at you, and your shields are down. Your fuel is low too.
+
 - **PROX** is yellow when you are about four seconds from a crash. It is red when you have about two seconds.
 - **MISL** is yellow while a missile tries to lock on to you. It is red once the missile has locked on. It flashes red when the missile is flying at you.
 - **HIT** means that a ship is firing at you. It always flashes red, and it can light up even if the shots miss.
@@ -513,7 +519,11 @@ The other four are about what is around you.
 
 You only see the last three when they light up. They then show on every page. See [warnings](#warnings). The **FUEL** warning is not one of these lights. The app makes it from your fuel gauges.
 
-Each light has four states.
+<p align="center">
+  <img src="images/faults.png" width="49%" alt="The ship page with several problems. PWR and COOL are yellow, THR is red, and QDRV is off. The gauge of the left shield is yellow.">
+</p>
+
+Each light has four states. This picture shows all of them.
 
 - A **thin box** in the main color means that all is well.
 - The word **OFF** and no box means that the system is turned off.

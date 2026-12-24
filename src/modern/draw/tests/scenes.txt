@@ -204,6 +204,8 @@ fca76c9b08166067 sys
 a13634db806bfc0a flight-settings
 1f1b61014a7ce509 weapons
 49d04fc0539b2bae ship
+a3bd9025376e212f warnings
+5599de6dbf659e5d faults
 569a8374fb8ba197 hold
 26daec97f5142367 mining
 2daa86ad6e3d5f08 player

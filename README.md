@@ -22,6 +22,13 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 - **Warn you.** You see it on every page when you are about to crash, or when a missile locks on to you. You also see it when a ship fires at you, when your shields are down, or when your fuel is low. The gauges change color when something runs low.
 - **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
 
+<p align="center">
+  <img src="docs/images/warnings.png" width="49%" alt="The navigation page with five warnings above the bottom row. PROX and FUEL have thin yellow boxes. MISL, HIT, and SHLD have filled red boxes.">
+  <img src="docs/images/faults.png" width="49%" alt="The ship page with several problems. PWR and COOL are yellow, THR is red, and QDRV is off. The gauge of the left shield is yellow.">
+</p>
+
+*On the left, all five warnings are lit at once. On the right, the ship page shows what is broken. Yellow is a small problem, and red is a serious one.*
+
 ## The pages
 
 There are seven main pages.
@@ -35,7 +42,7 @@ There are seven main pages.
 - **BINDS** helps you set up the last few controls. You should only need it once.
 
 <p align="center">
-  <img src="docs/images/ship.png" width="49%" alt="The ship page, with shield gauges around a hull gauge, and a yellow warning for the coolers">
+  <img src="docs/images/weapons.png" width="49%" alt="The weapons page, with gauges for shields and hull, three guns, and a red missile warning at the bottom">
   <img src="docs/images/mining.png" width="49%" alt="The utility page in mining mode, with a list of ore prices">
 </p>
 
@@ -51,6 +58,13 @@ The app can look three ways. All three can do the same things in the game.
   <img src="docs/images/modern/nav.png" width="49%" alt="The navigation page in Modern, with the heading at the top and the quantum drive in the middle">
   <img src="docs/images/futuristic/fly.png" width="49%" alt="The Fly page in Futuristic, with the speed in the middle of a compass">
 </p>
+
+<p align="center">
+  <img src="docs/images/modern/faults.png" width="49%" alt="The ship page in Modern, with a ring of shields around the hull, and a word next to each problem">
+  <img src="docs/images/futuristic/faults.png" width="49%" alt="The Ship page in Futuristic, with the hull drawn as a ship, and a colored box for each problem">
+</p>
+
+*Modern is on the left, and Futuristic is on the right. The lower two show the same problems as the ship page further up.*
 
 The app starts in Classic. To change the design in Classic or Modern, press the **brightness knob**, then **SYS**, then **DESIGN**. In Futuristic, press the knob, then **Design**. Each press goes on to the next design. All your MFDs change together, and the app remembers your choice.
 

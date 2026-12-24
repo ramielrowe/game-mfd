@@ -23,7 +23,7 @@ use game_mfd::uex::{
     Commodity, CommodityPricesAll, Failure, Terminal, TerminalCommodity, UexData, UexStatus,
 };
 
-use crate::samples::{guns, light};
+use crate::samples::{self, guns, light};
 use crate::stand::Stand;
 
 pub struct Scene {
@@ -206,6 +206,8 @@ fn guide() -> Vec<Scene> {
             light(s, "RADR", Warning::Major);
         })),
         scene("ship", on(sc::PG_SHIP_OPS, SeatMode::Flight).ship(|s| s.readouts.shield_faces = vec![100, 85, 22, 100])),
+        scene("warnings", on(sc::PG_NAV_OPS, SeatMode::Flight).ship(samples::all_warnings)),
+        scene("faults", on(sc::PG_SHIP_OPS, SeatMode::Flight).ship(samples::faults)),
         scene("hold", on(sc::PG_SHIP_OPS, SeatMode::Flight).hold(4, actions::SELF_DESTRUCT, Duration::from_millis(900))),
         scene("mining", on(sc::PG_UTIL_OPS, SeatMode::Mining)),
         scene("player", on(sc::PG_PLAYER_OPS, SeatMode::Flight)),
