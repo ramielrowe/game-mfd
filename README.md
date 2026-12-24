@@ -185,9 +185,32 @@ cargo run --bin hid_debug
 
 A good place to start reading is `src/lib.rs`. It lists every module and what it does.
 
+### Pictures of the pages
+
+This makes a picture of every page, with a sample ship and sample prices. It needs no MFD and no game, and it never goes online.
+
+```sh
+cargo run --release --example pictures -- classic <folder>
+```
+
+It can also show you whether a change has moved anything. Make the pictures before your change, and again after it into another folder. Add `--compare <first folder>` the second time. It counts the pixels that differ.
+
+### Designs
+
+The app has room for three designs: Classic, Modern, and Futuristic. Only Classic is finished, so there is nothing to choose yet. The other two only show a sign that says they are not built.
+
+- `src/design.rs` holds the list of finished designs, called `READY`. Once there is more than one, a key for the design shows up. The app then keeps the choice in a file called `design.txt`.
+- `src/classic` draws with Bevy's own nodes. `src/modern` and `src/futuristic` each turn what they see into a list of shapes and texts, and `src/canvas` paints it.
+- `src/seen.rs` holds what a design gets to see. `src/actions.rs` holds what can be sent to the game. All three designs share both.
+- Modern uses the pages and buttons of Classic, from `src/f16`. Futuristic has its own.
+
+To see what the other two draw, put `modern` or `futuristic` in place of `classic` in the command above.
+
 ## License
 
 This project uses the [MIT license](LICENSE).
+
+The fonts in `assets/fonts` have the SIL Open Font License. You can find its text next to them.
 
 The Star Citizen SDK has [its own license](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE). It only allows free, non-commercial projects for Star Citizen.
 
