@@ -316,7 +316,7 @@ The box at the top is about the ore on that line.
 
 - The large number is the best price for one SCU.
 - **SELL** is the place that pays that price.
-- **REFINE** is the best place to refine the ore. The number on the right is the bonus, in percent. With **+6**, you get a little more out of your ore there.
+- **REFINE** is the best place to refine the ore. The number on the right is the bonus. With **+6**, you get a little more out of your ore there.
 
 Press **ORES** to hide the list, and press it again to bring it back.
 

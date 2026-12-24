@@ -469,7 +469,7 @@ These buttons are on the page in most modes.
 The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it. The line you are on is shown large at the top.
 
 - **Sell at** is the place that pays the most.
-- **Refine at** is the best place to refine the ore. The number on the right is the bonus, in percent.
+- **Refine at** is the best place to refine the ore. The number on the right is the bonus.
 
 Each refinery is better with some ores than with others. At **+6**, you get a little more than usual. At **−2**, you get a little less, and there is a yellow bar before the number.
 

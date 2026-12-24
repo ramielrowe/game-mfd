@@ -671,7 +671,7 @@ The box at the top tells you more about the highlighted line.
 
 **About the bonus**
 
-Each refinery is better with some ores than with others. The bonus tells you how much, in percent. At **+6**, you get a little more than usual. At **-2**, you get a little less, and the number is yellow. At **0**, there is no difference.
+Each refinery is better with some ores than with others. The bonus tells you how much. At **+6**, you get a little more than usual. At **-2**, you get a little less, and the number is yellow. At **0**, there is no difference.
 
 - **3 AT +7** means that three refineries share the best bonus. The box names the one in the system where the ore sells best, if there is one.
 - **NOT KNOWN** means that UEX has no bonus for this ore, at any refinery.
