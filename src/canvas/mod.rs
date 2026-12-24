@@ -1,5 +1,5 @@
 //! Pictures for the designs that Bevy's own nodes can't draw: a [`Picture`] is a list
-//! of shapes and texts, [`paint`] turns it into pixels without a graphics card, and
+//! of shapes and texts, [`paint()`] turns it into pixels without a graphics card, and
 //! [`show_pictures`] puts it on the screen of an MFD.
 //!
 //! All measures are pixels of the 768 x 768 square that an MFD shows, from its top left

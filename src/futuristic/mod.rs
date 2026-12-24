@@ -2,7 +2,7 @@
 //! both what a button looks like and what it does.
 //!
 //! - [`keys`]: that table.
-//! - [`mod@draw`]: the picture of a page.
+//! - [`draw()`]: the picture of a page.
 //! - [`pages`]: which pages there are, and which are the same as in [`crate::f16`].
 
 use bevy::prelude::*;

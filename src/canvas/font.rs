@@ -14,6 +14,9 @@ static TITILLIUM_BOLD: &[u8] = include_bytes!("../../assets/fonts/TitilliumWeb-B
 static GEIST: &[u8] = include_bytes!("../../assets/fonts/Geist.ttf");
 static CASCADIA: &[u8] = include_bytes!("../../assets/fonts/CascadiaMono.ttf");
 
+/// No letter is larger than this. Painting much larger ones can fail.
+const LARGEST: f32 = 10_000.0;
+
 /// A letter that a font doesn't have is taken from Cascadia Mono. If that doesn't have
 /// it either, it is a question mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -130,7 +133,8 @@ fn source(font: Font, letter: char) -> (&'static Cut, char) {
 
 /// How wide a text is, letter by letter. This is how the boards count when they cut a
 /// text or put a box round it. Drawn, it can be a little narrower, because some pairs
-/// of letters are moved closer together: see [`drawn_width`].
+/// of letters are moved closer together. For a run with `spacing` or `equal_digits`,
+/// which this knows nothing of, use [`drawn_width`].
 pub fn width(text: &str, font: Font, size: f32) -> f32 {
     let advance = |letter| {
         let (cut, letter) = source(font, letter);
@@ -181,7 +185,7 @@ pub(super) fn place(run: &Run) -> (Vec<Glyph>, f32) {
         let mut buffer = UnicodeBuffer::new();
         buffer.push_str(&text);
         let shaped = rustybuzz::shape(&cut.face, &features, buffer);
-        let unit = cut.unit(run.size);
+        let unit = cut.unit(run.size.clamp(0.0, LARGEST));
         for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
             if let Some(outline) = cut.outline(info.glyph_id as u16) {
                 let x = x + position.x_offset as f32 * unit;
@@ -274,6 +278,15 @@ mod tests {
     }
 
     #[test]
+    fn letters_with_space_between_them_are_not_drawn_as_one() {
+        for text in ["ff", "fi", "fl", "tt", "->"] {
+            let close = run(text, Font::GeistMedium);
+            assert_eq!(place(&close).0.len(), 1, "{text}");
+            assert_eq!(place(&Run { spacing: 3.0, ..close }).0.len(), 2, "{text}");
+        }
+    }
+
+    #[test]
     fn runs_follow_each_other() {
         let runs = [run("12", Font::GeistLight), run("km", Font::GeistSemiBold)];
         near(drawn_width(&runs), runs.iter().cloned().map(drawn).sum());
@@ -285,6 +298,7 @@ mod tests {
         for font in [Font::TitilliumSemiBold, Font::TitilliumBold] {
             let mono = width("Ω", font, 100.0);
             near(width("Ж", font, 100.0), mono);
+            assert!((mono - width("?", font, 100.0)).abs() > 1.0, "not a question mark");
             assert_eq!(place(&run("AΩA", font)).0.len(), 3);
         }
         for font in ALL {

@@ -73,8 +73,9 @@ pub fn show_pictures(
     }
 }
 
-/// The picture as Bevy takes it. It needs no copy of its own beside the one on the
-/// graphics card, so a new picture is always a new image.
+/// The picture as Bevy takes it. It keeps a copy beside the one on the graphics card.
+/// Without that, a new picture counts as one that wasn't there before and not as a
+/// change, and the screen goes on showing the last one for another frame.
 fn pixels(picture: &Picture) -> Image {
     let pixels = paint(picture, 1.0);
     let size =
@@ -84,7 +85,7 @@ fn pixels(picture: &Picture) -> Image {
         TextureDimension::D2,
         pixels.take(),
         TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
+        RenderAssetUsages::default(),
     )
 }
 
@@ -159,6 +160,25 @@ mod tests {
         assert_eq!(shown(&app, two), Some((camera_two, 20, true)));
         let nodes = app.world_mut().query::<&ImageNode>().iter(app.world()).count();
         assert_eq!(nodes, 2);
+    }
+
+    /// In the square that can be seen, in front of Classic, in the right colours, and
+    /// without the picture before it.
+    #[test]
+    fn a_picture_is_shown_as_it_was_painted() {
+        let mut app = app();
+        let window = window(&mut app);
+        camera(&mut app, window);
+        set(&mut app, window, picture(10));
+        let shown = app.world().get::<Shown>(window).unwrap();
+        let node = app.world().get::<Node>(shown.node).unwrap();
+        let place = (node.position_type, node.left, node.top, node.width, node.height);
+        let square = (Val::Px(0.0), Val::Px(256.0), Val::Px(768.0), Val::Px(768.0));
+        assert_eq!(place, (PositionType::Absolute, square.0, square.1, square.2, square.3));
+        assert!(app.world().get::<GlobalZIndex>(shown.node).unwrap().0 > 0);
+        let image = app.world().resource::<Assets<Image>>().get(&shown.image).unwrap();
+        assert_eq!(image.texture_descriptor.format, TextureFormat::Rgba8UnormSrgb);
+        assert!(image.asset_usage.contains(RenderAssetUsages::MAIN_WORLD));
     }
 
     #[test]

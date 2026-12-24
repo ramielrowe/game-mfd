@@ -36,7 +36,8 @@ serde_json = "1.0.149"
 sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
-# These two draw the new designs: shapes, and letters. Bevy and winit bring the same versions.
+# These two draw the new designs: shapes, and letters. Bevy brings the same rustybuzz, and
+# winit the same tiny-skia on Linux.
 rustybuzz = "0.14.1"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 

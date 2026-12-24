@@ -12,6 +12,14 @@ use super::{Align, Cap, Join, Line, Picture, Rgb, Run, SIZE, Seg, Shape};
 /// of the radius.
 const QUARTER: f32 = 0.552_284_8;
 
+/// Nothing is painted further away than this, or in larger letters. Beyond a million
+/// tiny-skia can panic, and that would take the buttons down with it.
+const FAR: f32 = 100_000.0;
+
+fn near(v: f32) -> f32 {
+    v.clamp(-FAR, FAR)
+}
+
 /// Paints it. `scale` is 1 for an MFD. More makes a larger one, for a guide.
 pub fn paint(picture: &Picture, scale: f32) -> Pixmap {
     let side = (SIZE * scale).round().max(1.0) as u32;
@@ -79,7 +87,7 @@ impl Board {
         for (run, (glyphs, width)) in runs {
             let paint = solid(run.color);
             for glyph in glyphs {
-                let (x, y) = (x + glyph.x, base - glyph.rise);
+                let (x, y) = (near(x + glyph.x), near(base - glyph.rise));
                 let place = Transform::from_row(glyph.unit, 0.0, 0.0, -glyph.unit, x, y);
                 let place = place.post_concat(self.scale);
                 self.pixels.fill_path(&glyph.outline, &paint, FillRule::Winding, place, None);
@@ -100,7 +108,7 @@ impl Board {
         }
         let Ok(mask) = mask(&mut self.clip, clip, &self.pixels, self.scale) else { return };
         let stroke = Stroke {
-            width: line.width,
+            width: near(line.width),
             line_cap: match line.cap {
                 Cap::Butt => LineCap::Butt,
                 Cap::Round => LineCap::Round,
@@ -128,7 +136,7 @@ fn mask<'a>(
     let Some(clip) = clip else { return Ok(None) };
     if last.as_ref().is_none_or(|(has, _)| *has != clip) {
         let [x, y, w, h] = clip;
-        let window = Rect::from_xywh(x, y, w, h).ok_or(Nothing)?;
+        let window = Rect::from_ltrb(near(x), near(y), near(x + w), near(y + h)).ok_or(Nothing)?;
         let mut mask = Mask::new(pixels.width(), pixels.height()).ok_or(Nothing)?;
         mask.fill_path(&PathBuilder::from_rect(window), FillRule::Winding, true, scale);
         *last = Some((clip, mask));
@@ -147,8 +155,9 @@ fn rounded(x: f32, y: f32, w: f32, h: f32, radii: [f32; 4]) -> Option<Path> {
     if !(w >= 0.0 && h >= 0.0) {
         return None;
     }
-    let [a, b, c, d] = radii.map(|r| r.clamp(0.0, w.min(h) / 2.0));
-    let (right, bottom) = (x + w, y + h);
+    let [a, b, c, d] = radii.map(|r| r.clamp(0.0, near(w.min(h)) / 2.0));
+    let (right, bottom) = (near(x + w), near(y + h));
+    let (x, y) = (near(x), near(y));
     let rest = 1.0 - QUARTER;
     let mut path = PathBuilder::new();
     path.move_to(x + a, y);
@@ -176,9 +185,11 @@ fn path(segments: &[Seg]) -> Option<Path> {
     let mut path = PathBuilder::new();
     for segment in segments {
         match *segment {
-            Seg::Move(x, y) => path.move_to(x, y),
-            Seg::Line(x, y) => path.line_to(x, y),
-            Seg::Arc { r, large, sweep, x, y } => arc(&mut path, r, large, sweep, x, y),
+            Seg::Move(x, y) => path.move_to(near(x), near(y)),
+            Seg::Line(x, y) => path.line_to(near(x), near(y)),
+            Seg::Arc { r, large, sweep, x, y } => {
+                arc(&mut path, near(r), large, sweep, near(x), near(y));
+            }
             Seg::Close => path.close(),
         }
     }
@@ -408,6 +419,51 @@ mod tests {
         assert_eq!((two.width(), two.height()), (1536, 1536));
         let (one, two) = (extent(&one).unwrap(), extent(&two).unwrap());
         assert!(one.iter().zip(two).all(|(a, b)| (a * 2).abs_diff(b) <= 2), "{one:?} {two:?}");
+    }
+
+    /// Whatever a design works out from what the game says, near or far.
+    #[test]
+    fn any_shape_can_be_painted() {
+        let mut seed = 1u64;
+        for round in 0..1_500 {
+            let reach = 10f32.powi(round % 13);
+            let mut any = || {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                ((seed >> 33) as f32 / (1u64 << 30) as f32 - 1.0) * reach
+            };
+            let mut d = vec![Seg::Move(any(), any())];
+            for i in 0..6 {
+                d.push(match i % 3 {
+                    0 => Seg::Line(any(), any()),
+                    1 => Seg::Arc { r: any(), large: any() > 0.0, sweep: any() > 0.0, x: any(), y: any() },
+                    _ => Seg::Line(any(), 10.0),
+                });
+            }
+            let clip = (round % 2 == 0).then(|| [any(), any(), any(), any()]);
+            let line = Line { width: any(), color: BLUE, cap: Cap::Round, join: Join::Miter };
+            let radii = [any(), any(), any(), any()];
+            let run = Run {
+                text: "R1".into(),
+                font: Font::GeistMedium,
+                size: any(),
+                color: RED,
+                spacing: any(),
+                equal_digits: false,
+            };
+            painted(vec![
+                Shape::Path { d, fill: Some(RED), line: Some(line), clip },
+                Shape::Rect {
+                    x: any(),
+                    y: any(),
+                    w: any(),
+                    h: any(),
+                    radii,
+                    fill: Some(RED),
+                    line: Some((any(), BLUE)),
+                },
+                Shape::Text { x: any(), base: any(), align: Align::Center, runs: vec![run] },
+            ]);
+        }
     }
 
     /// A design works places out from what the game says, so anything can turn up.

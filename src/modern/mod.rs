@@ -1,7 +1,7 @@
 //! The second design: the F-16 of today, in colour. It shows the pages of
 //! [`crate::f16`], with every button where it is there.
 //!
-//! - [`mod@draw`]: the picture of a page.
+//! - [`draw()`]: the picture of a page.
 
 use bevy::prelude::*;
 
