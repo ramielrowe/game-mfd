@@ -84,6 +84,8 @@ Buttons that control your ship act when you press them. Buttons that change the 
 
 A few buttons rest for half a second after you let go. They are the ones that put another button in their own place. This way, a quick second press does nothing you did not want.
 
+The [details of one ore](#details-of-one-ore) are a little different. When you leave that page, every button that sends something to the game rests for half a second. Buttons that only change the page work at once.
+
 ### Day and night
 
 Press **DAY** on the MFD for a bright screen. Press **NIGHT** for a dark one. Each MFD has its own setting. The app starts dark.
@@ -457,7 +459,7 @@ These buttons are on the page in most modes.
 ### Mining
 
 <p align="center">
-  <img src="images/futuristic/mining.png" width="49%" alt="The Work page in mining mode, with the price of Stileron at the top and a list of ores below">
+  <img src="images/futuristic/mining.png" width="49%" alt="The Work page in mining mode, with the price of Lindinium at the top, where to sell and refine it, and a list of ores below">
 </p>
 
 - **Laser type** switches the type of mining laser.
@@ -466,10 +468,39 @@ These buttons are on the page in most modes.
 
 The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it. The line you are on is shown large at the top.
 
+- **Sell at** is the place that pays the most.
+- **Refine at** is the best place to refine the ore. The number on the right is the bonus, in percent.
+
+Each refinery is better with some ores than with others. At **+6**, you get a little more than usual. At **−2**, you get a little less, and there is a yellow bar before the number.
+
+- **3 at +7** means that three refineries share the best bonus. You see the one in the system where the ore sells best, if there is one.
+- **Not known** means that UEX has no bonus for this ore, at any refinery.
+- **Not loaded** means that the app has not received the refineries yet. The prices still work.
+
+These buttons are for the list.
+
 - **Up** and **Down** move the line. **GAIN** turns the page.
 - **Ore prices** hides the list, or shows it again.
+- **Details** opens the page about one ore.
 
 The list always covers every star system. What you choose on the **Trade** page does not change it.
+
+### Details of one ore
+
+<p align="center">
+  <img src="images/futuristic/ore-details.png" width="49%" alt="The details for bexalite, with places to sell it in the upper list, and refineries in the lower list">
+</p>
+
+This page shows every place for one ore. The upper list has the places to sell it, with the best price first. The lower list has the refineries, with the best bonus first. If the bonus of a refinery is not known, you see a dash, and the refinery is at the end.
+
+- **Up** and **Down** around the word **Sell** move through the places to sell.
+- **Up** and **Down** around the word **Refine** move through the refineries.
+- **GAIN** goes to the next ore, or to the one before. Both lines start at the best place again.
+- **Details** takes you back to the list of ores.
+
+The top of the page follows both lines. **Sell at, 1 of 7** means that you are on the first of seven places.
+
+This page has no mining tools, and no **Drop volatile**. Press **Details** to go back to them. They rest for half a second, so a late press does nothing.
 
 ### Scanning
 
@@ -588,7 +619,7 @@ The app keeps your planets for each star system. They come back when you go back
 
 ### Before you make a big trade
 
-Players report these prices. The line at the bottom tells you how long ago the app got them. The prices themselves can be a day or two old, or even older. Check the price in the game before you spend a lot of money.
+Players report these prices, and the bonus of each refinery too. The line at the bottom tells you how long ago the app got them. The prices themselves can be a day or two old, or even older. Check the price in the game before you spend a lot of money.
 
 ## On foot
 

@@ -300,7 +300,7 @@ The last two need a long press.
 Open the **UTIL** page. With one MFD, you need to add it from the menu first.
 
 <p align="center">
-  <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left and ore prices in the middle">
+  <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left, a box about quantainium at the top, and a list of ores below it">
 </p>
 
 1. Press **MODE**, and then press **MINE**. You go back to the **UTIL** page, and the mining buttons appear.
@@ -308,7 +308,37 @@ Open the **UTIL** page. With one MFD, you need to add it from the menu first.
 3. Press **MOD1**, **MOD2**, or **MOD3** to use a mining module.
 4. When you are done, press **MODE**, and then press **FLT**. This takes you back to flight mode.
 
-The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it. Press **ORES** to hide the list, and press it again to bring it back.
+### Where to sell your ore, and where to refine it
+
+The list in the middle shows the best place to sell each kind of refined ore. You need a UEX key to see it. Press the **arrows** next to **LINE** to move the highlighted line.
+
+The box at the top is about the ore on that line.
+
+- The large number is the best price for one SCU.
+- **SELL** is the place that pays that price.
+- **REFINE** is the best place to refine the ore. The number on the right is the bonus, in percent. With **+6**, you get a little more out of your ore there.
+
+Press **ORES** to hide the list, and press it again to bring it back.
+
+### Looking at one ore
+
+Press **NORM** at the top right. The label changes to **EXP**, and you see all the places for this ore.
+
+<p align="center">
+  <img src="images/ore-details.png" width="49%" alt="The details for bexalite, with places to sell it in the upper list, and refineries in the lower list">
+</p>
+
+The upper list shows where you can sell it. The lower list shows where you can refine it. The best place is at the top of each list.
+
+1. Press the **arrows** next to **SELL** to move through the places to sell.
+2. Press the **arrows** next to **REFINE** to move through the refineries.
+3. Press **GAIN** on the MFD to go to the next ore, or to the one before.
+
+The box at the top follows the two highlighted lines.
+
+The mining buttons are not on this page. Press **EXP** to go back to them. They start to work again after half a second.
+
+### Salvage and scanning
 
 This page has tools for salvage and scanning too. Pick **SALV** or **SCAN** instead of **MINE** to see them. You can read about both in the [advanced guide](advanced-guide.md#util-the-utility-page).
 
@@ -338,10 +368,12 @@ If you are tracking a contract, its name shows here too. If it has a time limit,
 Open the **TRDE** page. With one MFD, you need to add it from the menu first. You also need a UEX key.
 
 <p align="center">
-  <img src="images/prices.png" width="49%" alt="The commodity page, listing goods with the best place to sell each one">
+  <img src="images/prices.png" width="49%" alt="The commodity page. The box at the top is about stileron, and the list of goods is below it">
 </p>
 
 Each line shows one kind of cargo and the best place to sell it. The most valuable cargo is at the top. The prices are for one SCU, which is the game's unit for cargo.
+
+The box at the top is about the highlighted line. It shows the name, the price, and where to go.
 
 ### Finding what to buy or sell
 
@@ -355,10 +387,12 @@ Each line shows one kind of cargo and the best place to sell it. The most valuab
 Move the line to something you like. Then press the button at the top that says **NORM**. The label changes to **EXP**, and the page shows the details.
 
 <p align="center">
-  <img src="images/price-details.png" width="49%" alt="The details for cobalt, with places to sell it, places to buy it, and the margin">
+  <img src="images/price-details.png" width="49%" alt="The details for beryl, with a margin of 299 in the box at the top, and places to sell it and to buy it below">
 </p>
 
-You can now see where to sell this item, and where to buy it. **MARGIN** is what you could earn on each SCU at those prices. A minus sign means that you would lose money.
+You can now see where to sell this item, and where to buy it. The large number in the box is the **MARGIN**. It is what you could earn on each SCU at those prices. If you would lose money, the box says **LOSS**, and the number has a minus sign.
+
+Many things can only be sold, or only be bought. Then there is no margin. The box shows the best price instead, and where to find it.
 
 Press **EXP** to go back to the list.
 
@@ -368,7 +402,7 @@ Press **RST** to clear all your choices. The list goes back to the best places t
 
 ### Before you make a big trade
 
-Players report these prices. A price can be a day or two old, or even older. Check the price in the game before you spend a lot of money.
+Players report these prices, and the figures for the refineries too. A price can be a day or two old, or even older. Check the price in the game before you spend a lot of money.
 
 ## Closing the app
 

@@ -89,6 +89,7 @@ The numbers are the ones on the start screen. The first is **MFD1**, and the sec
 - the page on the screen
 - the bottom row
 - your place and your choices on the price pages
+- the ore you have open
 
 The colors stay where they are. If you have three or more MFDs, each one swaps with the next. The last one swaps with the first.
 
@@ -107,6 +108,12 @@ The four power buttons on the **SHIP** page are a little different. A quick pres
 Some buttons are on more than one page. They keep their place, so your hand can learn it. **MODE** and **MSTR** are always at the top. **EJECT** is always at the bottom right.
 
 There is one exception. **LIGHTS** is at the bottom left on the **NAV** page. On the **UTIL** page, it is at the top.
+
+### A short rest
+
+The [page about one ore](#the-details-of-one-ore) has no buttons that send anything to the game. When you leave it, every button that does so rests for half a second. This way, a press that was meant for the list does not fire a mining module.
+
+It does not matter how you leave the page. Buttons that only change the page do not rest. If you press a resting button, let go and press it again.
 
 ### Long presses
 
@@ -602,7 +609,7 @@ These buttons are almost always there.
 ### Mining tools
 
 <p align="center">
-  <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left and ore prices in the middle">
+  <img src="images/mining.png" width="49%" alt="The utility page in mining mode, with mining tools on the left, a box about quantainium at the top, and a list of ores below it">
 </p>
 
 - **HEAD** switches the type of mining laser.
@@ -652,16 +659,68 @@ What belongs to the left head is on the left. What belongs to the right head is 
 
 - **ALL HEADS** uses all the heads together.
 
-### Ore prices
+### Ore prices and refineries
 
 The middle of the page lists refined ores and the best place to sell each one. You will not see it in salvage mode, because the tools need the room.
 
+The box at the top tells you more about the highlighted line.
+
+- The large number is the best price, for one SCU.
+- **SELL** is the place that pays it.
+- **REFINE** is the refinery that gets the most out of this ore. The number on the right is its bonus.
+
+**About the bonus**
+
+Each refinery is better with some ores than with others. The bonus tells you how much, in percent. At **+6**, you get a little more than usual. At **-2**, you get a little less, and the number is yellow. At **0**, there is no difference.
+
+- **3 AT +7** means that three refineries share the best bonus. The box names the one in the system where the ore sells best, if there is one.
+- **NOT KNOWN** means that UEX has no bonus for this ore, at any refinery.
+- **NO DATA** means that the app has not received the refineries yet. It keeps trying by itself. The prices still work.
+
+The number is only about the refinery. The refining method you pick in the game matters too, and so do the cost and the time. The app does not know about those.
+
+**The buttons for the list**
+
 - **ORES** hides the list or shows it again. It is highlighted while the list shows. Each MFD has its own setting.
+- **NORM** opens the [details of one ore](#the-details-of-one-ore). It is only there while the list shows.
 - The **arrows** next to **LINE** move the highlighted line.
 - **GAIN** turns the page. Down goes forward, and up goes back.
 - The letter before the price is the star system. **S** is Stanton, **P** is Pyro, and **N** is Nyx.
 
 The choices you make on the **TRDE** page do not change this list. It always covers every system.
+
+### The details of one ore
+
+Press **NORM** to see every place for the highlighted ore. The label changes to **EXP**.
+
+<p align="center">
+  <img src="images/ore-details.png" width="49%" alt="The details for bexalite, with places to sell it in the upper list, and refineries in the lower list. The refinery with -2 is yellow">
+</p>
+
+There are two lists on this page. Each one has its own highlighted line.
+
+- **SELL AT** lists the places that buy the ore. The best price is at the top.
+- **REFINE AT** lists the refineries. The best bonus is at the top. Refineries with a dash are at the end. UEX does not know their bonus for this ore.
+
+The numbers next to the titles tell you where you are. **SELL AT 1/7** means that you are on the first of seven places.
+
+- The **arrows** next to **SELL** move the line in the upper list.
+- The **arrows** next to **REFINE** move the line in the lower list.
+- **GAIN** goes to another ore. Down goes to the next one, and up goes back. Both lines start at the best place again.
+- **EXP** takes you back to the list of ores.
+
+The box at the top follows both lines. The price and **SELL** belong to the upper list, and **REFINE** belongs to the lower one. So you can put any two places next to each other.
+
+If there is only one place in a list, its arrows are gone. If no bonus is known, the places to sell get more room.
+
+This page has no mining tools, and no **S-J**. Go back to the list to use them. They [rest for half a second](#a-short-rest) after you leave.
+
+A few more things are good to know.
+
+- If you change the seat mode in the game, the page stays open.
+- If you go to another page, **UTIL** brings you back to the list of ores.
+- When new prices arrive, your lines stay on the same places. If you have not moved a line, it stays on the best place.
+- If UEX no longer lists the ore, the page shows the nearest one in the list.
 
 ## PLYR, the player page
 
@@ -719,12 +778,12 @@ If you are tracking a contract, its name comes next. **TIME** shows how long you
 ## TRDE, the commodity page
 
 <p align="center">
-  <img src="images/prices.png" width="49%" alt="The commodity page, with two filters shown below the list">
+  <img src="images/prices.png" width="49%" alt="The commodity page. The box at the top is about stileron. The list is below it, and two filters show below the list">
 </p>
 
 ### Reading the list
 
-Each line is one kind of cargo, at the best place for it.
+Each line is one kind of cargo, at the best place for it. The box at the top is about the highlighted line. It has the name, the price for one SCU, and the full name of the place.
 
 - **COMMODITY** is the cargo.
 - **TERMINAL** is the shop. The letter after it is the star system.
@@ -757,12 +816,18 @@ Shops that cannot trade right now are left out. For example, a shop that is sold
 Press **NORM** to see more about the highlighted item. The label changes to **EXP**.
 
 <p align="center">
-  <img src="images/price-details.png" width="49%" alt="The details for cobalt, with five places to sell and five places to buy">
+  <img src="images/price-details.png" width="49%" alt="The details for beryl, with a margin of 299 in the box at the top, four places to sell, and three places to buy">
 </p>
 
 The top half shows the best places to sell. The bottom half shows the best places to buy. Each half has room for five. If there are more, the title tells you how many.
 
-**MARGIN** is the best selling price minus the best buying price, for one SCU. A minus sign means a loss. If there is nowhere to buy or nowhere to sell, there is no margin.
+The large number in the box is the **MARGIN**. It is the best selling price minus the best buying price, for one SCU. If you would lose money, the box says **LOSS**, and the number has a minus sign. Below the name, you see what kind of cargo it is.
+
+Many things can only be sold, or only be bought. Then there is no margin, and the box shows a price instead.
+
+- **SELL** comes with the best price you can get, and the place that pays it.
+- **BUY** comes with the lowest price you can pay, and the place that has it.
+- **NOT TRADED** means that nobody buys it and nobody sells it. If you have picked a system, planets, or a box size, this is only about those.
 
 The margin follows your choices. If you pick one system, it only compares places in that system. It does not look at how much stock there is. It also does not look at how far you have to fly.
 
@@ -882,7 +947,7 @@ The page may show live data while the buttons do nothing. In that case, check th
 
 ## The connection to UEX
 
-The app gets its prices from UEX. Without a key, it does not contact UEX at all.
+The app gets its prices from UEX, and the bonus of each refinery too. Without a key, it does not contact UEX at all.
 
 ### The key
 
@@ -895,10 +960,15 @@ If the key is missing or wrong, the app checks the file every ten seconds. Fix t
 - Prices update every half hour.
 - The list of goods updates every hour.
 - The list of shops updates every twelve hours.
+- The list of refineries updates once a day.
+
+The app also asks for each list once when it starts.
 
 The app keeps the old prices until it gets new ones. The line at the bottom says how long ago they were **FETCHED**. This is when the app got them. It is not when a player last saw the price in the game.
 
 If an update fails, the app tries again after one minute. If it keeps failing, it waits longer each time, up to half an hour. UEX can also ask the app to wait longer than that.
+
+Players report the figures for the refineries, just like the prices. If those figures fail to load, the prices still work.
 
 ### Messages about prices
 

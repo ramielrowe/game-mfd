@@ -282,11 +282,27 @@ The tools change with your mode, just as in Classic. When there is no ore list, 
 
 **SCAN** counts down. One press holds the scan for five seconds, and the label shows how many are left.
 
-The ore list has 14 lines on a page. The bottom right corner says which page you are on. If UEX has no prices for ore, you see **NO ORE PRICES** in place of the list.
+The line you have picked is shown in full at the top. You see the name of the ore, and the price for one SCU. On the right is how much the shop wants. Below the price are two places.
+
+- **SELL** is the best place to sell the ore.
+- **REFINE** is the best place to refine it, with the bonus on the right. The [advanced guide](advanced-guide.md#ore-prices-and-refineries) explains the bonus.
+
+A bonus below zero is yellow. It has no frame. Frames are for shops that want almost no more.
+
+The ore list has 10 lines on a page. The bottom right corner says which page you are on. If UEX has no prices for ore, you see **NO ORE PRICES** in place of the list.
 
 <p align="center">
-  <img src="images/modern/mining.png" width="49%" alt="The utility page with mining tools on the left and the ore prices in the middle">
+  <img src="images/modern/mining.png" width="49%" alt="The utility page with mining tools on the left. Quantainium and its price are large at the top, with the places to sell and refine it, and the ore list is below">
+  <img src="images/modern/ore-details.png" width="49%" alt="The details for bexalite, with places to sell it in the upper list, and refineries in the lower list">
 </p>
+
+**DETAIL** opens the page about one ore, and closes it again. It is a filled block while the page is open. The page works [as in Classic](advanced-guide.md#the-details-of-one-ore).
+
+- The **arrows** next to **SELL** move through the places to sell.
+- The **arrows** next to **REFINE** move through the refineries.
+- **GAIN** goes to the next ore, or to the one before.
+
+The top of the page follows both lines. The mining tools are not on this page. Press **DETAIL** to go back to them. They rest for half a second, so a late press does nothing.
 
 ### PLYR, the player page
 
@@ -396,7 +412,7 @@ Modern uses longer names where there is room. These tables help you when you rea
 | **HEAD RST** | **HEAD RESET** | PLYR |
 | **PIT** | **PIT WHEEL** | PLYR |
 | **SYS** | **SYSTEM** | TRDE |
-| **NORM**, **EXP** | **DETAIL** | TRDE |
+| **NORM**, **EXP** | **DETAIL** | UTIL, TRDE |
 | **PLNT** | **PLANETS** | TRDE |
 | **CNTL** | **FILTERS** | TRDE |
 | **RST** | **RESET** | TRDE |

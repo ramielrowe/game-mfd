@@ -8,10 +8,10 @@ The design is primarily based on the displays in the F-16. The gauge visuals are
 
 <p align="center">
   <img src="docs/images/nav.png" width="49%" alt="The navigation page, with a compass, and round gauges for fuel, boost, and the quantum drive">
-  <img src="docs/images/prices.png" width="49%" alt="The commodity page, listing the best places to sell">
+  <img src="docs/images/prices.png" width="49%" alt="The commodity page. A box at the top shows stileron and its price, and the list is below it">
 </p>
 
-*The screenshots on this page use sample ship data. The prices are real, but they will be out of date by the time you read this.*
+*The screenshots on this page use a sample ship and sample prices. All of the figures are made up.*
 
 This page helps you get set up. After that, the [user manual](docs/README.md) shows you how to use the app. It has one guide for your first few sessions, and another that explains every button. Each of the two newer designs has a guide too.
 
@@ -20,7 +20,7 @@ This page helps you get set up. After that, the [user manual](docs/README.md) sh
 - **Control your ship.** You can work the landing gear, lights, doors, power, weapons, and more.
 - **Show live status.** You can see your speed and route. A compass shows your heading. Round gauges show your fuel, shields, and hull. On foot, they show your health, oxygen, food, and water.
 - **Warn you.** You see it on every page when you are about to crash, or when a missile locks on to you. You also see it when a ship fires at you, when your shields are down, or when your fuel is low. The gauges change color when something runs low.
-- **Find good prices.** You can look up where to buy and sell cargo, and where to sell your ore.
+- **Find good prices.** You can look up where to buy and sell cargo. For your ore, you can see where to refine it and where to sell it.
 
 <p align="center">
   <img src="docs/images/warnings.png" width="49%" alt="The navigation page with five warnings above the bottom row. PROX and FUEL have thin yellow boxes. MISL, HIT, and SHLD have filled red boxes.">
@@ -43,7 +43,7 @@ There are seven main pages.
 
 <p align="center">
   <img src="docs/images/weapons.png" width="49%" alt="The weapons page, with gauges for shields and hull, three guns, and a red missile warning at the bottom">
-  <img src="docs/images/mining.png" width="49%" alt="The utility page in mining mode, with a list of ore prices">
+  <img src="docs/images/mining.png" width="49%" alt="The utility page in mining mode. A box at the top says where to sell and refine quantainium, and a list of ores is below it">
 </p>
 
 ## Three designs
@@ -196,8 +196,8 @@ The terminal window shows messages from the app. They often explain what went wr
 
 - Some of the newer buttons have not been tried in the live game yet. Test them somewhere safe first.
 - The warnings only work while the game is sending data. Please do not rely on them alone.
-- The prices come from other players, so some may be old.
-- Your ship data stays on your computer. The app only goes online to get prices from UEX.
+- The prices come from other players, and so do the figures for the refineries. Some may be old.
+- Your ship data stays on your computer. The app only goes online to get prices and refinery figures from UEX.
 - Each version of the app is made for one version of the game. After a game update, the app may need an update too.
 
 ## For developers
