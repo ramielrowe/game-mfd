@@ -254,7 +254,7 @@ fn must_be_alone(output: GameOutput) -> bool {
 
 /// Whether a raw button is one that a player presses, and not some other bit of the
 /// report.
-pub(crate) fn is_button(raw: u8) -> bool {
+fn is_button(raw: u8) -> bool {
     const OTHERS: [u8; 7] = [
         DAY_BUTTON, NIGHT_BUTTON, GAIN_UP_BUTTON, GAIN_DOWN_BUTTON, CONT_UP_BUTTON,
         CONT_DOWN_BUTTON, ROOT_BUTTON,

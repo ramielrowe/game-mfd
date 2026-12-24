@@ -5,7 +5,8 @@
 //! mutable pages; multiple MFD windows showing the same page see the same state
 //! (matching the Python implementation's shared-instance semantics).
 
-use bevy::platform::collections::{HashMap, HashSet};
+use std::collections::HashMap;
+
 use bevy::prelude::*;
 
 use crate::buttons::{ButtonKind, Slots};
@@ -33,19 +34,9 @@ impl PageId {
     pub const GAMES: PageId = PageId("games");
 }
 
-/// Per-frame update hook for a page — the Rust shape of `PageABC.update`.
-/// Receives the page (so it can mutate its own buttons) and the frame's delta
-/// seconds. A page that wants timed refreshes keeps its own accumulator and acts
-/// when enough time has passed.
-pub type PageUpdate = fn(&mut Page, f32);
-
 #[derive(Debug, Clone, Default)]
 pub struct Page {
     pub buttons: HashMap<u8, ButtonKind>,
-    /// Optional per-frame update hook. `None` for static pages (all built-in
-    /// pages today), so `tick_pages` stays free until a data-driven page adds
-    /// one. See [`tick_pages`].
-    pub update: Option<PageUpdate>,
     /// What the page shows of the prices, paged with GAIN up/down. The contents
     /// belong to the window, see [`Trade`](crate::trade::Trade).
     pub panel: Option<Panel>,
@@ -67,12 +58,6 @@ impl Page {
 
     pub fn with(mut self, slot: u8, kind: ButtonKind) -> Self {
         self.buttons.insert(slot, kind);
-        self
-    }
-
-    /// Attaches a per-frame update hook (see [`tick_pages`]).
-    pub fn with_update(mut self, update: PageUpdate) -> Self {
-        self.update = Some(update);
         self
     }
 
@@ -223,56 +208,3 @@ impl CurrentPage {
 /// Per-window init page (configuration screen shown before a joystick is bound).
 #[derive(Component, Debug, Clone)]
 pub struct InitPage(pub Page);
-
-/// Per-frame page update tick — the Rust counterpart of the Python `main.py`
-/// clock callback that walks every MFD's `current_page` and calls `update`.
-///
-/// Visible registered pages are deduped first, so two windows showing the same
-/// page tick its shared instance exactly once. Init pages are per-window state,
-/// so each visible one is ticked in place.
-///
-/// A page with no `update` fn (every built-in page today) is never accessed
-/// mutably, so this system is free until a data-driven page is introduced. A
-/// page that *does* have an update fn flags its store changed every frame it is
-/// visible.
-pub fn tick_pages(
-    time: Res<Time>,
-    mut registry: ResMut<PageRegistry>,
-    pages: Query<&CurrentPage>,
-    mut init_pages: Query<(&CurrentPage, &mut InitPage)>,
-) {
-    let dt = time.delta_secs();
-
-    // Dedup visible registered pages.
-    let mut visible: HashSet<PageId> = HashSet::new();
-    for current in pages.iter() {
-        if let CurrentPage::Registered(id) = current {
-            visible.insert(*id);
-        }
-    }
-    // Read-only pass: only pages that actually have an update fn need the
-    // mutable (change-flagging) registry access below.
-    let to_tick: Vec<PageId> = visible
-        .into_iter()
-        .filter(|id| registry.get(*id).is_some_and(|p| p.update.is_some()))
-        .collect();
-    for id in to_tick {
-        if let Some(page) = registry.get_mut(id) {
-            if let Some(update) = page.update {
-                update(page, dt);
-            }
-        }
-    }
-
-    // Init pages are per-window, not shared — tick each currently-visible one.
-    for (current, mut init) in init_pages.iter_mut() {
-        if !current.is_init() {
-            continue;
-        }
-        // Peek the fn pointer without flagging the component changed; only the
-        // `&mut init.0` deref inside `update` should mark it dirty.
-        if let Some(update) = init.bypass_change_detection().0.update {
-            update(&mut init.0, dt);
-        }
-    }
-}

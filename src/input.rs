@@ -1,21 +1,15 @@
-//! Joystick → MFD button event dispatch.
+//! Panel → MFD button event dispatch.
 //!
-//! WinWing MFDs appear as gamepads named `WINWING MFD1-L`, `WINWING MFD1-R`,
-//! `WINWING MFD1-C`. Each Bevy MFD window claims one of these on its init page;
-//! after that, only events from the bound device drive that window.
+//! Each MFD claims one of the panels on its init page. After that, only events from the
+//! bound panel drive it.
 
 use std::collections::HashSet;
 use std::time::Duration;
 
 use bevy::ecs::query::QueryData;
-use bevy::input::gamepad::{Gamepad, GamepadButton, GamepadButtonChangedEvent, GamepadConnectionEvent};
 use bevy::prelude::*;
-use tracing::{debug, info};
 
-use crate::buttons::{
-    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, NIGHT_BUTTON, Press, ROOT_BUTTON,
-    slot_for_hid,
-};
+use crate::buttons::{GameAction, Press};
 use crate::actions::{self, CONFIRM_HOLD};
 use crate::classic::settings::MfdSettings;
 use crate::classic::trade_text::LINES;
@@ -29,7 +23,7 @@ use crate::seen::{self, Ask, Common, Mine, Seen, in_steps};
 use crate::ship::{SeatMode, ShipState};
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId, Ship};
 use crate::trade::{Panel, Trade};
-use crate::winwing::{PanelId, SentAction, is_button};
+use crate::winwing::{PanelId, SentAction};
 
 /// Tracks which panel names are already bound to an MFD window, so a second
 /// window can't accidentally claim the same physical device.
@@ -79,97 +73,6 @@ pub enum MfdInput {
     GainDownPressed { panel: PanelId },
     /// The device is gone. Picking it up again takes a restart.
     Unplugged { panel: PanelId },
-}
-
-/// Returns true if a gamepad name looks like a WinWing MFD. Matches loosely so
-/// that small backend-name differences (case, spacing) don't break detection.
-fn is_winwing_mfd(name: &str) -> bool {
-    let upper = name.to_ascii_uppercase();
-    upper.contains("WINWING") && upper.contains("MFD")
-}
-
-/// Logs every gamepad connect/disconnect so we can see exactly what names the
-/// gilrs backend reports for WinWing devices.
-pub fn log_gamepad_connections(mut events: EventReader<GamepadConnectionEvent>) {
-    use bevy::input::gamepad::GamepadConnection;
-    for ev in events.read() {
-        match &ev.connection {
-            GamepadConnection::Connected { name, vendor_id, product_id } => {
-                info!(
-                    "Gamepad connected: entity={:?} name={:?} vendor={:?} product={:?} winwing_match={}",
-                    ev.gamepad, name, vendor_id, product_id, is_winwing_mfd(name)
-                );
-            }
-            GamepadConnection::Disconnected => {
-                info!("Gamepad disconnected: entity={:?}", ev.gamepad);
-            }
-        }
-    }
-}
-
-/// Reads raw gamepad events and translates them to `MfdInput` events. Logs
-/// every event we see so misrouted inputs are visible in the trace output.
-pub fn translate_gamepad_events(
-    mut events: EventReader<GamepadButtonChangedEvent>,
-    mut out: EventWriter<MfdInput>,
-    gamepads: Query<(&Name, &Gamepad)>,
-) {
-    for ev in events.read() {
-        let entity = ev.entity;
-        let gamepad = gamepads.get(entity);
-        let name = gamepad.map_or("<unknown>", |(name, _)| name.as_str());
-        debug!(
-            "gamepad button event: name={:?} button={:?} state={:?} value={}",
-            name, ev.button, ev.state, ev.value
-        );
-
-        if !is_winwing_mfd(name) {
-            continue;
-        }
-
-        let raw = match ev.button {
-            GamepadButton::Other(b) => b,
-            _ => {
-                // Bevy already mapped this button to a known gamepad button.
-                // Log so we can see whether MFD buttons are being captured by
-                // the standard mapping (in which case we need to look them up
-                // a different way).
-                debug!("MFD reported mapped button {:?} — not handled yet", ev.button);
-                continue;
-            }
-        };
-
-        let pressed = ev.state.is_pressed();
-
-        if let Some(slot) = slot_for_hid(raw) {
-            if pressed {
-                let another = |down: &GamepadButton| *down != ev.button;
-                let alone = gamepad.is_ok_and(|(_, buttons)| !buttons.get_pressed().any(another));
-                let (page, sent) = (None, None);
-                out.write(MfdInput::SlotPressed { panel: entity, slot, alone, page, sent });
-            } else {
-                out.write(MfdInput::SlotReleased { panel: entity, slot });
-            }
-            continue;
-        }
-        // Python dispatches DAY/NIGHT/ROOT on release only.
-        if pressed {
-            if is_button(raw) {
-                out.write(MfdInput::ControlPressed { panel: entity });
-            }
-            continue;
-        }
-        match raw {
-            DAY_BUTTON => { out.write(MfdInput::DayPressed { panel: entity }); }
-            NIGHT_BUTTON => { out.write(MfdInput::NightPressed { panel: entity }); }
-            ROOT_BUTTON => { out.write(MfdInput::RootPressed { panel: entity }); }
-            GAIN_UP_BUTTON => { out.write(MfdInput::GainUpPressed { panel: entity }); }
-            GAIN_DOWN_BUTTON => { out.write(MfdInput::GainDownPressed { panel: entity }); }
-            other => {
-                debug!("Unmapped raw MFD button id {other}");
-            }
-        }
-    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -505,9 +408,7 @@ pub fn handle_mfd_input(
     mut registry: ResMut<PageRegistry>,
     mut commands: Commands,
     mut app_exit: EventWriter<AppExit>,
-    // No `With<Gamepad>` filter: WinWing devices come through as synthetic
-    // entities that have a `Name` but no `Gamepad` component, and we still
-    // need their names as stable claim keys.
+    // Their names are the stable claim keys.
     panels: Query<&Name>,
     mut windows: Query<Mfd>,
 ) {
@@ -1521,36 +1422,6 @@ mod tests {
         bench.press(4).frames(20_016, 20_500);
         bench.send(MfdInput::ControlPressed { panel: other }).frames(20_516, 22_000);
         assert!(bench.closed());
-    }
-
-    /// The way for a panel that Bevy takes for a gamepad.
-    #[test]
-    fn a_gamepad_tells_the_same_as_a_panel() {
-        use bevy::input::ButtonState::{Pressed, Released};
-        let mut app = App::new();
-        app.add_event::<GamepadButtonChangedEvent>()
-            .add_event::<MfdInput>()
-            .add_systems(Update, translate_gamepad_events);
-        let panel = (Name::new("WINWING MFD1"), Gamepad::default());
-        let panel = app.world_mut().spawn(panel).id();
-        let mut change = |raw, state| {
-            let button = GamepadButton::Other(raw);
-            let mut gamepad = app.world_mut().get_mut::<Gamepad>(panel).unwrap();
-            match state {
-                Pressed => gamepad.digital_mut().press(button),
-                Released => gamepad.digital_mut().release(button),
-            }
-            app.world_mut().send_event(GamepadButtonChangedEvent::new(panel, button, state, 1.0));
-            app.update();
-            app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect::<Vec<_>>()
-        };
-        let first = change(crate::buttons::SIDE_BUTTONS[3], Pressed);
-        assert!(matches!(first[..], [MfdInput::SlotPressed { slot: 3, alone: true, .. }]));
-        let second = change(crate::buttons::SIDE_BUTTONS[4], Pressed);
-        assert!(matches!(second[..], [MfdInput::SlotPressed { slot: 4, alone: false, .. }]));
-        assert!(matches!(change(DAY_BUTTON, Pressed)[..], [MfdInput::ControlPressed { .. }]));
-        assert!(matches!(change(DAY_BUTTON, Released)[..], [MfdInput::DayPressed { .. }]));
-        assert!(change(63, Pressed).is_empty());
     }
 
     /// Each start screen hears both panels until they are claimed, and never of what is

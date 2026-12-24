@@ -20,7 +20,6 @@ bevy = { version = "0.16", default-features = false, features = [
     "bevy_core_pipeline",
     "bevy_render",
     "bevy_sprite",
-    "bevy_gilrs",
     "bevy_log",
     "bevy_state",
     "default_font",

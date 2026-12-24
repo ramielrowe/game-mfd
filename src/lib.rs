@@ -11,7 +11,7 @@
 //! - [`modern`]: the second.
 //! - [`futuristic`]: the third, with pages of its own.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
-//! - [`input`]: gamepad → bezel-slot translation and event dispatch.
+//! - [`input`]: what the buttons of a panel do to its MFD.
 //! - [`ship`]: the live ship state the pages show.
 //! - [`limits`]: from where on a percentage is low or critical.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
@@ -82,11 +82,8 @@ impl Plugin for GameMfdPlugin {
                 Update,
                 (
                     mfd_window::discover_and_spawn_mfds,
-                    f16::tick_pages,
                     telemetry::update_ship,
                     input::update_prompts,
-                    input::log_gamepad_connections,
-                    input::translate_gamepad_events,
                     input::handle_mfd_input,
                     // After input: picks up page transitions / device binds
                     // and refreshes the fast-path snapshot the HID read
