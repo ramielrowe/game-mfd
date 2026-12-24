@@ -2,6 +2,7 @@
 //! both what a button looks like and what it does.
 //!
 //! - [`keys`]: that table.
+//! - [`mod@draw`]: the picture of a page.
 //! - [`pages`]: which pages there are, and which are the same as in [`crate::f16`].
 
 use bevy::prelude::*;
@@ -12,9 +13,11 @@ use crate::seen::{Ask, Mine, Seen};
 use crate::ship::{ShipState, Tool};
 use crate::trade::{Panel, Trade};
 
+mod draw;
 pub mod keys;
 pub mod pages;
 
+pub use draw::draw;
 pub use keys::Deed;
 pub use pages::{ALL_PAGES, enter, leave};
 

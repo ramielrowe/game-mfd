@@ -2,9 +2,12 @@
 //! checking that a change leaves the pages as they were, and for the guides.
 //!
 //! ```sh
-//! cargo run --release --example pictures -- classic <folder> [name ...]
+//! cargo run --release --example pictures -- <design> <folder> [name ...]
 //!     [--compare <folder>] [--allow <pixels>]
 //! ```
+//!
+//! `<design>` is `classic`, `modern` or `futuristic`, and its scenes are in the file of
+//! that name here. Only Classic needs a graphics card, or a software one.
 //!
 //! Each picture is 768 x 768 pixels. `--compare` looks for the picture of the same
 //! name in another folder, prints how many pixels differ, and writes them to
@@ -18,8 +21,15 @@ use std::io::{BufReader, BufWriter};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use game_mfd::canvas::{Picture, paint};
+
 mod classic;
+mod futuristic;
+mod modern;
 mod samples;
+// Not every design needs all of it.
+#[allow(dead_code)]
+mod stand;
 
 /// Width and height of a picture.
 pub const SIZE: usize = 768;
@@ -28,6 +38,13 @@ pub const SIZE: usize = 768;
 pub struct Shot {
     pub name: &'static str,
     pub pixels: Vec<u8>,
+}
+
+/// The pixels of a picture that a design has drawn.
+pub fn painted(name: &'static str, picture: &Picture) -> Shot {
+    let pixels = paint(picture, 1.0);
+    let pixels = pixels.data().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    Shot { name, pixels }
 }
 
 struct Options {
@@ -40,7 +57,7 @@ struct Options {
 }
 
 const USAGE: &str =
-    "pictures classic <folder> [name ...] [--compare <folder>] [--allow <pixels>]";
+    "pictures classic|modern|futuristic <folder> [name ...] [--compare <folder>] [--allow <pixels>]";
 
 impl Options {
     fn read(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
@@ -84,6 +101,8 @@ fn run(options: &Options) -> Result<bool, String> {
     let wanted = |name: &str| options.names.is_empty() || options.names.iter().any(|n| n == name);
     let known = match options.design.as_str() {
         "classic" => classic::names(),
+        "modern" => modern::names(),
+        "futuristic" => futuristic::names(),
         other => return Err(format!("no design is called {other}")),
     };
     if let Some(unknown) = options.names.iter().find(|name| !known.contains(&name.as_str())) {
@@ -91,7 +110,11 @@ fn run(options: &Options) -> Result<bool, String> {
     }
     let folder = &options.folder;
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let shots = classic::shots(wanted);
+    let shots = match options.design.as_str() {
+        "modern" => modern::shots(wanted),
+        "futuristic" => futuristic::shots(wanted),
+        _ => classic::shots(wanted),
+    };
 
     let mut fine = true;
     for shot in &shots {

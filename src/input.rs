@@ -13,7 +13,8 @@ use bevy::prelude::*;
 use tracing::{debug, info};
 
 use crate::buttons::{
-    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, NIGHT_BUTTON, Press, ROOT_BUTTON, slot_for_hid,
+    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, NIGHT_BUTTON, Press, ROOT_BUTTON,
+    slot_for_hid,
 };
 use crate::actions::{self, CONFIRM_HOLD};
 use crate::classic::settings::MfdSettings;
@@ -206,6 +207,23 @@ pub struct HoldPrompt {
     pub stage: HoldStage,
 }
 
+impl HoldPrompt {
+    /// A hold that begins at `since`, if `action` has to be held.
+    pub fn game(slot: u8, press: PressId, action: &GameAction, since: Duration) -> Option<Self> {
+        let Press::Confirm { hold, tap, .. } = action.press else { return None };
+        let what = Holding::Game { press, action: action.name };
+        let hold = hold + CONFIRM_SETTLE;
+        Some(Self { slot, what, tap, hold, since, stage: HoldStage::Holding })
+    }
+
+    /// The one that closes the app.
+    pub fn close_app(slot: u8, since: Duration) -> Self {
+        let hold = CONFIRM_HOLD + CONFIRM_SETTLE;
+        let what = Holding::CloseApp;
+        Self { slot, what, tap: None, hold, since, stage: HoldStage::Holding }
+    }
+}
+
 /// What happens at the end of a hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Holding {
@@ -274,14 +292,7 @@ impl Held {
     fn start_closing(&mut self, slot: u8, now: Duration) {
         if self.slots.iter().all(|held| held.slot == slot) {
             self.cancelled = None;
-            self.prompt = Some(HoldPrompt {
-                slot,
-                what: Holding::CloseApp,
-                tap: None,
-                hold: CONFIRM_HOLD + CONFIRM_SETTLE,
-                since: now,
-                stage: HoldStage::Holding,
-            });
+            self.prompt = Some(HoldPrompt::close_app(slot, now));
         }
     }
 
@@ -514,19 +525,13 @@ pub fn handle_mfd_input(
                     {
                         mfd.held.start_closing(slot, now);
                     }
+                    // The press can be older than this frame.
                     if let Some(SentAction { press, action, at }) = sent
-                        && let Press::Confirm { hold, tap, .. } = action.press
+                        && let since = now.saturating_sub(at.elapsed())
+                        && let Some(prompt) = HoldPrompt::game(slot, press, &action, since)
                     {
                         mfd.held.cancelled = None;
-                        mfd.held.prompt = Some(HoldPrompt {
-                            slot,
-                            what: Holding::Game { press, action: action.name },
-                            tap,
-                            hold: hold + CONFIRM_SETTLE,
-                            // The press can be older than this frame.
-                            since: now.saturating_sub(at.elapsed()),
-                            stage: HoldStage::Holding,
-                        });
+                        mfd.held.prompt = Some(prompt);
                     }
                 }
                 // Without a connection nothing was sent, so nothing is running.

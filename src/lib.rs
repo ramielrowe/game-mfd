@@ -3,13 +3,13 @@
 //! The Bevy app is split into focused modules:
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
-//! - [`design`]: which of the three designs is on, and who asks.
+//! - [`design`]: which of the three designs is on, which are finished, and who asks.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
 //! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
 //! - [`canvas`]: pictures for the two new designs, painted without Bevy.
 //! - [`classic`]: the first design.
-//! - [`modern`]: the second, not finished.
-//! - [`futuristic`]: the third, not finished, with pages of its own.
+//! - [`modern`]: the second.
+//! - [`futuristic`]: the third, with pages of its own.
 //! - [`mfd_window`]: detect 768x1024 monitors and spawn fullscreen MFD windows.
 //! - [`input`]: gamepad → bezel-slot translation and event dispatch.
 //! - [`ship`]: the live ship state the pages show.
@@ -38,6 +38,18 @@ pub mod trade;
 pub mod uex;
 pub mod vjoy;
 pub mod winwing;
+
+// The ship, the prices and the MFDs of `examples/pictures`, for the tests of the designs.
+#[cfg(test)]
+extern crate self as game_mfd;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../examples/pictures/samples.rs"]
+pub(crate) mod samples;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../examples/pictures/stand.rs"]
+pub(crate) mod stand;
 
 use classic::render;
 use design::{Design, Designs};
@@ -84,6 +96,7 @@ impl Plugin for GameMfdPlugin {
                     // Also after input, so the screen never lags behind what
                     // the buttons already do.
                     render::draw_pages().run_if(resource_equals(Design::Classic)),
+                    design::draw_pictures,
                     canvas::show_pictures,
                 )
                     .chain(),
