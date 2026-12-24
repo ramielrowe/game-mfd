@@ -187,6 +187,17 @@ fn countdown(seconds: u32) -> String {
     }
 }
 
+/// A distance through space.
+fn distance(metres: f64) -> String {
+    if metres >= 1e9 {
+        format!("{:.1} GM", metres / 1e9)
+    } else if metres >= 1e6 {
+        format!("{:.0} MM", metres / 1e6)
+    } else {
+        format!("{:.0} KM", metres / 1e3)
+    }
+}
+
 fn nav_readout(ship: &ShipState) -> Vec<Line> {
     // Fuel, flight and quantum travel, each always in the same place.
     let mut lines = Vec::new();
@@ -217,8 +228,8 @@ fn nav_readout(ship: &ShipState) -> Vec<Line> {
         if let Some(eta) = quantum.eta_seconds {
             lines.push(Line::pair("ETA", countdown(eta)));
         }
-        if let Some(distance) = &quantum.distance {
-            lines.push(Line::pair("DIST", distance));
+        if let Some(metres) = quantum.metres {
+            lines.push(Line::pair("DIST", distance(metres)));
         }
         if let Reading::Is(
             QuantumPhase::Spooling
@@ -1014,13 +1025,14 @@ mod tests {
             calibration: 40,
             destination: Some("Hurston".into()),
             eta_seconds: Some(125),
-            distance: None,
+            metres: None,
+            first_metres: None,
         };
         let readouts =
             Readouts { flight: Some(flight), quantum: Some(quantum), ..Default::default() };
         let controls =
             Controls { quantum: Reading::Is(QuantumPhase::Calibrating), ..Default::default() };
-        let mut ship = ShipState { controls, readouts };
+        let mut ship = ShipState { controls, readouts, ..Default::default() };
         let gauges = |gauges: &[Gauge]| vec![Line::Gauges(gauges.to_vec())];
         let compass = |corners: [Option<(&'static str, &str)>; 4]| {
             let corners = corners.map(|corner| corner.map(|(name, value)| (name, value.into())));
@@ -1073,6 +1085,13 @@ mod tests {
             ]
             .concat()
         );
+    }
+
+    #[test]
+    fn distances_pick_a_readable_unit() {
+        assert_eq!(distance(19.24e9), "19.2 GM");
+        assert_eq!(distance(42.4e6), "42 MM");
+        assert_eq!(distance(1500.0), "2 KM");
     }
 
     #[test]

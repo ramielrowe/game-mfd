@@ -171,11 +171,12 @@ fn scenes() -> Vec<Scene> {
         [spool, calibration]: [u8; 2],
         to: Option<&str>,
         eta_seconds: Option<u32>,
-        distance: Option<&str>,
+        metres: Option<f64>,
     ) {
         s.controls.quantum = Reading::Is(phase);
-        let (destination, distance) = (to.map(str::to_string), distance.map(str::to_string));
-        let trip = Quantum { spool, calibration, destination, eta_seconds, distance };
+        let destination = to.map(str::to_string);
+        let first_metres = metres;
+        let trip = Quantum { spool, calibration, destination, eta_seconds, metres, first_metres };
         s.readouts.quantum = Some(trip);
     }
     vec![
@@ -287,11 +288,11 @@ fn scenes() -> Vec<Scene> {
         }),
         on("x-nav-ready", sc::PG_NAV_OPS, SeatMode::Quantum),
         on("x-nav-travelling", sc::PG_NAV_OPS, SeatMode::Quantum).ship(|s| {
-            trip(s, QuantumPhase::Traveling, [100, 100], Some("Seraphim Station"), Some(4), Some("310 MM"));
+            trip(s, QuantumPhase::Traveling, [100, 100], Some("Seraphim Station"), Some(4), Some(310e6));
             s.readouts.flight.as_mut().unwrap().speed = 158_000_000;
         }),
         on("x-nav-close", sc::PG_NAV_OPS, SeatMode::Quantum).ship(|s| {
-            trip(s, QuantumPhase::Cooldown, [0, 0], Some("Seraphim Station"), None, Some("730 KM"));
+            trip(s, QuantumPhase::Cooldown, [0, 0], Some("Seraphim Station"), None, Some(730e3));
         }),
 
         // The alerts, next to every kind of page.

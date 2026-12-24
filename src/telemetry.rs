@@ -212,6 +212,7 @@ pub fn update_ship(
 
     let mut latest = telemetry.ship.borrow().clone();
     latest.controls.remember_tool(&ship.0.controls);
+    latest.remember_trip(&ship.0);
     if let Some(hit) = latest.readouts.hit_mut() {
         if hit.is_lit() {
             *last_hit = Some((time.elapsed(), *hit));
@@ -467,6 +468,7 @@ async fn watch_ship(
                 let (latest, state) = match frames.borrow_and_update().as_ref() {
                     Some(frame) => {
                         let mut state = ShipState::from_frame(frame);
+                        state.linked = true;
                         let now = frame.header.as_ref().map_or(0, |h| h.game_time_unix_ms);
                         state.readouts.contract = contract
                             .borrow()
@@ -955,6 +957,7 @@ mod tests {
 
         frame_tx.send_replace(Some(frame(1, Some(true))));
         wait_for(&mut ship, Reading::Is(true)).await;
+        assert!(ship.borrow().linked);
 
         // The same frame keeps arriving, as when the game hangs.
         let resend = async {
@@ -978,5 +981,6 @@ mod tests {
         // On foot: frames flow, but there is no weapons part.
         frame_tx.send_replace(Some(frame(3, None)));
         wait_for(&mut ship, Reading::Unknown).await;
+        assert!(ship.borrow().linked);
     }
 }

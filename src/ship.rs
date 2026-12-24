@@ -190,7 +190,7 @@ pub struct Gun {
 }
 
 /// Figures for the centre of a page.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Readouts {
     pub flight: Option<Flight>,
     pub quantum: Option<Quantum>,
@@ -239,7 +239,7 @@ pub struct Boost {
     pub low: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Quantum {
     /// Percent.
     pub spool: u8,
@@ -247,8 +247,12 @@ pub struct Quantum {
     pub calibration: u8,
     pub destination: Option<String>,
     pub eta_seconds: Option<u32>,
-    /// Remaining distance, formatted with its unit.
-    pub distance: Option<String>,
+    /// The distance that remains.
+    pub metres: Option<f64>,
+    /// What it was when this trip began, so that `1 - metres / first_metres` is
+    /// done. The game doesn't send this: it is carried over from one state to the
+    /// next by [`ShipState::remember_trip`].
+    pub first_metres: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -306,8 +310,10 @@ impl Contract {
     }
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ShipState {
+    /// Whether the game is sending anything, be it only that nobody is on a ship.
+    pub linked: bool,
     pub controls: Controls,
     pub readouts: Readouts,
 }
@@ -386,6 +392,21 @@ impl ShipState {
         }
         state
     }
+
+    /// Fills in [`Quantum::first_metres`] from the state before this one.
+    pub fn remember_trip(&mut self, before: &ShipState) {
+        // Until the ship is on its way, and once it has another destination, the
+        // trip has all of its distance to go.
+        let under_way = matches!(
+            self.controls.quantum,
+            Reading::Is(QuantumPhase::Traveling | QuantumPhase::Cooldown)
+        );
+        let Some(trip) = &mut self.readouts.quantum else { return };
+        let before = before.readouts.quantum.as_ref().filter(|b| b.destination == trip.destination);
+        let first = before.and_then(|before| before.first_metres).filter(|_| under_way);
+        // Never less than what is left, or a share of it would make no sense.
+        trip.first_metres = trip.metres.map(|now| first.map_or(now, |first| first.max(now)));
+    }
 }
 
 /// The warning lights, in panel order.
@@ -405,7 +426,7 @@ pub const SYSTEMS: [&str; 6] = ["PWR", "THR", "WPN", SHIELDS, "COOL", "QDRV"];
 pub const ALERTS: [&str; 5] = [PROXIMITY, MISSILE, HIT, SHIELDS, FUEL];
 
 fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
-    let ShipState { controls, readouts } = state;
+    let ShipState { controls, readouts, .. } = state;
 
     controls.lights = Reading::Is(vehicle.lights_enabled);
     match &vehicle.doors {
@@ -486,10 +507,8 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
                     .eta_seconds
                     .filter(|s| s.is_finite() && *s >= 0.0)
                     .map(|s| s.ceil() as u32),
-                distance: drive
-                    .remaining_distance_m
-                    .filter(|m| m.is_finite() && *m >= 0.0)
-                    .map(distance),
+                metres: drive.remaining_distance_m.filter(|m| m.is_finite() && *m >= 0.0),
+                first_metres: None,
             });
         }
     }
@@ -589,7 +608,7 @@ fn read_flight(flight: &VehicleFlight, controls: &mut Controls, readouts: &mut R
 }
 
 fn read_weapons(weapons: &WeaponsFrame, state: &mut ShipState) {
-    let ShipState { controls, readouts } = state;
+    let ShipState { controls, readouts, .. } = state;
     if let Some(settings) = &weapons.settings {
         controls.gimbals_locked = Reading::Is(settings.gimbals_locked);
         controls.lag_pips = Reading::Is(settings.use_lag_pips);
@@ -732,16 +751,6 @@ fn gauge(gauge: &Option<Gauge>) -> Option<u8> {
 
 fn tenths(value: f32) -> i32 {
     (value * 10.0).round() as i32
-}
-
-fn distance(metres: f64) -> String {
-    if metres >= 1e9 {
-        format!("{:.1} GM", metres / 1e9)
-    } else if metres >= 1e6 {
-        format!("{:.0} MM", metres / 1e6)
-    } else {
-        format!("{:.0} KM", metres / 1e3)
-    }
 }
 
 #[cfg(test)]
@@ -1159,10 +1168,31 @@ mod tests {
     }
 
     #[test]
-    fn distances_pick_a_readable_unit() {
-        assert_eq!(distance(19.24e9), "19.2 GM");
-        assert_eq!(distance(42.4e6), "42 MM");
-        assert_eq!(distance(1500.0), "2 KM");
+    fn a_trip_remembers_how_far_it_was_when_it_began() {
+        use QuantumPhase::{Aligning, Cooldown, Ready, Traveling};
+        let mut state = ShipState::default();
+        let mut next = |phase, to: &str, metres| {
+            let before = state.clone();
+            state.controls.quantum = Reading::Is(phase);
+            state.readouts.quantum = Some(Quantum {
+                spool: 100,
+                calibration: 100,
+                destination: Some(to.into()),
+                eta_seconds: None,
+                metres,
+                first_metres: None,
+            });
+            state.remember_trip(&before);
+            state.readouts.quantum.as_ref().unwrap().first_metres
+        };
+        assert_eq!(next(Ready, "Hurston", Some(50.0)), Some(50.0));
+        assert_eq!(next(Aligning, "Hurston", Some(40.0)), Some(40.0), "still flying up to it");
+        assert_eq!(next(Traveling, "Hurston", Some(30.0)), Some(40.0));
+        assert_eq!(next(Traveling, "Hurston", Some(45.0)), Some(45.0));
+        assert_eq!(next(Cooldown, "Hurston", Some(1.0)), Some(45.0));
+        assert_eq!(next(Cooldown, "ArcCorp", Some(9.0)), Some(9.0));
+        assert_eq!(next(Traveling, "ArcCorp", None), None);
+        assert_eq!(next(Ready, "ArcCorp", Some(8.0)), Some(8.0));
     }
 
     #[test]
@@ -1277,10 +1307,10 @@ mod tests {
         let good = read(" Hurston ", 61.2, 42e6);
         assert_eq!((good.spool, good.calibration), (80, 20));
         assert_eq!(good.destination.as_deref(), Some("Hurston"));
-        assert_eq!((good.eta_seconds, good.distance.as_deref()), (Some(62), Some("42 MM")));
+        assert_eq!((good.eta_seconds, good.metres), (Some(62), Some(42e6)));
         for (eta, metres) in [(f32::NAN, f64::NAN), (-1.0, -1.0), (f32::INFINITY, f64::INFINITY)] {
             let bad = read("  ", eta, metres);
-            assert_eq!((bad.destination, bad.eta_seconds, bad.distance), (None, None, None));
+            assert_eq!((bad.destination, bad.eta_seconds, bad.metres), (None, None, None));
         }
     }
 }
