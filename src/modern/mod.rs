@@ -5,7 +5,7 @@
 //! - `pages`: what is on each page, and what is the same on all of them.
 //! - `legends`: what a button does and how it is set, at the button.
 //! - `alerts`: what has to be seen on every page.
-//! - `instruments` and `lists`: the parts that pages are made of.
+//! - `instruments`, `lists` and `answer`: the parts that pages are made of.
 //! - `look`, `pen` and `figures`: colours, sizes and places, how to draw with them, and
 //!   how figures are written.
 
@@ -14,6 +14,7 @@ use bevy::prelude::*;
 use crate::trade::Panel;
 
 mod alerts;
+mod answer;
 mod draw;
 mod figures;
 mod instruments;
@@ -55,8 +56,12 @@ impl Light {
 }
 
 /// How many lines of a list are on the screen at once.
-pub fn lines(_panel: Panel) -> usize {
-    14
+pub fn lines(panel: Panel) -> usize {
+    match panel {
+        // The answer has the room of the others.
+        Panel::Goods => 11,
+        _ => 14,
+    }
 }
 
 #[cfg(test)]

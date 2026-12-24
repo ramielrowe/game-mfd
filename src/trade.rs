@@ -230,6 +230,31 @@ pub struct Market {
     pub buy: Vec<Offer>,
 }
 
+/// What matters most about a [`Market`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Deal<'a> {
+    /// What one earns on each SCU, from the best place to buy it to the best place to
+    /// sell it. Below 0 it is a loss.
+    Margin(i64),
+    /// Nobody sells it, so this is the best place to sell it.
+    Sell(&'a Offer),
+    /// Nobody buys it, so this is the best place to buy it.
+    Buy(&'a Offer),
+    /// Nobody does either.
+    None,
+}
+
+impl Market {
+    pub fn deal(&self) -> Deal<'_> {
+        match (self.sell.first(), self.buy.first()) {
+            (Some(sell), Some(buy)) => Deal::Margin(sell.price - buy.price),
+            (Some(sell), None) => Deal::Sell(sell),
+            (None, Some(buy)) => Deal::Buy(buy),
+            (None, None) => Deal::None,
+        }
+    }
+}
+
 impl Default for Trade {
     fn default() -> Self {
         Self {
@@ -635,6 +660,21 @@ pub(crate) mod tests {
 
     /// UEX's levels: 1 is empty and 7 is full, so little is left to buy at 2, and
     /// little more is wanted at 6.
+    #[test]
+    fn a_deal_is_the_margin_or_the_only_price_there_is() {
+        let at = |price| Offer { price, ..offers(0..1).remove(0) };
+        let market = |sell: &[i64], buy: &[i64]| Market {
+            sell: sell.iter().copied().map(at).collect(),
+            buy: buy.iter().copied().map(at).collect(),
+            ..Default::default()
+        };
+        assert_eq!(market(&[90, 80], &[50, 60]).deal(), Deal::Margin(40));
+        assert_eq!(market(&[50], &[90]).deal(), Deal::Margin(-40));
+        assert_eq!(market(&[90, 80], &[]).deal(), Deal::Sell(&at(90)));
+        assert_eq!(market(&[], &[50, 60]).deal(), Deal::Buy(&at(50)));
+        assert_eq!(market(&[], &[]).deal(), Deal::None);
+    }
+
     #[test]
     fn scarce_is_nearly_empty_or_nearly_full() {
         let scarce = |level: i64, agg| {

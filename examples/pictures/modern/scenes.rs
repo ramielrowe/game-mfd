@@ -213,6 +213,7 @@ fn guide() -> Vec<Scene> {
         scene("player", on(sc::PG_PLAYER_OPS, SeatMode::Flight)),
         scene("prices", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[Raw, Raw, Illegal, Illegal, Down(Panel::Goods), Down(Panel::Goods)])),
         scene("price-details", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[Down(Panel::Goods), Down(Panel::Goods), Down(Panel::Goods), Expand])),
+        scene("price-margin", on(sc::PG_COMMODITY, SeatMode::Flight).prices(|_| (), &[&[Down(Panel::Goods); 9][..], &[Expand]].concat())),
         scene("price-filters", on(sc::PG_COMMODITY_CONTROL, SeatMode::Flight).prices(|_| (), &[Mineral, Raw, Raw])),
     ]
 }
@@ -469,6 +470,16 @@ fn states() -> Vec<Scene> {
         scene("detail-loss", trde().prices(costly, &[Down(Panel::Goods), Expand])),
         scene("detail-dear", trde().prices(costly, &[Expand])),
         scene("detail-gone", trde().prices(none, &[Expand, Raw, Illegal])),
+        scene("trde-scarce-long", trde().prices(recalled, &[System, Down(Panel::Goods)])),
+        scene("trde-scarce-long-buy", trde().prices(recalled, &[Price])),
+        scene("trde-last", trde().prices(none, &[Down(Panel::Goods); 46])),
+        scene("trde-one", trde().prices(unwanted, &[Price])),
+        scene("detail-only-sell", trde().ship(hurt).prices(none, &[&[Down(Panel::Goods); 6][..], &[Expand]].concat())),
+        scene("detail-only-sell-here", trde().prices(none, &[&[System][..], &[Down(Panel::Goods); 6], &[Expand]].concat())),
+        scene("detail-only-sell-long", trde().prices(recalled, &[Expand])),
+        scene("detail-only-sell-kinds", trde().prices(recalled, &[Down(Panel::Goods), Expand])),
+        scene("detail-only-buy", trde().prices(unwanted, &[Price, Expand])),
+        scene("detail-neither", trde().prices(unwanted, &[Price, Expand, System, System, System, Size])),
         scene("filters-all", filters().prices(none, &[Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable])),
         scene("filters-old", filters().prices(|uex| uex.status = UexStatus::Failed(Failure::NoConnection), &[Price])),
         scene("filters-loading", filters().prices(|uex| *uex = UexData::default(), &[])),
@@ -548,6 +559,24 @@ fn costly(uex: &mut UexData) {
         row.prices.status_sell = 7;
         row.prices.status_buy = 1;
     }
+}
+
+/// The longest name, place and price that go together, for goods that
+/// can only be sold, and one that can only be bought.
+fn recalled(uex: &mut UexData) {
+    let goods = Offered {
+        name: "Year of the Rat Envelope",
+        at: "Area18 Trade and Development Division",
+        system: "Stanton",
+        planet: "ArcCorp",
+        sell: 34_913_568,
+        ..Default::default()
+    };
+    let name = "Re-Authorizer Cryptokey (Recalled)";
+    let recalled = Offered { name, sell: 190_000, wanted: 12, mineral: true, ..goods };
+    let bought = Offered { name: "Tin", sell: 0, buy: 1_100, stock: 9, scarce: true, ..goods };
+    only(uex, &[goods, recalled, bought], 0);
+    uex.terminal_commodities[1].prices.status_sell = 6;
 }
 
 /// Something of every kind that nobody buys.

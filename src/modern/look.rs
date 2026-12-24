@@ -72,6 +72,14 @@ pub const LIST_TOP: f64 = 116.0;
 pub const LIST_PITCH: f64 = 33.0;
 pub const LIST_FOOT: f64 = 625.0;
 
+/// The answer above a list: what it is about, the figure, and where that is. The list
+/// below it is a little closer than one that has the page to itself.
+pub const ANSWER_NAME: f64 = 115.0;
+pub const ANSWER_FIGURE: f64 = 155.0;
+pub const ANSWER_PLACE: f64 = 195.0;
+pub const ANSWER_LIST_TOP: f64 = 231.0;
+pub const ANSWER_LIST_PITCH: f64 = 32.0;
+
 /// The row of the alerts, which nothing else may enter: left end, top, the height, how
 /// wide each is, and the gap between two.
 pub const ALERT_X: f64 = 126.0;

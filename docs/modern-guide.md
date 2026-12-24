@@ -300,25 +300,39 @@ The name of your contract can take two lines. **TIME LEFT** is on the right, if 
 
 ### TRDE, the commodity page
 
-The list works as in Classic, with 14 lines on a page.
+The line you have picked is shown in full at the top. The large number is the price for one SCU. The name of the item is above it, and the shop is below it. On the right you see how much the shop wants, or how much it has left.
+
+The list below works as in Classic, with 11 lines on a page.
 
 - **SELL AT** or **BUY AT** is the shop. The letter after it is the star system. If you have picked a star system, the letter goes away, and the shop names get more room.
 - **DMND** and **STOCK** are made short. **9.2K** means about 9,200. A yellow frame means that there is almost none left, or that the shop wants almost no more. On the line you have picked, that frame is black.
 - **PRICE** is written in full, up to 99,999,999. Above that, an **M** means millions. The **M** has no color of its own here.
-- A dot at the end of a name means that the name was too long.
+- A dot at the end of a name means that the name was too long. Pick that line to read the whole name at the top.
 
 The line at the bottom has three parts. The left one says how old the prices are. The middle one tells you what you have chosen, such as **NO RAW, NO ILLEGAL**. If that gets too long, you only see how many choices there are. The right one is the page.
 
 If something is wrong with the prices, a yellow frame at the bottom left says what it is. The [advanced guide](advanced-guide.md#messages-about-prices) lists the messages. With no prices at all, the message is in the middle, with a few words on what to do. **NO PRICES** there means that UEX has nothing to list right now.
 
 <p align="center">
-  <img src="images/modern/prices.png" width="49%" alt="The commodity list with one line picked, and the words NO RAW, NO ILLEGAL at the bottom">
-  <img src="images/modern/price-details.png" width="49%" alt="The details for stileron, with five places to sell it and the words NOT FOR SALE">
+  <img src="images/modern/prices.png" width="49%" alt="The commodity list with stileron picked. Its price, 145,745, is large at the top, with the list below">
+  <img src="images/modern/price-margin.png" width="49%" alt="The details for recycled material, with a margin of 1,880 at the top, and places to sell it and to buy it below">
 </p>
 
 **DETAIL** opens the page about one item, and closes it again. It is a filled block while the page is open. In the bottom right corner, **4/47** means that this is the fourth item out of 47. A dash in place of the first number means that your choices leave this item out.
 
-**MARGIN PER SCU** is what you could earn on each SCU. If you would lose money, it says **LOSS PER SCU**.
+The large number is what you could earn on each SCU, if you buy at the best place and sell at the best place. Beside it, you see **MARGIN PER SCU**. If you would lose money, it says **LOSS PER SCU**.
+
+Many things can only be sold, or only be bought. Then there is no margin, so you see a price instead.
+
+- **SELL PRICE PER SCU** is the best price you can get. The place is below it.
+- **BUY PRICE PER SCU** is the lowest price you can pay. The place is below it.
+- **NOT TRADED** means that nobody buys it and nobody sells it.
+
+If you picked a star system, planets, or a box size, the page is only about those.
+
+<p align="center">
+  <img src="images/modern/price-details.png" width="49%" alt="The details for stileron, which nobody sells. The best selling price, 145,745, is large at the top, with the place next to it">
+</p>
 
 **FILTERS** and **PLANETS** open their own pages. Below **FILTERS** is how many you have set. Below **PLANETS** is how many planets are left, such as **5 OF 6**. Each choice has three cells, for **ANY**, **ONLY**, and **OMIT**.
 

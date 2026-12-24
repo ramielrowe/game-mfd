@@ -2,9 +2,10 @@
 //! the planets one level below.
 
 use crate::seen::Seen;
-use crate::trade::{Offer, Panel, SIZES, SYSTEMS, Trade, TradeKey};
+use crate::trade::{Deal, Offer, Panel, SIZES, SYSTEMS, Trade, TradeKey};
 use crate::uex::AggMode;
 
+use super::super::answer;
 use super::super::figures::{money, short};
 use super::super::legends::{At, Legend};
 use super::super::lines;
@@ -166,11 +167,36 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
     }
 }
 
+/// The terminal and its star system, which SYSTEM says already if one is set.
+fn place(trade: &Trade, offer: &Offer) -> String {
+    match trade.filter.star_system {
+        Some(_) => terminal(offer),
+        None => format!("{}, {}", terminal(offer), offer.system.to_uppercase()),
+    }
+}
+
+/// The selected line opened up: all of what the list has to cut.
+fn best(g: &mut Pen, trade: &Trade, on: &Offer) {
+    let wanted = match on.amount {
+        Some(amount) => format!("{} SCU", money(amount)),
+        None => amount(on),
+    };
+    let name = amount_name(buys(trade));
+    let room = answer::amount(g, [LEFT, RIGHT], name, &wanted, on.scarce);
+    answer::name(g, LEFT, &commodity(&on.name), room);
+    let beside = answer::figure_at(g, LEFT, &money(on.price));
+    answer::unit(g, beside, "PER SCU");
+    answer::place(g, LEFT, &place(trade, on), RIGHT - LEFT);
+}
+
 fn list(g: &mut Pen, trade: &Trade) {
     let goods = &trade.goods;
     if goods.is_empty() {
         price_message(g, 384.0, why_empty(trade, leaves_out(trade)), &choices(trade, 26.0, 440.0));
         return footer(g, [LEFT, RIGHT], trade, "", "");
+    }
+    if let Some(on) = goods.offers().get(goods.line()) {
+        best(g, trade, on);
     }
     let count = lines(Panel::Goods);
     let small = words(21.0).ink(Ink::Dim);
@@ -200,13 +226,13 @@ fn list(g: &mut Pen, trade: &Trade) {
         selected,
     };
     let rows: Vec<_> = goods.visible(count).map(row).collect();
-    table(g, [X, LIST_TOP, W], LIST_PITCH, &columns, &rows);
+    table(g, [X, ANSWER_LIST_TOP, W], ANSWER_LIST_PITCH, &columns, &rows);
     // Almost sold out, or almost enough: a frame as well as a colour.
     for (i, (offer, selected)) in goods.visible(count).enumerate().filter(|(_, (o, _))| o.scarce) {
         let w = small.width(&amount(offer)) + 10.0;
-        let y = LIST_TOP + 24.0 + LIST_PITCH * i as f64 + 2.0;
+        let y = ANSWER_LIST_TOP + 24.0 + ANSWER_LIST_PITCH * i as f64 + 2.0;
         let ink = if selected { Ink::Black } else { Ink::Caution };
-        g.frame([613.0 - w, y, w, 29.0], 2.0, ink);
+        g.frame([613.0 - w, y, w, 28.0], 2.0, ink);
     }
     let place = format!("PAGE {}/{}", goods.page(count) + 1, goods.pages(count));
     footer(g, [LEFT, RIGHT], trade, &note(trade), &place);
@@ -215,22 +241,17 @@ fn list(g: &mut Pen, trade: &Trade) {
 /// How many offers there is room for on each side.
 const OFFERS: usize = 5;
 
-/// Where the chosen commodity is bought and sold, best first.
-fn detail(g: &mut Pen, trade: &Trade) {
+/// What may be in the way of an offer, so that the pilot can tell.
+fn limits(trade: &Trade) -> String {
+    let here = if trade.filter.star_system.is_some() { " HERE" } else { "" };
+    let boxes = trade.filter.container_size.map(|scu| format!(" IN {scu} SCU"));
+    format!("{here}{}", boxes.unwrap_or_default())
+}
+
+/// What one earns on the chosen commodity. If it can only be sold or only be bought, the
+/// best price for that.
+fn earned(g: &mut Pen, trade: &Trade) {
     let market = &trade.market;
-    let title = words(NAME).ink(Ink::Dim);
-    // The name gives way to the margin, not the other way round.
-    let mut room = RIGHT - LEFT;
-    if let (Some(sell), Some(buy)) = (market.sell.first(), market.buy.first()) {
-        let margin = sell.price - buy.price;
-        let (text, style) = (money(margin), figure(50.0));
-        let name = if margin < 0 { "LOSS PER SCU" } else { "MARGIN PER SCU" };
-        g.lines((RIGHT, 132.0), (&text, style.right()), (name, title), 36.0);
-        room -= style.width(&text) + 30.0;
-    }
-    let name = commodity(&market.name);
-    let style = figure(if figure(44.0).width(&name) > room { 32.0 } else { 44.0 });
-    let name = style.cut(&name, room);
     let kinds = market.commodity.as_ref().map_or(Vec::new(), |it| {
         let kinds = [
             (it.is_mineral, "MINERAL"),
@@ -241,20 +262,33 @@ fn detail(g: &mut Pen, trade: &Trade) {
         ];
         kinds.into_iter().filter(|(is, _)| *is == 1).map(|(_, kind)| kind).collect()
     });
-    if kinds.is_empty() {
-        g.text(LEFT, 132.0, &name, style);
-    } else {
-        g.lines((LEFT, 132.0), (&name, style), (&kinds.join(", "), title), 36.0);
-    }
+    let name = commodity(&market.name);
+    let room = answer::kinds(g, [LEFT, RIGHT], &name, &kinds.join(", "));
+    answer::name(g, LEFT, &name, room);
 
-    // What may be in the way, so that the pilot can tell.
-    let mut limits = String::new();
-    if trade.filter.star_system.is_some() {
-        limits += " HERE";
-    }
-    if let Some(scu) = trade.filter.container_size {
-        limits += &format!(" IN {scu} SCU");
-    }
+    let (offer, unit) = match market.deal() {
+        Deal::Margin(margin) => {
+            let beside = answer::figure_at(g, LEFT, &money(margin));
+            let unit = if margin < 0 { "LOSS PER SCU" } else { "MARGIN PER SCU" };
+            return answer::unit(g, beside, unit);
+        }
+        Deal::None => {
+            let words = format!("NOT TRADED{}", limits(trade));
+            return answer::instead(g, LEFT, &words, RIGHT - LEFT);
+        }
+        Deal::Sell(offer) => (offer, "SELL PRICE PER SCU"),
+        Deal::Buy(offer) => (offer, "BUY PRICE PER SCU"),
+    };
+    let beside = answer::figure_at(g, LEFT, &money(offer.price));
+    // The star system also stands in the first line of the table.
+    let places = [place(trade, offer), terminal(offer)];
+    answer::unit_and_place(g, beside, unit, &places, RIGHT - beside);
+}
+
+/// Where the chosen commodity is bought and sold, best first.
+fn detail(g: &mut Pen, trade: &Trade) {
+    earned(g, trade);
+    let (market, limits) = (&trade.market, limits(trade));
     let sides = [
         (206.0, "SELL AT", &market.sell, false, "NOBODY BUYS IT"),
         (414.0, "BUY AT", &market.buy, true, "NOT FOR SALE"),

@@ -495,12 +495,20 @@ fn the_detail_of_a_commodity_is_true() {
     check(&earned, "a margin", &["650", "MARGIN PER SCU", "RAW, ILLEGAL"], &never);
     let lost = on("250", "900", 0, &[Expand]);
     check(&lost, "a loss", &["-650", "LOSS PER SCU", "REFINED, ILLEGAL"], &["MARGIN PER SCU"]);
+    // Without both there is no margin, so it says the price that there is, and where.
+    let there = earned.trade.goods.offers()[0].clone();
+    let place = format!("{}, {}", there.terminal, there.system).to_uppercase();
     let unwanted = on("0", "900", 0, &[Price, Expand]);
-    let never = ["MARGIN PER SCU", "LOSS PER SCU", "NOT FOR SALE"];
-    check(&unwanted, "what nobody buys", &["NOBODY BUYS IT"], &never);
+    let never = ["MARGIN PER SCU", "LOSS PER SCU", "NOT FOR SALE", "SELL PRICE PER SCU"];
+    let says = ["NOBODY BUYS IT", "900", "BUY PRICE PER SCU", &place];
+    check(&unwanted, "what nobody buys", &says, &never);
     let sold_out = on("250", "0", 0, &[Expand]);
-    let never = ["MARGIN PER SCU", "LOSS PER SCU", "NOBODY BUYS IT"];
-    check(&sold_out, "what nobody sells", &["NOT FOR SALE"], &never);
+    let never = ["MARGIN PER SCU", "LOSS PER SCU", "NOBODY BUYS IT", "BUY PRICE PER SCU"];
+    let says = ["NOT FOR SALE", "250", "SELL PRICE PER SCU", &place];
+    check(&sold_out, "what nobody sells", &says, &never);
+    let elsewhere = on("250", "0", 0, &[Expand, System, System, System, Size]);
+    let never = ["SELL PRICE PER SCU", "BUY PRICE PER SCU", "MARGIN PER SCU", "NOT TRADED"];
+    check(&elsewhere, "what is not traded there", &["NOT TRADED HERE IN 32 SCU"], &never);
 }
 
 /// BUYABLE has no button and no meaning while the list is about buying, so it isn't
@@ -719,6 +727,83 @@ fn the_list_says_whether_it_is_about_buying() {
     assert!(y("SELL AT") < y("77") && y("77") < y("BUY AT") && y("BUY AT") < y("55"));
 }
 
+/// What stands above the list is about the line that is selected, wherever that is.
+#[test]
+fn the_answer_is_the_selected_line_in_full() {
+    use crate::modern::figures::money;
+    use crate::trade::{Panel, TradeKey::*};
+    let mut unknown = 0;
+    for before in [vec![], vec![Price], vec![System], vec![System, System, Price]] {
+        for line in [0, 1, 2, 10, 11, 13] {
+            let keys = [before.clone(), vec![Down(Panel::Goods); line]].concat();
+            let stand = stand(sc::PG_COMMODITY).prices(|_| (), &keys);
+            let on = &stand.trade.goods.offers()[line];
+            let name = on.name.replace("Ammunition - Size ", "Ammo S").to_uppercase();
+            let place = on.terminal.replace(&format!(" ({})", on.system), "").to_uppercase();
+            let place = match before.contains(&System) {
+                true => place,
+                false => format!("{place}, {}", on.system.to_uppercase()),
+            };
+            unknown += usize::from(on.amount.is_none());
+            let amount = on.amount.map_or("-".into(), |it| format!("{} SCU", money(it)));
+            let word = if before.contains(&Price) { "STOCK" } else { "DMND" };
+            // Between the legends at the top and the names of the columns.
+            let said: Vec<_> = said(&stand)
+                .into_iter()
+                .filter(|it| it.x0 > 100.0 && it.y0 > 92.0 && it.y1 < 218.0)
+                .map(|it| it.text)
+                .collect();
+            let mut said: Vec<_> = said.iter().map(String::as_str).collect();
+            let price = money(on.price);
+            let mut all = [&name, word, &amount, &price, "PER SCU", &place];
+            said.sort();
+            all.sort();
+            assert_eq!(said, all, "{keys:?}");
+        }
+    }
+    assert!(unknown > 0, "no sample has an unknown amount");
+}
+
+/// A name or a place is as long as UEX makes it. What the list cuts is in the answer.
+#[test]
+fn long_names_are_whole_in_the_answer() {
+    use crate::trade::TradeKey::*;
+    let (name, place) =
+        ("Re-Authorizer Cryptokey (Recalled)", "Area18 Trade and Development Division");
+    let long = |amount: &'static str, price: &'static str, keys: &[_]| {
+        let change = |row: &mut Row| {
+            row.commodity.name = name.into();
+            row.prices.terminal_name = place.into();
+            row.terminal.as_mut().unwrap().name = place.into();
+            (row.prices.price_sell, row.prices.price_buy) = (price.into(), "0".into());
+            (row.prices.scu_sell, row.prices.status_sell) = (amount.into(), 6);
+        };
+        market(change, keys)
+    };
+    let (name, place) = (name.to_uppercase(), place.to_uppercase());
+    let list = long("9170", "34913568", &[]);
+    let system = list.trade.goods.offers()[0].system.to_uppercase();
+    let whole = format!("{place}, {system}");
+    check(&list, "the list", &[&name, &whole, "9,170 SCU", "34,913,568"], &[]);
+    // Beside the price there is less room. The star system stands in the table anyway.
+    let detail = long("9170", "190000", &[Expand]);
+    check(&detail, "the detail", &[&name, &place, "190,000", &system], &[&whole]);
+}
+
+/// Nothing is selected in an empty list, so nothing is said about it.
+#[test]
+fn without_a_list_there_is_no_answer() {
+    use crate::trade::TradeKey::*;
+    let gone = |uex: &mut UexData| uex.terminal_commodities.clear();
+    for stand in [
+        stand(sc::PG_COMMODITY).prices(gone, &[]),
+        stand(sc::PG_COMMODITY).prices(gone, &[Price, Raw]),
+        stand(sc::PG_COMMODITY).prices(|uex| *uex = UexData::default(), &[]),
+    ] {
+        check(&stand, "an empty list", &[], &["PER SCU", "DMND", "STOCK", "-"]);
+    }
+}
+
 /// A shop that is nearly full or nearly empty, in a colour and with a frame.
 #[test]
 fn what_is_scarce_is_marked() {
@@ -740,13 +825,17 @@ fn what_is_scarce_is_marked() {
         let list = draw(&market(status, &[Price]).seen(), Light::Standard).shapes;
         let is = |it: &&Shape| matches!(it, Shape::Rect { line: Some((_, c)), .. } if *c == black);
         assert_eq!(list.iter().filter(is).count(), usize::from(buy == 2));
+        // The answer above says the same, in the colour.
+        let list = market(status, &[Price]);
+        assert_eq!(frames(&list), usize::from(buy == 2));
+        assert_eq!(colours(&list, "55 SCU")[0] == caution, buy == 2);
     }
     // Of the others on the first page of the list, the amount is in a colour and has a frame.
     let list = stand(sc::PG_COMMODITY).prices(|_| (), &[]);
     let offers = list.trade.goods.offers();
     let amber = |amount: &str| colours(&list, amount).contains(&caution);
-    let scarce: Vec<_> = offers[1..14].iter().filter(|it| it.scarce).collect();
-    assert!(!scarce.is_empty() && scarce.len() < 13);
+    let scarce: Vec<_> = offers[1..11].iter().filter(|it| it.scarce).collect();
+    assert!(!scarce.is_empty() && scarce.len() < 10);
     assert!(scarce.iter().all(|it| amber(&crate::modern::figures::short(it.amount.unwrap()))));
     assert_eq!(frames(&list), scarce.len());
 }
@@ -775,7 +864,7 @@ fn the_choices_are_said_as_they_are() {
         said.into_iter().map(|it| it.text).find(|it| it.contains('/')).unwrap()
     };
     let down = Down(Panel::Goods);
-    assert!(place(&[]).starts_with("PAGE 1/") && place(&[down; 14]).starts_with("PAGE 2/"));
+    assert!(place(&[down; 10]).starts_with("PAGE 1/") && place(&[down; 11]).starts_with("PAGE 2/"));
     assert!(place(&[Expand]).starts_with("1/") && place(&[down, Expand]).starts_with("2/"));
     let picked = |keys: &[_]| {
         let stand = trde(keys);
@@ -790,8 +879,9 @@ fn the_choices_are_said_as_they_are() {
             draw(&stand.seen(), Light::Standard).shapes.iter().filter_map(line).collect();
         let [(y, h)] = lines[..] else { panic!("{lines:?}") };
         let name = &stand.trade.goods.offers()[keys.len()].name;
-        let name =
-            said(&stand).into_iter().find(|it| it.text.starts_with(&name.to_uppercase()[..5]));
+        // The answer has it too, above the list.
+        let start = &name.to_uppercase()[..5];
+        let name = said(&stand).into_iter().rfind(|it| it.text.starts_with(start));
         name.is_some_and(|name| f64::from(y) < name.y0 && name.y1 < f64::from(y + h))
     };
     assert!(picked(&[]) && picked(&[down]) && picked(&[down; 3]));
