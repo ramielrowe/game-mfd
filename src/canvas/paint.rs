@@ -13,7 +13,8 @@ use super::{Align, Cap, Join, Line, Picture, Rgb, Run, SIZE, Seg, Shape};
 const QUARTER: f32 = 0.552_284_8;
 
 /// Nothing is painted further away than this, or in larger letters. Beyond a million
-/// tiny-skia can panic, and that would take the buttons down with it.
+/// tiny-skia can panic, and that would take the buttons down with it. A line that goes
+/// further ends at another angle, so a design has to cut such a line itself.
 const FAR: f32 = 100_000.0;
 
 fn near(v: f32) -> f32 {

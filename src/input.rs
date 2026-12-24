@@ -1245,6 +1245,26 @@ mod tests {
         assert_eq!(*bench.get::<CurrentPage>(other), CurrentPage::Registered(pages::FIGHT));
     }
 
+    /// The pictures and the buttons look at an MFD in two ways, and have to agree.
+    #[test]
+    fn a_design_sees_the_buttons_of_its_page_when_it_draws_and_when_it_acts() {
+        use crate::seen::Shown;
+        use bevy::ecs::system::RunSystemOnce;
+        fn common<'a>(ship: &'a Ship, registry: &'a PageRegistry) -> Common<'a> {
+            Common { ship: &ship.0, registry, in_use: 1, design_key: true, now: Duration::ZERO }
+        }
+        let (mut bench, _, _) = designs(PG_NAV_OPS);
+        let world = bench.app.world_mut();
+        let draws = |mfds: Query<Shown>, ship: Res<Ship>, registry: Res<PageRegistry>| {
+            mfds.iter().filter(|mfd| Seen::new(mfd, common(&ship, &registry)).buttons.is_some()).count()
+        };
+        assert_eq!(world.run_system_once(draws).unwrap(), 2);
+        let acts = |mut mfds: Query<Mfd>, ship: Res<Ship>, registry: Res<PageRegistry>| {
+            mfds.iter_mut().filter(|mfd| mfd.seen(common(&ship, &registry)).buttons.is_some()).count()
+        };
+        assert_eq!(world.run_system_once(acts).unwrap(), 2);
+    }
+
     #[test]
     fn day_night_and_the_knob_belong_to_the_design() {
         let (mut bench, _, _) = designs(PG_NAV_OPS);
@@ -1409,8 +1429,9 @@ mod tests {
             (bench.window, bench.gamepad)
         };
         type Disturb = fn(&mut Bench, Entity, Entity);
-        let disturb: [(&str, Disturb); 10] = [
+        let disturb: [(&str, Disturb); 11] = [
             ("let go", |b, _, _| { b.release(4); }),
+            ("another slot let go", |b, _, _| { b.release(12); }),
             ("another slot", |b, _, _| { b.press(12); }),
             ("a resting slot", |b, gamepad, _| { b.send(MfdInput::SlotRested { gamepad, slot: 10 }); }),
             ("a control going down", |b, gamepad, _| { b.send(MfdInput::ControlPressed { gamepad }); }),
@@ -1445,6 +1466,19 @@ mod tests {
         assert!(!bench.closed());
         bench.release(4).at(28_010).press(4).frames(28_020, 30_000);
         assert!(bench.closed());
+    }
+
+    /// The panel can be faster than the screen: the button was another one when it went down.
+    #[test]
+    fn a_press_on_the_page_before_does_not_close_the_app() {
+        for (page, closes) in [(pages::FLY, false), (futuristic::ALL_PAGES, true)] {
+            let mut bench = closing();
+            let (gamepad, page) = (bench.gamepad, Some(page));
+            bench.send(MfdInput::SlotPressed { gamepad, slot: 4, alone: true, page, sent: None });
+            assert_eq!(bench.stage().is_some(), closes, "nor is there a bar for it");
+            bench.frames(20_016, 24_000);
+            assert_eq!(bench.closed(), closes);
+        }
     }
 
     #[test]

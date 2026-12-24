@@ -1050,6 +1050,21 @@ mod tests {
     }
 
     #[test]
+    fn a_press_while_resting_does_not_start_the_rest_anew() {
+        let mut bench = Bench::new(&[(10, LIGHTS)], &[10]);
+        bench.press(10);
+        bench.at(100).release(10);
+        assert!(bench.at(300).press(10).resting);
+        bench.at(400).release(10);
+        assert!(bench.at(600).press(10).sent.is_some());
+    }
+
+    #[test]
+    fn a_press_says_on_which_page_it_was() {
+        assert_eq!(Bench::new(&[], &[]).press(3).page, Some(PANEL));
+    }
+
+    #[test]
     fn a_button_that_sends_nothing_can_rest_too() {
         let mut bench = Bench::new(&[], &[10]);
         bench.press(10);
