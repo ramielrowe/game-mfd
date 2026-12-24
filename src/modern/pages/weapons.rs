@@ -71,7 +71,8 @@ fn guns(g: &mut Pen, guns: &[Gun], top: f64, foot: f64) {
                 let style = figure(size).ink(ink);
                 let above = words(24.0).ink(ink);
                 let second = style.cut(second, room);
-                g.lines((x, middle - apart / 2.0), (first, above), (&second, style), apart);
+                let first = above.cut(first, room);
+                g.lines((x, middle - apart / 2.0), (&first, above), (&second, style), apart);
             }
             None => {
                 let style = words(line_size).ink(ink);

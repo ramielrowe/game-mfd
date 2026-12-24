@@ -84,9 +84,7 @@ pub fn shape_box(shape: &Shape) -> [f64; 4] {
             let it = text(shape).expect("an empty text");
             [it.x0, it.y0, it.x1, it.y1]
         }
-        Shape::Rect { x, y, w, h, .. } => {
-            [*x, *y, x + w, y + h].map(f64::from)
-        }
+        Shape::Rect { x, y, w, h, .. } => [*x, *y, x + w, y + h].map(f64::from),
         Shape::Path { d, line, .. } => {
             let half = line.map_or(0.0, |line| f64::from(line.width) / 2.0);
             let mut all = [f64::MAX, f64::MAX, f64::MIN, f64::MIN];
@@ -160,9 +158,8 @@ pub fn faults(shapes: &[Shape]) -> Vec<String> {
                 let half = line.map_or(0.0, |line| f64::from(line.width) / 2.0);
                 // A slanting line that comes near the corner of a text is still clear of
                 // the letter, as on the compass card.
-                let slants = |[a, b]: &[(f64, f64); 2]| {
-                    (a.0 - b.0).abs() > 1.0 && (a.1 - b.1).abs() > 1.0
-                };
+                let slants =
+                    |[a, b]: &[(f64, f64); 2]| (a.0 - b.0).abs() > 1.0 && (a.1 - b.1).abs() > 1.0;
                 let lines = straight(d);
                 (if lines.iter().any(slants) { 0.0 } else { half + 1.0 }, lines)
             }

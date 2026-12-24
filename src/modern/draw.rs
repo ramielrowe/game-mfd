@@ -22,7 +22,10 @@ fn screen(seen: &Seen, light: Light) -> Pen {
     g.down = std::array::from_fn(|slot| seen.held.is_held(slot as u8, seen.page));
     // While something is held, or has just been, that has the centre. The legends stay.
     g.centre_taken = held.is_some();
-    g.holding = held.and_then(|prompt| Some((prompt.slot, progress(prompt, seen.now)?)));
+    // A page can change during a hold, and then the button there is another one.
+    g.holding = held
+        .filter(|prompt| g.down[usize::from(prompt.slot)])
+        .and_then(|prompt| Some((prompt.slot, progress(prompt, seen.now)?)));
     page(&mut g, seen);
     g.centre_taken = false;
     if let Some(prompt) = held {

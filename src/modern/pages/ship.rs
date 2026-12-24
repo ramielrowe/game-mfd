@@ -6,7 +6,7 @@ use crate::seen::Seen;
 use crate::ship::SYSTEMS;
 
 use super::super::alerts::no_data;
-use super::super::instruments::{LAMP_W, ink_of, lamp, shield_ring};
+use super::super::instruments::{LAMP_W, ink_of, lamp, shield_ring, shield_sides};
 use super::super::legends::Legend;
 use super::super::look::Ink;
 use super::super::pen::{Pen, closed, figure, words};
@@ -67,7 +67,8 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
     bottom_row(g, seen);
 
     let lights: Vec<_> = SYSTEMS.iter().map(|name| readouts.light(name)).collect();
-    let faces = &readouts.shield_faces;
+    // None, for a number of them that the game doesn't have.
+    let faces = &readouts.shield_faces[..shield_sides(readouts.shield_faces.len()).len()];
     if readouts.hull.is_none() && faces.is_empty() && lights.iter().all(Option::is_none) {
         return no_data(g);
     }
@@ -79,14 +80,11 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
         [(cx, cy - r - 45.0), (cx, cy + r + 46.0), (cx - r - 58.0, cy), (cx + r + 58.0, cy)];
     let title = match faces.len() {
         1 => "SHIELD",
-        2 | 4 => "SHIELDS",
-        _ => "",
+        _ => "SHIELDS",
     };
-    if !title.is_empty() {
-        for (i, (at, percent)) in sides.into_iter().zip(faces).enumerate() {
-            let name = (i == 0).then_some((title, 39.0));
-            percentage(g, at, *percent, &limits::SHIELD, 44.0, name);
-        }
+    for (i, (at, percent)) in sides.into_iter().zip(faces).enumerate() {
+        let name = (i == 0).then_some((title, 39.0));
+        percentage(g, at, *percent, &limits::SHIELD, 44.0, name);
     }
     if let Some(hull) = readouts.hull {
         // A plain dart that stands for any ship, nose up.

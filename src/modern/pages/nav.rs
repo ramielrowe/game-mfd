@@ -201,7 +201,10 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
     legends(g, seen);
     let (ship, c) = (seen.ship, &seen.ship.controls);
     let (flight, trip) = (ship.readouts.flight.as_ref(), ship.readouts.quantum.as_ref());
-    if flight.is_none() && trip_phase(c).is_none() {
+    // No trip is a million gigametres long, so that is no distance.
+    let far = trip.and_then(|trip| trip.metres).filter(|metres| (0.0..1e15).contains(metres));
+    let goes = far.is_some() || trip.is_some_and(|trip| trip.destination.is_some());
+    if flight.is_none() && trip_phase(c).is_none() && !goes {
         return no_data(g);
     }
     if let Some(flight) = flight {
@@ -238,8 +241,7 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
         g.text(160.0, 455.0, "TO", words(NAME).ink(Ink::Dim));
         g.text(196.0, 455.0, &style.cut(&to, room), style);
     }
-    let far = trip.and_then(|trip| trip.metres).map(|metres| ("DISTANCE", distance(metres)));
-    facts(g, [160.0, 370.0], [far, None]);
+    facts(g, [160.0, 370.0], [far.map(|metres| ("DISTANCE", distance(metres))), None]);
     let Some(flight) = flight else { return };
     let with_unit = |(figure, unit): (String, &str)| format!("{figure} {unit}");
     // Climbing means something only where there is an up.

@@ -101,17 +101,25 @@ pub fn progress(prompt: &HoldPrompt, now: Duration) -> Option<f64> {
 pub fn shown_hold(held: &Held) -> Option<&HoldPrompt> {
     // Letting go of a power switch turns it on, and whether that was sent isn't known
     // here. So nothing is said about it, and its legend shows what comes of it.
-    held.prompt.as_ref().or(held.cancelled.as_ref().filter(|prompt| prompt.tap.is_none()))
+    let said = |prompt: &&HoldPrompt| prompt.tap.is_none();
+    let going_on = held.prompt.as_ref().filter(|it| !let_go_early(it) || said(it));
+    going_on.or(held.cancelled.as_ref().filter(said))
 }
 
-/// Draws a hold in the centre, clear of the longest legend.
+/// The button was let go too soon. That it was cancelled is known only when it has been
+/// confirmed, a moment later.
+fn let_go_early(prompt: &HoldPrompt) -> bool {
+    matches!(prompt.stage, HoldStage::Due { at } if at < prompt.since + prompt.hold)
+}
+
+/// Draws a hold in the centre, between the legends of the two sides.
 pub fn hold(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
     let cx = 384.0;
     let (title, note, let_go) = hold_words(prompt.what);
     if let Some(done) = progress(prompt, now) {
         let above = words(28.0).ink(Ink::Dim).center();
         g.lines((cx, 270.0), ("KEEP HOLDING", above), (title, figure(52.0)), 48.0);
-        let (x, w) = (cx - 160.0, 320.0);
+        let (x, w) = (cx - 150.0, 300.0);
         g.frame([x, 362.0, w, 44.0], 3.0, Ink::Data);
         if done > 0.0 {
             g.fill([x + 6.0, 368.0, (w - 12.0) * done, 32.0], Ink::Data);
@@ -125,6 +133,10 @@ pub fn hold(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
         }
         return;
     }
+    g.text(cx, 282.0, title, figure(34.0).center());
+    if let_go_early(prompt) {
+        return;
+    }
     let (result, why) = match prompt.stage {
         HoldStage::Holding | HoldStage::Due { .. } => ("STAND BY", ""),
         HoldStage::Ended { outcome, .. } => match outcome {
@@ -136,7 +148,6 @@ pub fn hold(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
             Outcome::NoAnswer => ("NO ANSWER", "MAY HAVE BEEN SENT"),
         },
     };
-    g.text(cx, 282.0, title, figure(34.0).center());
     let style = figure(48.0).center();
     let wide = (style.width(result) + 40.0).max(260.0);
     let block = [cx - wide / 2.0, 318.0, wide, 88.0];

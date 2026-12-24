@@ -50,8 +50,13 @@ pub fn heading_tape(g: &mut Pen, heading: u16) {
     let beyond = (off * per_degree).abs() >= half - 8.0;
 
     let mut ticks = Vec::new();
-    let mut degrees = (((exact - half / per_degree) / 5.0).ceil() * 5.0) as i32;
-    while (f64::from(degrees) - exact) * per_degree <= half {
+    let first = (((exact - half / per_degree) / 5.0).ceil() * 5.0) as i32;
+    // One mark for every 5 degrees that the scale is long.
+    let marks = (2.0 * half / per_degree / 5.0) as i32 + 1;
+    for degrees in (0..marks).map(|mark| first + 5 * mark) {
+        if (f64::from(degrees) - exact) * per_degree > half {
+            break;
+        }
         let x = cx + (f64::from(degrees) - exact) * per_degree;
         let ten = degrees % 10 == 0;
         ticks.extend(upright(x, y, if ten { -16.0 } else { -9.0 }));
@@ -67,7 +72,6 @@ pub fn heading_tape(g: &mut Pen, heading: u16) {
                 }
             }
         }
-        degrees += 5;
     }
     g.stroke(ticks, 3.0, Ink::Dim);
     // The nearest cardinal, at the end where it lies, when the scale doesn't reach it.
@@ -149,7 +153,7 @@ pub fn side_tape(
         let (minor, exact) = (f64::from(scale.minor), f64::from(value));
         let first = ((exact - high / 2.0 / scale.apart * minor) / minor).ceil() as i32;
         let mut ticks = Vec::new();
-        for step in first.. {
+        for step in first..=first + (high / scale.apart) as i32 {
             let at = y - (f64::from(step) * minor - exact) / minor * scale.apart;
             if at < top {
                 break;

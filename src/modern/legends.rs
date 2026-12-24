@@ -90,6 +90,30 @@ impl Legend {
         Self { go: true, ..self }
     }
 
+    /// What it says, with its mark in words.
+    #[cfg(test)]
+    pub fn told(&self) -> String {
+        let said = [Some(self.name.as_str()), self.value.as_deref().or(self.tag)];
+        let said = said.into_iter().flatten().collect::<Vec<_>>().join(" ").replace('\n', " ");
+        let on = |on| match on {
+            None => "unknown",
+            Some(true) => "on",
+            Some(false) => "off",
+        };
+        let mark = match self.kind {
+            Kind::Push if self.go => "push, green".into(),
+            Kind::Push => "push".into(),
+            Kind::Switch(state) => on(state).into(),
+            Kind::Choice(of, At::Is(at)) => format!("{} of {of}", at + 1),
+            Kind::Choice(of, at) => format!("{at:?} of {of}").to_lowercase(),
+            Kind::Page(true) => "this page".into(),
+            Kind::Page(false) => "page".into(),
+            Kind::Hold => "hold".into(),
+            Kind::Power(state) => format!("hold, {}", on(state)),
+        };
+        format!("{said} [{mark}]")
+    }
+
     fn is_filled(&self) -> bool {
         self.go || matches!(self.kind, Kind::Switch(Some(true)) | Kind::Page(true))
     }
@@ -216,9 +240,7 @@ fn start(side: Side, c: f64) -> (f64, Align) {
 impl Pen {
     /// What the button at `slot` does.
     pub fn legend(&mut self, slot: u8, legend: Legend) {
-        let said = [Some(legend.name.as_str()), legend.value.as_deref().or(legend.tag)];
-        let said = said.into_iter().flatten().collect::<Vec<_>>().join(" ").replace('\n', " ");
-        self.legends.insert(slot, said);
+        self.legends.insert(slot, legend.clone());
         self.at_button(|g| match (&legend.value, legend.kind) {
             (Some(value), Kind::Choice(of, at)) if value.contains('\n') => {
                 double(g, slot, &legend.name, value, of, at);
@@ -231,8 +253,8 @@ impl Pen {
     /// Two buttons that step something up and down, joined by a rail with the name of
     /// what they change. `held` is for a pair that goes on while it is held.
     pub fn step_pair(&mut self, [up, down]: [u8; 2], name: &str, held: bool) {
-        self.legends.insert(up, format!("{name} up"));
-        self.legends.insert(down, format!("{name} down"));
+        self.legends.insert(up, Legend::push(format!("{name} up")));
+        self.legends.insert(down, Legend::push(format!("{name} down")));
         self.at_button(|g| {
             let ((side, top), (_, foot)) = (place(up), place(down));
             let left = side == Side::Left;
@@ -408,7 +430,10 @@ fn plain(g: &mut Pen, slot: u8, legend: &Legend) {
         };
     let two = second.is_some();
     let width = |(text, style): (&str, Type)| style.width(text);
-    let wide = width(first).max(second.map_or(0.0, width));
+    // The frame round a word, with the room that keeps another frame off it.
+    let tag = legend.tag.map(|tag| (tag, figure(24.0).width(tag).ceil() + 18.0));
+    let framed = tag.map(|(_, wide)| wide + 6.0);
+    let wide = width(first).max(framed.or(second.map(width)).unwrap_or_default());
     let high = if two { 74.0 } else { 46.0 };
 
     // The lowest pair on a side stands a little higher, clear of the alerts, and more
@@ -465,9 +490,8 @@ fn plain(g: &mut Pen, slot: u8, legend: &Legend) {
         (Some(second), None) => g.lines((x, y), first, (second.0, look(second.1)), PITCH),
         _ => g.text(x, y, first.0, first.1),
     }
-    if let Some(tag) = legend.tag {
+    if let Some((tag, w)) = tag {
         let style = figure(24.0).center();
-        let w = style.width(tag).ceil() + 18.0;
         let left = match side {
             Side::Left => x,
             Side::Right => x - w,
@@ -491,7 +515,14 @@ fn plain(g: &mut Pen, slot: u8, legend: &Legend) {
                 let (above, high) = if two { (27.0, 54.0) } else { (17.0, 34.0) };
                 [left, c - lift - above, wide + 4.0, high]
             }
-            Side::Top => [c - wide / 2.0 - 3.0, 37.0, wide + 6.0, if two { 58.0 } else { 30.0 }],
+            Side::Top => {
+                let high = match (two, tag) {
+                    (_, Some(_)) => 63.0,
+                    (true, None) => 54.0,
+                    (false, None) => 30.0,
+                };
+                [c - wide / 2.0 - 3.0, 37.0, wide + 6.0, high]
+            }
             Side::Bottom => {
                 let (top, high) = if two { (672.0, 57.0) } else { (701.0, 28.0) };
                 [c - wide / 2.0 - 3.0, top, wide + 6.0, high]

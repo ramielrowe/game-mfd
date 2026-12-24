@@ -68,6 +68,14 @@ fn fact(g: &mut Pen, [x, y, w]: [f64; 3], name: &str, value: &str, danger: bool)
     g.text(x + w - 8.0, y, &value, style.ink(Ink::Caution).right());
 }
 
+fn has_vitals(player: &Player) -> bool {
+    [player.health, player.oxygen, player.food, player.water].iter().any(Option::is_some)
+}
+
+fn has_facts(player: &Player) -> bool {
+    player.breathable.is_some() || player.crime_stat.is_some() || player.place.is_some()
+}
+
 fn body(g: &mut Pen, player: &Player) {
     let large = VitalSize { figure: 76.0, bar: 26.0, top: None };
     let small = VitalSize { figure: 44.0, bar: 14.0, top: None };
@@ -75,8 +83,8 @@ fn body(g: &mut Pen, player: &Player) {
     vital(g, [MIDDLE, 162.0, W], "O2", player.oxygen, &limits::VITAL, large);
     vital(g, [LEFT, 294.0, W], "FOOD", player.food, &limits::SUPPLY, small);
     vital(g, [MIDDLE, 294.0, W], "WATER", player.water, &limits::SUPPLY, small);
-    let where_you_are = player.crime_stat.is_some() || player.place.is_some();
-    if player.breathable.is_some() || where_you_are {
+    // A line between two halves, so only if there is something in both.
+    if has_vitals(player) && has_facts(player) {
         g.stroke(along(&[(LEFT, 372.0), (RIGHT, 372.0)]), 2.0, Ink::Rule);
     }
     // What the game leaves out leaves its place dark.
@@ -100,7 +108,6 @@ fn body(g: &mut Pen, player: &Player) {
 }
 
 fn contract(g: &mut Pen, contract: &Contract) {
-    g.stroke(along(&[(LEFT, 474.0), (RIGHT, 474.0)]), 2.0, Ink::Rule);
     let (title, style) = (words(NAME).ink(Ink::Dim), figure(28.0));
     g.text(LEFT, 504.0, "CONTRACT", title);
     let mut room = RIGHT - LEFT;
@@ -109,7 +116,8 @@ fn contract(g: &mut Pen, contract: &Contract) {
         g.lines((RIGHT, 504.0), ("TIME LEFT", title.right()), time, 42.0);
         room -= 150.0;
     }
-    let (first, second) = wrapped(&contract.title.to_uppercase(), style, room);
+    let name = contract.title.trim().to_uppercase();
+    let (first, second) = wrapped(if name.is_empty() { "UNNAMED" } else { &name }, style, room);
     match second {
         Some(second) => g.lines((LEFT, 542.0), (&first, style), (&second, style), 34.0),
         None => g.text(LEFT, 542.0, &first, style),
@@ -119,13 +127,17 @@ fn contract(g: &mut Pen, contract: &Contract) {
 pub fn draw(g: &mut Pen, seen: &Seen) {
     legends(g, seen);
     let readouts = &seen.ship.readouts;
-    if readouts.player.is_none() && readouts.contract.is_none() {
+    let player = readouts.player.as_ref().filter(|it| has_vitals(it) || has_facts(it));
+    if player.is_none() && readouts.contract.is_none() {
         return no_data(g);
     }
-    if let Some(player) = &readouts.player {
+    if let Some(player) = player {
         body(g, player);
     }
     if let Some(it) = &readouts.contract {
+        if player.is_some() {
+            g.stroke(along(&[(LEFT, 474.0), (RIGHT, 474.0)]), 2.0, Ink::Rule);
+        }
         contract(g, it);
     }
 }

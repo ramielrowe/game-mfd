@@ -37,22 +37,22 @@ pub fn flight(g: &mut Pen, seen: &Seen) {
         return no_data(g);
     };
     let tenths = |tenths: i32| format!("{:.1}", f64::from(tenths) / 10.0);
-    if let Some((now, _)) = flight.g {
-        let name = words(26.0).ink(Ink::Dim).center();
-        let now = tenths(now);
-        let style = figure(104.0).fitting(&now, 240.0);
-        g.lines((384.0, 246.0), ("G NOW", name), (&now, style), 74.0);
-        g.stroke(along(&[(264.0, 392.0), (504.0, 392.0)]), 2.0, Ink::Rule);
-    }
+    // Not every ship reports it.
+    let (now, peak) = match flight.g {
+        Some((now, peak)) => (tenths(now), tenths(peak)),
+        None => (UNKNOWN.into(), UNKNOWN.into()),
+    };
+    let name = words(26.0).ink(Ink::Dim).center();
+    let style = figure(104.0).fitting(&now, 240.0);
+    g.lines((384.0, 246.0), ("G NOW", name), (&now, style), 74.0);
+    g.stroke(along(&[(264.0, 392.0), (504.0, 392.0)]), 2.0, Ink::Rule);
     let mut line = |y, name: &str, value: &str| {
         let style = words(24.0).ink(Ink::Dim);
         g.text(264.0, y, name, style);
         let figure = figure(36.0).fitting(value, 228.0 - style.width(name));
         g.text(504.0, y, value, figure.right());
     };
-    if let Some((_, peak)) = flight.g {
-        line(426.0, "G PEAK", &tenths(peak));
-    }
+    line(426.0, "G PEAK", &peak);
     let (speed, unit) = speed(flight.speed);
     line(478.0, "SPEED", &format!("{speed} {unit}"));
 }

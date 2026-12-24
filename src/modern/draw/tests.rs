@@ -104,7 +104,7 @@ fn the_page_for_binding_names_the_numbers_that_it_sends() {
     assert!(sent.len() > 10);
     for (slot, output) in sent {
         let GameOutput::VJoy(number) = output else { panic!("{output:?} at {slot}") };
-        let says = &legends[&slot];
+        let says = legends[&slot].told();
         assert_eq!(says.split(' ').next(), Some(&*number.to_string()), "slot {slot}: {says}");
     }
 }
@@ -230,8 +230,7 @@ fn a_figure_that_changes_moves_nothing() {
             (readouts.hull, readouts.shield_level) = (Some(percent), Some(percent));
             readouts.shield_faces.fill(percent);
             let player = readouts.player.as_mut().unwrap();
-            for it in
-                [&mut player.health, &mut player.oxygen, &mut player.food, &mut player.water]
+            for it in [&mut player.health, &mut player.oxygen, &mut player.food, &mut player.water]
             {
                 *it = Some(percent);
             }

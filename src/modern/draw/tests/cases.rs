@@ -3,14 +3,16 @@
 
 use std::time::Duration;
 
+use crate::actions::{JETTISON_VOLATILE, SHIELD_POWER};
 use crate::f16::PageId;
 use crate::f16::star_citizen as sc;
-use crate::input::Held;
+use crate::input::{Held, HoldPrompt, HoldStage};
 use crate::ship::{
     Boost, Contract, Deploy, Flight, Gun, MasterMode, Place, Player, Quantum, QuantumPhase,
     Reading, SeatMode, ShipState, Stores, Tool, Warning,
 };
 use crate::stand::Stand;
+use crate::telemetry::Outcome;
 use crate::trade::{Panel, TradeKey};
 use crate::uex::{Failure, UexData, UexStatus};
 
@@ -73,7 +75,7 @@ const LEVELS: [Warning; 6] = [
 ];
 
 /// Every switch of the ship in one state.
-fn switches(ship: &mut ShipState, it: Reading<bool>, part: Reading<Deploy>) {
+pub fn switches(ship: &mut ShipState, it: Reading<bool>, part: Reading<Deploy>) {
     let c = &mut ship.controls;
     (c.gear, c.vtol, c.wings) = (part, part, part);
     for switch in [
@@ -407,9 +409,7 @@ fn markets() -> Vec<(String, Prices, Vec<TradeKey>)> {
             uex.status = UexStatus::Failed(Failure::UexError);
         }),
     ];
-    let all = [
-        Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable,
-    ];
+    let all = [Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable];
     let keys: [(&str, Vec<TradeKey>); 14] = [
         ("", vec![]),
         ("sorted by buying", vec![Price]),
@@ -468,12 +468,9 @@ pub fn every_case(mut check: impl FnMut(&str, &Stand)) {
             }
         }
     }
-    for page in [
-        sc::PG_COMMODITY,
-        sc::PG_COMMODITY_CONTROL,
-        sc::PG_COMMODITY_PLANETS,
-        sc::PG_UTIL_OPS,
-    ] {
+    for page in
+        [sc::PG_COMMODITY, sc::PG_COMMODITY_CONTROL, sc::PG_COMMODITY_PLANETS, sc::PG_UTIL_OPS]
+    {
         let mut stand = Stand::new(page, SeatMode::Mining);
         for (name, prices, keys) in markets() {
             stand = stand.prices(prices, &keys);
@@ -487,6 +484,27 @@ pub fn every_case(mut check: impl FnMut(&str, &Stand)) {
         for (name, prices, keys) in markets() {
             stand = stand.prices(prices, &keys);
             check(&format!("{}: {name}, alerts, buttons down", page.0), &stand);
+        }
+    }
+    // A hold that was begun elsewhere stays in the centre of the next page.
+    for page in PAGES {
+        for (action, title) in [(JETTISON_VOLATILE, "jettison"), (SHIELD_POWER, "shields")] {
+            let mut stand = Stand::new(page, SeatMode::Mining);
+            alarm(&mut stand.ship, Warning::Major, 0);
+            stand = stand.hold(9, action, Duration::from_millis(900));
+            let prompt = stand.held.prompt.expect("it has just begun");
+            let ended = |outcome| HoldStage::Ended { at: stand.now, outcome };
+            for stage in [
+                HoldStage::Holding,
+                HoldStage::Due { at: stand.now },
+                HoldStage::Due { at: prompt.since + prompt.hold },
+                ended(Outcome::Accepted),
+                ended(Outcome::NotConnected),
+                ended(Outcome::NoAnswer),
+            ] {
+                stand.held.prompt = Some(HoldPrompt { stage, ..prompt });
+                check(&format!("{}: {title}, {stage:?}", page.0), &stand);
+            }
         }
     }
     // Other numbers of MFDs, and no key for the design.

@@ -7,6 +7,7 @@ use std::f64::consts::PI;
 use crate::canvas::{self, Align, Cap, Font, Join, Line, Picture, Run, Seg, Shape, baseline};
 
 use super::Light;
+use super::legends::Legend;
 use super::look::Ink;
 
 /// From the top of a line of text to the middle of its capitals, in parts of its size.
@@ -63,12 +64,14 @@ impl Type {
         Self { size, ..self }
     }
 
-    /// `text`, or the start of it with a full stop if it is wider than `room`.
+    /// `text`, or the start of it with a full stop if it is wider than `room`, which is
+    /// at most the screen.
     pub fn cut(&self, text: &str, room: f64) -> String {
         if self.width(text) <= room {
             return text.into();
         }
-        let mut letters: Vec<char> = text.chars().collect();
+        // The game can send a name of any length, and no line has room for this many.
+        let mut letters: Vec<char> = text.chars().take(200).collect();
         loop {
             letters.pop();
             let short: String = letters.iter().collect();
@@ -156,7 +159,7 @@ pub struct Pen {
     pub centre_taken: bool,
     at_button: bool,
     /// The buttons with a legend, and what it says.
-    pub legends: BTreeMap<u8, String>,
+    pub legends: BTreeMap<u8, Legend>,
 }
 
 impl Pen {

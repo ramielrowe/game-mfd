@@ -1,6 +1,7 @@
 //! The pages about the app itself.
 
 use crate::buttons::ButtonKind;
+use crate::design::Design;
 use crate::seen::Seen;
 
 use super::super::legends::{At, Legend};
@@ -38,9 +39,6 @@ pub fn games(g: &mut Pen, seen: &Seen) {
     headline(g, Headline { name: "", word: "GAMES", size: 60.0, y: 340.0, help: &[] });
 }
 
-/// How many designs there are, and the place of this one.
-const DESIGNS: (usize, usize) = (3, 1);
-
 pub fn system(g: &mut Pen, seen: &Seen) {
     g.legend(5, Legend::page("BLK", false));
     g.legend(7, Legend::page("ROOT", false));
@@ -54,9 +52,10 @@ pub fn system(g: &mut Pen, seen: &Seen) {
     }
     g.text(384.0, 460.0, "TO LEAVE THEM, PRESS THE KNOB", figure(28.0).center());
     if seen.design_key {
-        let (of, this) = DESIGNS;
-        let design = Legend::choice("DESIGN", of, At::Is(this), "MODERN");
-        g.legend(crate::design::Design::SLOT, design);
+        // One cell for each design, in the order in which the key goes through them.
+        let ready = Design::READY;
+        let this = ready.iter().position(|it| *it == Design::Modern).map_or(At::Unknown, At::Is);
+        g.legend(Design::SLOT, Legend::choice("DESIGN", ready.len(), this, "MODERN"));
         let style = words(26.0).ink(Ink::Dim).center();
         g.text(384.0, 530.0, "DESIGN CHANGES THE LOOK", style);
         g.text(384.0, 564.0, "OF ALL MFDS AT ONCE", style);
@@ -80,9 +79,12 @@ pub fn test(g: &mut Pen, seen: &Seen) {
         0 => ("BUTTON TEST", "PRESS ANY".into(), 60.0, 352.0),
         1 => ("BUTTON", down[0].clone(), 104.0, 330.0),
         _ => {
+            // Their frames show which, and there is no room for the numbers of them all.
             let all = down.join("  ");
-            let size = figure(104.0).fitting(&all, 440.0).size;
-            ("BUTTONS", all, size.max(28.0), 330.0)
+            match figure(104.0).fitting(&all, 440.0).size {
+                size @ 36.0.. => ("BUTTONS", all, size, 330.0),
+                _ => ("BUTTONS", format!("{} DOWN", down.len()), 72.0, 330.0),
+            }
         }
     };
     headline(g, Headline { name, word: &word, size, y, help: &help });
