@@ -36,8 +36,9 @@ pub struct Row {
     pub selected: bool,
 }
 
-/// How wide the edge of the selected line is. It stands left of the list.
-const EDGE_W: f64 = 8.0;
+/// How wide the edge of the selected line is. Half of it stands left of the list. Further
+/// left it would meet the frame of SCU, further right the text.
+const EDGE_W: f64 = 6.0;
 
 /// The names of the columns at `y`, a line, and the rows. The selected one stands on a dark
 /// ground with a bright edge.
@@ -52,7 +53,7 @@ pub fn table(g: &mut Pen, [x, y, w]: [f64; 3], pitch: f64, columns: &[Column], r
         if row.selected {
             // The bright edge is what finds the line in the dark.
             g.fill([x, middle - pitch / 2.0, w, pitch], Ink::Chosen);
-            g.fill([x - EDGE_W, middle - pitch / 2.0, EDGE_W, pitch], Ink::Key);
+            g.fill([x - EDGE_W / 2.0, middle - pitch / 2.0, EDGE_W, pitch], Ink::Key);
         }
         for (k, (column, text)) in columns.iter().zip(&row.cells).enumerate() {
             if text.is_empty() {

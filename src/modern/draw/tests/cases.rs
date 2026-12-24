@@ -423,9 +423,12 @@ fn markets() -> Vec<(String, Prices, Vec<TradeKey>)> {
         }),
     ];
     let all = [Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable];
-    let keys: [(&str, Vec<TradeKey>); 16] = [
+    let keys: [(&str, Vec<TradeKey>); 18] = [
         ("", vec![]),
         ("sorted by buying", vec![Price]),
+        // Beside SCU.
+        ("line 4", vec![Down(Panel::Goods); 3]),
+        ("line 5", vec![Down(Panel::Goods); 4]),
         ("line 20", vec![Down(Panel::Goods); 20]),
         ("ores hidden", vec![Ores]),
         ("ore line 9", vec![Down(Panel::Ore); 8]),

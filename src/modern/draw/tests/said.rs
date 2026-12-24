@@ -1022,7 +1022,7 @@ fn the_choices_are_said_as_they_are() {
         let lines: Vec<_> = filled(Ink::Chosen).collect();
         let [[x, y, _, h]] = lines[..] else { panic!("{lines:?}") };
         // Its bright edge is right beside it.
-        assert!(filled(Ink::Key).any(|it| it == [x - 8.0, y, 8.0, h]));
+        assert!(filled(Ink::Key).any(|it| it == [x - 3.0, y, 6.0, h]));
         let name = &stand.trade.goods.offers()[keys.len()].name;
         // The answer has it too, above the list.
         let start = &name.to_uppercase()[..5];
