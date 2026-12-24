@@ -1,146 +1,113 @@
-//! The pages of the app as it draws them, by way of the graphics card (or a
-//! software one). There is no window, no panel and no game: the scenes put the
-//! ship, the prices and the buttons straight into the world, and drive the clock.
+//! The pages of Classic. Those without an `x-` are in the guides. The scenes put the
+//! ship, the prices and the buttons together, and nothing of the app runs.
 
-use std::collections::VecDeque;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use bevy::app::ScheduleRunnerPlugin;
-use bevy::gilrs::GilrsPlugin;
-use bevy::prelude::*;
-use bevy::render::RenderPlugin;
-use bevy::render::camera::RenderTarget;
-use bevy::render::render_resource::{
-    Extent3d, TextureDimension, TextureFormat, TextureUsages,
-};
-use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
-use bevy::time::{TimeSystem, TimeUpdateStrategy};
-use bevy::window::ExitCondition;
-use bevy::winit::WinitPlugin;
-use crossbeam_channel::{Sender, unbounded};
-
-use game_mfd::buttons::{ButtonKind, GameAction, GameOutput, Press};
-use game_mfd::classic::render::{self, MfdFont};
+use game_mfd::buttons::GameOutput;
+use game_mfd::classic;
 use game_mfd::classic::settings::MfdSettings;
-use game_mfd::f16::{self, CurrentPage, InitPage, Page, PageId, PageRegistry};
-use game_mfd::f16::formats::{FormatKey, Formats};
+use game_mfd::f16::PageId;
+use game_mfd::f16::formats::FormatKey;
 use game_mfd::f16::star_citizen as sc;
-use game_mfd::design::{Design, Designs};
-use game_mfd::input::{self, BoundJoystick, ClaimedJoysticks, Held, MfdInput};
-use game_mfd::mfd_window::MfdWindow;
+use game_mfd::canvas::Picture;
+use game_mfd::input::{HoldPrompt, HoldStage};
+use game_mfd::seen::Seen;
 use game_mfd::ship::{
-    Boost, Deploy, MasterMode, Quantum, QuantumPhase, Reading, SeatMode, ShipState,
-    Warning,
+    Boost, Deploy, MasterMode, Quantum, QuantumPhase, Reading, SeatMode, ShipState, Warning,
 };
-use game_mfd::telemetry::{ConfirmResult, Outcome, PressId, Ship, Telemetry, TelemetryPlugin};
-use game_mfd::trade::{self, Panel, Trade, TradeKey};
+use game_mfd::telemetry::Outcome;
+use game_mfd::trade::{Panel, TradeKey};
 use game_mfd::uex::{Failure, UexData, UexStatus};
-use game_mfd::winwing::SentAction;
 
-use crate::{SIZE, Shot};
 use crate::samples::{self, guns, light};
+use crate::stand::Stand;
+use crate::{Shot, painted};
 
-/// The screen is taller than what can be seen of it.
-const HEIGHT: usize = 1024;
-
-/// How far apart the scenes are on the clock, so that nothing of one is left in
-/// the next. A whole number of flashes of the warning lights.
-const SCENE: Duration = Duration::from_secs(60);
-const FRAME: Duration = Duration::from_millis(16);
-
-/// What a scene does with a button that has to be held.
-#[derive(Clone, Copy)]
-struct Hold {
-    slot: u8,
-    /// How long it has been down in the picture.
-    held: Duration,
-    /// Whether it was let go of right after the press.
-    let_go: bool,
-    outcome: Option<Outcome>,
-}
-
-#[derive(Clone)]
 struct Scene {
     name: &'static str,
-    page: PageId,
-    /// The bottom row, with one of its pages lit.
-    formats: Formats,
-    /// Keys pressed on the prices, after they were filled in.
-    keys: Vec<TradeKey>,
-    mode: SeatMode,
-    ship: fn(&mut ShipState),
+    stand: Stand,
+    settings: MfdSettings,
     prices: fn(&mut UexData),
-    palette: usize,
-    /// A button that is down, for its outline.
-    down: Option<u8>,
-    hold: Option<Hold>,
+    keys: Vec<TradeKey>,
+    /// The button that is held, after a call of `hold`.
+    held: u8,
 }
 
 impl Scene {
     fn new(name: &'static str, page: PageId, mode: SeatMode) -> Self {
-        // As on two MFDs, with the page lit that this one is on or below.
-        let (mfd, slot) = match page {
-            sc::PG_SHIP_OPS => (1, 1),
-            sc::PG_PLAYER_OPS => (1, 2),
-            sc::PG_WEAPON_OPS | sc::PG_WEAPON_SEAT_MODE => (2, 0),
-            sc::PG_UTIL_OPS | sc::PG_UTIL_SEAT_MODE => (2, 1),
-            sc::PG_COMMODITY | sc::PG_COMMODITY_CONTROL | sc::PG_COMMODITY_PLANETS => (2, 2),
-            _ => (1, 0),
-        };
-        let mut formats = Formats::at_start(mfd, 2);
-        let from = CurrentPage::Registered(sc::PG_ROOT);
-        formats.press(FormatKey::Slot(slot), from);
+        let mut stand = Stand::new(page, mode);
+        // The key for the others on SYS isn't there, so that these pictures are the same
+        // however many designs there are.
+        stand.design_key = false;
         if page == sc::PG_BINDS {
-            formats.press(FormatKey::Pick(page), from);
+            stand.formats.press(FormatKey::Pick(page), stand.page);
         }
-        Self {
-            name,
-            page,
-            formats,
-            keys: Vec::new(),
-            mode,
-            ship: |_| (),
-            prices: |_| (),
-            palette: 0,
-            down: None,
-            hold: None,
-        }
+        let settings = MfdSettings::default();
+        Self { name, stand, settings, prices: |_| (), keys: Vec::new(), held: 0 }
+    }
+
+    fn stand(self, change: impl FnOnce(Stand) -> Stand) -> Self {
+        Self { stand: change(self.stand), ..self }
     }
 
     /// Changes the ship.
-    fn ship(self, ship: fn(&mut ShipState)) -> Self {
-        Self { ship, ..self }
+    fn ship(self, change: fn(&mut ShipState)) -> Self {
+        self.stand(|stand| stand.ship(change))
     }
 
     fn prices(self, prices: fn(&mut UexData)) -> Self {
-        Self { prices, ..self }
+        let keys = self.keys.clone();
+        Self { prices, ..self.stand(|stand| stand.prices(prices, &keys)) }
     }
 
     fn keys(self, keys: &[TradeKey]) -> Self {
-        Self { keys: keys.to_vec(), ..self }
+        let prices = self.prices;
+        Self { keys: keys.to_vec(), ..self.stand(|stand| stand.prices(prices, keys)) }
     }
 
-    fn palette(self, palette: usize) -> Self {
-        Self { palette, ..self }
+    fn palette(self, palette_idx: usize) -> Self {
+        Self { settings: MfdSettings { palette_idx }, ..self }
     }
 
+    /// The button at `slot` is down, for its outline.
     fn down(self, slot: u8) -> Self {
-        Self { down: Some(slot), ..self }
+        self.stand(|stand| stand.down(slot))
     }
 
-    /// Holds the button at `slot` for so many milliseconds.
+    /// The button at `slot` has been held for so many milliseconds.
     fn hold(self, slot: u8, millis: u64) -> Self {
+        let seen = self.stand.seen();
+        let button = seen.buttons.and_then(|page| page.get(slot));
+        let output = button.and_then(|button| button.output(&seen.ship.controls));
+        let Some(GameOutput::Action(action)) = output else {
+            panic!("{}: nothing to hold at {slot}", self.name)
+        };
         let held = Duration::from_millis(millis);
-        Self { hold: Some(Hold { slot, held, let_go: false, outcome: None }), ..self }
+        Self { held: slot, ..self.stand(|stand| stand.hold(slot, action, held)) }
     }
 
-    /// Lets go of it again early.
+    /// Lets go of it early. The game hasn't said yet that the hold is off.
     fn let_go(self) -> Self {
-        Self { hold: self.hold.map(|hold| Hold { let_go: true, ..hold }), ..self }
+        self.stand(|mut stand| {
+            let mut prompt = stand.held.prompt.take().expect("something is held");
+            prompt.stage = HoldStage::Due { at: prompt.since };
+            stand.held = Default::default();
+            stand.held.prompt = Some(prompt);
+            stand
+        })
     }
 
+    /// What became of the hold. The button is still down, if it wasn't let go of.
     fn outcome(self, outcome: Outcome) -> Self {
-        Self { hold: self.hold.map(|hold| Hold { outcome: Some(outcome), ..hold }), ..self }
+        let (slot, page) = (self.held, self.stand.page);
+        let down = self.stand.held.is_held(slot, page);
+        self.stand(|stand| {
+            let mut stand = stand.ended(outcome, Duration::ZERO);
+            if down {
+                stand.held.press(slot, page, true);
+            }
+            stand
+        })
     }
 }
 
@@ -376,269 +343,40 @@ pub fn names() -> Vec<&'static str> {
 
 /// Draws the scenes that `wanted` picks by name.
 pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
-    // Each scene has its own time on the clock, whichever others are drawn.
-    let scenes: VecDeque<_> =
-        (1u32..).zip(scenes()).filter(|(_, scene)| wanted(scene.name)).collect();
-    let (sender, shots) = unbounded();
-    let mut registry = PageRegistry::default();
-    f16::builtin::register_all(&mut registry);
-    let window = WindowPlugin {
-        primary_window: None,
-        exit_condition: ExitCondition::DontExit,
-        ..default()
+    let draw =
+        |scene: Scene| painted(scene.name, &classic::draw(&scene.stand.seen(), &scene.settings));
+    scenes().into_iter().filter(|scene| wanted(scene.name)).map(draw).collect()
+}
+
+/// Stops if what the old way of drawing has in front of it for the scene `name` isn't
+/// what the scene has here. Shapes that differ are only printed: the bar of a hold does,
+/// because here the clock stands on a whole step of [`Seen::now`].
+pub fn same_as(name: &str, there: &Seen, colours: &MfdSettings, picture: &Picture) {
+    let scene = scenes().into_iter().find(|scene| scene.name == name).expect("no such scene");
+    let here = scene.stand.seen();
+    assert_eq!(here.ship, there.ship, "{name}");
+    assert_eq!(here.page, there.page, "{name}");
+    assert_eq!(scene.settings.palette_idx, colours.palette_idx, "{name}");
+    let say = |seen: &Seen| (format!("{:?}", seen.formats), format!("{:?}", seen.trade));
+    assert_eq!(say(&here), say(there), "{name}");
+    let down = |seen: &Seen| -> Vec<_> {
+        (0..20).filter(|slot| seen.held.is_held(*slot, seen.page)).collect()
     };
-    let assets = AssetPlugin {
-        file_path: concat!(env!("CARGO_MANIFEST_DIR"), "/assets").into(),
-        ..default()
-    };
-    // Or the first pictures would lack what isn't ready yet.
-    let render = RenderPlugin { synchronous_pipeline_compilation: true, ..default() };
-    without_keys(|| {
-        App::new()
-            .add_plugins(
-                DefaultPlugins
-                    .set(window)
-                    .set(assets)
-                    .set(render)
-                    .disable::<WinitPlugin>()
-                    .disable::<GilrsPlugin>(),
-            )
-            .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
-            // Only for the numbers of the presses. The systems that take in the
-            // ship, the prices and the panels are left out.
-            .add_plugins(TelemetryPlugin)
-            .insert_resource(registry)
-            .insert_resource(Stage { scenes, frame: 0, sender })
-            .init_resource::<ClaimedJoysticks>()
-            .init_resource::<UexData>()
-            .init_resource::<Design>()
-            // No key for the others on SYS, however many are finished: it would
-            // only make these pictures differ from older ones.
-            .insert_resource(Designs::of(&[Design::Classic]))
-            .add_event::<MfdInput>()
-            .add_systems(Startup, (render::load_mfd_font, open))
-            .add_systems(First, turn_the_clock.before(TimeSystem))
-            .add_systems(
-                Update,
-                (
-                    render::setup_mfd_ui,
-                    aim_camera,
-                    direct,
-                    input::update_prompts,
-                    input::handle_mfd_input,
-                    trade::fill_lists,
-                    render::draw_pages(),
-                )
-                    .chain(),
-            )
-            .run();
-    });
-    shots.try_iter().collect()
-}
-
-/// Runs `app` in an empty folder, so that it finds no passphrase: whatever it does,
-/// it can't reach a game that happens to be running.
-fn without_keys(app: impl FnOnce()) {
-    let before = std::env::current_dir().expect("there is a current folder");
-    let empty = std::env::temp_dir().join(format!("game-mfd-pictures-{}", std::process::id()));
-    // The app looks in the folder above as well.
-    let inner = empty.join("inner");
-    std::fs::create_dir_all(&inner).expect("a folder for temporary files");
-    std::env::set_current_dir(&inner).expect("the folder was just made");
-    app();
-    std::env::set_current_dir(before).expect("the folder was there before");
-    let _ = std::fs::remove_dir_all(empty);
-}
-
-/// The scenes still to be drawn, each with its number.
-#[derive(Resource)]
-struct Stage {
-    scenes: VecDeque<(u32, Scene)>,
-    /// Frames since the scene began.
-    frame: usize,
-    sender: Sender<Shot>,
-}
-
-/// What happens in a scene, in frames.
-struct Plan {
-    /// The button goes down.
-    press: usize,
-    /// It has been down for as long as it should. From here on the clock stands still.
-    held: usize,
-    shot: usize,
-}
-
-impl Scene {
-    fn plan(&self) -> Plan {
-        // Set up in the first frame, and one key in each of the next.
-        let press = self.keys.len() + 1;
-        Plan { press, held: press + 2, shot: press + 4 }
-    }
-}
-
-/// The screen that the scenes are drawn on.
-#[derive(Resource)]
-struct Screen(Handle<Image>);
-
-fn open(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let size =
-        Extent3d { width: SIZE as u32, height: HEIGHT as u32, depth_or_array_layers: 1 };
-    let format = TextureFormat::Bgra8UnormSrgb;
-    let mut screen = Image::new_fill(size, TextureDimension::D2, &[0, 0, 0, 255], format, default());
-    screen.texture_descriptor.usage = TextureUsages::RENDER_ATTACHMENT
-        | TextureUsages::COPY_SRC
-        | TextureUsages::COPY_DST
-        | TextureUsages::TEXTURE_BINDING;
-    commands.insert_resource(Screen(images.add(screen)));
-    // Two MFDs, of which only one is drawn. The other is there to swap with.
-    for index in [1, 2] {
-        let gamepad = commands.spawn(Name::new(format!("mfd{index}"))).id();
-        let mut mfd = commands.spawn((
-            MfdSettings::default(),
-            Held::default(),
-            Trade::default(),
-            Formats::default(),
-            CurrentPage::Init,
-            InitPage(
-                Page::new()
-                    .with(19, ButtonKind::MfdConfig { label: "MFD1".into() })
-                    .with(9, ButtonKind::Exit { label: "EXIT".into() }),
-            ),
-            BoundJoystick { gamepad, name: format!("mfd{index}") },
-        ));
-        if index == 1 {
-            mfd.insert(MfdWindow { index });
-        }
-    }
-}
-
-/// Points the camera of the MFD at the picture instead of a window.
-fn aim_camera(screen: Res<Screen>, mut cameras: Query<&mut Camera, Added<Camera>>) {
-    for mut camera in &mut cameras {
-        camera.target = RenderTarget::Image(screen.0.clone().into());
-    }
-}
-
-fn turn_the_clock(
-    stage: Res<Stage>,
-    time: Res<Time<Real>>,
-    mut clock: ResMut<TimeUpdateStrategy>,
-) {
-    let Some((number, scene)) = stage.scenes.front() else { return };
-    let plan = scene.plan();
-    let mut now = SCENE * *number + FRAME * stage.frame.min(plan.held - 1) as u32;
-    if stage.frame >= plan.held {
-        let pressed = SCENE * *number + FRAME * plan.press as u32;
-        now = pressed + scene.hold.map_or(FRAME * 2, |hold| hold.held);
-    }
-    *clock = TimeUpdateStrategy::ManualInstant(time.startup() + now);
-}
-
-/// Plays the scenes one after another.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn direct(
-    mut commands: Commands,
-    mut stage: ResMut<Stage>,
-    screen: Res<Screen>,
-    fonts: (Res<MfdFont>, Res<Assets<Font>>),
-    registry: Res<PageRegistry>,
-    telemetry: Res<Telemetry>,
-    mut ship: ResMut<Ship>,
-    mut uex: ResMut<UexData>,
-    mut mfds: Query<
-        (
-            &BoundJoystick,
-            &mut CurrentPage,
-            &mut Formats,
-            &mut Trade,
-            &mut MfdSettings,
-            &mut Held,
-        ),
-        With<MfdWindow>,
-    >,
-    mut input: EventWriter<MfdInput>,
-    mut results: EventWriter<ConfirmResult>,
-    mut pressed: Local<Option<PressId>>,
-    mut exit: EventWriter<AppExit>,
-) {
-    if !fonts.1.contains(&fonts.0.text) {
-        return;
-    }
-    let frame = stage.frame;
-    stage.frame += 1;
-    let Some((_, scene)) = stage.scenes.front() else {
-        exit.write(AppExit::Success);
-        return;
-    };
-    let plan = scene.plan();
-    let (bound, mut page, mut formats, mut trade, mut settings, mut held) =
-        mfds.single_mut().expect("one MFD is drawn");
-    let gamepad = bound.gamepad;
-
-    if frame == 0 {
-        *page = match scene.page {
-            PageId::INIT => CurrentPage::Init,
-            page => CurrentPage::Registered(page),
+    assert_eq!(down(&here), down(there), "{name}");
+    let prompt = |seen: &Seen| {
+        let HoldPrompt { slot, tap, hold, since, stage, .. } = seen.held.prompt?;
+        let stage = match stage {
+            HoldStage::Holding => "holding".to_string(),
+            HoldStage::Due { at } => format!("due, early: {}", at < since + hold),
+            HoldStage::Ended { outcome, .. } => format!("{outcome:?}"),
         };
-        *formats = scene.formats;
-        *trade = Trade::default();
-        *held = Held::default();
-        settings.palette_idx = scene.palette;
-        ship.0 = samples::ship(scene.mode);
-        (scene.ship)(&mut ship.0);
-        *uex = samples::prices();
-        (scene.prices)(&mut uex);
-        *pressed = None;
-    } else if let Some(key) = scene.keys.get(frame - 1) {
-        trade.press(*key);
-    }
-
-    let id = scene.page;
-    if frame == plan.press {
-        if let Some(slot) = scene.down {
-            input.write(MfdInput::SlotPressed { gamepad, slot, alone: true, page: Some(id), sent: None });
-        }
-        if let Some(Hold { slot, .. }) = scene.hold {
-            let button = registry.get(id).and_then(|page| page.get(slot));
-            let Some(GameOutput::Action(action)) = button.and_then(|b| b.output(&ship.0.controls))
-            else {
-                panic!("{}: nothing to hold at {slot}", scene.name)
-            };
-            // Reported as a press that takes a day, so that it can't come to its end.
-            let Press::Confirm { .. } = action.press else {
-                panic!("{}: {} takes no hold", scene.name, action.name)
-            };
-            let hold = Duration::from_secs(24 * 3600);
-            let press = Press::Confirm { hold, tap: None, tap_within: None, alone: false };
-            let press = telemetry.handle().press(GameAction { press, ..action });
-            *pressed = Some(press);
-            // A press from the future counts as one from right now, to the letter.
-            let at = Instant::now() + SCENE;
-            let sent = Some(SentAction { press, action, at });
-            input.write(MfdInput::SlotPressed { gamepad, slot, alone: true, page: Some(id), sent });
+        Some((slot, tap, hold, stage))
+    };
+    assert_eq!(prompt(&here), prompt(there), "{name}");
+    let ours = classic::draw(&here, &scene.settings);
+    if ours != *picture {
+        for (ours, theirs) in ours.shapes.iter().zip(&picture.shapes).filter(|(a, b)| a != b) {
+            println!("{name}: {ours:?}\n  {theirs:?}");
         }
     }
-    if let Some(hold) = scene.hold {
-        if hold.let_go && frame == plan.press + 1 {
-            input.write(MfdInput::SlotReleased { gamepad, slot: hold.slot });
-        }
-        if let (Some(outcome), Some(press)) = (hold.outcome, *pressed)
-            && frame == plan.held
-        {
-            results.write(ConfirmResult { press, outcome });
-        }
-    }
-    if frame == plan.shot {
-        commands.spawn(Screenshot::image(screen.0.clone())).observe(captured);
-    }
-}
-
-/// Keeps the picture, without the part above what can be seen, and goes on.
-fn captured(shot: Trigger<ScreenshotCaptured>, mut stage: ResMut<Stage>) {
-    let Some((_, scene)) = stage.scenes.pop_front() else { return };
-    let data = shot.0.data.as_ref().expect("the picture comes with its pixels");
-    let visible = &data[(HEIGHT - SIZE) * SIZE * 4..];
-    let pixels = visible.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect();
-    let _ = stage.sender.send(Shot { name: scene.name, pixels });
-    stage.frame = 0;
 }
