@@ -58,10 +58,10 @@ type System = (&'static str, usize, usize, &'static str, [&'static str; 4]);
 /// The worst to lose is at the top.
 const SYSTEMS: [System; 6] = [
     ("PWR", 0, 0, "Power", ["Short", "Misfire", "Out", "Hot"]),
-    ("THR", 0, 1, "Thrusters", ["Weak", "Misfire", "Out", "Hot"]),
-    ("WPN", 0, 2, "Weapons", ["Weak", "Misfire", "Out", "Hot"]),
+    ("THR", 0, 1, "Thrusters", ["Weak", "Misfire", "Failed", "Hot"]),
+    ("WPN", 0, 2, "Weapons", ["Weak", "Misfire", "Failed", "Hot"]),
     ("QDRV", 1, 0, "Drive", ["No boost", "No boost", "Out", "Breaking"]),
-    ("COOL", 1, 1, "Coolers", ["Weak", "Weak", "Out", "Out"]),
+    ("COOL", 1, 1, "Coolers", ["Weak", "Weak", "Failed", "Failed"]),
     ("SHLD", 1, 2, "Shields", ["1 out", "Misfire", "Down", "Hot"]),
 ];
 

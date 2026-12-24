@@ -116,12 +116,12 @@ ship, PWR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back 
 ship, THR Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Thrusters | Off
 ship, THR Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Thrusters) | amber(Weak)
 ship, THR MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Thrusters) | amber(Misfire)
-ship, THR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Thrusters) | red(Out)
+ship, THR Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Thrusters) | red(Failed)
 ship, THR MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Thrusters) | red(Hot)
 ship, WPN Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Weapons | Off
 ship, WPN Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Weapons) | amber(Weak)
 ship, WPN MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Weapons) | amber(Misfire)
-ship, WPN Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Weapons) | red(Out)
+ship, WPN Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Weapons) | red(Failed)
 ship, WPN MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Weapons) | red(Hot)
 ship, QDRV Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Drive | Off
 ship, QDRV Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Drive) | amber(No boost)
@@ -131,8 +131,8 @@ ship, QDRV MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back
 ship, COOL Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Coolers | Off
 ship, COOL Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Coolers) | amber(Weak)
 ship, COOL MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Coolers) | amber(Weak)
-ship, COOL Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Coolers) | red(Out)
-ship, COOL MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Coolers) | red(Out)
+ship, COOL Major: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Coolers) | red(Failed)
+ship, COOL MajorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / red(Coolers) | red(Failed)
 ship, SHLD Off: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / Shields | Off
 ship, SHLD Minor: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Shields) | amber(1 out)
 ship, SHLD MinorFlashing: Front / 91 / Left | Right / 73 | 87 | 64 / Hull / Back / 82 / amber(Shields) | amber(Misfire) / amber(Shield fault)
