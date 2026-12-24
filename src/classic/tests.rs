@@ -20,6 +20,8 @@ use crate::trade::tests::offers;
 use crate::trade::{Panel, Trade};
 use crate::winwing::SentAction;
 
+mod kept;
+
 /// One line of text on a picture.
 #[derive(Debug, Clone, PartialEq)]
 struct Text {

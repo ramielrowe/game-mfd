@@ -24,6 +24,8 @@ mod pages;
 mod pen;
 
 pub use draw::draw;
+#[cfg(test)]
+pub(crate) use draw::tests::kept;
 
 /// How bright an MFD is, set with DAY and NIGHT.
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Default)]

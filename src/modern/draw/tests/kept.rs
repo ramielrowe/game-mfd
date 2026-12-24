@@ -5,6 +5,8 @@
 //! ```sh
 //! KEEP=1 cargo test --lib kept
 //! ```
+//!
+//! Classic, which has the same pages, keeps two files of its own by the same means.
 
 use std::fmt::Write;
 use std::path::Path;
@@ -20,9 +22,9 @@ use crate::trade::{Panel, TradeKey};
 #[path = "../../../../examples/pictures/modern/scenes.rs"]
 mod scenes;
 
-/// Compares `now` with the file of this name, line by line.
-fn compare(name: &str, now: &str) {
-    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/modern/draw/tests").join(name);
+/// Compares `now` with the file of this name in `src`, line by line.
+pub(crate) fn compare(name: &str, now: &str) {
+    let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(name);
     if std::env::var_os("KEEP").is_some() {
         std::fs::write(&file, now).unwrap();
     }
@@ -41,7 +43,7 @@ fn compare(name: &str, now: &str) {
 }
 
 /// FNV-1a, which is the same everywhere and for ever.
-fn hash(text: &str) -> u64 {
+pub(crate) fn hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
     })
@@ -54,7 +56,7 @@ fn every_scene_is_drawn_as_it_was_kept() {
         let picture = draw(&scene.stand.seen(), scene.light);
         writeln!(now, "{:016x} {}", hash(&format!("{picture:?}")), scene.name).unwrap();
     }
-    compare("scenes.txt", &now);
+    compare("modern/draw/tests/scenes.txt", &now);
 }
 
 /// What a press of the button at `slot` does.
@@ -199,20 +201,19 @@ fn states(page: PageId) -> Vec<(String, Stand)> {
 }
 
 /// What stands at each button beside what it does. The first state of a page has every
-/// button that isn't dark, and the others have only what is different from it.
-#[test]
-fn every_legend_says_what_was_kept() {
+/// button that isn't dark, and the others have only what is different from it. `told`
+/// gives what stands at a slot.
+pub(crate) fn legends(told: impl Fn(&Stand) -> [Option<String>; 20]) -> String {
     let mut now = String::new();
     for page in PAGES {
         writeln!(now, "{}", page.0).unwrap();
         let mut first: Vec<String> = Vec::new();
         for (name, stand) in states(page) {
-            let legends = screen(&stand.seen(), Light::Standard).legends;
-            let line = |slot: u8| match legends.get(&slot) {
-                Some(legend) => format!("{slot:>4}  {} -> {}", legend.told(), does(&stand, slot)),
+            let line = |(slot, told): (u8, Option<String>)| match told {
+                Some(told) => format!("{slot:>4}  {told} -> {}", does(&stand, slot)),
                 None => format!("{slot:>4}  dark"),
             };
-            let lines: Vec<String> = (0..20).map(line).collect();
+            let lines: Vec<String> = (0..).zip(told(&stand)).map(line).collect();
             let is_new = |line: &&String| match first.is_empty() {
                 true => !line.ends_with("dark"),
                 false => !first.contains(line),
@@ -227,5 +228,14 @@ fn every_legend_says_what_was_kept() {
             }
         }
     }
-    compare("legends.txt", &now);
+    now
+}
+
+#[test]
+fn every_legend_says_what_was_kept() {
+    let now = legends(|stand| {
+        let legends = screen(&stand.seen(), Light::Standard).legends;
+        std::array::from_fn(|slot| Some(legends.get(&(slot as u8))?.told()))
+    });
+    compare("modern/draw/tests/legends.txt", &now);
 }

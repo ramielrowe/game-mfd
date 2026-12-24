@@ -64,4 +64,4 @@ fn page(g: &mut Pen, seen: &Seen) {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

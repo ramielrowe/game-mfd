@@ -12,7 +12,7 @@ use crate::telemetry::Outcome;
 
 mod cases;
 mod faults;
-mod kept;
+pub(crate) mod kept;
 mod said;
 mod states;
 
