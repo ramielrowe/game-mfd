@@ -1,0 +1,150 @@
+fly, Flight
+  L1 Flight ready: v_flightready
+  L2 Lights: v_lights_off / v_lights_on / v_lights
+  L3 Gear: v_retract_landing_system / v_deploy_landing_system / v_toggle_landing_system
+  L4 VTOL: v_vtol_off / v_vtol_on / v_vtol_toggle
+  L5 Wings: v_transform_retract / v_transform_deploy / v_transform_cycle
+  R3 Loading area: v_atc_loading_area_request
+  R2 Ask to dock: v_toggle_docking_request
+  R1 Call tower: v_atc_request
+  T5 Jump point: vJoy 96
+  T4 Drive: v_toggle_qdrive_engagement
+  T3 Quantum mode: v_set_quantum_mode
+  T2 Master: v_master_mode_set_scm / v_master_mode_set_nav / v_master_mode_cycle
+  T1 Star map: v_starmap
+fly, flight settings, Flight
+  L1 Light amplification: v_light_amplification_off / v_light_amplification_on / v_light_amplification_toggle
+  L2 Wind compensation: v_ifcs_wind_compensation_toggle
+  L3 Gravity compensation: v_ifcs_gravity_compensation_toggle
+  L4 Proximity assist: v_ifcs_proximity_assist_toggle
+  L5 Command behavior: v_ifcs_command_off / v_ifcs_command_on / v_ifcs_command_toggle
+  R5 Reset peak: v_ifcs_reset_gmeter_max
+  R3 Speed limiter: v_ifcs_speed_limiter_toggle
+  R2 Limit down: v_ifcs_speed_limiter_down for as long as it is down
+  R1 Limit up: v_ifcs_speed_limiter_up for as long as it is down
+  T5 Stability assist: v_ifcs_stability_toggle
+  T4 Coupled: v_ifcs_vector_decoupling_toggle
+  T3 Cruise mode: v_ifcs_throttle_swap_mode
+  T2 G-force safety: v_ifcs_toggle_gforce_safety
+  T1 ESP: v_ifcs_toggle_esp
+fly, seat mode, Flight
+  L1 Flight: v_set_flight_mode
+  L2 Guns: v_set_guns_mode
+  L3 Scanning: v_set_scan_mode
+  L4 Mining: v_set_mining_mode
+  L5 Salvage: v_set_salvage_mode
+  R2 Refuel: v_set_refuel_mode
+  R1 Quantum: v_set_quantum_mode
+  T3 Turret 3: v_enter_remote_turret_3
+  T2 Turret 2: v_enter_remote_turret_2
+  T1 Turret 1: v_enter_remote_turret_1
+fight, Flight
+  L1 Next target: vJoy 86
+  L2 Previous target: vJoy 87
+  L3 Hail target: v_target_hail
+  L4 Aim by: v_weapon_pip_set_lead / v_weapon_pip_set_lag / v_weapon_pip_toggle_lead_lag
+  L5 Precision lines: v_weapon_pip_prec_line_off / v_weapon_pip_prec_line_on / v_weapon_pip_prec_line_toggle
+  R4 First target: vJoy 88
+  R3 Split evenly: vJoy 57
+  R2 More to shields: vJoy 52
+  R1 More to engines: vJoy 49
+  T4 Aim marks: v_weapon_pip_combination_type_set_combined_weapon_group / v_weapon_pip_combination_type_set_single / nothing
+  T3 Stagger: v_weapon_staggered_fire_off / v_weapon_staggered_fire_on / v_weapon_staggered_fire_toggle
+  T2 Gimbals: v_weapon_gimbals_state_set_unlocked / v_weapon_gimbals_state_set_locked / v_weapon_gimbals_state_toggle
+  T1 More to weapons: vJoy 55
+fight, seat mode, Flight
+  L1 Flight: v_set_flight_mode
+  L2 Guns: v_set_guns_mode
+  L3 Scanning: v_set_scan_mode
+  L4 Mining: v_set_mining_mode
+  L5 Salvage: v_set_salvage_mode
+  R2 Refuel: v_set_refuel_mode
+  R1 Quantum: v_set_quantum_mode
+  T3 Turret 3: v_enter_remote_turret_3
+  T2 Turret 2: v_enter_remote_turret_2
+  T1 Turret 1: v_enter_remote_turret_1
+ship, Flight
+  L1 Engines: tap v_power_set_thrusters_on, held v_power_set_thrusters_off / v_power_set_thrusters_on / tap v_power_set_thrusters_on, held v_power_set_thrusters_off
+  L2 Shields: tap v_power_set_shields_on, held v_power_set_shields_off / v_power_set_shields_on / tap v_power_set_shields_on, held v_power_set_shields_off
+  L3 Weapons: tap v_power_set_weapons_on, held v_power_set_weapons_off / v_power_set_weapons_on / tap v_power_set_weapons_on, held v_power_set_weapons_off
+  L4 All power: tap v_power_set_on, held v_power_set_off / v_power_set_on / tap v_power_set_on, held v_power_set_off
+  R5 Self destruct: held alone v_self_destruct
+  R4 Eject: held alone v_eject
+  T5 Leave seat: held alone v_emergency_exit
+  T4 Locks: v_unlock_all_doors / v_lock_all_doors / v_toggle_all_doorlocks
+  T3 Doors: v_close_all_doors / v_open_all_doors / v_toggle_all_doors
+work, Flight
+  L3 Mining: v_set_mining_mode
+  L4 Scanning: v_set_scan_mode
+  L5 Salvage: v_set_salvage_mode
+  R4 Drop volatile: held alone v_jettison_volatile_cargo
+  T2 Lights: v_lights_off / v_lights_on / v_lights
+  T1 Ping: v_invoke_ping
+work, Mining
+  L3 Laser type: v_toggle_mining_laser_type
+  L4 Fixed module: v_mining_use_permanent_modifier
+  R4 Drop volatile: held alone v_jettison_volatile_cargo
+  R3 Module 3: v_mining_use_consumable3
+  R2 Module 2: v_mining_use_consumable2
+  R1 Module 1: v_mining_use_consumable1
+  T2 Lights: v_lights_off / v_lights_on / v_lights
+  T1 Ping: v_invoke_ping
+work, Scan
+  R4 Drop volatile: held alone v_jettison_volatile_cargo
+  R3 Focus down: v_dec_scan_focus_level
+  R2 Focus up: v_inc_scan_focus_level
+  R1 Scan: v_scanning_trigger_scan for 5 s
+  T2 Lights: v_lights_off / v_lights_on / v_lights
+  T1 Ping: v_invoke_ping
+work, Salvage
+  L1 Beams wider: v_salvage_increase_beam_spacing
+  L2 Beams closer: v_salvage_decrease_beam_spacing
+  L3 Beam axis: v_salvage_toggle_beam_spacing_axis
+  L4 Fracture: v_salvage_focus_fracture
+  L5 Disintegrate: v_salvage_focus_disintegrate
+  R4 Structure module: v_salvage_cycle_modifiers_structural
+  R3 Right module: v_salvage_cycle_modifiers_right
+  R2 Left module: v_salvage_cycle_modifiers_left
+  R1 Head module: v_salvage_cycle_modifiers_focused
+  T5 Right head: v_salvage_focus_right
+  T4 All heads: v_salvage_focus_all_heads
+  T3 Left head: v_salvage_focus_left
+  T2 Aim mode: v_salvage_toggle_gimbal_mode
+  T1 Ping: v_invoke_ping
+work, seat mode, Flight
+  L1 Flight: v_set_flight_mode
+  L2 Guns: v_set_guns_mode
+  L3 Scanning: v_set_scan_mode
+  L4 Mining: v_set_mining_mode
+  L5 Salvage: v_set_salvage_mode
+  R2 Refuel: v_set_refuel_mode
+  R1 Quantum: v_set_quantum_mode
+  T3 Turret 3: v_enter_remote_turret_3
+  T2 Turret 2: v_enter_remote_turret_2
+  T1 Turret 1: v_enter_remote_turret_1
+on foot, Flight
+  L1 Flashlight: toggle_flashlight
+  L2 Wipe visor: visor_wipe
+  L3 Inner thoughts: vJoy 82
+  L4 Helmet: toggleEquipHelmet
+  L5 Get up: vJoy 76
+  R3 Fire mode: vJoy 95
+  R2 Center head: headtrack_recenter_device
+  R1 Head tracking: headtrack_enabled
+  T5 Respawn: vJoy 75
+  T3 Star map: v_starmap
+  T2 Inventory: pc_pit_inventory
+  T1 mobiGlas: mobiglas
+set up, Flight
+  L1 86: vJoy 86
+  L2 87: vJoy 87
+  L3 82: vJoy 82
+  L4 96: vJoy 96
+  L5 76: vJoy 76
+  R5 95: vJoy 95
+  R4 88: vJoy 88
+  R3 57: vJoy 57
+  R2 52: vJoy 52
+  R1 49: vJoy 49
+  T3 75: vJoy 75
+  T1 55: vJoy 55

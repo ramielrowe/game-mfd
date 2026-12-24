@@ -1,9 +1,13 @@
 //! The third design. It has pages and buttons of its own, and one table that says
 //! both what a button looks like and what it does.
 //!
-//! - [`keys`]: that table.
-//! - [`draw()`]: the picture of a page.
+//! - [`keys`]: that table. The keys of a page are in the file of that page, together
+//!   with what stands between them.
+//! - [`draw()`]: the picture of a page. `label` draws the keys, `holds` what the
+//!   finger does to them, `alerts` the warnings above the bottom row, and `solids` what
+//!   the pages have in common.
 //! - [`pages`]: which pages there are, and which are the same as in [`crate::f16`].
+//! - `look`: every colour, size and measure.
 
 use bevy::prelude::*;
 
@@ -11,23 +15,34 @@ use crate::buttons::Slots;
 use crate::f16::{CurrentPage, PageId};
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::{ShipState, Tool};
-use crate::trade::{Panel, Trade};
+use crate::trade::{Panel, Trade, TradeKey};
 
+mod alerts;
 mod draw;
+mod fight;
+mod fly;
+mod foot;
+mod format;
+mod holds;
 pub mod keys;
+mod label;
+mod look;
 pub mod pages;
+mod pen;
+mod seat;
+mod settings;
+mod setup;
+mod ship;
+mod solids;
+#[cfg(test)]
+mod tests;
+mod trade;
+mod work;
 
 pub use draw::draw;
 pub use keys::Deed;
+pub use look::Look;
 pub use pages::{ALL_PAGES, enter, leave};
-
-/// Light or dark, set with DAY and NIGHT.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Look {
-    #[default]
-    Night,
-    Day,
-}
 
 /// What one MFD keeps for this design.
 #[derive(Component, Debug, Clone, PartialEq, Default)]
@@ -35,6 +50,10 @@ pub struct State {
     /// The page on the fifth button, if the pilot has picked one.
     pub fifth: Option<PageId>,
     pub look: Look,
+    /// The page that was open last, of those that show the game.
+    pub last: Option<PageId>,
+    /// The switches of the test page that are on, one bit for each slot.
+    pub on: u32,
 }
 
 impl State {
@@ -49,13 +68,43 @@ impl State {
     /// What goes along when two MFDs swap their pages.
     pub fn swap(&mut self, other: &mut Self) {
         std::mem::swap(&mut self.fifth, &mut other.fifth);
+        std::mem::swap(&mut self.last, &mut other.last);
+    }
+
+    /// The page to go back to from All pages.
+    pub fn last(&self) -> PageId {
+        self.last.unwrap_or(pages::FLY)
+    }
+
+    /// Notes that `page` comes on the screen.
+    fn opens(&mut self, page: PageId) {
+        let main = pages::main_page(page);
+        if pages::FIFTHS.contains(&main) {
+            self.fifth = Some(main);
+        }
+        if pages::is_of_the_game(page) {
+            self.last = Some(main);
+        }
+        if page == pages::TEST {
+            self.on = 0;
+        }
+    }
+
+    /// Whether the switch of `slot` on the test page is on.
+    pub fn is_on(&self, slot: u8) -> bool {
+        self.on & (1 << slot) != 0
+    }
+
+    /// Turns it.
+    pub fn turn(&mut self, slot: u8) {
+        self.on ^= 1 << slot;
     }
 }
 
 /// What each slot does the moment it is pressed.
 pub fn slots(seen: &Seen, my: &State) -> Slots {
     let mut slots = Slots::default();
-    for (slot, key) in keys::keys(seen, my) {
+    for (slot, key) in keys::keys(seen, my).iter() {
         slots.outputs.extend(key.sends.map(|output| (slot, output)));
         slots.rests.extend(key.rests.then_some(slot));
     }
@@ -64,28 +113,39 @@ pub fn slots(seen: &Seen, my: &State) -> Slots {
 
 /// Whether holding `slot` closes the app.
 pub fn closes(seen: &Seen, my: &State, slot: u8) -> bool {
-    keys::keys(seen, my).get(&slot).is_some_and(|key| key.closes_app)
+    keys::keys(seen, my).get(slot).is_some_and(|key| key.closes_app)
 }
 
 /// What letting go of `slot` does in the app. `sent` is whether the press has
 /// started a game action.
 pub fn deed(seen: &Seen, my: &State, slot: u8, sent: bool) -> Option<Deed> {
-    keys::keys(seen, my).remove(&slot)?.deed_after(sent)
+    keys::keys(seen, my).take(slot)?.deed_after(sent)
 }
 
 /// Does it.
 pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
     match deed {
         Deed::Open(page) => {
-            if pages::FIFTHS.contains(&page) {
-                mfd.futuristic.fifth = Some(page);
+            // The details of one item don't stay open behind another page.
+            if mfd.trade.expanded {
+                mfd.trade.press(TradeKey::Expand);
             }
+            mfd.futuristic.opens(page);
             *mfd.page = CurrentPage::Registered(page);
             Ask::Nothing
         }
         Deed::Trade(key) => {
             mfd.trade.press(key);
             Ask::Nothing
+        }
+        Deed::Test(slot) => {
+            mfd.futuristic.turn(slot);
+            Ask::Nothing
+        }
+        Deed::Ask(Ask::Swap) => {
+            // The other MFD gets the page that was open here, not this list of them.
+            *mfd.page = CurrentPage::Registered(mfd.futuristic.last());
+            Ask::Swap
         }
         Deed::Ask(ask) => ask,
     }

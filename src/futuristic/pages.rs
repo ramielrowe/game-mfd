@@ -28,6 +28,27 @@ pub const TEST: PageId = PageId("test buttons");
 /// The three that share the fifth button.
 pub const FIFTHS: [PageId; 3] = [TRADE, ON_FOOT, SET_UP];
 
+/// The page that `page` is below, or `page` itself.
+pub fn main_page(page: PageId) -> PageId {
+    match page {
+        FLIGHT_SETTINGS | FLY_SEAT => FLY,
+        FIGHT_SEAT => FIGHT,
+        WORK_SEAT => WORK,
+        FILTERS | PLANETS => TRADE,
+        page => page,
+    }
+}
+
+/// Whether it is one of the seven with the ship, the prices or the pilot, or below one.
+pub fn is_of_the_game(page: PageId) -> bool {
+    [FLY, FIGHT, SHIP, WORK, TRADE, ON_FOOT, SET_UP].contains(&main_page(page))
+}
+
+/// Whether it is without the row of pages at the bottom.
+pub fn is_bare(page: PageId) -> bool {
+    [BLANK, TEST].contains(&page)
+}
+
 /// The pages that are kept when the design changes, those of [`crate::f16`] first.
 /// From any other, both ways, it goes to the first page.
 const SAME: [(PageId, PageId); 14] = [
@@ -51,10 +72,7 @@ const SAME: [(PageId, PageId); 14] = [
 /// the fifth button, it goes there.
 pub fn enter(my: &mut State, from: PageId) -> PageId {
     let page = SAME.iter().find(|(f16, _)| *f16 == from).map_or(ALL_PAGES, |(_, page)| *page);
-    let above = if [FILTERS, PLANETS].contains(&page) { TRADE } else { page };
-    if FIFTHS.contains(&above) {
-        my.fifth = Some(above);
-    }
+    my.opens(page);
     page
 }
 
