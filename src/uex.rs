@@ -625,8 +625,10 @@ fn receive_updates(updates: Res<UexUpdates>, mut data: ResMut<UexData>) {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::bench::{Bench, Part};
-    use crate::f16::PageRegistry;
+    use crate::bench::{Bench, MfdId, Part};
+    use crate::f16::formats::Formats;
+    use crate::f16::{CurrentPage, Page, PageId, PageRegistry};
+    use crate::trade::{Age, Panel};
     pub(crate) use feed::Update as NewPrices;
 
     /// Makes `app` one that takes in what is sent here, as if it came from UEX.
@@ -638,6 +640,59 @@ pub(crate) mod tests {
 
     pub(crate) fn add_system(app: &mut App, part: Part) -> &mut App {
         app.add_systems(Update, receive_updates.in_set(part))
+    }
+
+    /// All of `uex`, as the thread sends it after a fetch.
+    pub(crate) fn news(uex: UexData) -> NewPrices {
+        let UexData { terminal_commodities: prices, refineries, fetched, status } = uex;
+        let fetched = fetched.unwrap();
+        NewPrices { data: Some(feed::Fetched { prices, refineries, fetched }), status }
+    }
+
+    /// Two MFDs with the prices, and the parts that bring them there.
+    fn two_with_prices() -> (Bench, [MfdId; 2]) {
+        let mut app = Bench::new(PageRegistry::default(), &[Part::Prices, Part::Lists]);
+        let page = CurrentPage::Registered(PageId::ROOT);
+        let mfds =
+            [1, 2].map(|i| app.add_mfd(i, page, Page::new(), Formats::default(), None));
+        // The lists are new themselves in the first frame.
+        app.update().feed(news(crate::samples::prices())).update();
+        (app, mfds)
+    }
+
+    #[test]
+    fn what_the_feed_sends_reaches_the_lists_of_every_mfd_at_once() {
+        let (mut app, mfds) = two_with_prices();
+        let names = |app: &Bench| {
+            mfds.map(|mfd| {
+                let goods = app.trade(mfd).list(Panel::Goods).unwrap();
+                goods.offers().iter().map(|offer| offer.name.clone()).collect::<Vec<_>>()
+            })
+        };
+        let [first, second] = names(&app);
+        assert!(first.len() > 9 && first == second);
+        let mut fewer = crate::samples::prices();
+        fewer.terminal_commodities.retain(|tc| tc.commodity.name == first[0]);
+        app.feed(news(fewer)).update();
+        assert_eq!(names(&app), [&first[..1]; 2]);
+        // The status alone, too.
+        let limited = UexStatus::Failed(Failure::RateLimited);
+        app.feed(NewPrices { data: None, status: limited }).update();
+        assert_eq!(mfds.map(|mfd| app.trade(mfd).status), [limited; 2]);
+    }
+
+    /// FETCHED 3 MIN AGO may not stand still until the next prices.
+    #[test]
+    fn the_age_of_the_prices_goes_on_without_new_ones() {
+        let (mut app, mfds) = two_with_prices();
+        let now = Some(Age::Minutes(3));
+        assert_eq!(mfds.map(|mfd| app.trade(mfd).age), [now; 2]);
+        // As if it had been filled in some time ago.
+        for mfd in mfds {
+            app.trade_mut(mfd).age = Some(Age::Minutes(2));
+        }
+        app.update();
+        assert_eq!(mfds.map(|mfd| app.trade(mfd).age), [now; 2]);
     }
 
     /// One terminal's row, in the shape the API sends.

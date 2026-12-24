@@ -526,13 +526,16 @@ pub(crate) mod tests {
         VehicleState, WeaponsFrame, WeaponsSettings,
     };
 
-    /// Connects `app` to a game that has the ship as it is set here.
-    pub(crate) fn connect(app: &mut App) -> watch::Sender<ShipState> {
+    /// Connects `app` to a game that has the ship as it is set here, and gives the answers
+    /// that are sent here.
+    pub(crate) fn connect(
+        app: &mut App,
+    ) -> (watch::Sender<ShipState>, crossbeam_channel::Sender<ConfirmResult>) {
         let (commands, _) = mpsc::unbounded_channel();
         let (ship_tx, ship) = watch::channel(ShipState::default());
-        let (_, results) = crossbeam_channel::unbounded();
+        let (results_tx, results) = crossbeam_channel::unbounded();
         app.insert_resource(Telemetry { handle: TelemetryHandle::new(commands), ship, results });
-        ship_tx
+        (ship_tx, results_tx)
     }
 
     const WAIT: Duration = Duration::from_secs(5);

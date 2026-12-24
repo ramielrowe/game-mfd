@@ -61,6 +61,8 @@ pub(crate) struct Bench {
     pub(crate) prices: Option<Sender<uex::tests::NewPrices>>,
     /// The ship as the game has it, for [`Part::Ship`].
     pub(crate) game: watch::Sender<ShipState>,
+    /// What the game answers, for [`Part::Ship`]. See also [`Bench::answer`].
+    pub(crate) answers: Sender<ConfirmResult>,
 }
 
 /// Whether the app was told to close: at any time, and in the last frame.
@@ -94,7 +96,7 @@ impl Bench {
             .add_systems(Last, (note_exit, count_pictures));
         let presses = winwing::tests::connect(&mut app);
         let prices = Some(uex::tests::connect(&mut app));
-        let game = telemetry::tests::connect(&mut app);
+        let (game, answers) = telemetry::tests::connect(&mut app);
 
         use Part::*;
         let order = (Panels, Prices, Ship, Prompts, Input, Snapshots, Lists, Draw, Show);
@@ -117,7 +119,7 @@ impl Bench {
                     .add_systems(Update, canvas::show_pictures.in_set(Show)),
             };
         }
-        Self { app, presses, prices, game }
+        Self { app, presses, prices, game, answers }
     }
 
     pub(crate) fn add_panel(&mut self, device: WinwingDeviceId) -> PanelId {
@@ -150,6 +152,12 @@ impl Bench {
         self
     }
 
+    /// What the feed sends for the next frame.
+    pub(crate) fn feed(&mut self, news: uex::tests::NewPrices) -> &mut Self {
+        self.prices.as_ref().unwrap().send(news).unwrap();
+        self
+    }
+
     /// Runs one frame.
     pub(crate) fn update(&mut self) -> &mut Self {
         self.app.update();
@@ -167,7 +175,7 @@ impl Bench {
         self
     }
 
-    /// An answer of the game for the next frame.
+    /// An answer of the game for the next frame, straight to [`Part::Prompts`].
     pub(crate) fn answer(&mut self, result: ConfirmResult) -> &mut Self {
         self.app.world_mut().send_event(result);
         self
@@ -196,7 +204,8 @@ impl Bench {
     /// All MFDs, in the order in which they were added.
     pub(crate) fn mfds(&mut self) -> Vec<MfdId> {
         let world = self.app.world_mut();
-        let mut mfds: Vec<_> = world.query_filtered::<Entity, With<MfdWindow>>().iter(world).collect();
+        let mut windows = world.query_filtered::<Entity, With<MfdWindow>>();
+        let mut mfds: Vec<_> = windows.iter(world).collect();
         mfds.sort();
         mfds
     }

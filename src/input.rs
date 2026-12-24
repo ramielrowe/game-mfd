@@ -809,6 +809,7 @@ mod tests {
     };
     use crate::futuristic::pages;
     use crate::telemetry::TelemetryHandle;
+    use crate::trade::Age;
 
     use std::time::Instant;
 
@@ -1667,5 +1668,143 @@ mod tests {
         assert_eq!(bench.page(), CurrentPage::Registered(PAGE));
         bench.press(1).release(1).at(200);
         assert_eq!(bench.page(), CurrentPage::Registered(OTHER));
+    }
+
+    /// A press that has started a hold, so long ago.
+    fn hold(ago: Duration) -> SentAction {
+        let press = Press::Confirm { hold: HOLD, tap: None, tap_within: None, alone: false };
+        let action = GameAction { name: "v_test", press };
+        let press = TelemetryHandle::recording().0.press(action);
+        SentAction { press, action, at: Instant::now().checked_sub(ago).unwrap() }
+    }
+
+    /// The first MFD on SHIP, and the second on its start screen.
+    fn one_claimed(design: Design, parts: &[Part]) -> (bench::Bench, [MfdId; 2], PanelId) {
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let mut app = bench::Bench::new(registry, parts);
+        app.set_design(design);
+        app.set_designs(Designs::of(ALL_READY));
+        let (first, panel) = add_mfd(&mut app, 1, PG_SHIP_OPS);
+        app.claim(panel);
+        let init = crate::mfd_window::init_page_for(2);
+        let second = app.add_mfd(2, CurrentPage::Init, init, Formats::default(), None);
+        (app, [first, second], panel)
+    }
+
+    #[test]
+    fn the_answer_of_the_game_gets_to_the_prompt() {
+        let parts = [Part::Ship, Part::Prompts, Part::Input];
+        let (mut app, [mfd, _], panel) = one_claimed(Design::Classic, &parts);
+        let sent = hold(Duration::ZERO);
+        app.send(MfdInput::SlotPressed { panel, slot: 9, alone: true, page: None, sent: Some(sent) });
+        app.at(100);
+        app.answers.send(ConfirmResult { press: sent.press, outcome: Outcome::Refused }).unwrap();
+        let stage = app.at(200).held(mfd).prompt.unwrap().stage;
+        let at = Duration::from_millis(200);
+        assert_eq!(stage, HoldStage::Ended { at, outcome: Outcome::Refused });
+    }
+
+    #[test]
+    fn a_start_screen_shows_nothing_of_a_panel_that_has_another_mfd() {
+        for design in ALL_READY {
+            let parts = [Part::Prompts, Part::Input, Part::Draw];
+            let (mut app, [first, start], panel) = one_claimed(*design, &parts);
+            let before = app.at(100).picture(start).clone();
+            let sent = Some(hold(Duration::ZERO));
+            // Its EXIT is on this slot.
+            app.send(MfdInput::SlotPressed { panel, slot: 9, alone: true, page: None, sent });
+            app.at(200).at(700);
+            assert!(app.held(first).prompt.is_some());
+            assert_eq!(app.held(start).prompt, None, "{design:?}");
+            assert!(*app.picture(start) == before, "{design:?}");
+        }
+    }
+
+    /// Picking it up again takes a restart, and until then its number stays taken.
+    #[test]
+    fn an_unplugged_panel_claims_no_other_screen() {
+        let (mut app, [first, start], panel) =
+            one_claimed(Design::Classic, &[Part::Prompts, Part::Input]);
+        app.send(MfdInput::Unplugged { panel }).at(100);
+        assert_eq!(app.bound(first), None);
+        let slot = crate::mfd_window::claim_slot(2);
+        app.send(MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None });
+        app.send(MfdInput::SlotReleased { panel, slot }).at(200);
+        assert_eq!((app.page(start), app.bound(start)), (CurrentPage::Init, None));
+    }
+
+    /// After a stall, a press can be older than the frame that hears of it.
+    #[test]
+    fn a_hold_counts_from_the_press_and_not_from_the_frame() {
+        let (mut app, [mfd, _], panel) =
+            one_claimed(Design::Classic, &[Part::Prompts, Part::Input]);
+        let sent = Some(hold(Duration::from_millis(400)));
+        app.send(MfdInput::SlotPressed { panel, slot: 9, alone: true, page: None, sent }).at(1000);
+        assert!(app.held(mfd).prompt.unwrap().since <= Duration::from_millis(600));
+    }
+
+    /// The last frame is a whole one, for the MFDs after the one that closes the app too.
+    #[test]
+    fn the_other_mfds_go_on_in_the_frame_that_closes_the_app() {
+        let mut bench = closing();
+        let other = *bench.app.mfds().last().unwrap();
+        let panel = bench.app.bound(other).unwrap();
+        let sent = hold(Duration::ZERO);
+        let closes = 20_016 + (CONFIRM_HOLD + CONFIRM_SETTLE).as_millis() as u64;
+        bench.press(4).at(20_016);
+        bench.send(MfdInput::SlotPressed { panel, slot: 9, alone: true, page: None, sent: Some(sent) });
+        bench.frames(20_032, closes - 5);
+        assert!(!bench.closed());
+        bench.app.answer(ConfirmResult { press: sent.press, outcome: Outcome::Accepted });
+        bench.at(closes);
+        assert!(bench.closed());
+        let stage = bench.app.held(other).prompt.unwrap().stage;
+        let at = Duration::from_millis(closes);
+        assert_eq!(stage, HoldStage::Ended { at, outcome: Outcome::Accepted });
+    }
+
+    /// Which MFDs are in use changes between two frames, not within one. So what comes in
+    /// one batch after a stall meets the MFDs that were on the screens.
+    #[test]
+    fn a_claim_and_an_unplugging_count_from_the_next_frame_on() {
+        for (design, page, swap, open) in [
+            (Design::Classic, PG_SHIP_OPS, 5, 9),
+            (Design::Futuristic, futuristic::ALL_PAGES, 10, 5),
+        ] {
+            let (mut app, [first, second], panel) =
+                one_claimed(design, &[Part::Prompts, Part::Input]);
+            let other = app.add_panel(device("other"));
+            let push = |app: &mut bench::Bench, panel, slot| {
+                // Only this page has SWAP.
+                app.set_page(first, CurrentPage::Registered(page));
+                app.send(MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None });
+                app.send(MfdInput::SlotReleased { panel, slot });
+            };
+            // The prices go along with a swap, in each design.
+            app.trade_mut(first).age = Some(Age::Unknown);
+            let marked = |app: &bench::Bench| [first, second].map(|mfd| app.trade(mfd).age.is_some());
+
+            // The claim, a button of the page that comes with it, and SWAP on the first.
+            push(&mut app, other, crate::mfd_window::claim_slot(2));
+            push(&mut app, other, open);
+            push(&mut app, panel, swap);
+            app.at(100);
+            let home = CurrentPage::Registered(design.home());
+            assert_eq!((app.page(second), app.bound(second)), (home, Some(other)));
+            assert_eq!(marked(&app), [true, false], "{design:?}");
+            push(&mut app, panel, swap);
+            assert_eq!(marked(app.at(200)), [false, true], "{design:?}");
+            app.set_page(second, home);
+            push(&mut app, other, open);
+            assert_ne!(app.at(300).page(second), home, "{design:?}");
+
+            // The picture still has SWAP, so it still works.
+            app.send(MfdInput::Unplugged { panel: other });
+            push(&mut app, panel, swap);
+            assert_eq!(marked(app.at(400)), [true, false], "{design:?}");
+            push(&mut app, panel, swap);
+            assert_eq!(marked(app.at(500)), [true, false], "{design:?}");
+        }
     }
 }

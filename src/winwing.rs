@@ -1239,6 +1239,23 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn a_broken_lock_is_whole_again_even_if_nothing_changes() {
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let (mut app, ..) = one_mfd(registry, crate::f16::star_citizen::PG_NAV_OPS);
+        app.update();
+        let snapshots = app.snapshots().clone();
+        let broken = std::thread::spawn(move || {
+            let _map = snapshots.map.write().unwrap();
+            panic!("on purpose, to break the lock");
+        });
+        assert!(broken.join().is_err());
+        assert!(app.snapshots().map.is_poisoned());
+        app.update();
+        assert!(!app.snapshots().map.is_poisoned());
+    }
+
+    #[test]
     fn the_screen_hears_of_a_press_that_was_resting() {
         let device = device("p");
         let mut app = bench::Bench::new(PageRegistry::default(), &[Part::Panels]);
