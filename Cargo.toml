@@ -38,6 +38,7 @@ sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk", tag =
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 
 [dev-dependencies]
+png = "0.17"
 sc-telemetry-mock = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 tonic = { version = "0.14", default-features = false }
 tokio = { version = "1", features = ["test-util"] }
