@@ -17,7 +17,7 @@
 //!    `crate::input::handle_mfd_input` already knows how to dispatch.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, PoisonError, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -318,11 +318,17 @@ impl Panel {
                     let map = snapshots.map.read().ok();
                     let device = map.as_ref().and_then(|map| map.get(id));
                     event.page = device.map(|device| device.page);
-                    let mut output = device.and_then(|device| device.outputs.get(&slot).copied());
-                    let rests = device.is_some_and(|device| device.rests.contains(&slot));
+                    let mut output =
+                        device.and_then(|device| device.slots.outputs.get(&slot).copied());
+                    let rests = device.is_some_and(|device| device.slots.rests.contains(&slot));
+                    // Keys that only move about don't have to wait for this one.
+                    let left = device.and_then(|device| device.left).filter(|_| output.is_some());
                     drop(map);
+                    let rested = self.resting.get(&slot).copied();
                     event.resting = pressed
-                        && self.resting.get(&slot).is_some_and(|since| now - *since < REST);
+                        && [rested, left].into_iter().flatten().any(|since| {
+                            now.saturating_duration_since(since) < REST
+                        });
                     if event.resting {
                         output = None;
                     } else if pressed && rests {
@@ -353,9 +359,10 @@ impl Panel {
 #[derive(PartialEq)]
 struct DeviceFastPathMap {
     page: PageId,
-    outputs: HashMap<u8, GameOutput>,
-    /// See [`Slots::rests`].
-    rests: HashSet<u8>,
+    slots: Slots,
+    /// When it last left a page with [`Slots::rest_after`]. What sends something rests
+    /// from then on.
+    left: Option<Instant>,
 }
 
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
@@ -605,6 +612,7 @@ pub fn update_fast_path_snapshots(
 ) {
     // Built before taking the lock, so a press never waits for more than a swap.
     let mut map = HashMap::new();
+    let before = snapshots.map.read().unwrap_or_else(PoisonError::into_inner);
     let common = Common {
         ship: &ship.0,
         registry: &registry,
@@ -616,7 +624,7 @@ pub fn update_fast_path_snapshots(
         let Some(bound) = &mfd.bound else { continue };
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
         let CurrentPage::Registered(id) = *mfd.page else { continue };
-        let Slots { mut outputs, rests } = match *design {
+        let mut slots = match *design {
             Design::Classic | Design::Modern => {
                 let Some(page) = registry.get(id) else { continue };
                 f16::slots(page, &ship.0.controls)
@@ -627,11 +635,17 @@ pub fn update_fast_path_snapshots(
             }
         };
         if *design != Design::Classic && mfd.held.scan.is_some() {
-            outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
+            slots.outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
         }
-        map.insert(device.clone(), DeviceFastPathMap { page: id, outputs, rests });
+        let last = before.get(device);
+        // Another design has the same page under another name.
+        let leaves = last.is_some_and(|last| last.slots.rest_after) && !slots.rest_after;
+        let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
+        map.insert(device.clone(), DeviceFastPathMap { page: id, slots, left });
     }
-    if snapshots.map.read().is_ok_and(|current| *current == map) {
+    let same = *before == map;
+    drop(before);
+    if same && !snapshots.map.is_poisoned() {
         return;
     }
     // Whatever broke while it was locked, it is whole again after this.
@@ -744,7 +758,7 @@ mod tests {
         let sends = |app: &mut App| {
             app.update();
             let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
-            map[&device].outputs.get(&3).copied()
+            map[&device].slots.outputs.get(&3).copied()
         };
         let tap = |name| Some(GameOutput::Action(GameAction::tap(name)));
         assert_eq!(sends(&mut app), tap("v_lights_on"));
@@ -814,8 +828,12 @@ mod tests {
             let outputs = slots.iter().map(|(slot, action)| (*slot, GameOutput::Action(*action)));
             let map = DeviceFastPathMap {
                 page: PANEL,
-                outputs: outputs.collect(),
-                rests: rests.iter().copied().collect(),
+                slots: Slots {
+                    outputs: outputs.collect(),
+                    rests: rests.iter().copied().collect(),
+                    rest_after: false,
+                },
+                left: None,
             };
             self.snapshots.map.write().unwrap().insert(self.id.clone(), map);
         }
@@ -1105,7 +1123,7 @@ mod tests {
                 app.world_mut().get_mut::<Held>(window).unwrap().scan = running;
                 app.update();
                 let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
-                let outputs = &map[&device].outputs;
+                let outputs = &map[&device].slots.outputs;
                 assert!(outputs.contains_key(&0), "the others stay");
                 scans.push(outputs.values().any(|o| *o == GameOutput::Action(actions::SCAN)));
             }
@@ -1165,7 +1183,7 @@ mod tests {
         let now = |app: &mut App| {
             app.update();
             let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
-            (map[&device].page, map[&device].rests.clone())
+            (map[&device].page, map[&device].slots.rests.clone())
         };
         let show = |app: &mut App, page| {
             *app.world_mut().get_mut(window).unwrap() = CurrentPage::Registered(page);

@@ -134,6 +134,10 @@ pub struct Slots {
     /// release puts another button in their place. While one rests, pressing it
     /// does nothing at all.
     pub rests: HashSet<u8>,
+    /// Whether every slot that sends something rests for a moment once this page is
+    /// left. Its own buttons send nothing, and are pressed often: the last press can
+    /// come after the page has gone.
+    pub rest_after: bool,
 }
 
 /// Behaviour of a button at a slot. Pure data — interpreted by render + input systems.

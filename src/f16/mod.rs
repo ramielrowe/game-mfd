@@ -56,6 +56,8 @@ pub struct Page {
     /// Text on the left edge, halfway between the slot it names and the next
     /// one down: the value an increment/decrement pair changes.
     pub caption: Option<(u8, &'static str)>,
+    /// See [`Slots::rest_after`].
+    pub rest_after: bool,
 }
 
 impl Page {
@@ -98,6 +100,13 @@ impl Page {
         self
     }
 
+    /// Lets what sends something rest once this page is left (see
+    /// [`Slots::rest_after`]).
+    pub fn with_rest_after(mut self) -> Self {
+        self.rest_after = true;
+        self
+    }
+
     /// Whether any of this page is drawn from the live ship state.
     pub fn is_live(&self) -> bool {
         self.readout.is_some()
@@ -131,7 +140,8 @@ impl Page {
 /// None of them rest.
 pub fn slots(page: &Page, controls: &Controls) -> Slots {
     let output = |(slot, button): (&u8, &ButtonKind)| Some((*slot, button.output(controls)?));
-    Slots { outputs: page.buttons.iter().filter_map(output).collect(), ..Slots::default() }
+    let outputs = page.buttons.iter().filter_map(output).collect();
+    Slots { outputs, rest_after: page.rest_after, ..Slots::default() }
 }
 
 /// Release-edge behaviour. Nothing here goes to the game: both edges of that are
