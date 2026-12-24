@@ -660,6 +660,7 @@ fn guide() -> Vec<Scene> {
         work("salvage", SeatMode::Salvage),
         board("trade", TRADE).goods(&[System]).goods_more(&[Down(Panel::Goods); 2]),
         board("details", TRADE).details("Cobalt", &[System, Mineral], &[]),
+        board("details-price", TRADE).details("Quantainium", &[System, Mineral], &[]),
         board("filters", FILTERS).goods(&[System, Mineral, Raw, Raw]),
         board("planets", PLANETS).goods(&[System, System, Place(2), Place(2), Place(5), Place(5)]),
         board("on-foot", ON_FOOT).controls(|c| c.seat_mode = None),
@@ -819,6 +820,15 @@ fn long_places(uex: &mut UexData) {
     }
 }
 
+/// The longest place everywhere, and nothing that costs a million.
+fn longest_place(uex: &mut UexData) {
+    long_places(uex);
+    for tc in &mut uex.terminal_commodities {
+        tc.prices.terminal_name = "Area18 Trade and Development Division".into();
+    }
+    uex.terminal_commodities.retain(|tc| tc.sell_price() < 1_000_000);
+}
+
 /// The names of UEX, which can be long, and those of the game.
 fn long_names() -> Vec<Scene> {
     use TradeKey::*;
@@ -864,6 +874,15 @@ fn long_names() -> Vec<Scene> {
         real("x-DetailsLong", TRADE, &[]).stand(|stand| {
             stand.prices(long_places, &[System, Expand])
         }),
+        // The same in all systems: once with the longest place, and once with a short price.
+        real("x-DetailsLongPlace", TRADE, &[]).stand(|stand| {
+            stand.prices(longest_place, &[Expand])
+        }),
+        real("x-DetailsLongPlaceMillions", TRADE, &[]).day().stand(|stand| {
+            stand.prices(longest_place, &[System, Expand])
+        }),
+        real("x-DetailsSellOnly", TRADE, &[&down(6)[..], &[Expand]].concat()).day(),
+        board("x-DetailsNeither", TRADE).details("Waste", &[Price], &[Price, System, System, System, Size]),
         real("x-TradeLong", TRADE, &[]).stand(|stand| stand.prices(long_places, &[System])),
         real("x-DetailsRealMost", TRADE, &[&down(8)[..], &[Expand]].concat()).day(),
         real("x-FiltersReal", FILTERS, &hides),

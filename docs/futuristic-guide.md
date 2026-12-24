@@ -536,9 +536,15 @@ If you look at every system, a letter after the place tells you which one it is 
 
 The large number is the **margin**. It is the best selling price minus the best buying price, for one SCU. If you would lose money, it says **loss**. It does not look at how much there is, or at how far you have to fly.
 
-Below it are the best places to sell, and the best places to buy. You see up to five of each.
+Many things can only be sold, or only be bought. Then there is no margin. The large number is the best price instead, and the place is on the right. It starts with **Sell at** or **Buy at**, so you know which one it is.
 
-- **No margin** means that you can only sell it, or only buy it.
+<p align="center">
+  <img src="images/futuristic/details-price.png" width="49%" alt="The details for quantainium, which nobody sells. The best selling price, 170,000, is large at the top, with the place next to it">
+</p>
+
+Below the large number are the best places to sell, and the best places to buy. You see up to five of each.
+
+- **Not traded** means that nobody buys it and nobody sells it.
 - **Nobody buys it** means that there is no place to sell it.
 - **Not for sale** means that there is no place to buy it.
 - If you picked a star system, planets, or a box size, these are only about what you picked.

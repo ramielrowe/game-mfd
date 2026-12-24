@@ -6,7 +6,7 @@ use std::borrow::Cow;
 use crate::canvas::Rgb;
 use crate::f16::{CurrentPage, PageId};
 use crate::seen::Seen;
-use crate::trade::{Age, List, Offer, Panel, SIZES, SYSTEMS, Trade, TradeKey};
+use crate::trade::{Age, Deal, List, Offer, Panel, SIZES, SYSTEMS, Trade, TradeKey};
 use crate::uex::{AggMode, Commodity, Failure, UexStatus};
 
 use super::format::{self, grouped, price};
@@ -357,14 +357,19 @@ fn details(pen: &mut Pen, trade: &Trade) {
     let name = fit(&market.name, 530.0 - wide(&kinds, SMALL), TANK.strong());
     pen.put(words(x0 + 6.0, 112.0, name, TANK.strong(), l.on_ink));
     pen.put(words(x1 - 6.0, 117.0, kinds, SMALL, l.on_ink).right());
-    match (market.sell.first(), market.buy.first()) {
-        (Some(sell), Some(buy)) => {
-            let margin = sell.price - buy.price;
+    // If it can only be sold or only be bought, the best price for that, and where.
+    match market.deal() {
+        Deal::Margin(margin) => {
             let word = if margin < 0 { " loss per SCU" } else { " margin per SCU" };
             let figure = words(x0 + 3.0, 146.0, price(margin.abs()), BIG, l.on_ink);
             pen.put(figure.and(word, SAY, l.on_ink));
         }
-        _ => pen.put(words(x0 + 6.0, 160.0, "No margin", TITLE, l.on_ink)),
+        Deal::Sell(offer) => only(pen, trade, "Sell at", offer),
+        Deal::Buy(offer) => only(pen, trade, "Buy at", offer),
+        Deal::None => {
+            let text = format!("Not traded{}", limits(trade));
+            pen.put(words(x0 + 6.0, 160.0, text, TITLE, l.on_ink));
+        }
     }
 
     let sell = ("Sell at", "Wants", "Nobody buys it");
@@ -379,6 +384,51 @@ fn details(pen: &mut Pen, trade: &Trade) {
     foot(pen, trade, (x0, x1), "", &place);
 }
 
+/// What may be in the way of an offer, so that the pilot can tell.
+fn limits(trade: &Trade) -> String {
+    let here = if trade.filter.star_system.is_some() { " here" } else { "" };
+    let boxes = trade.filter.container_size.map(|size| format!(" in {size} SCU"));
+    format!("{here}{}", boxes.unwrap_or_default())
+}
+
+/// The price in the grown line, with the place right of it: what to do there, then where
+/// that is. The first row below has the star system, so a long place does without it.
+fn only(pen: &mut Pen, trade: &Trade, to: &str, offer: &Offer) {
+    let (l, x0, x1) = (pen.l, LIST, FAR);
+    pen.put(per_scu(x0 + 6.0, 146.0, offer.price, l.on_ink));
+    let room = x1 - x0 - 12.0 - wide(&price(offer.price), BIG) - wide(" per SCU", SAY) - 16.0;
+    let at = place(offer);
+    let whole = match trade.filter.star_system {
+        Some(_) => format!("{to} {at}"),
+        None => format!("{to} {at}, {}", offer.system),
+    };
+    let mut lines = wrapped(&whole, room);
+    if lines.len() > 3 {
+        lines = wrapped(&format!("{to} {at}"), room);
+    }
+    // One or two stand at the foot of the price. Three need all the room below the kinds.
+    let (last, pitch) = if lines.len() > 2 { (192.0, 23.0) } else { (185.0, 25.0) };
+    let top = last - pitch * (lines.len().min(3) - 1) as f64;
+    for (i, line) in lines.iter().take(3).enumerate() {
+        let line = fit(line, room, SMALL);
+        pen.put(words(x1 - 6.0, top + i as f64 * pitch, line, SMALL, l.on_ink).right());
+    }
+}
+
+/// `text` in lines of whole words, each no wider than `room` unless it is one word.
+fn wrapped(text: &str, room: f64) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for word in text.split(' ') {
+        match lines.last_mut() {
+            Some(line) if wide(&format!("{line} {word}"), SMALL) <= room => {
+                *line = format!("{line} {word}");
+            }
+            _ => lines.push(word.into()),
+        }
+    }
+    lines
+}
+
 /// The five best places on one side of the market. `words` are for the place, the amount,
 /// and for when there is none.
 fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, much, none): (&str, &str, &str), list: &[Offer]) {
@@ -390,10 +440,7 @@ fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, much, none): (&str, &str, &
     };
     pen.put(words(x0, y, title, SMALL, l.quiet));
     if list.is_empty() {
-        // With what may be in the way, so that the pilot can tell.
-        let here = if every_system { "" } else { " here" };
-        let boxes = trade.filter.container_size.map(|size| format!(" in {size} SCU"));
-        let text = format!("{none}{here}{}", boxes.unwrap_or_default());
+        let text = format!("{none}{}", limits(trade));
         return pen.put(words(x0, y + 34.0, text, SAY, l.ink));
     }
     let columns = [x0, x0 + 222.0, x0 + AMOUNT, x1];

@@ -561,6 +561,8 @@ fn pages_say_what_the_ship_reports() {
         ("trade, only raw and refined", TRADE, vec![Raw, Refined]),
         ("trade, details", TRADE, last.clone()),
         ("trade, details in Nyx", TRADE, [&nyx[..], &last].concat()),
+        ("trade, details of what nobody sells", TRADE, vec![Down(Panel::Goods), Expand]),
+        ("trade, details of what nobody in Nyx sells in 32 SCU", TRADE, vec![Expand, System, System, System, Size]),
         ("filters, only illegal", FILTERS, vec![Illegal]),
         ("filters, to buy", FILTERS, vec![Price]),
         ("planets, no system", PLANETS, vec![]),
@@ -587,6 +589,19 @@ fn pages_say_what_the_ship_reports() {
         ("trade, details of long places in Stanton", vec![System, Expand]),
     ] {
         say(name.into(), stand(TRADE).prices(long, &keys));
+    }
+    // Only for sale, and nothing of it in Nyx.
+    let unwanted = |uex: &mut UexData| {
+        uex.terminal_commodities.retain(|tc| {
+            tc.terminal.as_ref().is_some_and(|terminal| terminal.star_system_name != "Nyx")
+        });
+        uex.terminal_commodities.iter_mut().for_each(|tc| tc.prices.price_sell = "0".into());
+    };
+    for (name, keys) in [
+        ("trade, details of what nobody buys", vec![Price, Expand]),
+        ("trade, details of what nobody trades in Nyx", [&[Price, Expand], &nyx[..]].concat()),
+    ] {
+        say(name.into(), stand(TRADE).prices(unwanted, &keys));
     }
     let failures = [
         Failure::NoConnection,
