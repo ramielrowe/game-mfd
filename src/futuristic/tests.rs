@@ -760,6 +760,64 @@ fn words_stand_still_when_a_setting_changes() {
 // The pages.
 // ---------------------------------------------------------------------------
 
+/// Each key follows its own reading, and none follows another's.
+#[test]
+fn a_key_shows_the_reading_that_it_is_named_after() {
+    fn on(reading: &mut Reading<bool>) {
+        *reading = Reading::Is(true);
+    }
+    fn out(reading: &mut Reading<Deploy>) {
+        *reading = Reading::Is(Deploy::Deployed);
+    }
+    type Turn = fn(&mut Controls);
+    let readings: [(Turn, &[&str]); 25] = [
+        (|c| out(&mut c.gear), &["Gear"]),
+        (|c| out(&mut c.vtol), &["VTOL"]),
+        (|c| out(&mut c.wings), &["Wings"]),
+        // On Fly and on Work.
+        (|c| on(&mut c.lights), &["Lights", "Lights"]),
+        (|c| on(&mut c.doors_open), &["Doors"]),
+        (|c| on(&mut c.doors_locked), &["Locks"]),
+        // While one of them is on, there is something for All power to turn off.
+        (|c| on(&mut c.engines), &["Engines", "All power"]),
+        (|c| on(&mut c.shields), &["Shields", "All power"]),
+        (|c| on(&mut c.weapons), &["Weapons", "All power"]),
+        (|c| on(&mut c.all_power), &["All power"]),
+        (|c| on(&mut c.coupled), &["Coupled"]),
+        (|c| on(&mut c.esp), &["ESP"]),
+        (|c| on(&mut c.gravity_compensation), &["Gravity compensation"]),
+        (|c| on(&mut c.g_safe), &["G-force safety"]),
+        (|c| on(&mut c.cruise), &["Cruise mode"]),
+        (|c| on(&mut c.speed_limiter), &["Speed limiter"]),
+        (|c| on(&mut c.proximity_assist), &["Proximity assist"]),
+        (|c| on(&mut c.stability), &["Stability assist"]),
+        (|c| on(&mut c.wind_compensation), &["Wind compensation"]),
+        (|c| on(&mut c.command_behaviour), &["Command behavior"]),
+        (|c| on(&mut c.light_amplification), &["Light amplification"]),
+        (|c| on(&mut c.gimbals_locked), &["Gimbals"]),
+        (|c| on(&mut c.lag_pips), &["Aim by"]),
+        (|c| on(&mut c.single_pips), &["Aim marks"]),
+        (|c| on(&mut c.precision_lines), &["Precision lines"]),
+    ];
+    let stagger: (Turn, &[&str]) = (|c| on(&mut c.staggered_fire), &["Stagger"]);
+    for (turn, wanted) in readings.into_iter().chain([stagger]) {
+        let mut changed = Vec::new();
+        for page in EVERY_PAGE {
+            let keys_with = |turn: Turn| {
+                let stand = stand(page).ship(|ship| {
+                    all(&mut ship.controls, Reading::Is(false));
+                    turn(&mut ship.controls);
+                });
+                keys(&stand.seen(), &State::default())
+            };
+            let (before, after) = (keys_with(|_| {}), keys_with(turn));
+            let differ = after.iter().filter(|(slot, key)| before.get(*slot) != Some(*key));
+            changed.extend(differ.map(|(_, key)| flat(key)));
+        }
+        assert_eq!(changed, wanted);
+    }
+}
+
 /// It has a bar for each design that is ready, and names this one.
 #[test]
 fn the_design_key_shows_which_of_them_this_is() {
