@@ -5,7 +5,8 @@
 //! next try comes soon, then ever later, so a UEX outage isn't made worse.
 //!
 //! What the refineries make of the ores is an extra. If only that fails, the prices go on
-//! as if nothing were wrong, and it has tries of its own.
+//! as if nothing were wrong, and it has tries of its own. The exception is when UEX asks
+//! for a pause so long that the prices have to wait too: then the page says why.
 
 use std::error::Error;
 use std::fmt;
