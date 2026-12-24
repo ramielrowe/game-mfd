@@ -340,8 +340,8 @@ The large number is what you could earn on each SCU, if you buy at the best plac
 
 Many things can only be sold, or only be bought. Then there is no margin, so you see a price instead.
 
-- **SELL PRICE PER SCU** is the best price you can get. The place is below it.
-- **BUY PRICE PER SCU** is the lowest price you can pay. The place is below it.
+- **SELL PRICE PER SCU** is the best price you can get. The place is below these words.
+- **BUY PRICE PER SCU** is the lowest price you can pay. The place is below these words.
 - **NOT TRADED** means that nobody buys it and nobody sells it.
 
 If you picked a star system, planets, or a box size, the page is only about those.
