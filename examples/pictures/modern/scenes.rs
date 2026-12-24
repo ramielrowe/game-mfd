@@ -175,6 +175,8 @@ fn guide() -> Vec<Scene> {
             (flight.altitude, flight.climb, flight.radar_altitude) = (Some(8240), Some(12), Some(1310));
         })),
         scene("nav-travel", on(sc::PG_NAV_OPS, SeatMode::Quantum).ship(travel)),
+        scene("nav-night", on(sc::PG_NAV_OPS, SeatMode::Flight).ship(cruise)).at(Light::Night),
+        scene("nav-day", on(sc::PG_NAV_OPS, SeatMode::Flight).ship(cruise)).at(Light::Day),
         scene("sys", on(PageId::SYS, SeatMode::Flight)),
         scene("flight-settings", on(sc::PG_FLIGHT_CONTROLS, SeatMode::Flight)),
         scene("weapons", on(sc::PG_WEAPON_OPS, SeatMode::Guns).ship(|s| {

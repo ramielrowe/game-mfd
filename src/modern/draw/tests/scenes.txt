@@ -188,6 +188,8 @@ ee06679e99321d0d night-wpn
 d43fceb5a5f69df9 day-hold
 722be29ebfbdd142 nav
 c1acaea34a2b44e9 nav-travel
+358bb2d25d770b1b nav-night
+deb2f6dbf590c921 nav-day
 288fdb9acb49d214 sys
 a13634db806bfc0a flight-settings
 1f1b61014a7ce509 weapons
