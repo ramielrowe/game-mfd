@@ -61,7 +61,7 @@ da3bf3b83a6ee532 a-ShipNoData
 2849f76ad74cf4e6 alerts-start
 b775022462a28ac8 alerts-root
 61dba0ec8a259dad alerts-games
-6c5138ca26d06302 alerts-sys
+5333464c99c47a25 alerts-sys
 e741e8acbfcb9a2c alerts-test
 6a9371a57fc804cc alerts-blk
 d6adb50dc62fd218 alerts-menu
@@ -189,7 +189,7 @@ d8d5cefc2ed1a392 down-menu
 549fe2dbcffaac85 down-trde
 e9f2b6bcc885ed52 down-filters
 c1c5a747e69f9d68 down-planets
-d33bdcce5d2e8166 down-sys
+126268bd75a561d7 down-sys
 c9aecf7834e817ad down-root
 d175396fbc362045 down-games
 128fc84a8522b8b6 night-trde
@@ -200,7 +200,7 @@ d43fceb5a5f69df9 day-hold
 c1acaea34a2b44e9 nav-travel
 358bb2d25d770b1b nav-night
 deb2f6dbf590c921 nav-day
-5c1b7905a00e96fa sys
+fca76c9b08166067 sys
 a13634db806bfc0a flight-settings
 1f1b61014a7ce509 weapons
 49d04fc0539b2bae ship

@@ -2,6 +2,8 @@
 
 This guide covers the parts of the app you will use the most. It should be all you need for your first few sessions.
 
+It shows the Classic design, which is the one you start with. There are also guides to the [Modern](modern-guide.md) and [Futuristic](futuristic-guide.md) designs.
+
 You do not have to read it in one go. Set up your screens first. Then keep the guide open while you fly.
 
 **In this guide**

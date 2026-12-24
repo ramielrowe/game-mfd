@@ -57,6 +57,7 @@ When you press **STAR CITIZEN** again later, you go back to the page you had ope
 
 - **BLK** makes the screen black, apart from a thin frame. It has no buttons of its own. The [warnings](#warnings) still show here.
 - **TEST** opens a test page. Every button around the screen should react here. The left side and the bottom switch on and off. The right side and the top show a thin box while you hold them.
+- **DESIGN** changes how the whole app looks. The line below it shows the design you are using. Each press goes on to the next one, on all your MFDs at once. There are guides to the [Modern](modern-guide.md) and [Futuristic](futuristic-guide.md) designs.
 - **ROOT** goes back to the first page.
 
 The brightness knob on the MFD is also a home button. Press the knob in, and you go to the first page. It works from any page after the start screen. It is the only way to leave **BLK** and **TEST**.
@@ -921,6 +922,6 @@ Some things have not been tested in the live game yet.
 - We do not know if you need quantum mode for every quantum trip.
 - We do not know if the speed limiter arrowheads work on every ship.
 
-The app does not save your settings. Your pages, colors, and price choices start fresh each time.
+The app remembers which design you use. It keeps that in a file called `design.txt`. It does not save anything else. Your pages, colors, and price choices start fresh each time.
 
 If you find something that is wrong in this guide, please tell us. The app and the game both change often.

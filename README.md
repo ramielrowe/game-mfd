@@ -4,7 +4,7 @@ This app turns your WinWing MFDs into working cockpit displays for Star Citizen.
 
 MFD is short for multi-function display. It is a small screen with buttons around the edge. This app draws a label next to each button. Press a button, and your ship responds. The labels change to show what your ship is doing.
 
-The design is based on the displays in the F-16.
+The design is based on the displays in the F-16. There are two newer designs to pick from as well.
 
 <p align="center">
   <img src="docs/images/nav.png" width="49%" alt="The navigation page, with a compass, and round gauges for fuel, boost, and the quantum drive">
@@ -13,7 +13,7 @@ The design is based on the displays in the F-16.
 
 *The screenshots on this page use sample ship data. The prices are real, but they will be out of date by the time you read this.*
 
-This page helps you get set up. After that, the [user manual](docs/README.md) shows you how to use the app. It has one guide for your first few sessions, and another that explains every button.
+This page helps you get set up. After that, the [user manual](docs/README.md) shows you how to use the app. It has one guide for your first few sessions, and another that explains every button. Each of the two newer designs has a guide too.
 
 ## What it can do
 
@@ -38,6 +38,21 @@ There are seven main pages.
   <img src="docs/images/ship.png" width="49%" alt="The ship page, with shield gauges around a hull gauge, and a yellow warning for the coolers">
   <img src="docs/images/mining.png" width="49%" alt="The utility page in mining mode, with a list of ore prices">
 </p>
+
+## Three designs
+
+The app can look three ways. All three can do the same things in the game.
+
+- **Classic** is based on the green displays in the F-16. The other pictures on this page show it.
+- **Modern** has the same pages and the same buttons as Classic. It adds larger numbers and longer names.
+- **Futuristic** has its own pages, and its buttons are in their own places. It uses rounded shapes and plain words.
+
+<p align="center">
+  <img src="docs/images/modern/nav.png" width="49%" alt="The navigation page in Modern, with the heading at the top and the quantum drive in the middle">
+  <img src="docs/images/futuristic/fly.png" width="49%" alt="The Fly page in Futuristic, with the speed in the middle of a compass">
+</p>
+
+The app starts in Classic. To change the design in Classic or Modern, press the **brightness knob**, then **SYS**, then **DESIGN**. In Futuristic, press the knob, then **Design**. Each press goes on to the next design. All your MFDs change together, and the app remembers your choice.
 
 ## What you need
 
@@ -111,6 +126,8 @@ Do this for each label on the page. Every label has a button number and a short 
 
 ## Finding your way around
 
+This part is about Classic. Most of it is true for Modern too. Futuristic works in its own way. The guides to [Modern](docs/modern-guide.md) and [Futuristic](docs/futuristic-guide.md) tell you more.
+
 The bottom row holds three pages. Press one to open it.
 
 With one MFD, you start with **NAV**, **WPN**, and **SHIP**. With two MFDs, each one starts with its own three pages. The first has **NAV**, **SHIP**, and **PLYR**. The second has **WPN**, **UTIL**, and **TRDE**.
@@ -144,6 +161,8 @@ These are the starting colors. Yellow and red change if you pick another set.
 Some buttons are too risky for a quick press. They are self destruct, eject, leaving your seat, and dropping volatile cargo. Hold the button for a second and a half. A bar fills up while you hold it. If you let go early, nothing happens.
 
 The power buttons on the **SHIP** page are similar. Press one quickly to turn a system on. Hold it for one second to turn the system off.
+
+Futuristic is stricter with the risky buttons. If you press another button on the same MFD, the hold stops, and nothing is sent.
 
 <p align="center">
   <img src="docs/images/hold.png" width="49%" alt="A bar filling up while the self destruct button is held">
