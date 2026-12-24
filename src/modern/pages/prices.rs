@@ -290,8 +290,8 @@ fn detail(g: &mut Pen, trade: &Trade) {
     earned(g, trade);
     let (market, limits) = (&trade.market, limits(trade));
     let sides = [
-        (206.0, "SELL AT", &market.sell, false, "NOBODY BUYS IT"),
-        (414.0, "BUY AT", &market.buy, true, "NOT FOR SALE"),
+        (228.0, "SELL AT", &market.sell, false, "NOBODY BUYS IT"),
+        (424.0, "BUY AT", &market.buy, true, "NOT FOR SALE"),
     ];
     for (y, title, offers, buy, none) in sides {
         let small = words(21.0).ink(Ink::Dim);
@@ -316,7 +316,7 @@ fn detail(g: &mut Pen, trade: &Trade) {
             marked: offer.scarce.then_some((2, Ink::Caution)).into_iter().collect(),
             selected: false,
         };
-        let pitch = 32.0;
+        let pitch = 29.0;
         table(g, [X, y, W], pitch, &columns, &shown.map(row).collect::<Vec<_>>());
         if offers.is_empty() {
             g.text(LEFT, y + 50.0, &format!("{none}{limits}"), figure(28.0));
