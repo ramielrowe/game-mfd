@@ -1,0 +1,84 @@
+//! Colours, sizes and places. Everything else takes them from here.
+
+use crate::canvas::Rgb;
+
+use super::Light;
+
+/// What a colour is for. Each has the same job at all three light levels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ink {
+    /// The ground, and letters on a filled box.
+    Black,
+    /// What the ship reports.
+    Data,
+    /// What the buttons do.
+    Key,
+    /// The block of a switch that is on.
+    Lit,
+    /// Names of figures and other words that only help.
+    Dim,
+    /// Lines, frames and cells that aren't filled.
+    Rule,
+    /// Ready: a press goes, or a gun fires.
+    Go,
+    Caution,
+    Warning,
+}
+
+impl Ink {
+    pub const fn at(self, light: Light) -> Rgb {
+        let [standard, day, night] = match self {
+            Ink::Black => [0x000000, 0x000000, 0x000000],
+            Ink::Data => [0xF4F6F2, 0xFFFFFF, 0xB4B1A4],
+            Ink::Key => [0x86C8E8, 0xAFE2FB, 0x5A8DA6],
+            Ink::Lit => [0x5C9BBB, 0x7FBEDD, 0x477286],
+            Ink::Dim => [0xA3ADB3, 0xCDD6DB, 0x7F878A],
+            Ink::Rule => [0x59666F, 0x83929C, 0x505C64],
+            Ink::Go => [0x5BE37D, 0x7DFF9B, 0x3C9E56],
+            Ink::Caution => [0xFFC42E, 0xFFD24A, 0xC98E18],
+            Ink::Warning => [0xFF4A3D, 0xFF6052, 0xE0392E],
+        };
+        Rgb::hex(match light {
+            Light::Standard => standard,
+            Light::Day => day,
+            Light::Night => night,
+        })
+    }
+}
+
+/// Names of figures, and of a button with a setting below it.
+pub const NAME: f64 = 22.0;
+/// A button's name that stands alone, and its setting.
+pub const LEGEND: f64 = 28.0;
+
+pub const SIZE: f64 = 768.0;
+/// The bezel covers what is outside.
+pub const EDGE: f64 = 20.0;
+/// How deep the mark of a button is.
+pub const MARK: f64 = 8.0;
+/// The buttons along a side.
+pub const CENTRES: [f64; 5] = [141.0, 262.0, 383.0, 504.0, 625.0];
+/// Where the legends of the two sides start.
+pub const LEFT: f64 = 40.0;
+pub const RIGHT: f64 = 728.0;
+/// The middle of the outer line of the legends at the top and the bottom.
+pub const TOP: f64 = 48.0;
+pub const BOTTOM: f64 = 717.0;
+/// Between the two lines of a legend.
+pub const PITCH: f64 = 29.0;
+
+/// The names of the columns of a list, a line of it, and the line below it.
+pub const LIST_TOP: f64 = 116.0;
+pub const LIST_PITCH: f64 = 33.0;
+pub const LIST_FOOT: f64 = 625.0;
+
+/// The row of the alerts, which nothing else may enter: left end, top, the height, how
+/// wide each is, and the gap between two.
+pub const ALERT_X: f64 = 126.0;
+pub const ALERT_Y: f64 = 649.0;
+pub const ALERT_H: f64 = 48.0;
+pub const ALERT_W: f64 = 100.0;
+pub const ALERT_GAP: f64 = 4.0;
+/// The right end and the bottom of that row.
+pub const ALERT_END: f64 = ALERT_X + 5.0 * ALERT_W + 4.0 * ALERT_GAP;
+pub const ALERT_FOOT: f64 = ALERT_Y + ALERT_H;

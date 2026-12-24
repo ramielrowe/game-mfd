@@ -1,13 +1,27 @@
 //! The second design: the F-16 of today, in colour. It shows the pages of
 //! [`crate::f16`], with every button where it is there.
 //!
-//! - [`draw()`]: the picture of a page.
+//! - [`draw()`]: the picture of one screen: the page, a hold over it, and the alerts.
+//! - `pages`: what is on each page, and what is the same on all of them.
+//! - `legends`: what a button does and how it is set, at the button.
+//! - `alerts`: what has to be seen on every page.
+//! - `instruments` and `lists`: the parts that pages are made of.
+//! - `look`, `pen` and `figures`: colours, sizes and places, how to draw with them, and
+//!   how figures are written.
 
 use bevy::prelude::*;
 
 use crate::trade::Panel;
 
+mod alerts;
 mod draw;
+mod figures;
+mod instruments;
+mod legends;
+mod lists;
+mod look;
+mod pages;
+mod pen;
 
 pub use draw::draw;
 
