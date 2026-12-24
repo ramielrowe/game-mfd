@@ -497,6 +497,7 @@ Each line is one kind of goods, at the best place for it. The highest price is a
 
 - **Wants** is how much the shop still wants, in SCU.
 - **Has** is how much the shop has left. You see it when you are buying.
+- **K** means thousands. **12K** is a little over 12,000 SCU. For the line you are on, the full number is at the top.
 - A **dash** means that UEX does not know the amount.
 - A number on **yellow** means that the shop has almost none left, or wants almost no more.
 

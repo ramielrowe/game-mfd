@@ -393,18 +393,18 @@ work, half of a scan: keys 136 and 160 long
 
 trade: keys 136 and 160 long
   ink 600x34 at 146,258
-  warn 67x28 at 544,364
-  warn 74x28 at 537,602
+  warn 67x28 at 562,364
+  warn 74x28 at 555,602
 
 trade, the third line: keys 136 and 160 long
   ink 600x34 at 146,326
-  warn 67x28 at 544,364
-  warn 74x28 at 537,602
+  warn 67x28 at 562,364
+  warn 74x28 at 555,602
 
 trade, details: keys 136 and 160 long
   ink 600x118 at 146,104
-  warn 74x28 at 529,298
-  warn 65x28 at 538,362
+  warn 74x28 at 555,298
+  warn 65x28 at 564,362
 
 set up, L1 down: keys 226 and 226 long
   ink 196x196 at 286,208

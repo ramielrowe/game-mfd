@@ -73,6 +73,16 @@ pub fn price(price: i64) -> String {
     }
 }
 
+/// How much there is, for a narrow column. From five digits on in thousands, rounded down,
+/// so that it never says more than there is.
+pub fn amount(scu: i64) -> String {
+    match scu {
+        ..10_000 => grouped(scu),
+        10_000..1_000_000 => format!("{}K", scu / 1000),
+        _ => format!("{}.{}M", scu / 1_000_000, scu / 100_000 % 10),
+    }
+}
+
 pub fn heading(degrees: u16) -> String {
     format!("{degrees:03}°")
 }
@@ -85,6 +95,17 @@ pub fn g(tenths: i32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amounts_are_short_from_five_digits_on() {
+        let is = [
+            (7, "7"), (9_999, "9,999"), (10_000, "10K"), (12_999, "12K"), (123_456, "123K"),
+            (999_999, "999K"), (1_000_000, "1.0M"), (1_499_999, "1.4M"),
+        ];
+        for (scu, text) in is {
+            assert_eq!(amount(scu), text);
+        }
+    }
 
     #[test]
     fn figures_get_the_unit_that_suits_them() {

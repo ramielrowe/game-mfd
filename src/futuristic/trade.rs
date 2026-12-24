@@ -9,7 +9,7 @@ use crate::seen::Seen;
 use crate::trade::{Age, List, Offer, Panel, SIZES, SYSTEMS, Trade, TradeKey};
 use crate::uex::{AggMode, Commodity, Failure, UexStatus};
 
-use super::format::{grouped, price};
+use super::format::{self, grouped, price};
 use super::keys::{Deed, Key, Keys, Kind};
 use super::look::*;
 use super::pages::*;
@@ -217,7 +217,7 @@ pub fn place(offer: &Offer) -> String {
 
 /// How much there is.
 fn amount(offer: &Offer) -> String {
-    offer.amount.map_or("–".into(), grouped)
+    offer.amount.map_or("–".into(), format::amount)
 }
 
 /// How much there is, right of a place. If that is almost nothing, it stands on amber. No
@@ -231,6 +231,10 @@ fn put_amount(pen: &mut Pen, x: f64, y: f64, offer: &Offer, color: Rgb) {
     }
     pen.put(words(x, y, text, ROW, if offer.scarce { l.on_warn } else { color }).right());
 }
+
+/// Where the amounts end, from the left of the list. The widest price begins 24 px on:
+/// closer, the two would read as one number.
+const AMOUNT: f64 = 466.0;
 
 // ---------------------------------------------------------------------------
 // The middle.
@@ -284,9 +288,8 @@ fn list(pen: &mut Pen, trade: &Trade, on: &Offer) {
     };
     pen.put(words(x1, 188.0, there, SMALL, l.quiet).right());
 
-    // The rows never move: the line does. The amount keeps well clear of the price, as
-    // together they would read as one number.
-    let columns = [x0, x0 + 222.0, x0 + 448.0, x1];
+    // The rows never move: the line does.
+    let columns = [x0, x0 + 222.0, x0 + AMOUNT, x1];
     for (i, head) in ["Goods", at_word, amount_word, "Price"].into_iter().enumerate() {
         let head = words(columns[i], 232.0, head, SMALL, l.quiet);
         pen.put(if i > 1 { head.right() } else { head });
@@ -393,7 +396,7 @@ fn offers(pen: &mut Pen, trade: &Trade, y: f64, (at, much, none): (&str, &str, &
         let text = format!("{none}{here}{}", boxes.unwrap_or_default());
         return pen.put(words(x0, y + 34.0, text, SAY, l.ink));
     }
-    let columns = [x0, x0 + 222.0, x0 + 440.0, x1];
+    let columns = [x0, x0 + 222.0, x0 + AMOUNT, x1];
     pen.put(words(columns[2], y, much, SMALL, l.quiet).right());
     pen.put(words(x1, y, "Price", SMALL, l.quiet).right());
     for (i, offer) in list.iter().take(5).enumerate() {

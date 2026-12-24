@@ -568,6 +568,13 @@ fn pages_say_what_the_ship_reports() {
     ] {
         say(name.into(), Stand::new(page, SeatMode::Flight).prices(|_| (), &keys));
     }
+    let many = |uex: &mut UexData| {
+        for (i, tc) in uex.terminal_commodities.iter_mut().enumerate() {
+            tc.prices.scu_sell = ["9999", "10000", "12999", "123456", "1499999"][i % 5].into();
+        }
+    };
+    say("trade, large amounts".into(), stand(TRADE).prices(many, &[]));
+    say("trade, details with large amounts".into(), stand(TRADE).prices(many, &last));
     let long = |uex: &mut UexData| {
         for tc in &mut uex.terminal_commodities {
             tc.prices.terminal_name = "Area18 Trade and Development Division".into();

@@ -793,6 +793,17 @@ fn extremes() -> Vec<Scene> {
     ]
 }
 
+/// Amounts of four digits and more, each third one almost gone.
+fn many(uex: &mut UexData) {
+    const SCU: [&str; 5] = ["9999", "12345", "123456", "8888", "1499999"];
+    for (i, tc) in uex.terminal_commodities.iter_mut().enumerate() {
+        (tc.prices.scu_sell, tc.prices.scu_buy) = (SCU[i % 5].into(), SCU[(i + 2) % 5].into());
+        if i % 3 == 0 {
+            (tc.prices.status_sell, tc.prices.status_buy) = (6, 2);
+        }
+    }
+}
+
 /// Each place has the longest name there is, and wants almost nothing.
 fn long_places(uex: &mut UexData) {
     const LONG: [&str; 3] = [
@@ -842,6 +853,11 @@ fn long_names() -> Vec<Scene> {
                 stand
             }),
         real("x-DetailsReal", TRADE, &[&down(1)[..], &[Expand]].concat()),
+        real("x-TradeMany", TRADE, &[]).stand(|stand| stand.prices(many, &down(3))),
+        real("x-TradeManyDay", TRADE, &[]).day().stand(|stand| stand.prices(many, &[System])),
+        real("x-DetailsMany", TRADE, &[]).stand(|stand| {
+            stand.prices(many, &[&down(9)[..], &[Expand]].concat())
+        }),
         // A long place and an amount that is almost gone, in one system.
         real("x-DetailsLong", TRADE, &[]).stand(|stand| {
             stand.prices(long_places, &[System, Expand])
