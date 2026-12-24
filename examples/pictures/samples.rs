@@ -18,6 +18,7 @@ pub fn ship(mode: SeatMode) -> ShipState {
     let gun = |name: &str, selected| Gun { name: name.into(), powered: true, ready: true, selected };
     ShipState {
         linked: true,
+        trip_metres: None,
         controls: Controls {
             gear: Reading::Is(Deploy::Retracted),
             vtol: Reading::Is(Deploy::Retracted),
@@ -67,7 +68,6 @@ pub fn ship(mode: SeatMode) -> ShipState {
                 destination: Some("Hurston".into()),
                 eta_seconds: Some(125),
                 metres: Some(42e9),
-                first_metres: Some(42e9),
             }),
             warnings: ["PWR", "THR", "WPN", "SHLD", "COOL", "QDRV", "RADR", "PROX", "HIT", "MISL"]
                 .map(|name| (name, if name == "COOL" { Warning::Minor } else { Warning::Nominal }))

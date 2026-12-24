@@ -198,8 +198,8 @@ impl Plugin for TelemetryPlugin {
 }
 
 /// Brings [`Ship`] up to date and forwards [`ConfirmResult`]s. `Ship` is marked
-/// changed (and so redrawn) only when there is something new to show: buttons
-/// and alerts at once, figures every [`READOUT_INTERVAL`].
+/// changed (and so redrawn) only when something in it is new: buttons and alerts
+/// at once, figures every [`READOUT_INTERVAL`].
 pub fn update_ship(
     telemetry: Res<Telemetry>,
     time: Res<Time<Real>>,

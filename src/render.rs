@@ -22,7 +22,7 @@ use crate::settings::{ColorClass, MfdSettings};
 use crate::ship::{ALERTS, Controls, Warning};
 use crate::telemetry::{Outcome, Ship};
 use crate::trade::{Trade, TradeKey};
-use crate::trade_text::{Sheet, Shown, TradeFace};
+use crate::trade_text::{self, Sheet, Shown, TradeFace};
 
 /// Marker placed on the MFD window entity itself.
 #[derive(Component, Debug, Clone, Copy)]
@@ -332,7 +332,7 @@ pub fn rebuild_pages(
                         spawn_caption(frame, *slot, caption, &settings, &font);
                     }
                     let mut trade_button = |key: &TradeKey| {
-                        let TradeFace { label, highlighted, caption } = trade.face(*key)?;
+                        let TradeFace { label, highlighted, caption } = trade_text::face(&trade, *key)?;
                         if let Some(caption) = caption {
                             spawn_caption(frame, *slot, caption, &settings, &font);
                         }
@@ -367,7 +367,7 @@ pub fn rebuild_pages(
                 if let Some(panel) = page.shown_panel(&ship.0.controls)
                     && !trade.hides(panel)
                 {
-                    match trade.show(panel) {
+                    match trade_text::show(&trade, panel) {
                         Shown::Sheet(sheet) => {
                             spawn_sheet(frame, &sheet, &settings, &font);
                         }

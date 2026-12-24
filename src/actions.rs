@@ -206,6 +206,7 @@ pub fn next_pip(c: &Controls) -> GameAction {
 
 const NAV_MODE: GameAction = tap("v_master_mode_set_nav");
 const SCM_MODE: GameAction = tap("v_master_mode_set_scm");
+const MASTER_MODE_CYCLE: GameAction = tap("v_master_mode_cycle");
 /// Starts the trip, and aborts it while the ship turns or travels, so one press
 /// must never send it twice.
 pub const QUANTUM_GO: GameAction = tap("v_toggle_qdrive_engagement");
@@ -214,7 +215,7 @@ pub const QUANTUM_GO: GameAction = tap("v_toggle_qdrive_engagement");
 pub fn master_mode(c: &Controls) -> Option<GameAction> {
     Some(match c.master_mode {
         Reading::NotFitted => return None,
-        Reading::Unknown => tap("v_master_mode_cycle"),
+        Reading::Unknown => MASTER_MODE_CYCLE,
         Reading::Is(MasterMode::Scm) => NAV_MODE,
         // Cycling does nothing from SMP, and also goes to SCM from stealth.
         Reading::Is(MasterMode::Nav | MasterMode::Stealth | MasterMode::Smp) => SCM_MODE,
@@ -321,3 +322,202 @@ pub const HEAD_TRACKING_RESET: GameAction = tap("headtrack_recenter_device");
 pub const HEAD_TRACKING: GameAction = tap("headtrack_enabled");
 pub const INVENTORY: GameAction = tap("pc_pit_inventory");
 pub const MOBIGLAS: GameAction = tap("mobiglas");
+
+// Everything there is, to check a design's keys against.
+
+pub const VBUTTONS: &[u32] = &[
+    VBUTTON_ENGINE_MAX,
+    VBUTTON_SHIELDS_MAX,
+    VBUTTON_WEAPONS_MAX,
+    VBUTTON_POWER_RESET,
+    VBUTTON_RESPAWN,
+    VBUTTON_PLAYER_EXIT_SEAT,
+    VBUTTON_PIT_MENU,
+    VBUTTON_TGT_CYCLE_ALL_FORWARD,
+    VBUTTON_TGT_CYCLE_ALL_BACK,
+    VBUTTON_TGT_CYCLE_ALL_RESET,
+    VBUTTON_GUN_MODE,
+    VBUTTON_JUMP,
+];
+
+pub const SWITCHES: &[Switch] = &[
+    GEAR,
+    WINGS,
+    VTOL,
+    LIGHTS,
+    DOORS,
+    LOCKS,
+    LIGHT_AMPLIFICATION,
+    COUPLED,
+    STABILITY,
+    COMMAND_BEHAVIOUR,
+    ESP,
+    PROXIMITY_ASSIST,
+    CRUISE,
+    SPEED_LIMITER,
+    G_SAFE,
+    WIND_COMPENSATION,
+    GRAVITY_COMPENSATION,
+    PRECISION_LINES,
+    STAGGERED_FIRE,
+    GIMBALS,
+    LAG_PIPS,
+];
+
+pub const ACTIONS: &[GameAction] = &[
+    EJECT,
+    SELF_DESTRUCT,
+    LEAVE_SEAT,
+    JETTISON_VOLATILE,
+    ALL_POWER,
+    SHIELD_POWER,
+    ENGINE_POWER,
+    WEAPON_POWER,
+    PIP_FOR_EACH,
+    PIP_FOR_GROUP,
+    NAV_MODE,
+    SCM_MODE,
+    QUANTUM_GO,
+    FLIGHT_MODE,
+    GUNS_MODE,
+    SCAN_MODE,
+    MINING_MODE,
+    SALVAGE_MODE,
+    REFUEL_MODE,
+    QUANTUM_MODE,
+    TURRET_1,
+    TURRET_2,
+    TURRET_3,
+    LOADING_AREA,
+    DOCKING,
+    ATC,
+    FLIGHT_READY,
+    STAR_MAP,
+    G_METER_RESET,
+    SPEED_LIMIT_UP,
+    SPEED_LIMIT_DOWN,
+    HAIL,
+    PING,
+    SCAN,
+    SCAN_FOCUS_UP,
+    SCAN_FOCUS_DOWN,
+    MINING_HEAD,
+    MINING_PERMANENT_MODULE,
+    SALVAGE_LEFT,
+    SALVAGE_RIGHT,
+    SALVAGE_ALL_HEADS,
+    SALVAGE_FRACTURE,
+    SALVAGE_DISINTEGRATE,
+    SALVAGE_LEFT_MODULE,
+    SALVAGE_RIGHT_MODULE,
+    SALVAGE_HEAD_MODULE,
+    SALVAGE_STRUCTURAL_MODULE,
+    SALVAGE_WIDER,
+    SALVAGE_NARROWER,
+    SALVAGE_AXIS,
+    SALVAGE_AIM,
+    HELMET,
+    WIPE_VISOR,
+    FLASHLIGHT,
+    HEAD_TRACKING_RESET,
+    HEAD_TRACKING,
+    INVENTORY,
+    MOBIGLAS,
+    MINING_MODULES[0],
+    MINING_MODULES[1],
+    MINING_MODULES[2],
+    MASTER_MODE_CYCLE,
+];
+
+/// Whether `action` is one of those here, held the way it should be.
+pub fn is_known(action: &GameAction) -> bool {
+    let of_a_switch = |switch: &Switch| {
+        [switch.on, switch.off, switch.toggle].into_iter().any(|name| *action == tap(name))
+    };
+    ACTIONS.contains(action) || SWITCHES.iter().any(of_a_switch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::buttons::{ButtonKind, GameOutput};
+    use crate::pages::{PageRegistry, star_citizen::register};
+    use crate::ship::Tool;
+    use std::collections::BTreeSet;
+
+    /// What the pages send in the states that change it, and nothing else.
+    #[test]
+    fn the_lists_have_everything_the_pages_send() {
+        let mut registry = PageRegistry::default();
+        register(&mut registry);
+        let states = [Reading::Unknown, Reading::Is(true), Reading::Is(false)];
+        let tools = [Tool::Mining, Tool::Salvage, Tool::Scan];
+        let modes = [None, Some(SeatMode::Salvage), Some(SeatMode::Quantum)];
+        let drives = [QuantumPhase::Standby, QuantumPhase::Spooled, QuantumPhase::Cooldown];
+        let masters = [
+            Reading::Unknown,
+            Reading::Is(MasterMode::Nav),
+            Reading::Is(MasterMode::Scm),
+        ];
+        let (mut buttons, mut names) = (BTreeSet::new(), BTreeSet::new());
+        // One digit of the number for each choice of three.
+        for number in 0..3usize.pow(5) {
+            let digit = |place| number / 3usize.pow(place) % 3;
+            let (state, tool, seat_mode) = (states[digit(0)], tools[digit(1)], modes[digit(2)]);
+            let (drive, pips, master_mode) = (drives[digit(3)], states[digit(4)], masters[digit(0)]);
+            let part = match state {
+                Reading::Is(true) => Reading::Is(Deploy::Deployed),
+                Reading::Is(false) => Reading::Is(Deploy::Retracted),
+                _ => Reading::Unknown,
+            };
+            let c = Controls {
+                gear: part,
+                vtol: part,
+                wings: part,
+                lights: state,
+                doors_open: state,
+                doors_locked: state,
+                seat_mode,
+                last_tool: tool,
+                was_scanning: tool == Tool::Scan,
+                master_mode,
+                quantum: Reading::Is(drive),
+                coupled: state,
+                esp: state,
+                gravity_compensation: state,
+                g_safe: state,
+                cruise: state,
+                speed_limiter: state,
+                proximity_assist: state,
+                stability: state,
+                wind_compensation: state,
+                command_behaviour: state,
+                light_amplification: state,
+                gimbals_locked: state,
+                lag_pips: state,
+                single_pips: pips,
+                precision_lines: state,
+                staggered_fire: state,
+                ..Default::default()
+            };
+            for button in registry.pages_mut().flat_map(|page| page.buttons.values()) {
+                match button.output(&c) {
+                    Some(GameOutput::VJoy(number)) => {
+                        assert!(VBUTTONS.contains(&number), "{number}");
+                        buttons.insert(number);
+                    }
+                    Some(GameOutput::Action(action)) => {
+                        assert!(is_known(&action), "{action:?}");
+                        names.insert(action.name);
+                    }
+                    None => assert!(!matches!(button, ButtonKind::GameAction { .. })),
+                }
+            }
+        }
+        assert_eq!(buttons, VBUTTONS.iter().copied().collect());
+        let of_switches = SWITCHES.iter().flat_map(|s| [s.on, s.off, s.toggle]);
+        let listed: BTreeSet<_> = ACTIONS.iter().map(|a| a.name).chain(of_switches).collect();
+        assert_eq!(names, listed);
+        assert!(!is_known(&tap("v_eject")), "not without a hold");
+    }
+}

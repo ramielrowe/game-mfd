@@ -835,7 +835,7 @@ mod tests {
         let set = |bench: &Bench| {
             [bench.window, other].map(|window| {
                 let trade = bench.app.world().get::<Trade>(window).unwrap();
-                trade.face(TradeKey::Raw).unwrap().label
+                crate::trade_text::face(trade, TradeKey::Raw).unwrap().label
             })
         };
         bench.press(2).release(2).at(100);

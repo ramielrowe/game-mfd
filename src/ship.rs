@@ -247,12 +247,8 @@ pub struct Quantum {
     pub calibration: u8,
     pub destination: Option<String>,
     pub eta_seconds: Option<u32>,
-    /// The distance that remains.
+    /// The distance that remains. The game sends it only on the way.
     pub metres: Option<f64>,
-    /// What it was when this trip began, so that `1 - metres / first_metres` is
-    /// done. The game doesn't send this: it is carried over from one state to the
-    /// next by [`ShipState::remember_trip`].
-    pub first_metres: Option<f64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -314,6 +310,10 @@ impl Contract {
 pub struct ShipState {
     /// Whether the game is sending anything, be it only that nobody is on a ship.
     pub linked: bool,
+    /// How many metres the quantum trip had to go when it began. The game doesn't
+    /// send this: it is carried over from one state to the next by
+    /// [`remember_trip`](Self::remember_trip).
+    pub trip_metres: Option<f64>,
     pub controls: Controls,
     pub readouts: Readouts,
 }
@@ -393,19 +393,29 @@ impl ShipState {
         state
     }
 
-    /// Fills in [`Quantum::first_metres`] from the state before this one.
+    /// Fills in [`trip_metres`](Self::trip_metres) from the state before this one.
+    ///
+    /// Only the drive's state ends a trip. The destination and the distance can
+    /// come and go on the way, and nothing at all is reported while the player is
+    /// up from the seat.
     pub fn remember_trip(&mut self, before: &ShipState) {
-        // Until the ship is on its way, and once it has another destination, the
-        // trip has all of its distance to go.
-        let under_way = matches!(
-            self.controls.quantum,
-            Reading::Is(QuantumPhase::Traveling | QuantumPhase::Cooldown)
-        );
-        let Some(trip) = &mut self.readouts.quantum else { return };
-        let before = before.readouts.quantum.as_ref().filter(|b| b.destination == trip.destination);
-        let first = before.and_then(|before| before.first_metres).filter(|_| under_way);
-        // Never less than what is left, or a share of it would make no sense.
-        trip.first_metres = trip.metres.map(|now| first.map_or(now, |first| first.max(now)));
+        let distance = self.readouts.quantum.as_ref().and_then(|trip| trip.metres);
+        self.trip_metres = match self.controls.quantum {
+            // Never less than what is left, or a share of it would make no sense.
+            Reading::Is(QuantumPhase::Traveling) => {
+                let first = before.trip_metres.into_iter().chain(distance).reduce(f64::max);
+                first.filter(|metres| *metres > 0.0)
+            }
+            Reading::Unknown | Reading::NotFitted => before.trip_metres,
+            Reading::Is(_) => None,
+        };
+    }
+
+    /// How much of the quantum trip is done, from 0 to 1. `None` when there is no
+    /// trip or the distance isn't known.
+    pub fn trip_done(&self) -> Option<f32> {
+        let left = self.readouts.quantum.as_ref()?.metres?;
+        Some((1.0 - left / self.trip_metres?).clamp(0.0, 1.0) as f32)
     }
 }
 
@@ -508,7 +518,6 @@ fn read_vehicle(vehicle: &VehicleState, state: &mut ShipState) {
                     .filter(|s| s.is_finite() && *s >= 0.0)
                     .map(|s| s.ceil() as u32),
                 metres: drive.remaining_distance_m.filter(|m| m.is_finite() && *m >= 0.0),
-                first_metres: None,
             });
         }
     }
@@ -1168,31 +1177,40 @@ mod tests {
     }
 
     #[test]
-    fn a_trip_remembers_how_far_it_was_when_it_began() {
-        use QuantumPhase::{Aligning, Cooldown, Ready, Traveling};
+    fn a_trip_knows_how_much_of_it_is_done_whatever_goes_missing_on_the_way() {
+        use QuantumPhase::{Cooldown, Ready, Traveling};
         let mut state = ShipState::default();
-        let mut next = |phase, to: &str, metres| {
-            let before = state.clone();
-            state.controls.quantum = Reading::Is(phase);
-            state.readouts.quantum = Some(Quantum {
+        let mut next = |quantum, metres: Option<f64>, to: Option<&str>| {
+            let mut now = ShipState::default();
+            now.controls.quantum = quantum;
+            // Without a drive there are no figures of one.
+            now.readouts.quantum = (quantum != Reading::NotFitted).then(|| Quantum {
                 spool: 100,
                 calibration: 100,
-                destination: Some(to.into()),
+                destination: to.map(str::to_string),
                 eta_seconds: None,
                 metres,
-                first_metres: None,
             });
-            state.remember_trip(&before);
-            state.readouts.quantum.as_ref().unwrap().first_metres
+            now.remember_trip(&state);
+            state = now;
+            state.trip_done()
         };
-        assert_eq!(next(Ready, "Hurston", Some(50.0)), Some(50.0));
-        assert_eq!(next(Aligning, "Hurston", Some(40.0)), Some(40.0), "still flying up to it");
-        assert_eq!(next(Traveling, "Hurston", Some(30.0)), Some(40.0));
-        assert_eq!(next(Traveling, "Hurston", Some(45.0)), Some(45.0));
-        assert_eq!(next(Cooldown, "Hurston", Some(1.0)), Some(45.0));
-        assert_eq!(next(Cooldown, "ArcCorp", Some(9.0)), Some(9.0));
-        assert_eq!(next(Traveling, "ArcCorp", None), None);
-        assert_eq!(next(Ready, "ArcCorp", Some(8.0)), Some(8.0));
+        let hurston = Some("Hurston");
+        let on_the_way = Reading::Is(Traveling);
+        assert_eq!(next(Reading::Is(Ready), None, hurston), None);
+        assert_eq!(next(on_the_way, Some(100.0), None), Some(0.0));
+        assert_eq!(next(on_the_way, Some(50.0), None), Some(0.5));
+        assert_eq!(next(on_the_way, Some(50.0), hurston), Some(0.5), "a name turns up");
+        assert_eq!(next(on_the_way, None, None), None, "no distance for a moment");
+        assert_eq!(next(on_the_way, Some(40.0), hurston), Some(0.6));
+        assert_eq!(next(Reading::Unknown, None, None), None);
+        assert_eq!(next(Reading::NotFitted, None, None), None, "up from the seat");
+        assert_eq!(next(on_the_way, Some(25.0), hurston), Some(0.75));
+        assert_eq!(next(on_the_way, Some(200.0), hurston), Some(0.0), "never less than nothing");
+        assert_eq!(next(on_the_way, Some(0.0), hurston), Some(1.0));
+        assert_eq!(next(Reading::Is(Cooldown), None, hurston), None);
+        assert_eq!(next(on_the_way, Some(0.0), hurston), None, "a trip of no length");
+        assert_eq!(next(on_the_way, Some(10.0), hurston), Some(0.0), "the next one");
     }
 
     #[test]

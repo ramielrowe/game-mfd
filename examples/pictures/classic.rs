@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use bevy::app::ScheduleRunnerPlugin;
+use bevy::gilrs::GilrsPlugin;
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
 use bevy::render::camera::RenderTarget;
@@ -175,8 +176,7 @@ fn scenes() -> Vec<Scene> {
     ) {
         s.controls.quantum = Reading::Is(phase);
         let destination = to.map(str::to_string);
-        let first_metres = metres;
-        let trip = Quantum { spool, calibration, destination, eta_seconds, metres, first_metres };
+        let trip = Quantum { spool, calibration, destination, eta_seconds, metres };
         s.readouts.quantum = Some(trip);
     }
     vec![
@@ -392,7 +392,12 @@ pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
     without_keys(|| {
         App::new()
             .add_plugins(
-                DefaultPlugins.set(window).set(assets).set(render).disable::<WinitPlugin>(),
+                DefaultPlugins
+                    .set(window)
+                    .set(assets)
+                    .set(render)
+                    .disable::<WinitPlugin>()
+                    .disable::<GilrsPlugin>(),
             )
             .add_plugins(ScheduleRunnerPlugin::run_loop(Duration::ZERO))
             // Only for the numbers of the presses. The systems that take in the

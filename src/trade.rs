@@ -5,6 +5,7 @@
 //! a [`Trade`] of its own, which SWAP hands over together with the page.
 
 use std::cmp::Reverse;
+use std::time::Duration;
 
 use bevy::prelude::*;
 
@@ -182,6 +183,7 @@ impl List {
 
 /// The filters and lists of one MFD window. A design reads what it shows from here.
 /// Only [`press`](Self::press), [`turn`](Self::turn) and [`fill_lists`] change it.
+/// Its words belong to the design, so they aren't methods here.
 #[derive(Component, Debug, Clone)]
 pub struct Trade {
     /// Keeps the planets chosen in every star system; [`effective`] goes by the
@@ -210,7 +212,9 @@ pub struct Trade {
 /// themselves can be older.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Age {
+    /// Up to 59.
     Minutes(u64),
+    Hours(u64),
     /// The clock has been set back since.
     Unknown,
 }
@@ -407,6 +411,14 @@ impl Trade {
         }
     }
 
+    /// Brings everything up to date with `uex`, as [`fill_lists`] does when
+    /// something has changed. For showing prices without running the app.
+    pub fn catch_up(&mut self, uex: &UexData) {
+        self.fill(uex);
+        self.status = uex.status;
+        self.age = uex.fetched.map(|at| age(at.elapsed().ok()));
+    }
+
     pub(crate) fn fill(&mut self, uex: &UexData) {
         let filter = self.effective();
         self.goods.refill(best_offers(uex, &filter), self.expanded);
@@ -440,13 +452,18 @@ impl Market {
     }
 }
 
+pub(crate) fn age(since: Option<Duration>) -> Age {
+    match since.map(|since| since.as_secs() / 60) {
+        None => Age::Unknown,
+        Some(minutes @ ..60) => Age::Minutes(minutes),
+        Some(minutes) => Age::Hours(minutes / 60),
+    }
+}
+
 /// Fills the lists of each MFD from the prices and its filters, when either has
 /// changed. New prices keep the pilot's place.
 pub fn fill_lists(uex: Res<UexData>, mut windows: Query<&mut Trade>) {
-    let age = uex.fetched.map(|at| match at.elapsed() {
-        Ok(since) => Age::Minutes(since.as_secs() / 60),
-        Err(_) => Age::Unknown,
-    });
+    let age = uex.fetched.map(|at| age(at.elapsed().ok()));
     for mut trade in &mut windows {
         if trade.stale || uex.is_changed() {
             trade.fill(&uex);

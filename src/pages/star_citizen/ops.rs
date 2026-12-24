@@ -1026,7 +1026,6 @@ mod tests {
             destination: Some("Hurston".into()),
             eta_seconds: Some(125),
             metres: None,
-            first_metres: None,
         };
         let readouts =
             Readouts { flight: Some(flight), quantum: Some(quantum), ..Default::default() };
