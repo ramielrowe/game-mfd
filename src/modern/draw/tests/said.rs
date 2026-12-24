@@ -804,6 +804,75 @@ fn without_a_list_there_is_no_answer() {
     }
 }
 
+/// What stands above the ore prices, between the legends at the sides, from the top down.
+fn ore_answer(stand: &Stand) -> Vec<String> {
+    let mut all: Vec<_> = said(stand)
+        .into_iter()
+        .filter(|it| it.x0 > 150.0 && it.x1 < 660.0 && it.y0 > 92.0 && it.y1 < 262.0)
+        .collect();
+    all.sort_by_key(|it| ((it.y0 + it.y1) as i32 / 24, it.x0 as i32));
+    all.into_iter().map(|it| it.text).collect()
+}
+
+/// On UTIL it says where to sell the ore of the selected line, and where to refine it.
+#[test]
+fn the_answer_of_an_ore_names_the_best_refinery() {
+    use crate::trade::{Panel, TradeKey::Down};
+    use crate::uex::Refineries;
+    let on = |bonuses: Option<&[(&str, &str, i64)]>, line| {
+        let prices = |uex: &mut UexData| {
+            uex.refineries = bonuses.map(|bonuses| {
+                let mut all = Refineries::default();
+                for (place, system, bonus) in bonuses {
+                    all.add("Quantainium", place, system, *bonus);
+                }
+                std::sync::Arc::new(all)
+            });
+        };
+        stand(sc::PG_UTIL_OPS).prices(prices, &vec![Down(Panel::Ore); line])
+    };
+    let sell = ["QUANTAINIUM", "DMND", "-", "173,040", "PER SCU", "SELL", "RUIN STATION, PYRO"];
+    let refine = |stand: &Stand| {
+        let mut said = ore_answer(stand);
+        let rest = said.split_off(sell.len());
+        assert_eq!(said, sell);
+        rest
+    };
+    let one: &[_] = &[("MIC-L5", "Stanton", 6), ("Levski", "Nyx", 2)];
+    assert_eq!(refine(&on(Some(one), 0)), ["REFINE", "MIC-L5, STANTON", "+6"]);
+    // Of those that are as good it names the one in the star system where the ore sells.
+    let two: &[_] = &[("ARC-L1", "Stanton", 7), ("Orbituary", "Pyro", 7), ("HUR-L1", "Stanton", 7)];
+    assert_eq!(refine(&on(Some(two), 0)), ["REFINE", "ORBITUARY, PYRO", "3 AT +7"]);
+    assert_eq!(refine(&on(Some(&[]), 0)), ["REFINE", "NOT KNOWN"]);
+    assert_eq!(refine(&on(None, 0)), ["REFINE", "NO DATA"]);
+    // Less than usual is amber, and no frame is around it. 0 is as usual.
+    let caution = Ink::Caution.at(Light::Standard);
+    let framed = |stand: &Stand| {
+        let is =
+            |it: &Shape| matches!(it, Shape::Rect { line: Some((_, c)), .. } if *c == caution);
+        draw(&stand.seen(), Light::Standard).shapes.iter().any(is)
+    };
+    for (bonus, says, amber) in [(-3, "-3", true), (0, "0", false), (3, "+3", false)] {
+        let stand = on(Some(&[("Levski", "Nyx", bonus)]), 0);
+        assert_eq!(refine(&stand), ["REFINE", "LEVSKI, NYX", says]);
+        assert_eq!(colours(&stand, says)[0] == caution, amber, "{bonus}");
+        assert!(!framed(&stand), "{bonus}");
+    }
+    // It goes along with the line.
+    let next = ore_answer(&on(Some(one), 1));
+    assert_eq!(next[0], "STILERON");
+    assert_eq!(next[next.len() - 2..], ["REFINE", "NOT KNOWN"]);
+}
+
+/// The longest place loses its end, and never its star system.
+#[test]
+fn a_long_way_keeps_the_letter_of_its_star_system() {
+    let said = ore_answer(&stand(sc::PG_UTIL_OPS).prices(crate::samples::long_ways, &[]));
+    let at = said.iter().position(|it| it == "SELL").unwrap() + 1;
+    assert!(said[at].starts_with("AREA18 TRADE AND DEVELOPMENT DIV"), "{said:?}");
+    assert_eq!(said[at + 1..], ["S", "REFINE", "TERRA GATEWAY, STANTON", "3 AT +12"]);
+}
+
 /// A shop that is nearly full or nearly empty, in a colour and with a frame.
 #[test]
 fn what_is_scarce_is_marked() {

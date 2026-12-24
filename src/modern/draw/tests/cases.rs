@@ -384,7 +384,7 @@ type Prices = fn(&mut UexData);
 
 fn markets() -> Vec<(String, Prices, Vec<TradeKey>)> {
     use TradeKey::*;
-    let prices: [(&str, Prices); 10] = [
+    let prices: [(&str, Prices); 13] = [
         ("samples", |_| ()),
         ("costly", costly),
         // Each can only be sold, or only be bought.
@@ -396,6 +396,9 @@ fn markets() -> Vec<(String, Prices, Vec<TradeKey>)> {
                 *if only_sold { &mut prices.price_sell } else { &mut prices.price_buy } = "0".into();
             }
         }),
+        ("long ways", crate::samples::long_ways),
+        ("no refineries", |uex| uex.refineries = None),
+        ("nothing refined", |uex| uex.refineries = Some(Default::default())),
         ("loading", |uex| *uex = UexData::default()),
         ("no key", |uex| {
             *uex = UexData { status: UexStatus::NoKey, ..Default::default() };
@@ -419,11 +422,12 @@ fn markets() -> Vec<(String, Prices, Vec<TradeKey>)> {
         }),
     ];
     let all = [Mineral, Refined, Refined, Raw, Raw, Harvest, Harvest, Illegal, Illegal, Buyable];
-    let keys: [(&str, Vec<TradeKey>); 15] = [
+    let keys: [(&str, Vec<TradeKey>); 16] = [
         ("", vec![]),
         ("sorted by buying", vec![Price]),
         ("line 20", vec![Down(Panel::Goods); 20]),
         ("ores hidden", vec![Ores]),
+        ("ore line 9", vec![Down(Panel::Ore); 8]),
         ("ore line 16", vec![Down(Panel::Ore); 16]),
         ("detail", vec![Expand]),
         ("detail, buying", vec![Price, Expand]),

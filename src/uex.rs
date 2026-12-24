@@ -319,6 +319,13 @@ pub struct Refinery {
     pub bonus: i64,
 }
 
+impl Refinery {
+    /// The bonus with its sign, as it is more or less than usual. 0 is neither.
+    pub fn signed(&self) -> String {
+        if self.bonus > 0 { format!("+{}", self.bonus) } else { self.bonus.to_string() }
+    }
+}
+
 /// What the refineries make of the ores, as far as UEX knows.
 #[derive(Debug, Clone, Default)]
 pub struct Refineries {

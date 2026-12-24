@@ -1316,8 +1316,8 @@ mod tests {
             bench.next_design();
         }
         assert_eq!(lines, [LINES, 11, 11]);
-        // The ore prices of the second have no answer above them.
-        assert_eq!(modern::lines(Panel::Ore), 14);
+        // The answer above the ore prices of the second is a line longer.
+        assert_eq!(modern::lines(Panel::Ore), 10);
     }
 
     #[test]

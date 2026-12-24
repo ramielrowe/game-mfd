@@ -5,18 +5,35 @@ use std::time::Duration;
 
 use crate::seen::Seen;
 use crate::ship::{SeatMode, Tool};
-use crate::trade::{Offer, Panel, TradeKey};
+use crate::trade::{Offer, Panel, Refining, TradeKey};
 
+use super::super::answer::{self, Way};
 use super::super::figures::{money, short};
 use super::super::legends::Legend;
 use super::super::lines;
 use super::super::lists::{
     Column, Headline, Missing, Row, footer, headline, price_message, table, why_empty,
 };
-use super::super::look::{Ink, LIST_PITCH, LIST_TOP};
+use super::super::look::{ANSWER_REFINE, ANSWER_SELL, Ink, ORES_PITCH, ORES_TOP};
 use super::super::pen::{Pen, words};
-use super::prices::{initial, terminal};
+use super::prices::{best, initial, terminal};
 use super::{bottom_row, mode, switch};
+
+/// The best refinery for an ore. If several are as good, how many.
+fn refine_at(refining: Refining) -> Way {
+    let what = "REFINE";
+    let without = |words: &str| Way { what, place: words.into(), system: "", right: None };
+    let (best, equal) = match refining {
+        Refining::NotLoaded => return without("NO DATA"),
+        Refining::NotKnown => return without("NOT KNOWN"),
+        Refining::Best(best, equal) => (best, equal),
+    };
+    let bonus = best.signed();
+    let text = if equal > 1 { format!("{equal} AT {bonus}") } else { bonus };
+    // Less than usual is worth a second look, but nothing that has to be framed.
+    let ink = if best.bonus < 0 { Ink::Caution } else { Ink::Data };
+    Way { what, place: best.place.to_uppercase(), system: &best.system, right: Some((text, ink)) }
+}
 
 /// The ore prices, clear of the legends on both sides.
 fn ores(g: &mut Pen, seen: &Seen) {
@@ -32,6 +49,12 @@ fn ores(g: &mut Pen, seen: &Seen) {
         };
         price_message(g, x + w / 2.0, why, "");
         return footer(g, ends, trade, "", "");
+    }
+    if let Some(on) = trade.ore.offers().get(trade.ore.line()) {
+        best(g, ends, on, false);
+        let shop = Way { what: "SELL", place: terminal(on), system: &on.system, right: None };
+        answer::way(g, ends, ANSWER_SELL, shop);
+        answer::way(g, ends, ANSWER_REFINE, refine_at(trade.refining(on)));
     }
     let small = words(21.0).ink(Ink::Dim);
     let columns = [
@@ -56,7 +79,7 @@ fn ores(g: &mut Pen, seen: &Seen) {
         ..Row::default()
     };
     let rows: Vec<_> = trade.ore.visible(count).map(row).collect();
-    table(g, [x, LIST_TOP, w], LIST_PITCH, &columns, &rows);
+    table(g, [x, ORES_TOP, w], ORES_PITCH, &columns, &rows);
     let place = format!("PAGE {}/{}", trade.ore.page(count) + 1, trade.ore.pages(count));
     footer(g, ends, trade, "", &place);
 }

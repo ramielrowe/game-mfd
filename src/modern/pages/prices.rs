@@ -167,26 +167,30 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
     }
 }
 
+/// A place and its star system, as far as that is known.
+pub fn whereabouts(place: &str, system: &str) -> String {
+    let system = system.to_uppercase();
+    if system.is_empty() { place.into() } else { format!("{place}, {system}") }
+}
+
 /// The terminal and its star system, which SYSTEM says already if one is set.
 fn place(trade: &Trade, offer: &Offer) -> String {
     match trade.filter.star_system {
         Some(_) => terminal(offer),
-        None => format!("{}, {}", terminal(offer), offer.system.to_uppercase()),
+        None => whereabouts(&terminal(offer), &offer.system),
     }
 }
 
-/// The selected line opened up: all of what the list has to cut.
-fn best(g: &mut Pen, trade: &Trade, on: &Offer) {
+/// The selected line opened up, but for the place: all of what the list has to cut.
+pub fn best(g: &mut Pen, ends: [f64; 2], on: &Offer, buy: bool) {
     let wanted = match on.amount {
         Some(amount) => format!("{} SCU", money(amount)),
         None => amount(on),
     };
-    let name = amount_name(buys(trade));
-    let room = answer::amount(g, [LEFT, RIGHT], name, &wanted, on.scarce);
-    answer::name(g, LEFT, &commodity(&on.name), room);
-    let beside = answer::figure_at(g, LEFT, &money(on.price));
+    let room = answer::amount(g, ends, amount_name(buy), &wanted, on.scarce);
+    answer::name(g, ends[0], &commodity(&on.name), room);
+    let beside = answer::figure_at(g, ends[0], &money(on.price));
     answer::unit(g, beside, "PER SCU");
-    answer::place(g, LEFT, &place(trade, on), RIGHT - LEFT);
 }
 
 fn list(g: &mut Pen, trade: &Trade) {
@@ -196,7 +200,8 @@ fn list(g: &mut Pen, trade: &Trade) {
         return footer(g, [LEFT, RIGHT], trade, "", "");
     }
     if let Some(on) = goods.offers().get(goods.line()) {
-        best(g, trade, on);
+        best(g, [LEFT, RIGHT], on, buys(trade));
+        answer::place(g, LEFT, &place(trade, on), RIGHT - LEFT);
     }
     let count = lines(Panel::Goods);
     let small = words(21.0).ink(Ink::Dim);
@@ -226,11 +231,11 @@ fn list(g: &mut Pen, trade: &Trade) {
         selected,
     };
     let rows: Vec<_> = goods.visible(count).map(row).collect();
-    table(g, [X, ANSWER_LIST_TOP, W], ANSWER_LIST_PITCH, &columns, &rows);
+    table(g, [X, GOODS_TOP, W], GOODS_PITCH, &columns, &rows);
     // Almost sold out, or almost enough: a frame as well as a colour.
     for (i, (offer, selected)) in goods.visible(count).enumerate().filter(|(_, (o, _))| o.scarce) {
         let w = small.width(&amount(offer)) + 10.0;
-        let y = ANSWER_LIST_TOP + 24.0 + ANSWER_LIST_PITCH * i as f64 + 2.0;
+        let y = GOODS_TOP + 24.0 + GOODS_PITCH * i as f64 + 2.0;
         let ink = if selected { Ink::Black } else { Ink::Caution };
         g.frame([613.0 - w, y, w, 28.0], 2.0, ink);
     }

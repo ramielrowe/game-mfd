@@ -341,11 +341,7 @@ fn refine_at(refining: Refining) -> AnswerLine {
         Refining::NotKnown => return AnswerLine::new("REFINE", "NOT KNOWN".into()),
         Refining::Best(best, equal) => (best, equal),
     };
-    // It is more or less than usual, so a sign belongs to it.
-    let bonus = match best.bonus {
-        1.. => format!("+{}", best.bonus),
-        bonus => bonus.to_string(),
-    };
+    let bonus = best.signed();
     let right = if equal > 1 { format!("{equal} AT {bonus}") } else { bonus };
     let place = best.place.to_uppercase().replace("GATEWAY", "GTWY");
     let room = answer_width(ORE_WIDTH) - Answer::PLACES - right.len() - 1;

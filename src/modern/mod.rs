@@ -58,9 +58,9 @@ impl Light {
 /// How many lines of a list are on the screen at once.
 pub fn lines(panel: Panel) -> usize {
     match panel {
-        // The answer has the room of the others.
-        Panel::Goods => 11,
-        _ => 14,
+        // The answer has the room above them. That of an ore has a line more.
+        Panel::Ore => 10,
+        _ => 11,
     }
 }
 

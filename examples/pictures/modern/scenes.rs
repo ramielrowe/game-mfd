@@ -439,6 +439,13 @@ fn states() -> Vec<Scene> {
         scene("util-old", util(SeatMode::Mining).prices(|uex| uex.status = UexStatus::Failed(Failure::RateLimited), &[])),
         scene("util-no-ores", util(SeatMode::Mining).prices(unwanted, &[])),
         scene("util-no-ores-old", util(SeatMode::Mining).prices(|uex| { unwanted(uex); uex.status = UexStatus::Failed(Failure::KeyRejected); }, &[])),
+        // Where to refine: several as good, nothing known, only bad ones, and no figures.
+        scene("util-tie", util(SeatMode::Mining).prices(none, &[Down(Panel::Ore); 8])),
+        scene("util-not-known", util(SeatMode::Mining).prices(none, &[Down(Panel::Ore)])),
+        scene("util-negative", util(SeatMode::Mining).prices(none, &[Down(Panel::Ore); 14])),
+        scene("util-no-data", util(SeatMode::Mining).prices(|uex| uex.refineries = None, &[])),
+        scene("util-long", util(SeatMode::Mining).ship(|s| { hurt(s); s.controls.seat_mode = Some(SeatMode::Mining); }).prices(samples::long_ways, &[])),
+        scene("util-last", util(SeatMode::Mining).prices(none, &[Down(Panel::Ore); 17])),
         scene("trde-no-offers", trde().prices(|uex| uex.terminal_commodities.clear(), &[])),
         scene("filters-one", filters().prices(unwanted, &[Price, Raw])),
         scene("util-no-prices", util(SeatMode::Mining).prices(failed(Failure::KeyRejected), &[])),

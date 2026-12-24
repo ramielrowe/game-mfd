@@ -2,6 +2,7 @@
 //! one figure that counts, and where that is.
 
 use super::look::*;
+use super::pages::prices::{initial, whereabouts};
 use super::pen::{Pen, Type, figure, words};
 
 /// Between two texts on a line.
@@ -80,6 +81,38 @@ pub fn unit_and_place(g: &mut Pen, x: f64, text: &str, places: &[String; 2], roo
     let title = words(NAME).ink(Ink::Dim);
     let place = style.cut(place, room);
     g.lines((x, ANSWER_FIGURE - 11.0), (text, title), (&place, style), 24.0);
+}
+
+/// Where to go with an ore: what for, the place, and its star system. That is only a letter
+/// where there is no room for all of it, and then the place is cut. `right` stands at the
+/// end of the line.
+pub fn way(g: &mut Pen, [left, right]: [f64; 2], y: f64, way: Way) {
+    g.text(left, y, way.what, words(NAME).ink(Ink::Dim));
+    let x = left + 82.0;
+    let mut room = right - x;
+    if let Some((text, ink)) = way.right {
+        let style = figure(24.0).ink(ink).right();
+        g.text(right, y, &text, style);
+        room -= style.width(&text) + GAP;
+    }
+    let whole = whereabouts(&way.place, way.system);
+    let style = words(24.0).fitting(&whole, room);
+    if style.size >= 20.0 {
+        return g.text(x, y, &whole, style);
+    }
+    let (style, letter) = (words(20.0), initial(way.system));
+    let place = style.cut(&way.place, room - style.width(&letter) - 8.0);
+    g.text(x, y, &place, style);
+    g.text(x + style.width(&place) + 8.0, y, &letter, style);
+}
+
+/// What [`way`] says.
+pub struct Way<'a> {
+    pub what: &'a str,
+    pub place: String,
+    /// Empty if it isn't known, or if there is no place either.
+    pub system: &'a str,
+    pub right: Option<(String, Ink)>,
 }
 
 /// Words in place of a figure.

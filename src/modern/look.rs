@@ -67,18 +67,21 @@ pub const BOTTOM: f64 = 717.0;
 /// Between the two lines of a legend.
 pub const PITCH: f64 = 29.0;
 
-/// The names of the columns of a list, a line of it, and the line below it.
-pub const LIST_TOP: f64 = 116.0;
-pub const LIST_PITCH: f64 = 33.0;
-pub const LIST_FOOT: f64 = 625.0;
-
-/// The answer above a list: what it is about, the figure, and where that is. The list
-/// below it is a little closer than one that has the page to itself.
+/// The answer above a list: what it is about, the figure, and where that is. That of an
+/// ore has two lines for the last: where to sell it, and where to refine it.
 pub const ANSWER_NAME: f64 = 115.0;
 pub const ANSWER_FIGURE: f64 = 155.0;
 pub const ANSWER_PLACE: f64 = 195.0;
-pub const ANSWER_LIST_TOP: f64 = 231.0;
-pub const ANSWER_LIST_PITCH: f64 = 32.0;
+pub const ANSWER_SELL: f64 = 199.0;
+pub const ANSWER_REFINE: f64 = 229.0;
+
+/// The names of the columns of a list and a line of it, for goods and for ores, and the
+/// line below both.
+pub const GOODS_TOP: f64 = 231.0;
+pub const GOODS_PITCH: f64 = 32.0;
+pub const ORES_TOP: f64 = 280.0;
+pub const ORES_PITCH: f64 = 30.0;
+pub const LIST_FOOT: f64 = 625.0;
 
 /// The row of the alerts, which nothing else may enter: left end, top, the height, how
 /// wide each is, and the gap between two.
