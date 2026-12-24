@@ -8,7 +8,7 @@
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 
-use crate::buttons::{ButtonKind, GameOutput};
+use crate::buttons::{ButtonKind, Slots};
 use crate::classic::readout::Line;
 use crate::seen::{Ask, Mine};
 use crate::ship::{Controls, ShipState};
@@ -128,8 +128,10 @@ impl Page {
 }
 
 /// What each slot of `page` sends to the game, with the ship as it is now.
-pub fn outputs(page: &Page, controls: &Controls) -> std::collections::HashMap<u8, GameOutput> {
-    page.buttons.iter().filter_map(|(slot, button)| Some((*slot, button.output(controls)?))).collect()
+/// None of them rest.
+pub fn slots(page: &Page, controls: &Controls) -> Slots {
+    let output = |(slot, button): (&u8, &ButtonKind)| Some((*slot, button.output(controls)?));
+    Slots { outputs: page.buttons.iter().filter_map(output).collect(), ..Slots::default() }
 }
 
 /// Release-edge behaviour. Nothing here goes to the game: both edges of that are

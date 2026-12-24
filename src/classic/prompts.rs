@@ -1,5 +1,7 @@
 //! What the screen says while a button is held whose action needs a long press.
 
+use crate::input::Holding;
+
 /// What takes over the screen while a [`Press::Confirm`](crate::buttons::Press)
 /// button is held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,7 +14,15 @@ pub struct Prompt {
     pub let_go: &'static str,
 }
 
-/// The words for a hold, by the name of the action that it sends.
+/// The words for a hold.
+pub fn words(what: Holding) -> Prompt {
+    match what {
+        Holding::Game { action, .. } => prompt(action),
+        Holding::CloseApp => Prompt { heading: "HOLD", title: "CLOSE APP", let_go: "CANCEL" },
+    }
+}
+
+/// The words for a hold that sends this action.
 pub fn prompt(action: &'static str) -> Prompt {
     let (heading, title, let_go) = match action {
         "v_eject" => ("HOLD", "EJECT", "CANCEL"),

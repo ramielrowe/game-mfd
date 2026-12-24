@@ -4,11 +4,9 @@
 //! - [`keys`]: that table.
 //! - [`pages`]: which pages there are, and which are the same as in [`crate::f16`].
 
-use std::collections::HashMap;
-
 use bevy::prelude::*;
 
-use crate::buttons::GameOutput;
+use crate::buttons::Slots;
 use crate::f16::{CurrentPage, PageId};
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::{ShipState, Tool};
@@ -51,18 +49,25 @@ impl State {
     }
 }
 
-/// What each slot sends to the game.
-pub fn outputs(seen: &Seen, my: &State) -> HashMap<u8, GameOutput> {
-    keys::keys(seen, my).into_iter().filter_map(|(slot, key)| Some((slot, key.sends?))).collect()
+/// What each slot does the moment it is pressed.
+pub fn slots(seen: &Seen, my: &State) -> Slots {
+    let mut slots = Slots::default();
+    for (slot, key) in keys::keys(seen, my) {
+        slots.outputs.extend(key.sends.map(|output| (slot, output)));
+        slots.rests.extend(key.rests.then_some(slot));
+    }
+    slots
+}
+
+/// Whether holding `slot` closes the app.
+pub fn closes(seen: &Seen, my: &State, slot: u8) -> bool {
+    keys::keys(seen, my).get(&slot).is_some_and(|key| key.closes_app)
 }
 
 /// What letting go of `slot` does in the app. `sent` is whether the press has
-/// already sent something to the game.
+/// started a game action.
 pub fn deed(seen: &Seen, my: &State, slot: u8, sent: bool) -> Option<Deed> {
-    let key = keys::keys(seen, my).remove(&slot)?;
-    // Otherwise the key has changed under the finger, and wasn't pressed.
-    let same = matches!(key.sends, Some(GameOutput::Action(_))) == sent;
-    key.deed.filter(|_| same)
+    keys::keys(seen, my).remove(&slot)?.deed_after(sent)
 }
 
 /// Does it.

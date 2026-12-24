@@ -874,7 +874,7 @@ mod tests {
                 assert_eq!((&*face.label, face.highlighted), (label, state == Reading::Is(true)));
                 let action = face.action.unwrap();
                 assert_eq!(action.name, format!("{name}_off"));
-                let Press::Confirm { hold, tap } = action.press else { panic!("no hold") };
+                let Press::Confirm { hold, tap, .. } = action.press else { panic!("no hold") };
                 assert_eq!(prompt(action.name).title, title);
                 assert_eq!((hold, tap.unwrap()), (Duration::from_secs(1), &*format!("{name}_on")));
             }

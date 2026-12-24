@@ -4,7 +4,7 @@
 //!
 //! | Place | Classic, Modern | Futuristic |
 //! |---|---|---|
-//! | what the slots send, in [`crate::winwing`] | [`f16::outputs`] | [`futuristic::outputs`] |
+//! | what the slots send, in [`crate::winwing`] | [`f16::slots`] | [`futuristic::slots`] |
 //! | a release, in [`crate::input`] | [`f16::release`] | [`futuristic::act`] |
 //! | the knob, DAY, NIGHT, GAIN and SWAP, in [`crate::input`] | each its own | its own |
 //! | the page after a switch, in [`crate::input`] | the same pages | [`futuristic::enter`], [`futuristic::leave`] |

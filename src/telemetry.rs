@@ -82,6 +82,11 @@ pub const CONFIRM_SETTLE: Duration = Duration::from_millis(50);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct PressId(u64);
 
+impl PressId {
+    /// Of no press at all: for a picture of a hold that nobody makes.
+    pub const NONE: PressId = PressId(0);
+}
+
 #[cfg_attr(test, derive(Debug, PartialEq))]
 pub(crate) enum Command {
     Press(PressId, GameAction),
@@ -99,7 +104,7 @@ pub struct TelemetryHandle {
 
 impl TelemetryHandle {
     fn new(commands: mpsc::UnboundedSender<Command>) -> Self {
-        Self { commands, next_id: Arc::default() }
+        Self { commands, next_id: Arc::new(AtomicU64::new(PressId::NONE.0 + 1)) }
     }
 
     /// A handle whose commands go to the test.
@@ -123,8 +128,9 @@ impl TelemetryHandle {
         let _ = self.commands.send(Command::Release { id, tap: true });
     }
 
-    /// Ends a press that the player didn't let go of, because the MFD was
-    /// unplugged. Unlike a release, this never sends anything.
+    /// Ends a press that must not count as let go: the MFD was unplugged, another
+    /// button came in between, or it was too late for a tap. Unlike a release, this
+    /// never sends anything.
     pub fn cancel(&self, id: PressId) {
         let _ = self.commands.send(Command::Release { id, tap: false });
     }
@@ -523,7 +529,7 @@ mod tests {
     const HOLD: Duration = Duration::from_millis(600);
 
     const fn confirm(name: &'static str, tap: Option<&'static str>) -> GameAction {
-        GameAction { name, press: Press::Confirm { hold: HOLD, tap } }
+        GameAction { name, press: Press::Confirm { hold: HOLD, tap, tap_within: None, alone: false } }
     }
 
     /// A frame where the gimbals are locked or free, or with no weapons part.

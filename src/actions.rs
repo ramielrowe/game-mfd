@@ -35,12 +35,18 @@ const fn tap(name: &'static str) -> GameAction {
 
 // Actions that need a long press, as they can't be undone.
 
+/// A long press. See [`GameAction::alone`] and [`GameAction::tap_within`] for the
+/// stricter kinds.
+const fn confirm(hold: Duration, tap: Option<&'static str>) -> Press {
+    Press::Confirm { hold, tap, tap_within: None, alone: false }
+}
+
 /// How long a button that can't be undone must be held.
 pub const CONFIRM_HOLD: Duration = Duration::from_millis(1500);
 
 /// The action `name`, sent only after a long press.
 pub const fn confirmed(name: &'static str) -> GameAction {
-    GameAction { name, press: Press::Confirm { hold: CONFIRM_HOLD, tap: None } }
+    GameAction { name, press: confirm(CONFIRM_HOLD, None) }
 }
 
 pub const EJECT: GameAction = confirmed("v_eject");
@@ -52,12 +58,16 @@ pub const JETTISON_VOLATILE: GameAction = confirmed("v_jettison_volatile_cargo")
 /// How long a power switch must be held to turn something off.
 pub const POWER_HOLD: Duration = Duration::from_secs(1);
 
+/// How soon a power switch must be let go to turn something on, in a design that
+/// takes anything longer for a hold that was given up.
+pub const POWER_TAP: Duration = Duration::from_millis(300);
+
 /// On with a tap, off with a hold, whatever the state is. A press meant for a page
 /// that has other buttons here then never turns anything off. And a ship that
 /// lacks one of the power groups never reports all of them on, but can still be
 /// turned off.
 pub const fn power_off(on: &'static str, off: &'static str) -> GameAction {
-    GameAction { name: off, press: Press::Confirm { hold: POWER_HOLD, tap: Some(on) } }
+    GameAction { name: off, press: confirm(POWER_HOLD, Some(on)) }
 }
 
 pub const ALL_POWER: GameAction = power_off("v_power_set_on", "v_power_set_off");
@@ -429,8 +439,14 @@ pub const ACTIONS: &[GameAction] = &[
     MASTER_MODE_CYCLE,
 ];
 
-/// Whether `action` is one of those here, held the way it should be.
+/// Whether `action` is one of those here, held the way it should be or more
+/// strictly.
 pub fn is_known(action: &GameAction) -> bool {
+    let press = match action.press {
+        Press::Confirm { hold, tap, .. } => confirm(hold, tap),
+        other => other,
+    };
+    let action = &GameAction { press, ..*action };
     let of_a_switch = |switch: &Switch| {
         [switch.on, switch.off, switch.toggle].into_iter().any(|name| *action == tap(name))
     };
@@ -519,5 +535,6 @@ mod tests {
         let listed: BTreeSet<_> = ACTIONS.iter().map(|a| a.name).chain(of_switches).collect();
         assert_eq!(names, listed);
         assert!(!is_known(&tap("v_eject")), "not without a hold");
+        assert!(is_known(&EJECT.alone()) && is_known(&ALL_POWER.tap_within(POWER_TAP)));
     }
 }

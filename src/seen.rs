@@ -83,12 +83,12 @@ pub fn in_steps(now: Duration) -> Duration {
 #[derive(QueryData)]
 pub struct Shown {
     pub window: &'static MfdWindow,
-    pub page: Ref<'static, CurrentPage>,
+    pub page: &'static CurrentPage,
     pub held: &'static Held,
     pub trade: &'static Trade,
     pub formats: &'static Formats,
-    pub futuristic: Ref<'static, futuristic::State>,
-    pub bound: Option<Ref<'static, BoundJoystick>>,
+    pub futuristic: &'static futuristic::State,
+    pub bound: Option<&'static BoundJoystick>,
 }
 
 /// The parts of its MFD that a release may change.

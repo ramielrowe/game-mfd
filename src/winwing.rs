@@ -16,19 +16,20 @@
 //!    world; a Bevy system drains it and emits `MfdInput` events that
 //!    `crate::input::handle_mfd_input` already knows how to dispatch.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
 use hidapi::HidApi;
 use tracing::{debug, info, warn};
 
+use crate::actions;
 use crate::buttons::{
-    DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction, GameOutput, NIGHT_BUTTON, Press,
-    ROOT_BUTTON, slot_for_hid,
+    CONT_DOWN_BUTTON, CONT_UP_BUTTON, DAY_BUTTON, GAIN_DOWN_BUTTON, GAIN_UP_BUTTON, GameAction,
+    GameOutput, NIGHT_BUTTON, Press, ROOT_BUTTON, SIDE_BUTTONS, Slots, slot_for_hid,
 };
 use crate::design::{Design, Designs};
 use crate::f16::{self, CurrentPage, PageId, PageRegistry};
@@ -44,6 +45,9 @@ pub const WINWING_VENDOR_ID: u16 = 0x4098;
 /// Verified empirically against the hardware — other report ids (`0x02`) are
 /// firmware telemetry and never represent user input.
 const BUTTON_REPORT_ID: u8 = 0x01;
+
+/// How long a button of [`Slots::rests`] does nothing after it is let go.
+const REST: Duration = Duration::from_millis(500);
 
 /// Identifies a specific WinWing HID interface across thread boundaries.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -68,6 +72,9 @@ pub struct WinwingButtonEvent {
     pub page: Option<PageId>,
     /// The game action this press started, if any.
     pub sent: Option<SentAction>,
+    /// The button was resting (see [`Slots::rests`]), so neither the press nor its
+    /// release does anything.
+    pub resting: bool,
 }
 
 /// A game action that a press has started, as reported to the telemetry thread.
@@ -147,12 +154,17 @@ impl GameOutputs {
     fn release(&self, down: Down) {
         match down {
             Down::VJoy(vbutton) => self.vjoy.set_button(vbutton, false),
-            Down::Action(sent) => self.telemetry.release(sent.press),
+            Down::Action(sent) => match sent.action.press {
+                Press::Confirm { tap_within: Some(limit), .. } if sent.at.elapsed() > limit => {
+                    self.telemetry.cancel(sent.press);
+                }
+                _ => self.telemetry.release(sent.press),
+            },
         }
     }
 
-    /// Ends a hold because the MFD is gone or another hold took over, not because
-    /// the player let go.
+    /// Ends a hold because the MFD is gone or another button came in between, not
+    /// because the player let go.
     fn cancel(&self, down: Down) {
         match down {
             Down::VJoy(_) => self.release(down),
@@ -202,6 +214,18 @@ impl DownButtons {
         }
     }
 
+    /// Another button was pressed: ends the hold that has to be alone, if one is
+    /// running.
+    fn cancel_alone(&mut self, outputs: &GameOutputs) {
+        self.0.retain(|_, down| match down {
+            Down::Action(sent) if must_be_alone(GameOutput::Action(sent.action)) => {
+                outputs.cancel(*down);
+                false
+            }
+            _ => true,
+        });
+    }
+
     /// The MFD is gone.
     fn cancel_all(self, outputs: &GameOutputs) {
         for down in self.0.into_values() {
@@ -214,20 +238,123 @@ fn is_confirm(output: GameOutput) -> bool {
     matches!(output, GameOutput::Action(GameAction { press: Press::Confirm { .. }, .. }))
 }
 
-/// For one WinWing device, what each bezel slot sends on the page that device's
-/// window currently shows, with the ship as it is now. A slot that isn't there
-/// sends nothing to the game.
+fn must_be_alone(output: GameOutput) -> bool {
+    matches!(output, GameOutput::Action(GameAction { press: Press::Confirm { alone: true, .. }, .. }))
+}
+
+/// Whether a raw button is one that a player presses, and not some other bit of the
+/// report.
+fn is_button(raw: u8) -> bool {
+    const OTHERS: [u8; 7] = [
+        DAY_BUTTON, NIGHT_BUTTON, GAIN_UP_BUTTON, GAIN_DOWN_BUTTON, CONT_UP_BUTTON,
+        CONT_DOWN_BUTTON, ROOT_BUTTON,
+    ];
+    SIDE_BUTTONS.contains(&raw) || OTHERS.contains(&raw)
+}
+
+/// Whether `report` has any slot down but the one of `raw`.
+fn another_slot_down(report: &[u8], raw: u8) -> bool {
+    let down = |raw: u8| report.get(usize::from(raw / 8)).is_some_and(|b| b & (1 << (raw % 8)) != 0);
+    SIDE_BUTTONS.into_iter().any(|other| other != raw && down(other))
+}
+
+/// What the read thread knows of its MFD's buttons.
+#[derive(Default)]
+struct Panel {
+    /// The first report is only a baseline.
+    last_report: Vec<u8>,
+    down: DownButtons,
+    /// Slots that are down and will rest when they are let go.
+    will_rest: HashSet<u8>,
+    /// Slots that rest, and since when.
+    resting: HashMap<u8, Instant>,
+}
+
+impl Panel {
+    /// Takes in one button report. Sends what its presses and releases mean to the
+    /// game at once, and returns them for the screen. `now` is only for the rests.
+    fn report(
+        &mut self,
+        id: &WinwingDeviceId,
+        report: &[u8],
+        now: Instant,
+        outputs: &GameOutputs,
+        snapshots: &FastPathSnapshots,
+    ) -> Vec<WinwingButtonEvent> {
+        let last = std::mem::replace(&mut self.last_report, report.to_vec());
+        let mut events = Vec::new();
+        if last.len() != report.len() {
+            return events;
+        }
+        for byte in 1..report.len() {
+            let (before, after) = (last[byte], report[byte]);
+            for bit in (0..8u8).filter(|bit| (before ^ after) & (1 << bit) != 0) {
+                let Ok(raw_button_id) = u8::try_from(byte * 8 + usize::from(bit)) else { continue };
+                let pressed = after & (1 << bit) != 0;
+                debug!(
+                    "winwing button transition: product=0x{:04X} byte={} bit={} raw={} pressed={}",
+                    id.product_id, byte, bit, raw_button_id, pressed
+                );
+                if pressed && is_button(raw_button_id) {
+                    self.down.cancel_alone(outputs);
+                }
+                let mut event = WinwingButtonEvent {
+                    device: id.clone(),
+                    raw_button_id,
+                    pressed,
+                    page: None,
+                    sent: None,
+                    resting: false,
+                };
+                if let Some(slot) = slot_for_hid(raw_button_id) {
+                    // Fast path: if this bezel slot maps to a game control on
+                    // the device's current page, send it now rather than
+                    // waiting for a Bevy frame to drain the channel. A
+                    // poisoned lock just skips the fast path: input still
+                    // reaches the screen, so a bad lock can't wedge the device.
+                    let map = snapshots.map.read().ok();
+                    let device = map.as_ref().and_then(|map| map.get(id));
+                    event.page = device.map(|device| device.page);
+                    let mut output = device.and_then(|device| device.outputs.get(&slot).copied());
+                    let rests = device.is_some_and(|device| device.rests.contains(&slot));
+                    drop(map);
+                    event.resting = pressed
+                        && self.resting.get(&slot).is_some_and(|since| now - *since < REST);
+                    if event.resting {
+                        output = None;
+                    } else if pressed && rests {
+                        self.will_rest.insert(slot);
+                    }
+                    if output.is_some_and(must_be_alone) && another_slot_down(report, raw_button_id) {
+                        output = None;
+                    }
+                    event.sent = self.down.change(slot, pressed, output, outputs);
+                    if !pressed && self.will_rest.remove(&slot) {
+                        self.resting.insert(slot, now);
+                    }
+                }
+                events.push(event);
+            }
+        }
+        events
+    }
+}
+
+/// For one WinWing device, what each bezel slot does on the page that device's
+/// window currently shows, with the ship as it is now.
+#[derive(PartialEq)]
 struct DeviceFastPathMap {
     page: PageId,
     outputs: HashMap<u8, GameOutput>,
+    /// See [`Slots::rests`].
+    rests: HashSet<u8>,
 }
 
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
 /// drive the game directly, decoupled from the Bevy frame rate.
 ///
-/// Written by [`update_fast_path_snapshots`] when a window's current page or the
-/// ship state changes, or a device is bound (a few times a second
-/// at most); read by [`run_device_thread`] on every
+/// Written by [`update_fast_path_snapshots`] when what a slot does has changed (a
+/// few times a second at most); read by [`run_device_thread`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
 /// meaningfully blocks the latency-critical HID path. See
 /// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
@@ -357,15 +484,14 @@ fn run_device_thread(
     info!("WinWing HID opened: {:?}", id);
 
     let mut buf = [0u8; 128];
-    let mut last_button_report: Vec<u8> = Vec::new();
-    let mut down = DownButtons::default();
+    let mut panel = Panel::default();
 
     loop {
         let n = match device.read(&mut buf) {
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);
-                down.cancel_all(&outputs);
+                panel.down.cancel_all(&outputs);
                 let _ = tx.send(WinwingEvent::Gone(id));
                 return;
             }
@@ -379,55 +505,9 @@ fn run_device_thread(
             // button report has user input.
             continue;
         }
-
-        if !last_button_report.is_empty() && last_button_report.len() == report.len() {
-            for byte_idx in 1..report.len() {
-                let prev = last_button_report[byte_idx];
-                let curr = report[byte_idx];
-                if prev == curr {
-                    continue;
-                }
-                let diff = prev ^ curr;
-                for bit in 0..8u8 {
-                    if diff & (1 << bit) == 0 {
-                        continue;
-                    }
-                    let raw = byte_idx as u16 * 8 + bit as u16;
-                    if raw > u8::MAX as u16 {
-                        continue;
-                    }
-                    let pressed = curr & (1 << bit) != 0;
-                    let raw_button_id = raw as u8;
-                    debug!(
-                        "winwing button transition: product=0x{:04X} byte={} bit={} raw={} pressed={}",
-                        id.product_id, byte_idx, bit, raw_button_id, pressed
-                    );
-                    // Fast path: if this bezel slot maps to a game control on
-                    // the device's current page, send it now rather than
-                    // waiting for a Bevy frame to drain the channel below. A
-                    // poisoned lock just skips the fast path — input still
-                    // flows via `tx`, so a bad lock can't wedge the device.
-                    let mut page = None;
-                    let sent = slot_for_hid(raw_button_id).and_then(|slot| {
-                        let map = snapshots.map.read().ok();
-                        let output = map.and_then(|m| {
-                            let device = m.get(&id)?;
-                            page = Some(device.page);
-                            device.outputs.get(&slot).copied()
-                        });
-                        down.change(slot, pressed, output, &outputs)
-                    });
-                    let _ = tx.send(WinwingEvent::Button(WinwingButtonEvent {
-                        device: id.clone(),
-                        raw_button_id,
-                        pressed,
-                        page,
-                        sent,
-                    }));
-                }
-            }
+        for event in panel.report(&id, report, Instant::now(), &outputs, &snapshots) {
+            let _ = tx.send(WinwingEvent::Button(event));
         }
-        last_button_report = report.to_vec();
     }
 }
 
@@ -459,7 +539,9 @@ pub fn drain_winwing_events(
         };
 
         if let Some(slot) = slot_for_hid(ev.raw_button_id) {
-            if ev.pressed {
+            if ev.resting {
+                out.write(MfdInput::SlotRested { gamepad, slot });
+            } else if ev.pressed {
                 out.write(MfdInput::SlotPressed { gamepad, slot, page: ev.page, sent: ev.sent });
             } else {
                 out.write(MfdInput::SlotReleased { gamepad, slot });
@@ -491,14 +573,13 @@ pub fn drain_winwing_events(
     }
 }
 
-/// Rebuilds the [`FastPathSnapshots`] map the HID read threads consult on the
-/// fast path. Runs every frame but does real work only when a window's current
-/// page or the ship state changes, or a device is freshly bound — the only
-/// things the `slot → output` mapping depends on.
+/// Builds the [`FastPathSnapshots`] map that the HID read threads consult on the
+/// fast path. Runs every frame, but writes the map only when it is another one, so
+/// that the threads hardly ever have to wait.
 ///
-/// The whole map is rebuilt on any change: there are only a handful of windows
-/// and ~20 buttons each, so a full walk is cheaper than tracking per-device
-/// deltas. Only `BoundJoystick` windows on a `Registered` page contribute —
+/// The whole map is built each time: there are only a handful of windows and ~20
+/// buttons each, which is cheaper than keeping track of all that a button can
+/// depend on. Only `BoundJoystick` windows on a `Registered` page contribute —
 /// the init page has no game controls, and an unbound device can't be keyed.
 pub fn update_fast_path_snapshots(
     snapshots: Res<FastPathSnapshots>,
@@ -510,21 +591,6 @@ pub fn update_fast_path_snapshots(
     time: Res<Time<Real>>,
     windows: Query<Shown>,
 ) {
-    // A device is bound the same frame its `CurrentPage` is set to ROOT, but
-    // the `BoundJoystick` insert is a deferred command — so it first appears
-    // (as `is_added`) a frame later, when `CurrentPage` is no longer changed.
-    // Both checks are needed to catch a bind.
-    let dirty = ship.is_changed()
-        || design.is_changed()
-        || windows.iter().any(|mfd| {
-            mfd.page.is_changed()
-                || mfd.futuristic.is_changed()
-                || mfd.bound.as_ref().is_some_and(|b| b.is_added())
-        });
-    if !dirty {
-        return;
-    }
-
     // Built before taking the lock, so a press never waits for more than a swap.
     let mut map = HashMap::new();
     let in_use = windows.iter().filter(|mfd| mfd.bound.is_some()).count();
@@ -532,18 +598,26 @@ pub fn update_fast_path_snapshots(
         let Some(bound) = &mfd.bound else { continue };
         let Some(device) = entities.device_for(bound.gamepad) else { continue };
         let CurrentPage::Registered(id) = *mfd.page else { continue };
-        let outputs = match *design {
+        let Slots { mut outputs, rests } = match *design {
             Design::Classic | Design::Modern => {
                 let Some(page) = registry.get(id) else { continue };
-                f16::outputs(page, &ship.0.controls)
+                f16::slots(page, &ship.0.controls)
             }
             Design::Futuristic => {
                 let seen = Seen::new(&mfd, &ship.0, in_use, &designs, in_steps(time.elapsed()));
-                futuristic::outputs(&seen, &mfd.futuristic)
+                futuristic::slots(&seen, &mfd.futuristic)
             }
         };
-        map.insert(device.clone(), DeviceFastPathMap { page: id, outputs });
+        if *design != Design::Classic && mfd.held.scan.is_some() {
+            outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
+        }
+        map.insert(device.clone(), DeviceFastPathMap { page: id, outputs, rests });
     }
+    if snapshots.map.read().is_ok_and(|current| *current == map) {
+        return;
+    }
+    // Whatever broke while it was locked, it is whole again after this.
+    snapshots.map.clear_poison();
     match snapshots.map.write() {
         Ok(mut current) => *current = map,
         Err(_) => warn!("fast-path snapshot lock poisoned — skipping rebuild"),
@@ -566,7 +640,7 @@ mod tests {
 
     const fn confirm(name: &'static str) -> GameAction {
         let hold = Duration::from_secs(1);
-        GameAction { name, press: Press::Confirm { hold, tap: None } }
+        GameAction { name, press: Press::Confirm { hold, tap: None, tap_within: None, alone: false } }
     }
 
     fn outputs() -> (GameOutputs, UnboundedReceiver<Command>) {
@@ -667,5 +741,347 @@ mod tests {
         *app.world_mut().get_mut::<CurrentPage>(window).unwrap() =
             CurrentPage::Registered(PageId::EMPTY);
         assert_eq!(sends(&mut app), None);
+    }
+
+    const EJECT: GameAction = confirm("v_eject").alone();
+    const POWER: GameAction = GameAction {
+        name: "v_power_set_off",
+        press: Press::Confirm {
+            hold: Duration::from_secs(1),
+            tap: Some("v_power_set_on"),
+            tap_within: None,
+            alone: false,
+        },
+    };
+    const LIMIT: Duration = Duration::from_millis(300);
+    const PANEL: PageId = PageId("test_panel");
+
+    fn sent(commands: &mut UnboundedReceiver<Command>) -> Vec<Command> {
+        std::iter::from_fn(|| commands.try_recv().ok()).collect()
+    }
+
+    /// One MFD as its read thread has it, with the slots of a page.
+    struct Bench {
+        panel: Panel,
+        id: WinwingDeviceId,
+        report: Vec<u8>,
+        outputs: GameOutputs,
+        commands: UnboundedReceiver<Command>,
+        snapshots: FastPathSnapshots,
+        start: Instant,
+        /// How far the clock is from `start`, in milliseconds.
+        now: u64,
+    }
+
+    impl Bench {
+        fn new(slots: &[(u8, GameAction)], rests: &[u8]) -> Self {
+            let (outputs, commands) = outputs();
+            let id = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
+            let mut bench = Self {
+                panel: Panel::default(),
+                id,
+                report: vec![BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0],
+                outputs,
+                commands,
+                snapshots: FastPathSnapshots::default(),
+                start: Instant::now(),
+                now: 0,
+            };
+            bench.page(slots, rests);
+            bench.read();
+            bench
+        }
+
+        fn page(&mut self, slots: &[(u8, GameAction)], rests: &[u8]) {
+            let outputs = slots.iter().map(|(slot, action)| (*slot, GameOutput::Action(*action)));
+            let map = DeviceFastPathMap {
+                page: PANEL,
+                outputs: outputs.collect(),
+                rests: rests.iter().copied().collect(),
+            };
+            self.snapshots.map.write().unwrap().insert(self.id.clone(), map);
+        }
+
+        fn set(&mut self, raw: u8, down: bool) {
+            let byte = &mut self.report[usize::from(raw / 8)];
+            *byte = *byte & !(1 << (raw % 8)) | u8::from(down) << (raw % 8);
+        }
+
+        fn read(&mut self) -> Vec<WinwingButtonEvent> {
+            let now = self.start + Duration::from_millis(self.now);
+            self.panel.report(&self.id, &self.report, now, &self.outputs, &self.snapshots)
+        }
+
+        fn raw(&mut self, raw: u8, down: bool) -> WinwingButtonEvent {
+            self.set(raw, down);
+            let mut events = self.read();
+            assert_eq!(events.len(), 1);
+            events.remove(0)
+        }
+
+        fn press(&mut self, slot: u8) -> WinwingButtonEvent {
+            self.raw(SIDE_BUTTONS[usize::from(slot)], true)
+        }
+
+        fn release(&mut self, slot: u8) -> WinwingButtonEvent {
+            self.raw(SIDE_BUTTONS[usize::from(slot)], false)
+        }
+
+        fn at(&mut self, millis: u64) -> &mut Self {
+            self.now = millis;
+            self
+        }
+
+        /// The commands since the last call.
+        fn sent(&mut self) -> Vec<Command> {
+            sent(&mut self.commands)
+        }
+    }
+
+    #[test]
+    fn a_tap_that_comes_too_late_sends_nothing() {
+        let after = |action: GameAction, held: Duration| {
+            let (outputs, mut commands) = outputs();
+            let mut down = DownButtons::default();
+            down.change(3, true, Some(GameOutput::Action(action)), &outputs).unwrap();
+            let Some(Down::Action(sent)) = down.0.get_mut(&3) else { panic!("it is down") };
+            sent.at -= held;
+            down.change(3, false, None, &outputs);
+            let Some(Command::Release { tap, .. }) = commands.try_recv().ok().and_then(|_| commands.try_recv().ok())
+            else {
+                panic!("it was let go")
+            };
+            tap
+        };
+        let strict = POWER.tap_within(LIMIT);
+        assert!(after(strict, LIMIT - Duration::from_millis(50)));
+        assert!(!after(strict, LIMIT));
+        assert!(!after(strict, LIMIT * 3));
+        // Today's switches have no such limit.
+        assert!(after(POWER, LIMIT * 3));
+    }
+
+    /// Two switches at once are both turned on, however strict they are.
+    #[test]
+    fn two_quick_power_switches_both_count_as_taps() {
+        let shields = GameAction { name: "v_power_set_shields_off", ..POWER };
+        for strict in [false, true] {
+            let kind = |action: GameAction| if strict { action.tap_within(LIMIT) } else { action };
+            let mut bench = Bench::new(&[(0, kind(POWER)), (1, kind(shields))], &[]);
+            let first = bench.press(0).sent.unwrap().press;
+            let second = bench.press(1).sent.unwrap().press;
+            bench.release(0);
+            bench.release(1);
+            assert_eq!(
+                bench.sent(),
+                [
+                    Command::Press(first, kind(POWER)),
+                    Command::Release { id: first, tap: true },
+                    Command::Press(second, kind(shields)),
+                    Command::Release { id: second, tap: true },
+                ]
+            );
+        }
+    }
+
+    #[test]
+    fn a_hold_that_must_be_alone_does_not_start_beside_another_button() {
+        // A button that does nothing counts as well.
+        let mut bench = Bench::new(&[(11, EJECT)], &[]);
+        bench.press(2);
+        assert_eq!(bench.press(11).sent, None);
+        // It doesn't start later either.
+        bench.release(2);
+        assert_eq!(bench.sent(), []);
+        bench.release(11);
+        assert!(bench.press(11).sent.is_some());
+
+        // One that was down before the app could tell.
+        let mut bench = Bench::new(&[(11, EJECT)], &[]);
+        bench.panel = Panel::default();
+        bench.set(SIDE_BUTTONS[19], true);
+        assert!(bench.read().is_empty(), "the first report is only a baseline");
+        assert_eq!(bench.press(11).sent, None);
+
+        // Both in the same report, whichever comes first in it.
+        for other in [0, 19] {
+            let mut bench = Bench::new(&[(11, EJECT), (0, EJECT), (19, EJECT)], &[]);
+            bench.set(SIDE_BUTTONS[11], true);
+            bench.set(SIDE_BUTTONS[other], true);
+            assert_eq!(bench.read().iter().map(|event| event.sent).collect::<Vec<_>>(), [None; 2]);
+            assert_eq!(bench.sent(), []);
+        }
+    }
+
+    #[test]
+    fn any_other_button_ends_a_hold_that_must_be_alone_and_sends_nothing_for_it() {
+        let mut others: Vec<u8> = SIDE_BUTTONS.into_iter().filter(|raw| *raw != SIDE_BUTTONS[11]).collect();
+        others.extend([DAY_BUTTON, NIGHT_BUTTON, GAIN_UP_BUTTON, GAIN_DOWN_BUTTON]);
+        others.extend([CONT_UP_BUTTON, CONT_DOWN_BUTTON, ROOT_BUTTON]);
+        for raw in others {
+            let mut bench = Bench::new(&[(11, EJECT)], &[]);
+            let press = bench.press(11).sent.unwrap().press;
+            bench.raw(raw, true);
+            let cancelled = [Command::Press(press, EJECT), Command::Release { id: press, tap: false }];
+            assert_eq!(bench.sent(), cancelled, "{raw}");
+            // It stays cancelled until it is pressed again, by itself.
+            bench.raw(raw, false);
+            bench.release(11);
+            assert_eq!(bench.sent(), []);
+            assert!(bench.press(11).sent.is_some());
+        }
+    }
+
+    #[test]
+    fn a_hold_that_must_be_alone_goes_on_whatever_else_the_report_says() {
+        let mut bench = Bench::new(&[(11, EJECT)], &[]);
+        let press = bench.press(11).sent.unwrap().press;
+        // A bit that is no button, and one that was let go.
+        bench.raw(63, true);
+        assert_eq!(bench.sent(), [Command::Press(press, EJECT)]);
+        bench.release(11);
+        assert_eq!(bench.sent(), [Command::Release { id: press, tap: true }]);
+    }
+
+    /// Classic and Modern: other buttons do nothing to a hold.
+    #[test]
+    fn an_ordinary_hold_starts_and_goes_on_beside_other_buttons() {
+        let destruct = confirm("v_self_destruct");
+        let mut bench = Bench::new(&[(4, destruct), (8, LIGHTS)], &[]);
+        let lights = bench.press(8).sent.unwrap().press;
+        let press = bench.press(4).sent.unwrap().press;
+        bench.press(6);
+        bench.raw(ROOT_BUTTON, true);
+        assert_eq!(bench.sent(), [Command::Press(lights, LIGHTS), Command::Press(press, destruct)]);
+    }
+
+    #[test]
+    fn a_button_rests_for_half_a_second_after_it_is_let_go() {
+        let mut bench = Bench::new(&[(10, LIGHTS), (11, LIGHTS)], &[10]);
+        assert!(bench.press(10).sent.is_some());
+        // The page changes under the finger, and has another button there.
+        bench.page(&[(10, EJECT), (11, LIGHTS)], &[]);
+        // Counted from here, however long it was down.
+        bench.at(5000).release(10);
+        bench.sent();
+        for (press, release) in [(5001, 5100), (5400, 5499)] {
+            let event = bench.at(press).press(10);
+            assert!(event.resting && event.sent.is_none());
+            bench.at(release).release(10);
+        }
+        assert_eq!(bench.sent(), []);
+        // Its neighbour doesn't rest.
+        assert!(!bench.at(5499).press(11).resting);
+        assert_eq!(bench.sent().len(), 1);
+        bench.release(11);
+        let event = bench.at(5500).press(10);
+        assert!(!event.resting && event.sent.is_some());
+    }
+
+    #[test]
+    fn a_button_that_sends_nothing_can_rest_too() {
+        let mut bench = Bench::new(&[], &[10]);
+        bench.press(10);
+        bench.at(100).release(10);
+        bench.page(&[(10, EJECT)], &[]);
+        assert_eq!(bench.at(599).press(10).sent, None);
+        bench.release(10);
+        assert!(bench.at(600).press(10).sent.is_some());
+    }
+
+    #[test]
+    fn a_running_scan_sends_nothing_in_the_new_designs() {
+        use crate::f16::star_citizen::PG_UTIL_OPS;
+        use crate::input::{Held, Scan};
+        use crate::ship::SeatMode;
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let mut app = App::new();
+        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
+        let gamepad = app.world_mut().spawn_empty().id();
+        app.insert_resource(registry)
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .init_resource::<FastPathSnapshots>()
+            .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
+            .init_resource::<Time<Real>>()
+            .add_systems(Update, update_fast_path_snapshots);
+        app.world_mut().resource_mut::<Ship>().0.controls.seat_mode = Some(SeatMode::Scan);
+        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let page = CurrentPage::Registered(PG_UTIL_OPS);
+        let window = app.world_mut().spawn((MfdWindow { index: 1 }, page, bound)).id();
+        let scan = Scan { since: Duration::ZERO, until: actions::SCAN_HOLD };
+        let mut scans = Vec::new();
+        for design in [Design::Classic, Design::Modern] {
+            for running in [None, Some(scan)] {
+                app.insert_resource(design);
+                app.world_mut().get_mut::<Held>(window).unwrap().scan = running;
+                app.update();
+                let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+                let outputs = &map[&device].outputs;
+                assert!(outputs.contains_key(&0), "the others stay");
+                scans.push(outputs.values().any(|o| *o == GameOutput::Action(actions::SCAN)));
+            }
+        }
+        assert_eq!(scans, [true, true, true, false]);
+    }
+
+    #[test]
+    fn the_snapshot_is_written_only_when_it_is_another_one() {
+        let mut registry = PageRegistry::default();
+        f16::builtin::register_all(&mut registry);
+        let mut app = App::new();
+        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
+        let gamepad = app.world_mut().spawn_empty().id();
+        app.insert_resource(registry)
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .init_resource::<FastPathSnapshots>()
+            .init_resource::<Ship>()
+            .init_resource::<Design>()
+            .init_resource::<Designs>()
+            .init_resource::<Time<Real>>()
+            .add_systems(Update, update_fast_path_snapshots);
+        let bound = BoundJoystick { gamepad, name: "x".into() };
+        let page = CurrentPage::Registered(crate::f16::star_citizen::PG_NAV_OPS);
+        app.world_mut().spawn((MfdWindow { index: 1 }, page, bound));
+        // A map that was replaced is somewhere else in memory.
+        let place = |app: &mut App| {
+            app.update();
+            let map = app.world().resource::<FastPathSnapshots>().map.read().unwrap();
+            std::ptr::from_ref(&map[&device]) as usize
+        };
+        let first = place(&mut app);
+        assert_eq!([place(&mut app), place(&mut app)], [first; 2]);
+        app.world_mut().resource_mut::<Ship>().0.controls.lights = Reading::Is(true);
+        assert_ne!(place(&mut app), first);
+    }
+
+    #[test]
+    fn the_screen_hears_of_a_press_that_was_resting() {
+        let (tx, rx) = unbounded();
+        let device = WinwingDeviceId { vendor_id: 1, product_id: 2, path: "p".into() };
+        let mut app = App::new();
+        let gamepad = app.world_mut().spawn_empty().id();
+        app.insert_resource(WinwingChannel(rx))
+            .insert_resource(WinwingEntities { map: HashMap::from([(device.clone(), gamepad)]) })
+            .add_event::<MfdInput>()
+            .add_systems(Update, drain_winwing_events);
+        for (pressed, resting) in [(true, false), (true, true), (false, false)] {
+            let raw_button_id = SIDE_BUTTONS[3];
+            let (device, page, sent) = (device.clone(), None, None);
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, page, sent, resting };
+            tx.send(WinwingEvent::Button(event)).unwrap();
+        }
+        app.update();
+        let events: Vec<_> = app.world_mut().resource_mut::<Events<MfdInput>>().drain().collect();
+        assert!(matches!(
+            events[..],
+            [
+                MfdInput::SlotPressed { slot: 3, .. },
+                MfdInput::SlotRested { slot: 3, .. },
+                MfdInput::SlotReleased { slot: 3, .. },
+            ]
+        ));
     }
 }

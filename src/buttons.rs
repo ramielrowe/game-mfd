@@ -4,6 +4,7 @@
 //! Slot indices 0..20 correspond to clockwise positions starting from the top-left
 //! side (matching the Python implementation's `SIDE_BUTTONS` list).
 
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use crate::f16::PageId;
@@ -54,6 +55,12 @@ pub enum Press {
     Confirm {
         hold: Duration,
         tap: Option<&'static str>,
+        /// Letting go sends `tap` only up to this long after the press. Between
+        /// that and the end of the hold it sends nothing. `None` for no limit.
+        tap_within: Option<Duration>,
+        /// Any other button of the same MFD ends it, and sends nothing for it. It
+        /// doesn't even start while another slot is down.
+        alone: bool,
     },
     /// Held in the game for a small step on press, then for as long as the button
     /// is down. Only for the few actions the API lists as holdable.
@@ -75,6 +82,23 @@ pub struct GameAction {
 impl GameAction {
     pub const fn tap(name: &'static str) -> Self {
         Self { name, press: Press::Tap }
+    }
+
+    /// The same hold, but only by itself: see [`Press::Confirm`].
+    pub const fn alone(self) -> Self {
+        let Press::Confirm { hold, tap, tap_within, .. } = self.press else {
+            panic!("this is no hold")
+        };
+        Self { press: Press::Confirm { hold, tap, tap_within, alone: true }, ..self }
+    }
+
+    /// The same hold, but letting go sends its tap only up to `limit` after the
+    /// press.
+    pub const fn tap_within(self, limit: Duration) -> Self {
+        let Press::Confirm { hold, tap, alone, .. } = self.press else {
+            panic!("this is no hold")
+        };
+        Self { press: Press::Confirm { hold, tap, tap_within: Some(limit), alone }, ..self }
     }
 }
 
@@ -99,6 +123,17 @@ pub struct Face {
 pub enum GameOutput {
     VJoy(u32),
     Action(GameAction),
+}
+
+/// What the slots of one MFD do the moment they are pressed.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Slots {
+    /// What each sends to the game. One that isn't there sends nothing.
+    pub outputs: HashMap<u8, GameOutput>,
+    /// Those that rest for a moment once they are let go, because their press or
+    /// release puts another button in their place. While one rests, pressing it
+    /// does nothing at all.
+    pub rests: HashSet<u8>,
 }
 
 /// Behaviour of a button at a slot. Pure data — interpreted by render + input systems.

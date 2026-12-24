@@ -605,7 +605,7 @@ fn direct(
                 panic!("{}: {} takes no hold", scene.name, action.name)
             };
             let hold = Duration::from_secs(24 * 3600);
-            let press = Press::Confirm { hold, tap: None };
+            let press = Press::Confirm { hold, tap: None, tap_within: None, alone: false };
             let press = telemetry.handle().press(GameAction { press, ..action });
             *pressed = Some(press);
             // A press from the future counts as one from right now, to the letter.

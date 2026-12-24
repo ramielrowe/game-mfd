@@ -1135,7 +1135,7 @@ fn spawn_prompt(
 ) {
     let color = settings.color(ColorClass::Primary);
     spawn_centre(parent, |c| {
-        let words = prompts::prompt(prompt.action);
+        let words = prompts::words(prompt.what);
         let head = [Line::text(words.heading), Line::inverse(words.title), Line::Gap];
         spawn_lines(c, &head, settings, font);
         match prompt.stage {
