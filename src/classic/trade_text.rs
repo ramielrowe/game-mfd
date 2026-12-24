@@ -1,29 +1,39 @@
 //! The words of the prices, laid out in columns, as Classic shows them. What there
 //! is to say is in [`Trade`]: the filters, the lists and the offers.
 //!
-//! As on the F-16, nothing is drawn around the text: no box and no title. A
-//! filled line is the selected one.
+//! Above every list is its [`Answer`], which is what a pilot looks at the page for. It is
+//! in a box, as the F-16 has one around the threats that HARM detects. Nothing is drawn
+//! around the rest, and a filled line is the selected one.
 //!
 //! Columns are measured in *characters*, not pixels: the MFD font is monospace
 //! (Cascadia Mono), so `centre` can turn them into exact positions.
 
 use crate::classic::readout::Line;
 use crate::classic::settings::ColorClass;
-use crate::trade::{Age, List, Market, Offer, Panel, Trade, TradeKey};
+use crate::trade::{Age, Deal, List, Market, Offer, Panel, Refining, Trade, TradeKey};
 use crate::uex::{AggMode, Failure, UexStatus};
 
 /// Lines on a page of the list.
-pub const LINES: usize = 16;
+pub const LINES: usize = 12;
 
 /// Characters on a line of the commodity page: all that fits beside its labels.
 const GOODS_WIDTH: usize = 44;
 /// Characters on a line of the ore prices, which have labels on both sides.
 const ORE_WIDTH: usize = 37;
 
-/// Where the text below a list starts, in lines.
-const NOTE_LINE: f32 = LINES as f32 + 1.15;
-/// The lowest line of all: the age of the prices, and the page.
-pub const LAST_LINE: f32 = NOTE_LINE + 1.0;
+/// From one line to the next, in pixels, as every height here.
+pub const ROW: f32 = 29.0;
+
+/// Top of the answer, from the top of the frame: clear of two-line labels.
+pub const ANSWER_TOP: f32 = 82.0;
+/// The line of its name and figure, with the edges of the box, and each line below that.
+const ANSWER_NAME: f32 = 60.0;
+const ANSWER_ROW: f32 = 31.0;
+
+/// Top of the two lines below a list: a note, and the age of the prices with the page.
+const NOTE: f32 = 581.0;
+pub const LAST: f32 = NOTE + ROW;
+
 /// How many offers the expanded view lists for each direction.
 const OFFERS: usize = 5;
 
@@ -64,16 +74,63 @@ impl Cell {
 /// One line of text.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
-    /// How many lines down from the top of the sheet.
-    pub line: f32,
+    /// Its top, from the top of the frame.
+    pub top: f32,
     pub cells: Vec<Cell>,
     /// Black on a filled background this many characters wide: selected.
     pub filled: Option<usize>,
 }
 
 impl Row {
-    pub fn new(line: f32, cells: Vec<Cell>) -> Self {
-        Self { line, cells, filled: None }
+    pub fn new(top: f32, cells: Vec<Cell>) -> Self {
+        Self { top, cells, filled: None }
+    }
+}
+
+/// What a page is looked at for, in a box above the rest: a name, the figure that counts,
+/// larger, and lines with where to go for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub name: String,
+    /// `None` if there is none to give.
+    pub figure: Option<String>,
+    pub lines: Vec<AnswerLine>,
+}
+
+/// A line below the name and the figure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnswerLine {
+    /// What to do there, if this is a place.
+    pub word: &'static str,
+    pub text: String,
+    /// Against the right edge.
+    pub right: String,
+    pub color: ColorClass,
+}
+
+impl Answer {
+    /// The column that the places start at, behind the words.
+    pub const PLACES: usize = 7;
+
+    /// How high the box is.
+    pub fn height(&self) -> f32 {
+        ANSWER_NAME + self.lines.len() as f32 * ANSWER_ROW
+    }
+
+    /// Top of a line below the name.
+    pub fn line_top(line: usize) -> f32 {
+        ANSWER_TOP + 54.0 + line as f32 * ANSWER_ROW
+    }
+
+    /// Top of what is `gap` below the box.
+    fn below(&self, gap: f32) -> f32 {
+        ANSWER_TOP + self.height() + gap
+    }
+}
+
+impl AnswerLine {
+    fn new(word: &'static str, text: String) -> Self {
+        Self { word, text, right: String::new(), color: ColorClass::Primary }
     }
 }
 
@@ -82,6 +139,10 @@ impl Row {
 pub struct Sheet {
     /// Where the columns start, in pixels from the left of the frame.
     pub left: f32,
+    /// How many characters wide it is.
+    pub width: usize,
+    /// `None` if there is nothing to list.
+    pub answer: Option<Answer>,
     pub rows: Vec<Row>,
     /// In the middle, if there is nothing to list: why.
     pub empty: Option<&'static str>,
@@ -239,12 +300,67 @@ fn summary(trade: &Trade) -> Vec<Line> {
     lines
 }
 
-/// The two lines below a list: a note, then how old the prices are and where
-/// in the list this is.
-fn footer(trade: &Trade, width: usize, note: String, place: Option<String>) -> [Row; 2] {
-    let mut below = vec![Cell::new(0, trade.age.map(age_text).unwrap_or_default())];
-    below.extend(place.map(|place| Cell::right(0, width, &place)));
-    [Row::new(NOTE_LINE, vec![Cell::new(0, note)]), Row::new(LAST_LINE, below)]
+/// How many characters fit in the box of an answer over a sheet of `width` characters.
+const fn answer_width(width: usize) -> usize {
+    width - 2
+}
+
+/// Where something is, with the star system in full, or with only the first letter of that
+/// if there isn't room in `width` characters. Only then is the place cut.
+fn whereabouts(place: &str, system: &str, width: usize) -> String {
+    if system.is_empty() {
+        return cut(place, width);
+    }
+    let whole = format!("{place}, {system}");
+    if whole.chars().count() <= width {
+        return whole;
+    }
+    format!("{} {}", cut(place, width - 2).trim_end(), cut(system, 1))
+}
+
+/// The line of the answer that says where to go with an offer, and what to do there.
+fn go_to(word: &'static str, offer: &Offer, width: usize) -> AnswerLine {
+    let room = answer_width(width) - Answer::PLACES;
+    AnswerLine::new(word, whereabouts(&terminal_text(offer), &system_text(offer), room))
+}
+
+/// The selected line of a list in full.
+fn list_answer(list: &List, width: usize, word: &'static str) -> Option<Answer> {
+    let on = list.offers().get(list.line())?;
+    Some(Answer {
+        name: short_name(&on.name),
+        figure: Some(format_thousands(on.price)),
+        lines: vec![go_to(word, on, width)],
+    })
+}
+
+/// The best refinery for an ore. If several are as good, how many.
+fn refine_at(refining: Refining) -> AnswerLine {
+    let (best, equal) = match refining {
+        Refining::NotLoaded => return AnswerLine::new("REFINE", "NO DATA".into()),
+        Refining::NotKnown => return AnswerLine::new("REFINE", "NOT KNOWN".into()),
+        Refining::Best(best, equal) => (best, equal),
+    };
+    // It is more or less than usual, so a sign belongs to it.
+    let bonus = match best.bonus {
+        1.. => format!("+{}", best.bonus),
+        bonus => bonus.to_string(),
+    };
+    let right = if equal > 1 { format!("{equal} AT {bonus}") } else { bonus };
+    let place = best.place.to_uppercase().replace("GATEWAY", "GTWY");
+    let room = answer_width(ORE_WIDTH) - Answer::PLACES - right.len() - 1;
+    AnswerLine {
+        word: "REFINE",
+        text: whereabouts(&place, &best.system.to_uppercase(), room),
+        right,
+        color: if best.bonus < 0 { ColorClass::Highlight } else { ColorClass::Primary },
+    }
+}
+
+/// The lowest line of a sheet: how old the prices are, and where in the list this is.
+fn last_line(age: impl IntoIterator<Item = Cell>, width: usize, place: Option<String>) -> Row {
+    let place = place.map(|place| Cell::right(0, width, &place));
+    Row::new(LAST, age.into_iter().chain(place).collect())
 }
 
 /// What is wrong with the updates, if there are prices for it to matter to.
@@ -254,15 +370,17 @@ fn alert_cell(trade: &Trade, column: usize) -> Option<Cell> {
     Some(Cell::new(column, alert).alert_if(true))
 }
 
-/// The lines of a list, with `extra` for the cells after the names.
+/// The names of the columns at `top`, and the lines of a list below them, with `extra`
+/// for the cells after the names.
 fn list_rows(
+    top: f32,
     list: &List,
     width: usize,
     terminal_width: usize,
     header: Vec<Cell>,
     extra: impl Fn(&Offer) -> Vec<Cell>,
 ) -> Vec<Row> {
-    let mut rows = vec![Row::new(0.0, header)];
+    let mut rows = vec![Row::new(top, header)];
     rows.extend(list.visible(LINES).enumerate().map(|(i, (offer, selected))| {
         let mut cells = vec![
             Cell::new(0, cut(&short_name(&offer.name), 13)),
@@ -270,74 +388,103 @@ fn list_rows(
             Cell::new(14 + terminal_width + 1, cut(&system_text(offer), 1)),
         ];
         cells.extend(extra(offer));
-        Row { filled: selected.then_some(width), ..Row::new(i as f32 + 1.0, cells) }
+        Row { filled: selected.then_some(width), ..Row::new(top + (i + 1) as f32 * ROW, cells) }
     }));
     rows
 }
 
 fn goods_sheet(trade: &Trade) -> Sheet {
     let list = &trade.goods;
-    let mut rows = Vec::new();
-    if !list.is_empty() {
+    let word = match trade.filter.agg {
+        AggMode::BestSellPrice => "SELL",
+        AggMode::BestBuyPrice => "BUY",
+    };
+    let answer = list_answer(list, GOODS_WIDTH, word);
+    let rows = answer.as_ref().map_or(Vec::new(), |answer| {
         let header = vec![
             Cell::new(0, "COMMODITY"),
             Cell::new(14, "TERMINAL"),
             Cell::right(31, 5, scu_word(trade.filter.agg)),
             Cell::right(37, 7, "PRICE"),
         ];
-        rows = list_rows(list, GOODS_WIDTH, 14, header, |offer| {
+        list_rows(answer.below(22.0), list, GOODS_WIDTH, 14, header, |offer| {
             let scu = Cell::right(31, 5, &scu_text(offer.amount.unwrap_or(0))).alert_if(offer.scarce);
             [vec![scu], price_cells(37, offer.price)].concat()
-        });
-    }
+        })
+    });
     let empty = list.is_empty().then(|| why_empty(trade));
-    goods_page(trade, rows, page_text(list), empty)
+    goods_page(trade, answer, rows, page_text(list), empty)
 }
 
 /// The commodity page around `rows`.
 fn goods_page(
     trade: &Trade,
+    answer: Option<Answer>,
     mut rows: Vec<Row>,
     place: Option<String>,
     empty: Option<&'static str>,
 ) -> Sheet {
-    let [note, mut below] = footer(trade, GOODS_WIDTH, kinds_note(trade), place);
-    let after_age = trade.age.map_or(0, |age| age_text(age).len() + 2);
-    below.cells.extend(alert_cell(trade, after_age));
-    rows.extend([note, below]);
-    Sheet { left: 86.0, rows, empty }
+    let age = trade.age.map(age_text).unwrap_or_default();
+    let alert = alert_cell(trade, age.len() + 2);
+    rows.push(Row::new(NOTE, vec![Cell::new(0, kinds_note(trade))]));
+    rows.push(last_line([Cell::new(0, age)].into_iter().chain(alert), GOODS_WIDTH, place));
+    Sheet { left: 86.0, width: GOODS_WIDTH, answer, rows, empty }
 }
 
 fn ore_sheet(trade: &Trade) -> Sheet {
     let list = &trade.ore;
-    let mut rows = Vec::new();
-    if !list.is_empty() {
+    let mut answer = list_answer(list, ORE_WIDTH, "SELL");
+    if let (Some(answer), Some(on)) = (&mut answer, list.offers().get(list.line())) {
+        answer.lines.push(refine_at(trade.refining(on)));
+    }
+    let mut rows = answer.as_ref().map_or(Vec::new(), |answer| {
         let header = vec![
             Cell::new(0, "REFINED ORE"),
             Cell::new(14, "SELL AT"),
             Cell::right(30, 7, "PRICE"),
         ];
-        rows = list_rows(list, ORE_WIDTH, 13, header, |offer| {
+        list_rows(answer.below(18.0), list, ORE_WIDTH, 13, header, |offer| {
             price_cells(30, offer.price)
-        });
-    }
-    // Too narrow for the alert to go beside the age.
-    let [mut note, below] = footer(trade, ORE_WIDTH, String::new(), page_text(list));
-    note.cells.extend(alert_cell(trade, 0));
-    rows.extend([note, below]);
+        })
+    });
+    // There is one line for both, so what is wrong with the updates makes the age shorter.
+    let age = trade.age.map(age_text).unwrap_or_default();
+    let below = match alert_cell(trade, 0) {
+        Some(alert) => {
+            let age = Cell::new(alert.text.len() + 2, age.trim_start_matches("FETCHED "));
+            vec![alert, age]
+        }
+        None => vec![Cell::new(0, age)],
+    };
+    rows.push(last_line(below, ORE_WIDTH, page_text(list)));
+    let empty = list.is_empty().then(|| why_empty(trade));
     // Clear of the buttons on the left and their captions.
-    Sheet { left: 112.0, rows, empty: list.is_empty().then(|| why_empty(trade)) }
+    Sheet { left: 112.0, width: ORE_WIDTH, answer, rows, empty }
+}
+
+/// What one earns on the chosen commodity. If it can only be sold or only be bought, the
+/// best price for that, and where. `limits` are what may be in the way of an offer.
+fn market_answer(market: &Market, limits: &str) -> Answer {
+    let (figure, line) = match market.deal() {
+        Deal::Margin(margin) => {
+            let right = if margin < 0 { "LOSS PER SCU" } else { "MARGIN PER SCU" };
+            let kinds = cut(&kinds_text(market), answer_width(GOODS_WIDTH) - right.len() - 2);
+            (Some(margin), AnswerLine { right: right.into(), ..AnswerLine::new("", kinds) })
+        }
+        Deal::Sell(offer) => (Some(offer.price), go_to("SELL", offer, GOODS_WIDTH)),
+        Deal::Buy(offer) => (Some(offer.price), go_to("BUY", offer, GOODS_WIDTH)),
+        Deal::None => (None, AnswerLine::new("", format!("NOT TRADED{limits}"))),
+    };
+    Answer {
+        name: short_name(&market.name),
+        figure: figure.map(format_thousands),
+        lines: vec![line],
+    }
 }
 
 /// Where the chosen commodity is bought and sold, best first.
 fn market_sheet(trade: &Trade) -> Sheet {
     let market = &trade.market;
-    let name = format!(" {} ", cut(&short_name(&market.name), GOODS_WIDTH - 2));
-    let filled = Some(name.chars().count());
-    let mut rows = vec![
-        Row { filled, ..Row::new(0.0, vec![Cell::new(0, name)]) },
-        Row::new(1.0, vec![Cell::new(0, kinds_text(market))]),
-    ];
     // Names what may be in the way, so that the pilot can tell.
     let mut limits = String::new();
     if trade.filter.star_system.is_some() {
@@ -346,22 +493,25 @@ fn market_sheet(trade: &Trade) -> Sheet {
     if let Some(scu) = trade.filter.container_size {
         limits += &format!(" IN {scu} SCU");
     }
+    let answer = market_answer(market, &limits);
+    let top = answer.below(20.0);
     let sides = [
-        (2.5, "SELL AT", AggMode::BestSellPrice, &market.sell, "NOBODY BUYS IT"),
-        (9.0, "BUY AT", AggMode::BestBuyPrice, &market.buy, "NOT FOR SALE"),
+        (top, "SELL AT", AggMode::BestSellPrice, &market.sell, "NOBODY BUYS IT"),
+        (top + 6.0 * ROW + 20.0, "BUY AT", AggMode::BestBuyPrice, &market.buy, "NOT FOR SALE"),
     ];
-    for (line, title, agg, offers, none) in sides {
+    let mut rows = Vec::new();
+    for (top, title, agg, offers, none) in sides {
         let title = match offers.len() {
             ..=OFFERS => title.to_string(),
             all => format!("{title}  {OFFERS} OF {all}"),
         };
-        rows.push(Row::new(line, vec![
+        rows.push(Row::new(top, vec![
             Cell::new(0, title),
             Cell::right(30, 6, scu_word(agg)),
             Cell::right(37, 7, "PRICE"),
         ]));
         if offers.is_empty() {
-            rows.push(Row::new(line + 1.0, vec![Cell::new(0, format!("{none}{limits}"))]));
+            rows.push(Row::new(top + ROW, vec![Cell::new(0, format!("{none}{limits}"))]));
         }
         rows.extend(offers.iter().take(OFFERS).enumerate().map(|(i, offer)| {
             let mut cells = vec![
@@ -370,19 +520,15 @@ fn market_sheet(trade: &Trade) -> Sheet {
                 Cell::right(30, 6, &scu_text(offer.amount.unwrap_or(0))).alert_if(offer.scarce),
             ];
             cells.extend(price_cells(37, offer.price));
-            Row::new(line + 1.0 + i as f32, cells)
+            Row::new(top + (i + 1) as f32 * ROW, cells)
         }));
-    }
-    if let (Some(sell), Some(buy)) = (market.sell.first(), market.buy.first()) {
-        let margin = format!("MARGIN  {} PER SCU", format_thousands(sell.price - buy.price));
-        rows.push(Row::new(15.5, vec![Cell::new(0, margin)]));
     }
     let place = match trade.goods.offers().len() {
         0 => None,
         all if trade.goods.lists_chosen() => Some(format!("{}/{all}", trade.goods.line() + 1)),
         all => Some(format!("-/{all}")),
     };
-    goods_page(trade, rows, place, None)
+    goods_page(trade, Some(answer), rows, place, None)
 }
 
 /// What kinds of commodity it is.
@@ -501,19 +647,30 @@ mod tests {
     use crate::trade::age;
     use crate::trade::tests::{data, offers, press};
     use std::time::Duration;
-    use crate::uex::{Commodity, CommodityFilter};
+    use crate::uex::{Commodity, CommodityFilter, Refineries, UexData};
 
     fn label(trade: &Trade, key: TradeKey) -> Option<String> {
         face(trade, key).map(|face| face.label)
     }
 
-    /// The text of each line, columns separated by a bar.
+    /// The name in the answer, its figure with the line below, and each other line of it.
+    /// Then the text of each line of the sheet, columns separated by a bar.
     fn text(trade: &Trade, panel: Panel) -> Vec<String> {
         let Shown::Sheet(sheet) = show(trade, panel) else { panic!("{panel:?} isn't a sheet") };
+        let mut all = Vec::new();
+        if let Some(answer) = sheet.answer {
+            all.push(answer.name);
+            let mut figure = answer.figure;
+            all.extend(answer.lines.into_iter().map(|it| {
+                let line = [figure.take().unwrap_or_default(), it.word.into(), it.text, it.right];
+                line.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("|")
+            }));
+        }
         let line = |row: &Row| {
             row.cells.iter().map(|cell| cell.text.trim()).collect::<Vec<_>>().join("|")
         };
-        sheet.rows.iter().map(line).collect()
+        all.extend(sheet.rows.iter().map(line));
+        all
     }
 
     const DOWN: TradeKey = TradeKey::Down(Panel::Goods);
@@ -638,14 +795,13 @@ mod tests {
         assert_eq!(label(&trade, TradeKey::Expand).unwrap(), "EXP");
         assert_eq!(text(&trade, Panel::Goods), [
             "GOLD",
-            "MINERAL",
+            "500|MINERAL|MARGIN PER SCU",
             "SELL AT|DMND|PRICE",
             "HURSTON SHOP|STANTON|40|1,000",
             "BLOOM SHOP|PYRO|40|600",
             "BUY AT|STOCK|PRICE",
             "BLOOM SHOP|PYRO|30|500",
             "HURSTON SHOP|STANTON|30|900",
-            "MARGIN  500 PER SCU",
             "",
             "FETCHED 1 MIN AGO|1/3",
         ]);
@@ -655,6 +811,99 @@ mod tests {
         trade.turn(Panel::Goods, 1, LINES);
         press(&mut trade, &uex, &[]);
         assert_eq!(text(&trade, Panel::Goods)[0], "WAX");
+    }
+
+    /// The rest of a line that the list has to cut is in the answer.
+    #[test]
+    fn the_answer_is_the_selected_line_in_full() {
+        let (mut trade, mut uex) = (Trade::default(), data());
+        let row = &mut uex.terminal_commodities[2];
+        row.prices.terminal_name = "Pyro Gateway (Stanton)".into();
+        row.commodity.name = "Re-Authorizer Cryptokey (Recalled)".into();
+        press(&mut trade, &uex, &[DOWN]);
+        let shown = text(&trade, Panel::Goods);
+        let whole = ["RE-AUTHORIZER CRYPTOKEY (RECALLED)", "300|SELL|PYRO GATEWAY, STANTON"];
+        assert_eq!(shown[..2], whole);
+        assert_eq!(shown[4], "RE-AUTHORIZER|PYRO GATEWAY|S|40|300");
+        press(&mut trade, &uex, &[TradeKey::Price]);
+        assert_eq!(text(&trade, Panel::Goods)[..2], ["GOLD", "500|BUY|BLOOM SHOP, PYRO"]);
+        // Nothing is listed, so there is nothing to say either.
+        press(&mut trade, &uex, &[TradeKey::Raw]);
+        assert_eq!(text(&trade, Panel::Goods), ["+RAW", "FETCHED 1 MIN AGO"]);
+    }
+
+    /// Too long, a place keeps the first letter of its star system.
+    #[test]
+    fn a_long_place_is_cut_before_its_star_system_is_lost() {
+        let long = "AREA18 TRADE AND DEVELOPMENT DIVISION";
+        assert_eq!(whereabouts(long, "STANTON", 46), format!("{long}, STANTON"));
+        assert_eq!(whereabouts(long, "STANTON", 45), format!("{long} S"));
+        assert_eq!(whereabouts(long, "STANTON", 28), "AREA18 TRADE AND DEVELOPME S");
+        // No space is left where it was cut between two words.
+        assert_eq!(whereabouts(long, "STANTON", 15), "AREA18 TRADE S");
+        assert_eq!(whereabouts("SHOP", "", 28), "SHOP");
+    }
+
+    #[test]
+    fn without_a_margin_the_best_price_is_the_answer() {
+        let (mut trade, uex) = (Trade::default(), data());
+        let mut answer = |sell: &str, buy: &str, keys: &[TradeKey]| {
+            let mut uex = UexData { terminal_commodities: uex.terminal_commodities.clone(), ..data() };
+            uex.terminal_commodities.truncate(1);
+            uex.terminal_commodities[0].prices.price_sell = sell.into();
+            uex.terminal_commodities[0].prices.price_buy = buy.into();
+            trade = Trade::default();
+            press(&mut trade, &uex, keys);
+            text(&trade, Panel::Goods)[1].clone()
+        };
+        let expand = [TradeKey::Expand];
+        assert_eq!(answer("900", "250", &expand), "650|MINERAL|MARGIN PER SCU");
+        assert_eq!(answer("250", "900", &expand), "-650|MINERAL|LOSS PER SCU");
+        assert_eq!(answer("900", "0", &expand), "900|SELL|HURSTON SHOP, STANTON");
+        let buying = [TradeKey::Price, TradeKey::Expand];
+        assert_eq!(answer("0", "250", &buying), "250|BUY|HURSTON SHOP, STANTON");
+        let elsewhere = [TradeKey::Expand, TradeKey::System, TradeKey::System, TradeKey::Size];
+        assert_eq!(answer("900", "250", &elsewhere), "NOT TRADED HERE IN 32 SCU");
+    }
+
+    #[test]
+    fn the_answer_of_an_ore_names_the_best_refinery() {
+        let (mut trade, mut uex) = (Trade::default(), data());
+        uex.terminal_commodities[0].commodity.is_refined_ore = true;
+        let mut line = |refineries: Option<&[(&str, &str, i64)]>| {
+            uex.refineries = refineries.map(|all| {
+                let mut refineries = Refineries::default();
+                for (place, system, bonus) in all {
+                    refineries.add("Gold", place, system, *bonus);
+                }
+                refineries.into()
+            });
+            press(&mut trade, &uex, &[]);
+            let Shown::Sheet(sheet) = show(&trade, Panel::Ore) else { panic!("not a sheet") };
+            let line = sheet.answer.unwrap().lines.remove(1);
+            assert_eq!(line.word, "REFINE");
+            (format!("{}|{}", line.text, line.right), line.color == ColorClass::Highlight)
+        };
+        let good = |text: &str| (text.to_string(), false);
+        assert_eq!(line(None), good("NO DATA|"));
+        assert_eq!(line(Some(&[])), good("NOT KNOWN|"));
+        assert_eq!(line(Some(&[("Levski", "Nyx", 12)])), good("LEVSKI, NYX|+12"));
+        assert_eq!(line(Some(&[("Levski", "Nyx", 0)])), good("LEVSKI, NYX|0"));
+        // Only less than usual is worth a warning.
+        assert_eq!(line(Some(&[("Levski", "Nyx", -2)])), ("LEVSKI, NYX|-2".into(), true));
+        let equal = [("Pyro Gateway", "Stanton", 8), ("Levski", "Nyx", 8), ("ARC-L1", "Stanton", 7)];
+        assert_eq!(line(Some(&equal)), good("PYRO GTWY, STANTON|2 AT +8"));
+    }
+
+    /// Beside a fault there is no room for the whole sentence.
+    #[test]
+    fn the_ore_prices_say_what_is_wrong_and_how_old_they_are() {
+        let (mut trade, mut uex) = (Trade::default(), data());
+        uex.terminal_commodities[0].commodity.is_refined_ore = true;
+        press(&mut trade, &uex, &[]);
+        assert_eq!(text(&trade, Panel::Ore).last().unwrap(), "FETCHED 1 MIN AGO|PG 1/1");
+        trade.status = UexStatus::Failed(Failure::NoConnection);
+        assert_eq!(text(&trade, Panel::Ore).last().unwrap(), "NO CONNECTION|1 MIN AGO|PG 1/1");
     }
 
     #[test]
@@ -764,14 +1013,28 @@ mod tests {
         };
         trade.status = UexStatus::Failed(Failure::NoConnection);
         trade.age = Some(Age::Hours(100));
+        let mut refineries = Refineries::default();
+        for i in 0..20 {
+            refineries.add(name, &format!("A Very Long Way From Anything {i}"), "Stanton", -100);
+        }
+        trade.refineries = Some(refineries.into());
         for (panel, expanded, width) in
             [(Panel::Goods, false, GOODS_WIDTH), (Panel::Goods, true, GOODS_WIDTH), (Panel::Ore, false, ORE_WIDTH)]
         {
             trade.expanded = expanded;
             let Shown::Sheet(sheet) = show(&trade, panel) else { panic!("not a sheet") };
-            let lines: Vec<_> = sheet.rows.iter().map(|row| row.line).collect();
-            assert!(lines.windows(2).all(|pair| pair[1] - pair[0] >= 1.0), "{lines:?}");
-            assert_eq!(lines.last(), Some(&LAST_LINE));
+            let lines: Vec<_> = sheet.rows.iter().map(|row| row.top).collect();
+            assert!(lines.windows(2).all(|pair| pair[1] - pair[0] >= ROW), "{lines:?}");
+            assert_eq!(lines.last(), Some(&LAST));
+            let answer = sheet.answer.expect("something is listed");
+            assert!(ANSWER_TOP + answer.height() + 14.0 <= lines[0], "{lines:?}");
+            for line in answer.lines {
+                let column = if line.word.is_empty() { 0 } else { Answer::PLACES };
+                assert!(line.word.len() < Answer::PLACES);
+                let gap = usize::from(!line.right.is_empty());
+                let wide = column + line.text.chars().count() + gap + line.right.len();
+                assert!(wide <= answer_width(width), "{line:?}");
+            }
             for row in &sheet.rows {
                 let mut spans: Vec<_> = row
                     .cells

@@ -14,6 +14,8 @@ pub const BLACK: Rgb = Rgb(0, 0, 0);
 
 /// 18 points, in pixels of a screen with 96 to the inch.
 const TEXT_SIZE: f32 = 24.0;
+/// The figure of an answer.
+const BIG_SIZE: f32 = 40.0;
 /// How wide a character is.
 pub const CHAR: f32 = 14.0625;
 /// From one line of a label to the next.
@@ -28,8 +30,24 @@ pub fn text_width(text: &str) -> f32 {
     exact_width(text).ceil()
 }
 
+/// How wide a text is as [`Pen::big`] writes it.
+pub fn big_width(text: &str) -> f32 {
+    width(text, Font::CascadiaMono, BIG_SIZE)
+}
+
 fn exact_width(text: &str) -> f32 {
     width(text, Font::CascadiaMono, TEXT_SIZE)
+}
+
+fn run(text: &str, size: f32, color: Rgb) -> Run {
+    Run {
+        text: text.into(),
+        font: Font::CascadiaMono,
+        size,
+        color,
+        spacing: 0.0,
+        equal_digits: false,
+    }
 }
 
 /// A place next to a circle, `along` a line that leaves its middle at `degrees`
@@ -88,6 +106,11 @@ impl<'a> Pen<'a> {
         self.rect(place, fill, Some((1.0, line)));
     }
 
+    /// A box whose line stands out from the frame of the page.
+    pub fn boxed(&mut self, place: [f32; 4], line: Rgb) {
+        self.rect(place, None, Some((2.0, line)));
+    }
+
     /// A box that has room for a line, whether or not there is one.
     pub fn framed(&mut self, place: [f32; 4], fill: Option<Rgb>, line: Option<Rgb>) {
         match (line, fill) {
@@ -104,6 +127,17 @@ impl<'a> Pen<'a> {
         self.picture.shapes.push(Shape::Symbol { d, fill });
     }
 
+    /// A larger text that ends at `right`. Its letters stand on the same line as those of a
+    /// normal one with this `top`.
+    pub fn big(&mut self, right: f32, top: f32, text: &str, color: Rgb) {
+        self.picture.shapes.push(Shape::Text {
+            x: right - big_width(text),
+            base: top + BASE.round(),
+            align: Align::Left,
+            runs: vec![run(text, BIG_SIZE, color)],
+        });
+    }
+
     /// One line of text whose box begins at `x`, `top`.
     pub fn text(&mut self, x: f32, top: f32, text: &str, color: Rgb) {
         self.lines(x, top, text, Align::Left, color);
@@ -114,14 +148,6 @@ impl<'a> Pen<'a> {
         let room = text.lines().map(text_width).fold(0.0, f32::max);
         for (i, line) in text.lines().enumerate().filter(|(_, line)| !line.is_empty()) {
             let left = room - exact_width(line);
-            let run = Run {
-                text: line.into(),
-                font: Font::CascadiaMono,
-                size: TEXT_SIZE,
-                color,
-                spacing: 0.0,
-                equal_digits: false,
-            };
             self.picture.shapes.push(Shape::Text {
                 x: x + match align {
                     Align::Left => 0.0,
@@ -130,7 +156,7 @@ impl<'a> Pen<'a> {
                 },
                 base: top + (BASE + LINE * i as f32).round(),
                 align: Align::Left,
-                runs: vec![run],
+                runs: vec![run(line, TEXT_SIZE, color)],
             });
         }
     }

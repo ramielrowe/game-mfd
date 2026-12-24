@@ -654,7 +654,7 @@ fn the_commodity_page_shows_what_its_own_buttons_select() {
     press_and_let_go(&mut app, window, 19);
     has(&mut app, &["BEST\nBUY", "STOCK", "250K", "29,000"]);
     press_and_let_go(&mut app, window, 17);
-    has(&mut app, &["EXP", "SELL AT", "BUY AT", "MARGIN  2,000 PER SCU", "1/1"]);
+    has(&mut app, &["EXP", "SELL AT", "BUY AT", "2,000", "MARGIN PER SCU", "1/1"]);
     press_and_let_go(&mut app, window, 17);
     app.update();
     // The arrows move the line down and up again.

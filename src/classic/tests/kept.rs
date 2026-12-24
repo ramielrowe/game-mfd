@@ -90,3 +90,43 @@ fn every_label_says_what_was_kept() {
     });
     compare("classic/tests/labels.txt", &now);
 }
+
+/// The box is found by its thicker line. What is on a line in it has a gap between, however
+/// long the names are, and nothing of the page reaches into it.
+#[test]
+fn an_answer_stays_in_its_box() {
+    let mut boxes = 0;
+    for scene in scenes::scenes() {
+        let picture = draw(&scene.stand.seen(), &scene.settings);
+        let thick = |shape: &Shape| match shape {
+            Shape::Rect { x, y, w, h, line: Some((line, _)), .. } if *line == 2.0 => {
+                Some([*x, *y, x + w, y + h])
+            }
+            _ => None,
+        };
+        let Some([left, top, right, bottom]) = picture.shapes.iter().find_map(thick) else {
+            continue;
+        };
+        boxes += 1;
+        let mut inside: Vec<[f32; 3]> = Vec::new();
+        for shape in &picture.shapes {
+            let Shape::Text { x, base, runs, .. } = shape else { continue };
+            let run = &runs[0];
+            let end = x + run.text.chars().count() as f32 * CHAR * run.size / 24.0;
+            // Letters are at most this high above their line, and this deep below it.
+            let (high, deep) = (base - run.size * 0.75, base + run.size * 0.2);
+            if end < left || right < *x || deep < top || bottom < high {
+                continue;
+            }
+            let at = format!("{}: {}", scene.name, run.text);
+            assert!(left + 13.0 <= *x && end <= right - 12.0, "{at}");
+            assert!(top + 6.0 < high && deep < bottom - 6.0, "{at}");
+            inside.push([*x, end, *base]);
+        }
+        inside.sort_by(|a, b| (a[2], a[0]).partial_cmp(&(b[2], b[0])).unwrap());
+        for two in inside.windows(2).filter(|two| two[0][2] == two[1][2]) {
+            assert!(two[0][1] + 13.0 <= two[1][0], "{}: {two:?}", scene.name);
+        }
+    }
+    assert!(boxes > 15, "{boxes}");
+}

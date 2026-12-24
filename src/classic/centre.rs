@@ -10,11 +10,11 @@ use crate::telemetry::Outcome;
 
 use super::dials::{COMPASS_HEIGHT, GAUGE, compass, gauge};
 use super::layout::UI_AREA;
-use super::pen::{BLACK, CHAR, INSIDE, Pen, TEXT_HEIGHT, text_width};
+use super::pen::{BLACK, CHAR, INSIDE, Pen, TEXT_HEIGHT, big_width, text_width};
 use super::prompts;
 use super::readout::{Line, MAX_CHARS};
 use super::settings::ColorClass;
-use super::trade_text::{Row, Sheet};
+use super::trade_text::{ANSWER_TOP, Answer, ROW as SHEET_ROW, Row, Sheet};
 
 /// From one line of text to the next. Comfortably more than its letters need.
 pub const ROW: f32 = 30.0;
@@ -46,13 +46,12 @@ const ALERTS_LEFT: f32 = 187.0;
 const BAR_HEIGHT: f32 = 18.0;
 const BAR_MARGIN: f32 = 6.0;
 
-/// Top of a sheet's first line: clear of two-line labels along the top.
-const SHEET_TOP: f32 = INSIDE + 84.0;
-/// From one line of a sheet to the next: just small enough for a full page of prices
-/// to end above the alerts, which can stay on for as long as fuel is low.
-const SHEET_ROW: f32 = 29.0;
-/// How far the fill of a selected line reaches past its text on either side.
+/// How far the fill of a selected line reaches past its text on either side, and the box
+/// of the answer past the columns.
 const FILL_MARGIN: f32 = 4.0;
+/// From the edge of that box to its texts, and the least between two of them.
+const BOX_MARGIN: f32 = 14.0;
+const BOX_GAP: f32 = 20.0;
 
 /// How long a flashing light is lit, and then unlit: two flashes a second. More
 /// than three can be harmful to people with photosensitive epilepsy.
@@ -294,12 +293,46 @@ pub fn prompt(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
     column(g, &all, true);
 }
 
+/// The answer in its box, from `x` on.
+fn answer(g: &mut Pen, x: f32, width: f32, answer: &Answer) {
+    let primary = g.primary();
+    let top = INSIDE + ANSWER_TOP;
+    g.boxed([x, top, width, answer.height()], primary);
+    let (left, right) = (x + BOX_MARGIN, x + width - BOX_MARGIN);
+
+    // The name and the figure stand on one line. Beside a long name the figure is only as
+    // large as that. If that isn't enough, the name is cut.
+    let line = top + 19.0;
+    let mut room = right - left;
+    if let Some(figure) = &answer.figure {
+        if text_width(&answer.name) + BOX_GAP + big_width(figure) <= room {
+            g.big(right, line, figure, primary);
+        } else {
+            room -= BOX_GAP + text_width(figure);
+            g.text((right - text_width(figure)).round(), line, figure, primary);
+        }
+    }
+    let name: String = answer.name.chars().take((room / CHAR) as usize).collect();
+    g.text(left, line, name.trim_end(), primary);
+
+    for (i, line) in answer.lines.iter().enumerate() {
+        let top = INSIDE + Answer::line_top(i);
+        g.text(left, top, line.word, primary);
+        let column = if line.word.is_empty() { 0 } else { Answer::PLACES };
+        g.text((left + column as f32 * CHAR).round(), top, &line.text, primary);
+        g.text((right - text_width(&line.right)).round(), top, &line.right, g.color(line.color));
+    }
+}
+
 /// Draws text in columns straight onto the page. Every cell is placed by its
 /// column, so nothing can push the rest of a line aside.
 pub fn sheet(g: &mut Pen, sheet: &Sheet) {
     let left = INSIDE + (sheet.left - FILL_MARGIN).round();
-    for Row { line, cells, filled } in &sheet.rows {
-        let top = SHEET_TOP + (line * SHEET_ROW).round();
+    if let Some(it) = &sheet.answer {
+        answer(g, left, (sheet.width as f32 * CHAR + 2.0 * FILL_MARGIN).round(), it);
+    }
+    for Row { top, cells, filled } in &sheet.rows {
+        let top = INSIDE + top;
         if let Some(chars) = filled {
             let width = (*chars as f32 * CHAR + 2.0 * FILL_MARGIN).round();
             g.filled([left, top, width, SHEET_ROW], g.primary());
@@ -325,12 +358,12 @@ pub fn sheet(g: &mut Pen, sheet: &Sheet) {
 
 #[cfg(test)]
 mod tests {
-    use super::super::trade_text::LAST_LINE;
+    use super::super::trade_text::LAST;
     use super::*;
 
     #[test]
     fn a_sheet_ends_above_the_alerts() {
-        let bottom = SHEET_TOP + (LAST_LINE + 1.0) * SHEET_ROW;
+        let bottom = INSIDE + LAST + SHEET_ROW;
         assert!(ALERTS_TOP >= bottom, "{bottom}");
     }
 

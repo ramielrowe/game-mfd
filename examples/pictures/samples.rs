@@ -355,3 +355,22 @@ pub fn prices() -> UexData {
         status: UexStatus::Ready,
     }
 }
+
+/// The longest place that buys anything has the ores, and three refineries with long names
+/// are the best for them.
+pub fn long_ways(uex: &mut UexData) {
+    let mut refineries = Refineries::default();
+    for tc in uex.terminal_commodities.iter_mut().filter(|tc| tc.commodity.is_refined_ore) {
+        let name = "Area18 Trade and Development Division";
+        tc.prices.terminal_name = name.into();
+        tc.prices.status_sell = 6;
+        let system = "Stanton".to_string();
+        tc.terminal = Some(Terminal { name: name.into(), star_system_name: system, ..Default::default() });
+        for (place, system) in
+            [("Terra Gateway", "Stanton"), ("Stanton Gateway", "Nyx"), ("Stanton Gateway", "Pyro")]
+        {
+            refineries.add(&tc.commodity.name, place, system, 12);
+        }
+    }
+    uex.refineries = Some(Arc::new(refineries));
+}

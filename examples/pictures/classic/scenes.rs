@@ -295,6 +295,19 @@ pub fn scenes() -> Vec<Scene> {
             .prices(|uex| uex.status = UexStatus::Failed(Failure::UexError)),
         on("x-details-nobody", sc::PG_COMMODITY, Flight).keys(&[DOWN, DOWN, Expand, System, System, System, Size, Size]),
         on("x-details-off-list", sc::PG_COMMODITY, Flight).keys(&[DOWN, Expand, Raw]),
+        // The answer: long and dear, in one star system, on the last page, and with no margin.
+        on("x-prices-long", sc::PG_COMMODITY, Flight).keys(&[DOWN]).ship(all_alerts).prices(recalled),
+        on("x-prices-dear", sc::PG_COMMODITY, Flight).ship(all_alerts).prices(recalled),
+        on("x-prices-here", sc::PG_COMMODITY, Flight).keys(&[System, DOWN, DOWN, DOWN]),
+        on("x-prices-last", sc::PG_COMMODITY, Flight).keys(&[DOWN; 45]),
+        on("x-details-loss", sc::PG_COMMODITY, Flight).keys(&[Expand]).prices(|uex| {
+            recalled(uex);
+            uex.terminal_commodities[0].prices.price_buy = "35000000".into();
+            uex.terminal_commodities[0].prices.status_buy = 2;
+        }),
+        on("x-details-sell", sc::PG_COMMODITY, Flight).keys(&[Expand]).ship(all_alerts).prices(recalled),
+        on("x-details-buy", sc::PG_COMMODITY, Flight).keys(&[Price, Expand]).prices(recalled),
+        on("x-details-neither", sc::PG_COMMODITY, Flight).keys(&[Expand, System, System, Size]).prices(recalled),
         on("x-filters-many", sc::PG_COMMODITY_CONTROL, Flight).keys(&[Raw, Raw, Harvest, Harvest, Price]),
         on("x-filters-none", sc::PG_COMMODITY_CONTROL, Flight).keys(&[Mineral, Harvest]),
         on("x-filters-nokey", sc::PG_COMMODITY_CONTROL, Flight)
@@ -303,6 +316,16 @@ pub fn scenes() -> Vec<Scene> {
         on("x-planets-one", sc::PG_COMMODITY_PLANETS, Flight).keys(&[System, Place(2)])
             .prices(|uex| uex.status = UexStatus::Failed(Failure::KeyRejected)),
         on("x-ores-line", sc::PG_UTIL_OPS, Mining).keys(&[Down(Panel::Ore); 17]),
+        // Where to refine: several as good, nothing known, only bad ones, and no figures.
+        on("x-ores-tie", sc::PG_UTIL_OPS, Mining).keys(&[Down(Panel::Ore); 8]),
+        on("x-ores-unknown", sc::PG_UTIL_OPS, Mining).keys(&[Down(Panel::Ore)]),
+        on("x-ores-negative", sc::PG_UTIL_OPS, Mining).keys(&[Down(Panel::Ore); 14]),
+        on("x-ores-no-data", sc::PG_UTIL_OPS, Mining).ship(all_alerts).prices(|uex| uex.refineries = None),
+        on("x-ores-long", sc::PG_UTIL_OPS, Mining).ship(all_alerts).prices(samples::long_ways),
+        on("x-ores-old", sc::PG_UTIL_OPS, Mining).prices(|uex| {
+            uex.fetched = uex.fetched.map(|at| at - Duration::from_secs(47 * 3600));
+            uex.status = UexStatus::Failed(Failure::NoConnection);
+        }),
         on("x-ores-hidden", sc::PG_UTIL_OPS, Mining).keys(&[Ores]),
         on("x-ores-alert", sc::PG_UTIL_OPS, Flight).prices(|uex| uex.status = UexStatus::Failed(Failure::Blocked)),
         on("x-ores-nokey", sc::PG_UTIL_OPS, Mining)
@@ -331,4 +354,21 @@ pub fn scenes() -> Vec<Scene> {
         on("x-colours4", sc::PG_SHIP_OPS, Flight).palette(4).down(13),
         on("x-colours5", sc::PG_PLAYER_OPS, Flight).palette(5),
     ]
+}
+
+/// The longest names at the longest place: one that is dear, one that is scarce, and one
+/// that is only for sale.
+fn recalled(uex: &mut UexData) {
+    let place = "Area18 Trade and Development Division";
+    uex.terminal_commodities.retain(|tc| tc.prices.terminal_name == place);
+    uex.terminal_commodities.truncate(3);
+    let names = ["Year of the Rat Envelope", "Re-Authorizer Cryptokey (Recalled)", "Waste"];
+    let prices = [(34_913_568, 0), (190_000, 0), (0, 1_100)];
+    for ((tc, name), (sell, buy)) in uex.terminal_commodities.iter_mut().zip(names).zip(prices) {
+        tc.commodity.name = name.into();
+        (tc.commodity.is_refined, tc.commodity.is_illegal) = (0, 1);
+        (tc.prices.price_sell, tc.prices.price_buy) = (sell.to_string(), buy.to_string());
+        (tc.prices.status_sell, tc.prices.status_buy) = (6, 2);
+        tc.prices.scu_sell = "12".into();
+    }
 }
