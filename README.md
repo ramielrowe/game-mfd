@@ -234,7 +234,7 @@ The app has room for three designs: Classic, Modern, and Futuristic. Only the fi
 
 - `src/design.rs` holds the list of finished designs, called `READY`. With only one in it, there is nothing to choose. With more, a key for the design shows up, and the app keeps the choice in a file called `design.txt`.
 - `src/classic`, `src/modern`, and `src/futuristic` each turn what they see into a list of shapes and texts, and `src/canvas` paints it.
-- Bevy opens the windows, reads the buttons, and shows each finished picture. It draws no part of a page itself.
+- Bevy opens the windows and shows each finished picture. It draws no part of a page itself, and it doesn't read the buttons. `src/winwing.rs` does that.
 - `src/seen.rs` holds what a design gets to see. `src/actions.rs` holds what can be sent to the game. All three designs share both.
 - Modern uses the pages and buttons of Classic, from `src/f16`. Futuristic has its own.
 

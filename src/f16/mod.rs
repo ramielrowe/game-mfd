@@ -2,7 +2,7 @@
 //!
 //! Pages are keyed by `PageId(&'static str)` so transitions and registrations are
 //! cheap to compare and don't allocate. The shared `PageRegistry` holds
-//! mutable pages; multiple MFD windows showing the same page see the same state
+//! mutable pages; multiple MFDs showing the same page see the same state
 //! (matching the Python implementation's shared-instance semantics).
 
 use std::collections::HashMap;
@@ -36,7 +36,7 @@ impl PageId {
 pub struct Page {
     pub buttons: HashMap<u8, ButtonKind>,
     /// What the page shows of the prices, paged with GAIN up/down. The contents
-    /// belong to the window, see [`Trade`](crate::trade::Trade).
+    /// belong to the MFD, see [`Trade`](crate::trade::Trade).
     pub panel: Option<Panel>,
     /// When to show the panel. `None` for always.
     pub panel_when: Option<fn(&Controls) -> bool>,
@@ -128,9 +128,8 @@ pub fn slots(page: &Page, controls: &Controls) -> Slots {
 }
 
 /// Release-edge behaviour. Nothing here goes to the game: both edges of that are
-/// sent from the HID read thread's fast path (`winwing::read_loop`),
-/// decoupled from this frame-bound system. `sent` is whether the press has started a
-/// game action.
+/// sent from the HID read thread's fast path (`winwing::read_loop`), which doesn't wait
+/// for a frame. `sent` is whether the press has started a game action.
 pub fn release(button: &mut ButtonKind, sent: bool, controls: &Controls, mfd: &mut Mine) -> Ask {
     let mut dest = None;
     match button {

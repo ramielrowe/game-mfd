@@ -60,7 +60,7 @@ pub fn claim_slot(index: u32) -> u8 {
     (20 - index as i32).clamp(0, 19) as u8
 }
 
-/// Build the per-window init page: an MFD-config button labelled "MFDn" and an EXIT.
+/// The start screen of an MFD: an MFD-config button labelled "MFDn" and an EXIT.
 pub fn init_page_for(index: u32) -> Page {
     Page::new()
         .with(claim_slot(index), ButtonKind::MfdConfig { label: format!("MFD{index}") })

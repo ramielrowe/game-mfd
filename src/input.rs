@@ -151,9 +151,10 @@ pub const RESULT_SHOWN: Duration = Duration::from_secs(2);
 pub const CANCELLED_SHOWN: Duration = Duration::from_secs(1);
 
 /// The most that one frame adds to the hold that closes the app. Half of
-/// [`CONFIRM_SETTLE`], as a release can take two frames to get here: after a stall
-/// the frames before it can't end the hold. Below 40 frames a second it takes longer
-/// to close, and the picture of the hold goes on as slowly.
+/// [`CONFIRM_SETTLE`], as two frames can move the hold on before a release counts: the one
+/// that it was too late for, and its own, where the holds come first. So after a stall
+/// they can't end the hold. Below 40 frames a second it takes longer to close, and the
+/// picture of the hold goes on as slowly.
 const HOLD_STEP: Duration = Duration::from_millis(25);
 
 /// Give up waiting for the outcome after this. Longer than the SDK's own call
@@ -353,8 +354,10 @@ impl Program {
     /// Does what the buttons ask for: the page of the right MFD, its colours, the choice
     /// of a panel on a start screen, and closing the app.
     ///
-    /// Which MFD a panel drives changes only after all `inputs`. After a stall, several
-    /// come at once, and each of them was meant for the screens of the last frame.
+    /// After a stall, several `inputs` come at once. A page or a design that one of them
+    /// changes counts for the next one. Only which MFD a panel drives changes after them
+    /// all, or a panel that has just been chosen would press buttons on the page that its
+    /// player hasn't seen yet.
     pub(crate) fn handle(&mut self, now: Duration, inputs: &[MfdInput]) -> Go {
         let Program { mfds, registry, design, designs, ship, panels, .. } = self;
         let mut go = Go::On;
@@ -628,10 +631,9 @@ fn accepts_from(
     device_claimed: bool,
 ) -> bool {
     if is_init {
-        // The init page accepts events only from devices not yet claimed by any
-        // window — the claim itself happens on release. Rejecting already-claimed
-        // devices stops a press on a claimed MFD from also driving other windows'
-        // init pages (e.g. their slot-9 EXIT button).
+        // A start screen takes only panels that haven't been chosen yet. That happens when
+        // the button is let go. Or a press on an MFD in use would do something on the start
+        // screens of the others too, such as EXIT.
         return !device_claimed;
     }
     bound == Some(panel)

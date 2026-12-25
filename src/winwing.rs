@@ -405,8 +405,8 @@ impl Panel {
     }
 }
 
-/// For one WinWing device, what each bezel slot does on the page that device's
-/// window currently shows, with the ship as it is now.
+/// For one WinWing device, what each bezel slot does on the page that its MFD
+/// shows, with the ship as it is now.
 #[derive(PartialEq)]
 struct DeviceFastPathMap {
     page: PageId,

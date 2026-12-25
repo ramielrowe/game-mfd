@@ -5,8 +5,8 @@
 //! already showing, opens the menu to put another page in its place. SWAP trades
 //! everything with the next MFD.
 //!
-//! The pages themselves are shared between MFDs, so this per-screen state lives
-//! on the window.
+//! The pages themselves are shared between MFDs, so each of these has a row of
+//! its own.
 
 use crate::f16::{CurrentPage, PageId};
 use crate::f16::star_citizen::{
@@ -31,7 +31,7 @@ pub enum FormatKey {
     Swap,
 }
 
-/// The formats of one MFD window.
+/// The formats of one MFD.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Formats {
     pages: [PageId; FORMAT_COUNT],
@@ -103,7 +103,7 @@ impl Formats {
     }
 
     /// The page that pressing `key` leads to, updating the row to match. `None`
-    /// for SWAP, which takes two windows.
+    /// for SWAP, which takes two MFDs.
     pub fn press(&mut self, key: FormatKey, shown: CurrentPage) -> Option<PageId> {
         match key {
             FormatKey::Slot(slot) if slot != self.active => self.active = slot,

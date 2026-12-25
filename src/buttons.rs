@@ -140,10 +140,11 @@ pub struct Slots {
     pub rest_after: bool,
 }
 
-/// Behaviour of a button at a slot. Pure data — interpreted by render + input systems.
+/// Behaviour of a button at a slot. It is only data: the designs draw it, and the input
+/// acts on it.
 ///
 /// Labels may hold a line break. Whether a button is physically held is not
-/// here but in the window's [`Held`](crate::input::Held).
+/// here but in the MFD's [`Held`](crate::input::Held).
 #[derive(Debug, Clone)]
 pub enum ButtonKind {
     /// Static label, no behaviour.
@@ -154,7 +155,7 @@ pub enum ButtonKind {
     Momentary { label: String },
     /// Transitions to another page on release.
     PageSelect { label: String, destination: PageId },
-    /// Used on the init page to claim a physical MFD device for this window.
+    /// Used on the init page to claim a panel for this MFD.
     MfdConfig { label: String },
     /// Exits the application.
     Exit { label: String },
@@ -169,9 +170,9 @@ pub enum ButtonKind {
     /// ship doesn't have.
     Live(fn(&Controls) -> Option<Face>),
     /// Changes which page this MFD shows, on release. Its look depends on the
-    /// window's [`Formats`](crate::f16::formats::Formats).
+    /// MFD's [`Formats`](crate::f16::formats::Formats).
     Format(FormatKey),
-    /// Works on this MFD's prices, on release. Its look depends on the window's
+    /// Works on this MFD's prices, on release. Its look depends on the MFD's
     /// [`Trade`](crate::trade::Trade).
     Trade(TradeKey),
     /// A [`Live`](Self::Live) button while the ship has a use for it, and a

@@ -1,8 +1,8 @@
 //! The price lists and the filters behind them, without words or looks.
 //!
 //! The pages are shared between MFDs, but what is looked up isn't: one MFD can
-//! show where to buy while the other shows where to sell. So each MFD window has
-//! a [`Trade`] of its own, which SWAP hands over together with the page.
+//! show where to buy while the other shows where to sell. So each MFD has a
+//! [`Trade`] of its own, which SWAP hands over together with the page.
 
 use std::cmp::Reverse;
 use std::sync::Arc;
@@ -217,7 +217,7 @@ impl<T> List<T> {
     }
 }
 
-/// The filters and lists of one MFD window. A design reads what it shows from here.
+/// The filters and lists of one MFD. A design reads what it shows from here.
 /// Only [`press`](Self::press), [`turn`](Self::turn) and `Program::fill_lists` change it.
 /// Its words belong to the design, so they aren't methods here.
 #[derive(Debug, Clone)]
