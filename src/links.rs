@@ -22,7 +22,7 @@ use crate::uex::{self, feed};
 use crate::vjoy::VJoyHandle;
 use crate::winwing::{self, FastPathSnapshots, GameOutputs, Panels, Started, WinwingEvent};
 
-/// How long the threads get to end. Windows gives a console that is closed 5 seconds.
+/// How long the threads get to end. There is only so much time after the console was closed.
 const PATIENCE: Duration = Duration::from_secs(1);
 
 /// What the threads send. When this is dropped, they end and let go of all that is held.
@@ -234,5 +234,13 @@ mod tests {
         let start = Instant::now();
         drop(links);
         assert!((PATIENCE..PATIENCE * 2).contains(&start.elapsed()), "{:?}", start.elapsed());
+    }
+
+    /// The windows close first and the device of vJoy comes last, and both take a moment too.
+    #[test]
+    fn closing_takes_less_time_than_windows_gives() {
+        let windows = Duration::from_secs(5);
+        assert!(PATIENCE * 2 <= crate::console::TIME_TO_CLOSE);
+        assert!(crate::console::TIME_TO_CLOSE < windows);
     }
 }

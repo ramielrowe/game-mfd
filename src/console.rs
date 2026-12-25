@@ -3,9 +3,16 @@
 
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+#[cfg(any(windows, test))]
+use std::time::Duration;
 
-/// Sets `stop` when somebody closes the console window. The program then has about 4
-/// seconds to end by itself. Call it after the handler for Ctrl+C is there, as Windows asks
+/// How long the program can take to end by itself once somebody has closed the console
+/// window. Windows ends it after 5 seconds in any case.
+#[cfg(any(windows, test))]
+pub(crate) const TIME_TO_CLOSE: Duration = Duration::from_secs(4);
+
+/// Sets `stop` when somebody closes the console window. The program then has
+/// `TIME_TO_CLOSE` to end by itself. Call it after the handler for Ctrl+C is there, as Windows asks
 /// the newest first, and that one would end the program at once.
 ///
 /// Logging off and shutting down don't get here: Windows tells a program with windows only
@@ -46,7 +53,6 @@ mod windows {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, OnceLock};
     use std::thread;
-    use std::time::Duration;
 
     use windows_sys::Win32::System::Console::{CTRL_BREAK_EVENT, CTRL_C_EVENT};
 
@@ -61,8 +67,8 @@ mod windows {
         if let Some(stop) = STOP.get() {
             stop.store(true, Ordering::Relaxed);
         }
-        // Windows ends the program once this returns, and after 5 seconds in any case.
-        thread::sleep(Duration::from_secs(4));
+        // Windows ends the program once this returns.
+        thread::sleep(super::TIME_TO_CLOSE);
         1
     }
 }
@@ -70,7 +76,7 @@ mod windows {
 #[cfg(all(test, windows))]
 mod tests {
     use std::sync::atomic::Ordering;
-    use std::time::{Duration, Instant};
+    use std::time::Instant;
 
     use windows_sys::Win32::System::Console::{CTRL_C_EVENT, CTRL_CLOSE_EVENT};
 
@@ -86,6 +92,6 @@ mod tests {
         let start = Instant::now();
         assert_eq!(unsafe { windows::on_event(CTRL_CLOSE_EVENT) }, 1);
         assert!(stop.load(Ordering::Relaxed));
-        assert!(start.elapsed() >= Duration::from_secs(3));
+        assert!(start.elapsed() >= TIME_TO_CLOSE);
     }
 }

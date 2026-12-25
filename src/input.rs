@@ -1556,6 +1556,27 @@ mod tests {
         }
     }
 
+    /// The one that is unplugged loses its own MFD, and not the one of a panel that came first.
+    #[test]
+    fn of_two_panels_that_claim_in_one_frame_only_the_unplugged_one_drives_no_mfd() {
+        let parts = [Part::Prompts, Part::Input];
+        for gone in [0, 1] {
+            let (mut app, [_, second], _) = one_claimed(Design::Classic, &parts);
+            let start = crate::mfd_window::init_page_for(3);
+            let third = app.add_mfd(3, CurrentPage::Init, start, Formats::default(), None);
+            let panels = ["x", "y"].map(|name| app.add_panel(device(name)));
+            for (panel, index) in panels.into_iter().zip([2, 3]) {
+                let slot = crate::mfd_window::claim_slot(index);
+                app.send(MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None });
+                app.send(MfdInput::SlotReleased { panel, slot });
+            }
+            app.send(MfdInput::Unplugged { panel: panels[gone] }).at(100);
+            let mut left = panels.map(Some);
+            left[gone] = None;
+            assert_eq!([second, third].map(|mfd| app.bound(mfd)), left);
+        }
+    }
+
     /// After a stall, a press can be older than the frame that hears of it.
     #[test]
     fn a_hold_counts_from_the_press_and_not_from_the_frame() {
