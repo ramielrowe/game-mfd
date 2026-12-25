@@ -9,7 +9,7 @@
 //!
 //! The folder gets pictures of the desktop, and the logs. The program ends with an error if
 //! something is wrong. What can't be tried on this PC is only said. Leave the PC alone
-//! meanwhile. It makes all other windows small, and it takes less than a minute.
+//! meanwhile. It makes all other windows small, and it takes about a minute and a half.
 
 #[cfg(windows)]
 mod desktop;

@@ -2,11 +2,13 @@
 
 use std::ffi::c_void;
 use std::mem::zeroed;
+use std::os::windows::process::CommandExt;
+use std::process::Command;
 use std::ptr::{null, null_mut};
 use std::thread;
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, STILL_ACTIVE};
 use windows_sys::Win32::Graphics::Gdi::{
     BI_RGB, BITMAPINFO, BITMAPINFOHEADER, BitBlt, CreateCompatibleBitmap, CreateCompatibleDC,
     DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SRCCOPY, SelectObject,
@@ -15,12 +17,16 @@ use windows_sys::Win32::System::Console::{
     AttachConsole, CTRL_C_EVENT, FreeConsole, GenerateConsoleCtrlEvent, GetConsoleWindow,
     SetConsoleCtrlHandler,
 };
+use windows_sys::Win32::System::Threading::{
+    DETACHED_PROCESS, GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, VK_MENU, keybd_event};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DispatchMessageW, EnumWindows, FindWindowW, GetClassNameW,
-    GetForegroundWindow, GetWindowRect, GetWindowTextW, IsWindowVisible, PM_REMOVE, PeekMessageW,
-    PostMessageW, SW_SHOWMINNOACTIVE, SetForegroundWindow, SetProcessDPIAware, ShowWindowAsync,
-    WM_CLOSE, WS_POPUP, WS_VISIBLE,
+    GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, PM_REMOVE, PeekMessageW, PostMessageW, SW_SHOWMINNOACTIVE, SWP_ASYNCWINDOWPOS,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetProcessDPIAware, SetWindowPos,
+    ShowWindowAsync, WM_CLOSE, WS_POPUP, WS_VISIBLE,
 };
 
 /// The part of the desktop that a picture shows, from its top left corner.
@@ -138,6 +144,34 @@ impl Window {
         unsafe { IsWindowVisible(self.0) != 0 }
     }
 
+    pub fn is_minimised(self) -> bool {
+        // SAFETY: the same.
+        unsafe { IsIconic(self.0) != 0 }
+    }
+
+    /// As Windows does it when a monitor goes.
+    pub fn minimise(self) {
+        // SAFETY: the same. The program does it when it gets to it.
+        unsafe { ShowWindowAsync(self.0, SW_SHOWMINNOACTIVE) };
+    }
+
+    pub fn move_to(self, [x, y]: [i32; 2]) {
+        let flags = SWP_ASYNCWINDOWPOS | SWP_NOACTIVATE | SWP_NOSIZE | SWP_NOZORDER;
+        // SAFETY: the same.
+        unsafe { SetWindowPos(self.0, null_mut(), x, y, 0, 0, flags) };
+    }
+
+    /// The program that it belongs to.
+    pub fn program(self) -> Option<Program> {
+        let mut id = 0;
+        // SAFETY: the number is there to be filled in, and what is opened is closed later.
+        let handle = unsafe {
+            GetWindowThreadProcessId(self.0, &mut id);
+            OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, id)
+        };
+        (!handle.is_null()).then_some(Program { id, handle })
+    }
+
     /// Left, top, width and height.
     pub fn place(self) -> [i32; 4] {
         // SAFETY: a rectangle is only numbers.
@@ -145,6 +179,29 @@ impl Window {
         // SAFETY: the rectangle is there to be filled in.
         unsafe { GetWindowRect(self.0, &mut at) };
         [at.left, at.top, at.right - at.left, at.bottom - at.top]
+    }
+}
+
+/// A program that something else has started.
+pub struct Program {
+    pub id: u32,
+    handle: HANDLE,
+}
+
+impl Program {
+    /// The exit code, once it has ended.
+    pub fn end(&self) -> Option<i32> {
+        let mut code = 0;
+        // SAFETY: the handle is open as long as `self`.
+        let known = unsafe { GetExitCodeProcess(self.handle, &mut code) } != 0;
+        (known && code != STILL_ACTIVE as u32).then_some(code as i32)
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        // SAFETY: nobody uses it after this.
+        unsafe { CloseHandle(self.handle) };
     }
 }
 
@@ -187,6 +244,52 @@ pub fn picture() -> Option<Vec<[u8; 3]>> {
     copied.then(|| pixels.into_iter().map(rgb).collect())
 }
 
+/// The argument that begins an [`Errand`].
+const ERRAND: &str = "--errand";
+
+/// Something to do in the console of another program. A program can only be in one console,
+/// so a second `try_windows` goes there. This one would lose its own, and nobody could read
+/// any more what it has to say.
+#[derive(Clone, Copy)]
+pub enum Errand {
+    /// Presses Ctrl+C there.
+    CtrlC,
+    /// Closes its window.
+    Close,
+}
+
+impl Errand {
+    /// Returns whether it was possible.
+    pub fn run(self, program: u32) -> bool {
+        let what = match self {
+            Self::CtrlC => "ctrl-c",
+            Self::Close => "close",
+        };
+        std::env::current_exe().is_ok_and(|this| {
+            let mut errand = Command::new(this);
+            errand.args([ERRAND, what, &program.to_string()]).creation_flags(DETACHED_PROCESS);
+            errand.status().is_ok_and(|status| status.success())
+        })
+    }
+
+    /// Does what the arguments of the second `try_windows` ask for. `None` if this is the
+    /// first one.
+    pub fn from_arguments() -> Option<bool> {
+        let args = std::env::args_os().filter_map(|arg| arg.into_string().ok());
+        let args: Vec<String> = args.collect();
+        let [_, errand, what, program] = &args[..] else { return None };
+        if errand != ERRAND {
+            return None;
+        }
+        let program = program.parse().ok()?;
+        Some(match what.as_str() {
+            "ctrl-c" => press_ctrl_c(program),
+            "close" => close_console(program),
+            _ => false,
+        })
+    }
+}
+
 /// Goes to the console of a program for `work`, and leaves it again. False if it has none.
 fn in_console_of(program: u32, work: impl FnOnce() -> bool) -> bool {
     /// This program goes on.
@@ -196,7 +299,6 @@ fn in_console_of(program: u32, work: impl FnOnce() -> bool) -> bool {
     // SAFETY: none of these takes more than numbers, and the function has the signature that
     // Windows asks for.
     unsafe {
-        FreeConsole();
         if AttachConsole(program) == 0 {
             return false;
         }
@@ -209,14 +311,12 @@ fn in_console_of(program: u32, work: impl FnOnce() -> bool) -> bool {
     }
 }
 
-/// Presses Ctrl+C in the console of a program. False if that isn't possible.
-pub fn press_ctrl_c(program: u32) -> bool {
+fn press_ctrl_c(program: u32) -> bool {
     // SAFETY: it takes only numbers. 0 is for all in this console.
     in_console_of(program, || unsafe { GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0) != 0 })
 }
 
-/// Closes the console window of a program. False if it has none.
-pub fn close_console(program: u32) -> bool {
+fn close_console(program: u32) -> bool {
     let mut window = null_mut();
     in_console_of(program, || {
         // SAFETY: it takes nothing.

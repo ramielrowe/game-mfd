@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf, absolute};
 use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
-use windows_sys::Win32::System::Threading::{CREATE_NEW_CONSOLE, CREATE_NO_WINDOW};
+use windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
 use game_mfd::canvas::paint;
 use game_mfd::design::Designs;
 use game_mfd::program::Program;
 
-use crate::desktop::{self, HEIGHT, WIDTH, Window};
+use crate::desktop::{self, Errand, HEIGHT, WIDTH, Window};
 
 /// Both MFDs beside each other, and so far up that the square is in view of a small desktop.
 const SCREENS: &str = "2@0,-256";
@@ -43,6 +43,17 @@ const PAGES: &str = "\
 19 0 down 16
 ";
 
+/// Both screens go. The first one comes back alone, where the second one was. Then it goes
+/// once more, for a moment.
+const SCREENS_MOVE: &str = "\
+4 screen 0 off
+4 screen 1 off
+5 screen 0 at 768,0
+8 screen 0 on
+12 screen 0 off
+15 screen 0 on
+";
+
 /// The self destruct is held as soon as it can be.
 const HOLD: &str = "\
 1 0 down 49
@@ -60,6 +71,9 @@ const DESTRUCT: &str = "v_self_destruct";
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub fn main() -> ExitCode {
+    if let Some(done) = Errand::from_arguments() {
+        return if done { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
     let args: Vec<_> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     let [program, mock, folder] = &args[..] else {
         eprintln!("try_windows <program> <mock_game> <new folder>");
@@ -69,6 +83,7 @@ pub fn main() -> ExitCode {
         fs::create_dir(folder)?;
         let tries = Tries::new(absolute(program)?, absolute(mock)?, absolute(folder)?)?;
         tries.pages()?;
+        tries.screens()?;
         tries.crash()?;
         tries.console()?;
         Ok(!tries.wrong.get())
@@ -205,20 +220,26 @@ impl Tries {
         println!("::warning::not tried: {what}");
     }
 
-    /// Starts the program, and waits until its windows are there.
-    fn start(&self, name: &str, script: &str, flags: u32) -> Result<Rehearsal> {
+    /// Starts the program, and waits until its windows are there. Its console has no window
+    /// that could take the focus.
+    fn start(&self, name: &str, script: &str) -> Result<Rehearsal> {
+        let log = File::create(self.folder.join(format!("{name}.log")))?;
+        let mut command = Command::new(&self.program);
+        command.stdout(Stdio::null()).stderr(log).creation_flags(CREATE_NO_WINDOW);
+        self.start_with(name, script, &mut command)
+    }
+
+    /// The same with this command. It has to see to it that the log gets to its file.
+    fn start_with(&self, name: &str, script: &str, command: &mut Command) -> Result<Rehearsal> {
         let panels = self.place.join(format!("{name}.txt"));
         fs::write(&panels, script)?;
         let log = self.folder.join(format!("{name}.log"));
-        let app = Command::new(&self.program)
+        let app = command
             .current_dir(self.place.join("run"))
             .env("GAME_MFD_PANELS", &panels)
             .env("GAME_MFD_SCREENS", SCREENS)
             .env("NO_COLOR", "1")
             .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(File::create(&log)?)
-            .creation_flags(flags)
             .spawn()?;
         let mut rehearsal = Rehearsal { app: Running(app), log, start: Instant::now() };
         let began = until(10, || rehearsal.log().contains("Rehearsal with"));
@@ -276,8 +297,7 @@ impl Tries {
 
     /// Pages, screens that go, and Ctrl+C.
     fn pages(&self) -> Result<()> {
-        // Its console has no window that could take the focus.
-        let mut app = self.start("pages", PAGES, CREATE_NO_WINDOW)?;
+        let mut app = self.start("pages", PAGES)?;
         app.at(2.0);
         self.check(places() == PLACES.map(Some), "both windows are in their place");
         self.check_focus("after the windows have opened");
@@ -320,7 +340,7 @@ impl Tries {
         self.check(connected, "the program is connected to the mock game");
 
         app.at(19.7);
-        if desktop::press_ctrl_c(app.app.0.id()) {
+        if Errand::CtrlC.run(app.app.0.id()) {
             let code = app.end(5)?;
             self.check(code == Some(130), &format!("Ctrl+C ends it with 130, here {code:?}"));
             self.check_let_go(&app, "Ctrl+C");
@@ -332,10 +352,47 @@ impl Tries {
         Ok(())
     }
 
+    /// Screens that come back elsewhere, and windows that something else moves or minimises.
+    fn screens(&self) -> Result<()> {
+        let mut app = self.start("screens", SCREENS_MOVE)?;
+        let [Some(first), Some(second)] = windows() else { return Err("no windows".into()) };
+        let shown_at = |window: Window, place| {
+            window.is_visible() && !window.is_minimised() && window.place() == place
+        };
+        app.at(2.0);
+        first.move_to([300, 100]);
+        // Windows moves it when the program gets to it.
+        until(1, || !shown_at(first, PLACES[0]));
+        let back = until(2, || shown_at(first, PLACES[0]));
+        self.check(back, "a window that something else has moved goes back");
+
+        app.at(4.0);
+        let hidden = until(4, || !first.is_visible() && !second.is_visible());
+        self.check(hidden, "both windows hide without their screens");
+        app.at(8.0);
+        let back = until(4, || shown_at(first, PLACES[1]));
+        self.check(back, "MFD1 follows its screen to the place of the other one");
+        self.check(!second.is_visible(), "MFD2 waits for its own screen");
+        self.check_focus("after a screen is back elsewhere");
+
+        // Windows can do that by itself when a monitor goes.
+        app.at(11.9);
+        first.minimise();
+        self.check(until(1, || first.is_minimised()), "a window can be minimised");
+        app.at(14.9);
+        self.check(!shown_at(first, PLACES[1]), "it isn't shown without its screen");
+        app.at(15.0);
+        let back = until(4, || shown_at(first, PLACES[1]));
+        self.check(back, "a window that was minimised with its screen comes back too");
+        self.check_focus("after a minimised window is back");
+        self.check(app.end(0)?.is_none(), "the program goes on after all that");
+        Ok(())
+    }
+
     /// A hold that isn't cut short does something, or the other tries would say nothing. Then
     /// a second program has to end, and the first one is ended as in a crash.
     fn crash(&self) -> Result<()> {
-        let mut app = self.start("crash", HOLD, CREATE_NO_WINDOW)?;
+        let mut app = self.start("crash", HOLD)?;
         self.check(until(10, || self.destructs() == 1), "a whole hold tells the game");
 
         // In a console of its own it waits, so that somebody can read why it ends.
@@ -344,7 +401,7 @@ impl Tries {
             .stderr(Stdio::piped())
             .spawn()?;
         let mut second = Rehearsal { app: Running(second), log: PathBuf::new(), start: app.start };
-        let code = second.end(20)?;
+        let code = second.end(25)?;
         self.check(code == Some(1), &format!("a second program ends with 1, here {code:?}"));
         if code.is_some()
             && let Some(said) = second.app.0.stderr.take()
@@ -356,20 +413,31 @@ impl Tries {
         Ok(())
     }
 
-    /// Starts again after the crash, and closes the console window.
+    /// Starts again after the crash, and closes the console window. With Windows Terminal a
+    /// program has only a window that nobody sees, so this asks for the older console.
     fn console(&self) -> Result<()> {
-        let mut app = self.start("console", HOLD, CREATE_NEW_CONSOLE)?;
-        self.check(true, "it starts again after a crash");
+        // Its command line needs no quotes this way.
+        fs::write(self.place.join("start.cmd"), "@\"%TRY_PROGRAM%\" 2> \"%TRY_LOG%\"\r\n")?;
+        let mut command = Command::new("conhost.exe");
+        command.args(["cmd.exe", "/d", "/c", "..\\start.cmd"]);
+        command.env("TRY_PROGRAM", &self.program);
+        command.env("TRY_LOG", self.folder.join("console.log"));
+        let app = self.start_with("console", HOLD, &mut command);
+        self.check(app.is_ok(), "it starts again after a crash");
+        let app = app?;
+        let Some(program) = windows()[0].and_then(Window::program) else {
+            return Err("nobody knows which program has the windows".into());
+        };
         app.at(3.7);
-        if !desktop::close_console(app.app.0.id()) {
+        if !Errand::Close.run(program.id) {
             self.cannot("the console has no window to close");
             return Ok(());
         }
-        let Some(code) = app.end(8)? else {
+        if !until(8, || program.end().is_some()) {
             self.cannot("the console window doesn't close");
             return Ok(());
-        };
-        println!("After closing the console the exit code is {code}");
+        }
+        println!("After closing the console the exit code is {:?}", program.end());
         self.check_let_go(&app, "closing the console");
         desktop::wait(Duration::from_secs(1));
         self.check(self.destructs() == 1, "closing the console doesn't finish a hold");
