@@ -505,7 +505,10 @@ impl Program {
                 }
                 MfdInput::Unplugged { panel } => {
                     stay_open(mfds, panel, panels.is_claimed(panel), now);
-                    if let Some(i) = mfds.iter().position(|mfd| mfd.bound == Some(panel)) {
+                    // It can have claimed its MFD in this same frame.
+                    let claimed = bindings.iter().find(|(_, to)| *to == Some(panel));
+                    let mfd = mfds.iter().position(|mfd| mfd.bound == Some(panel));
+                    if let Some(i) = mfd.or(claimed.map(|(i, _)| *i)) {
                         // No longer an MFD to swap with. A hold's prompt ends by
                         // itself, as the read thread has cancelled the hold.
                         mfds[i].held.slots.clear();
@@ -1531,6 +1534,24 @@ mod tests {
         app.send(MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None });
         app.send(MfdInput::SlotReleased { panel, slot }).at(200);
         assert_eq!((app.page(start), app.bound(start)), (CurrentPage::Init, None));
+    }
+
+    /// Or the MFD would count as one in use, and another could swap its page away to where
+    /// no button works any more.
+    #[test]
+    fn a_panel_unplugged_in_the_frame_of_its_claim_drives_no_mfd() {
+        for design in ALL_READY {
+            let parts = [Part::Prompts, Part::Input];
+            let (mut app, [first, start], _) = one_claimed(*design, &parts);
+            let panel = app.add_panel(crate::bench::device("late"));
+            let slot = crate::mfd_window::claim_slot(2);
+            app.send(MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None });
+            app.send(MfdInput::SlotReleased { panel, slot });
+            app.send(MfdInput::Unplugged { panel }).at(100);
+            assert_ne!(app.page(start), CurrentPage::Init, "it was claimed");
+            assert_eq!(app.bound(start), None);
+            assert!(app.bound(first).is_some());
+        }
     }
 
     /// After a stall, a press can be older than the frame that hears of it.
