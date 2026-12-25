@@ -11,9 +11,9 @@ use std::time::Duration;
 #[cfg(any(windows, test))]
 pub(crate) const TIME_TO_CLOSE: Duration = Duration::from_secs(4);
 
-/// Sets `stop` when somebody closes the console window. The program then has
-/// `TIME_TO_CLOSE` to end by itself. Call it after the handler for Ctrl+C is there, as Windows asks
-/// the newest first, and that one would end the program at once.
+/// Sets `stop` when somebody closes the console window. The program then has `TIME_TO_CLOSE`
+/// to end by itself. Call it after the handler for Ctrl+C is there, as Windows asks the newest
+/// first, and that one would end the program at once.
 ///
 /// Logging off and shutting down don't get here: Windows tells a program with windows only
 /// by a message, and winit doesn't pass that on.
