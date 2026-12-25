@@ -5,8 +5,9 @@
 //! There is one line for each event, `<seconds> <panel> down|up <HID number>` or
 //! `<seconds> <panel> unplug`. The seconds count from the start, and the panels from 0.
 //! `<seconds> screen <number> off|on` takes one of the screens of `GAME_MFD_SCREENS` away
-//! and brings it back, also counted from 0. The program on Bevy doesn't look at those. A
-//! line that begins with `#` is not for the app.
+//! and brings it back, also counted from 0. `<seconds> screen <number> at <x>,<y>` moves it
+//! there, counted from where the first one is at the start. The program on Bevy doesn't look
+//! at those. A line that begins with `#` is not for the app.
 
 use std::time::{Duration, Instant};
 
@@ -18,12 +19,19 @@ enum Event {
     Unplug,
 }
 
-/// The screen of an MFD goes or comes back.
+/// The screen of an MFD goes, comes back or moves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ScreenEvent {
     at: Duration,
     screen: usize,
-    on: bool,
+    change: Change,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Off,
+    On,
+    At([i32; 2]),
 }
 
 /// A line of the file.
@@ -64,8 +72,29 @@ pub(crate) fn screen_events() -> Vec<ScreenEvent> {
 /// Whether this screen is away.
 #[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
 pub(crate) fn is_off(events: &[ScreenEvent], screen: usize, now: Duration) -> bool {
-    let last = events.iter().rfind(|event| event.screen == screen && event.at <= now);
-    last.is_some_and(|event| !event.on)
+    let mut changes = changes(events, screen, now);
+    let last = changes.rfind(|change| !matches!(change, Change::At(_)));
+    last == Some(Change::Off)
+}
+
+/// Where this screen is by now, if it has moved.
+#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+pub(crate) fn moved_to(events: &[ScreenEvent], screen: usize, now: Duration) -> Option<[i32; 2]> {
+    changes(events, screen, now).rev().find_map(|change| match change {
+        Change::At(place) => Some(place),
+        Change::On | Change::Off => None,
+    })
+}
+
+/// What has happened to this screen until now.
+#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+fn changes(
+    events: &[ScreenEvent],
+    screen: usize,
+    now: Duration,
+) -> impl DoubleEndedIterator<Item = Change> {
+    let until_now = move |event: &&ScreenEvent| event.screen == screen && event.at <= now;
+    events.iter().filter(until_now).map(|event| event.change)
 }
 
 #[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
@@ -111,8 +140,13 @@ fn read_line(line: &str) -> Option<Line> {
     let below_8 = |number: &str| number.parse().ok().filter(|number| *number < 8);
     let (panel, event) = match words[1..] {
         ["screen", screen, way @ ("off" | "on")] => {
-            let screen = below_8(screen)?;
-            return Some(Line::Screen(ScreenEvent { at, screen, on: way == "on" }));
+            let change = if way == "on" { Change::On } else { Change::Off };
+            return Some(Line::Screen(ScreenEvent { at, screen: below_8(screen)?, change }));
+        }
+        ["screen", screen, "at", place] => {
+            let (x, y) = place.split_once(',')?;
+            let change = Change::At([x.parse().ok()?, y.parse().ok()?]);
+            return Some(Line::Screen(ScreenEvent { at, screen: below_8(screen)?, change }));
         }
         [panel, "unplug"] => (panel, Event::Unplug),
         [panel, way @ ("down" | "up"), raw] => {
@@ -189,10 +223,22 @@ mod tests {
     }
 
     #[test]
+    fn a_screen_can_move_also_while_it_is_away() {
+        let text = "1 screen 0 off\n2 screen 0 at 768,-5\n3 screen 0 on\n4 screen 0 at 0,0";
+        let events = read_screens(text).unwrap();
+        let place = |seconds| moved_to(&events, 0, Duration::from_secs(seconds));
+        assert_eq!([1, 2, 3, 4].map(place), [None, Some([768, -5]), Some([768, -5]), Some([0, 0])]);
+        let off = [0, 1, 2, 3, 4].map(|second| is_off(&events, 0, Duration::from_secs(second)));
+        assert_eq!(off, [false, true, true, false, false]);
+        assert_eq!(moved_to(&events, 1, Duration::from_secs(9)), None);
+    }
+
+    #[test]
     fn a_line_that_makes_no_sense_is_named() {
         for line in [
             "1 0", "x 0 unplug", "-1 0 unplug", "1 -1 unplug", "1 0 press 49", "1 0 down 7",
             "1 0 up 64", "1 screen 0", "1 screen 0 gone", "1 screen 8 off", "x screen 0 off",
+            "1 screen 0 at", "1 screen 0 at 5", "1 screen 0 at 5,y", "1 screen 8 at 0,0",
         ] {
             let error = read_scripts(&format!("0 0 down 8\n{line}")).unwrap_err();
             assert!(error.contains("line 2") && error.contains(line), "{error}");

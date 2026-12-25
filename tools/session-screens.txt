@@ -48,14 +48,29 @@
 38.6 screen 0 off
 39.6 screen 0 on
 # shot 43.8 both-stay
-44.1 0 down 19
-44.2 0 up 19
-# shot 45.2 swapped
+
+# Both go, and the first one comes back alone in the place of the second one. It has to show
+# its own page there, as its keys act on that one. Then the second one takes the place of the
+# first, and they change back.
+44.1 screen 0 off
+44.1 screen 1 off
+45.1 screen 0 at 768,0
+45.1 screen 1 at 0,0
+46.6 screen 0 on
+# shot 48.6 first-in-another-place
+48.9 screen 1 on
+# shot 50.4 places-changed
+50.7 screen 0 at 0,0
+50.7 screen 1 at 768,0
+# shot 53 places-as-before
+53.3 0 down 19
+53.4 0 up 19
+# shot 54.4 swapped
 
 # Classic's way out: the page of the app, then the first page, then EXIT.
-45.5 0 down 55
-45.6 0 up 55
-45.9 0 down 23
-46 0 up 23
-46.3 0 down 30
-46.4 0 up 30
+54.7 0 down 55
+54.8 0 up 55
+55.1 0 down 23
+55.2 0 up 23
+55.5 0 down 30
+55.6 0 up 30

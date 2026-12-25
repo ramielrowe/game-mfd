@@ -1,6 +1,7 @@
 //! Runs the [`Program`] in windows of its own, without Bevy. Nothing here knows what an MFD
 //! does.
 
+use std::error::Error;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -18,13 +19,17 @@ mod monitors;
 mod screen;
 
 use monitors::{Id, MfdScreen, Monitors, Watch, assign};
-use screen::{SIZE, Screen};
+use screen::{Glass, Pane, SIZE, Screen};
 
 /// The time from one frame to the next, for 60 in a second.
 const STEP: Duration = Duration::from_nanos(16_666_667);
 
 /// The time from one look at the monitors to the next.
 const LOOK: Duration = Duration::from_secs(2);
+
+/// The same while they change. It is also the least there is in any case, as another program
+/// could want a window elsewhere again and again.
+const LOOK_SOON: Duration = Duration::from_millis(250);
 
 /// Why the program has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,59 +57,69 @@ impl End {
 pub fn run(mut program: Program, stop: Arc<AtomicBool>) -> Result<End, EventLoopError> {
     let event_loop = EventLoop::new()?;
     program.connect();
-    let mut shell = Shell::new(program, stop);
+    let desk = Desk::new(program, stop);
+    let mut shell = Shell { monitors: Monitors::new(), opened: false, desk };
     let ended = event_loop.run_app(&mut shell);
-    shell.program.close();
-    ended.map(|()| shell.end)
+    shell.desk.program.close();
+    ended.map(|()| shell.desk.end)
+}
+
+/// What winit talks to.
+struct Shell {
+    monitors: Monitors,
+    /// Whether the windows have been opened.
+    opened: bool,
+    desk: Desk<Glass>,
 }
 
 /// The program and its windows.
-struct Shell {
+struct Desk<P> {
     program: Program,
     /// One for each MFD.
-    screens: Vec<Screen>,
-    monitors: Monitors,
+    screens: Vec<Screen<P>>,
     watch: Watch<MfdScreen<Id>>,
+    /// The screens that belong to none of the windows.
+    others: Vec<Id>,
     /// Says when to look at the monitors.
     look: Clock,
-    /// Whether the windows have been opened.
-    opened: bool,
     start: Instant,
     clock: Clock,
     stop: Arc<AtomicBool>,
     end: End,
 }
 
-impl Shell {
+impl<P: Pane> Desk<P> {
     fn new(program: Program, stop: Arc<AtomicBool>) -> Self {
         let start = Instant::now();
         Self {
             program,
             screens: Vec::new(),
-            monitors: Monitors::new(),
             watch: Watch::new(Vec::new()),
-            look: Clock { next: start + LOOK, step: LOOK },
-            opened: false,
+            others: Vec::new(),
+            look: Clock::new(start + LOOK, LOOK),
             start,
-            clock: Clock { next: start, step: STEP },
+            clock: Clock::new(start, STEP),
             stop,
             end: End::Closed,
         }
     }
 
-    /// Opens a window on each monitor that is an MFD.
-    fn open(&mut self, event_loop: &ActiveEventLoop) {
-        let screens = self.monitors.mfds(event_loop, self.start.elapsed(), true);
-        self.watch = Watch::new(screens.clone());
+    /// Opens a window on each screen of an MFD. Returns whether there is any.
+    fn open(
+        &mut self,
+        screens: Vec<MfdScreen<Id>>,
+        window: impl Fn(u32, [i32; 2]) -> Result<P, Box<dyn Error>>,
+    ) -> bool {
         self.program.add_mfds(screens.len() as u32);
-        for (index, monitor) in (1..).zip(&screens) {
-            match Screen::open(event_loop, index, monitor.clone()) {
-                Ok(screen) => {
-                    info!("Opened MFD{index} at {:?}", monitor.place);
-                    self.screens.push(screen);
+        for (index, screen) in (1..).zip(&screens) {
+            match window(index, screen.place) {
+                Ok(pane) => {
+                    info!("Opened MFD{index} at {:?}", screen.place);
+                    self.screens.push(Screen::new(index, pane, screen.clone()));
                 }
                 Err(err) => {
                     error!("MFD{index} has no window: {err}");
+                    self.others.push(screen.id.clone());
                     self.program.remove_mfd(index);
                 }
             }
@@ -114,38 +129,77 @@ impl Shell {
         } else if self.screens.is_empty() {
             self.end = End::Failed;
         }
-        if self.screens.is_empty() {
-            leave(event_loop);
+        self.watch = Watch::new(screens);
+        !self.screens.is_empty()
+    }
+
+    /// What there is to do at this time. `screens` looks for the screens of the MFDs, and
+    /// tells the log what there is if it gets `true`. Returns whether the program goes on.
+    fn turn(&mut self, now: Instant, screens: impl Fn(bool) -> Vec<MfdScreen<Id>>) -> bool {
+        if self.stop.load(Ordering::Relaxed) {
+            self.end = End::Interrupted;
+            return false;
+        }
+        if self.look.is_due(now) && self.look(screens(false), now - self.start) {
+            info!("The screens of the MFDs have changed");
+            screens(true);
+        }
+        !(self.clock.is_due(now) && self.frame(now) == Go::Close)
+    }
+
+    /// Hides the windows whose screens are gone, and shows them again once those are back.
+    /// winit doesn't tell about that. An MFD keeps its number, and there are never more of
+    /// them than at the start. Returns whether the screens have changed.
+    fn look(&mut self, screens: Vec<MfdScreen<Id>>, now: Duration) -> bool {
+        let changed = self.watch.look(screens.clone(), now);
+        let settled = self.watch.has_settled(now);
+        let had: Vec<_> = self.screens.iter().map(|screen| screen.had.clone()).collect();
+        let found = assign(&had, &self.others, &screens, settled);
+        for (window, at) in self.screens.iter_mut().zip(&found) {
+            match at {
+                Some(at) => window.put(screens[*at].clone(), !settled),
+                None => window.hide(),
+            }
+        }
+        if !settled {
+            // The next change can come soon.
+            self.look.hurry(LOOK_SOON);
+            return changed;
+        }
+        for (at, screen) in screens.into_iter().enumerate() {
+            if !found.contains(&Some(at)) && !self.others.contains(&screen.id) {
+                let place = screen.place;
+                info!("There is one more MFD at {place:?}. It is used after the next start.");
+                self.others.push(screen.id);
+            }
+        }
+        changed
+    }
+
+    /// Something has moved this window or changed its size. That is put right, but the
+    /// monitors may have moved too. So it looks at them first, or the window could get in the
+    /// way of the game.
+    fn moved(&mut self, id: WindowId) {
+        if self.screens.iter().any(|screen| screen.id() == id && screen.is_out_of_place()) {
+            self.look.hurry(LOOK_SOON);
         }
     }
 
-    /// Hides the windows whose monitors are gone, and shows them again once those are back.
-    /// winit doesn't tell about that. An MFD keeps its number, and there are never more of
-    /// them than at the start.
-    fn look(&mut self, event_loop: &ActiveEventLoop) {
-        let now = self.monitors.mfds(event_loop, self.start.elapsed(), false);
-        let Some(before) = self.watch.look(now.clone()) else { return };
-        info!("The screens of the MFDs have changed");
-        self.monitors.mfds(event_loop, self.start.elapsed(), true);
-        let had: Vec<_> = self.screens.iter().map(|screen| screen.monitor.clone()).collect();
-        let found = assign(&had, &before, &now);
-        for (screen, at) in self.screens.iter_mut().zip(&found) {
-            match at {
-                Some(at) => screen.put(now[*at].clone()),
-                None => screen.hide(),
-            }
+    /// Somebody closed this window. Returns whether there is still another one.
+    fn closed(&mut self, id: WindowId) -> bool {
+        // The last events of a window can come after it was closed.
+        if let Some(at) = self.screens.iter().position(|screen| screen.id() == id) {
+            let closed = self.screens.remove(at);
+            info!("MFD{} was closed", closed.index);
+            self.others.extend([closed.had.first.id, closed.had.last.id]);
+            self.program.remove_mfd(closed.index);
         }
-        for (at, monitor) in now.iter().enumerate() {
-            if !found.contains(&Some(at)) && before.iter().all(|old| old.id != monitor.id) {
-                let place = monitor.place;
-                info!("There is one more MFD at {place:?}. It is used after the next start.");
-            }
-        }
+        !self.screens.is_empty()
     }
 
     /// One frame of the program, for the MFDs whose windows are still there.
-    fn frame(&mut self) -> Go {
-        let go = self.program.frame(self.start.elapsed());
+    fn frame(&mut self, now: Instant) -> Go {
+        let go = self.program.frame(now - self.start);
         for screen in &mut self.screens {
             if let Some(mfd) = self.program.mfds.iter().find(|mfd| mfd.index == screen.index) {
                 screen.show(&mfd.picture);
@@ -165,26 +219,30 @@ fn leave(event_loop: &ActiveEventLoop) {
 impl ApplicationHandler for Shell {
     /// winit says when windows can be made. It may say so again later.
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if !std::mem::replace(&mut self.opened, true) {
-            self.open(event_loop);
+        if std::mem::replace(&mut self.opened, true) {
+            return;
+        }
+        let screens = self.monitors.mfds(event_loop, self.desk.start.elapsed(), true);
+        if !self.desk.open(screens, |index, place| Glass::new(event_loop, index, place)) {
+            leave(event_loop);
         }
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        // The last events of a window can come after it was closed.
-        let Some(at) = self.screens.iter().position(|screen| screen.id() == id) else { return };
         match event {
-            WindowEvent::RedrawRequested => self.screens[at].present(),
+            WindowEvent::RedrawRequested => {
+                if let Some(screen) = self.desk.screens.iter_mut().find(|screen| screen.id() == id) {
+                    screen.present();
+                }
+            }
             // winit makes the window larger or smaller, unless it hears of another size.
             WindowEvent::ScaleFactorChanged { mut inner_size_writer, .. } => {
                 let _ = inner_size_writer.request_inner_size(SIZE);
             }
-            WindowEvent::Moved(_) | WindowEvent::Resized(_) => self.screens[at].hold_place(),
+            WindowEvent::Moved(_) | WindowEvent::Resized(_) => self.desk.moved(id),
             WindowEvent::CloseRequested => {
-                let closed = self.screens.remove(at);
-                info!("MFD{} was closed", closed.index);
-                self.program.remove_mfd(closed.index);
-                if self.screens.is_empty() {
+                let goes_on = self.desk.closed(id);
+                if !goes_on {
                     leave(event_loop);
                 }
             }
@@ -196,29 +254,28 @@ impl ApplicationHandler for Shell {
         if event_loop.exiting() {
             return;
         }
-        if self.stop.load(Ordering::Relaxed) {
-            self.end = End::Interrupted;
+        let (monitors, now) = (&self.monitors, Instant::now());
+        let since = now - self.desk.start;
+        if self.desk.turn(now, |log| monitors.mfds(event_loop, since, log)) {
+            event_loop.set_control_flow(ControlFlow::WaitUntil(self.desk.clock.next));
+        } else {
             leave(event_loop);
-            return;
         }
-        if self.look.is_due(Instant::now()) {
-            self.look(event_loop);
-        }
-        if self.clock.is_due(Instant::now()) && self.frame() == Go::Close {
-            leave(event_loop);
-            return;
-        }
-        event_loop.set_control_flow(ControlFlow::WaitUntil(self.clock.next));
     }
 }
 
 /// Says when the next frame is, or the next look at the monitors.
 struct Clock {
+    last: Instant,
     next: Instant,
     step: Duration,
 }
 
 impl Clock {
+    fn new(next: Instant, step: Duration) -> Self {
+        Self { last: next, next, step }
+    }
+
     /// Whether it is time for one. The frames keep their pace if one is a bit late. After
     /// a longer stall the pace begins anew, so that the ones that were missed don't come all
     /// at once.
@@ -226,20 +283,366 @@ impl Clock {
         if now < self.next {
             return false;
         }
+        self.last = now;
         self.next += self.step;
         if self.next <= now {
             self.next = now + self.step;
         }
         true
     }
+
+    /// Makes the next one come so soon after the last one.
+    fn hurry(&mut self, step: Duration) {
+        self.next = self.next.min(self.last + step);
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::{Cell, RefCell};
+    use std::fmt::Display;
+    use std::rc::Rc;
+
     use super::*;
     use crate::bench::hold_to_close;
     use crate::design::Designs;
-    use crate::links::Links;
+    use crate::links::{Ends, Links};
+
+    /// Windows puts a minimised window here.
+    const FAR_AWAY: [i32; 2] = [-32_000; 2];
+
+    /// A window that isn't there.
+    #[derive(Default)]
+    struct Pretended {
+        id: u64,
+        place: Cell<[i32; 2]>,
+        /// All places where the program has put it.
+        moves: RefCell<Vec<[i32; 2]>>,
+        wrong_size: Cell<bool>,
+        minimised: Cell<bool>,
+        visible: Cell<bool>,
+        pixels: RefCell<Vec<u32>>,
+        /// How often it was asked for its pixels.
+        redraws: Cell<usize>,
+    }
+
+    impl Pretended {
+        fn minimise(&self) {
+            self.minimised.set(true);
+            self.place.set(FAR_AWAY);
+        }
+
+        /// Whether the player can see it, and where.
+        fn seen_at(&self) -> Option<[i32; 2]> {
+            (self.visible.get() && !self.minimised.get()).then(|| self.place.get())
+        }
+    }
+
+    impl Pane for Rc<Pretended> {
+        fn id(&self) -> WindowId {
+            self.id.into()
+        }
+        fn place(&self) -> Option<[i32; 2]> {
+            Some(self.place.get())
+        }
+        fn has_its_size(&self) -> bool {
+            !self.wrong_size.get()
+        }
+        fn move_to(&self, place: [i32; 2]) {
+            assert!(!self.minimised.get(), "that would move only its small picture");
+            self.place.set(place);
+            self.moves.borrow_mut().push(place);
+        }
+        fn ask_for_its_size(&self) {
+            self.wrong_size.set(false);
+        }
+        fn is_minimised(&self) -> bool {
+            self.minimised.get()
+        }
+        fn restore(&self) {
+            assert!(self.visible.get(), "it would forget its place");
+            self.minimised.set(false);
+            self.place.set([0; 2]);
+        }
+        fn set_visible(&self, visible: bool) {
+            assert!(visible || !self.minimised.get(), "it would forget its place");
+            self.visible.set(visible);
+        }
+        fn redraw(&self) {
+            self.redraws.set(self.redraws.get() + 1);
+        }
+        fn copy(&mut self, pixels: &[u32]) -> Result<(), impl Display> {
+            self.pixels.replace(pixels.to_vec());
+            Ok::<_, &str>(())
+        }
+    }
+
+    fn screen(monitor: &str, x: i32) -> MfdScreen<Id> {
+        MfdScreen { id: Id { monitor: monitor.into(), part: 0 }, place: [x, 0] }
+    }
+
+    /// The program with windows that aren't there, on screens that aren't there either.
+    struct Stage {
+        desk: Desk<Rc<Pretended>>,
+        panes: Vec<Rc<Pretended>>,
+        screens: Vec<MfdScreen<Id>>,
+        /// Milliseconds since the start.
+        now: u64,
+        /// When it looked at the monitors.
+        looks: Vec<u64>,
+        _ends: Ends,
+    }
+
+    impl Stage {
+        fn new(screens: &[MfdScreen<Id>]) -> Self {
+            let (links, ends) = Links::loose();
+            let mut program = Program::new(Designs::default());
+            program.links = Some(links);
+            let mut desk = Desk::new(program, Arc::default());
+            let panes = RefCell::new(Vec::new());
+            let opens = desk.open(screens.to_vec(), |index, place| {
+                let id = u64::from(index);
+                let pane = Rc::new(Pretended { id, place: place.into(), ..Default::default() });
+                panes.borrow_mut().push(pane.clone());
+                Ok(pane)
+            });
+            assert!(opens);
+            let (screens, looks) = (screens.to_vec(), Vec::new());
+            Self { desk, panes: panes.into_inner(), screens, now: 0, looks, _ends: ends }
+        }
+
+        /// Two MFDs, on the left of the monitor of the game.
+        fn with_two() -> Self {
+            Self::new(&[screen("a", -1536), screen("b", -768)])
+        }
+
+        /// Runs until this time. Returns whether it goes on.
+        fn at(&mut self, millis: u64) -> bool {
+            while self.now < millis {
+                self.now += 10;
+                let now = self.desk.start + Duration::from_millis(self.now);
+                let looks = RefCell::new(&mut self.looks);
+                let screens = |log: bool| {
+                    if !log {
+                        looks.borrow_mut().push(self.now);
+                    }
+                    self.screens.clone()
+                };
+                if !self.desk.turn(now, screens) {
+                    return false;
+                }
+            }
+            true
+        }
+
+        /// What the player sees of each window.
+        fn seen_at(&self) -> Vec<Option<[i32; 2]>> {
+            self.panes.iter().map(|pane| pane.seen_at()).collect()
+        }
+
+        /// As winit says it when Windows has moved a window or changed its size.
+        fn moved(&mut self, window: usize) {
+            let id = self.panes[window].id();
+            self.desk.moved(id);
+        }
+    }
+
+    const BOTH: [Option<[i32; 2]>; 2] = [Some([-1536, 0]), Some([-768, 0])];
+
+    #[test]
+    fn each_window_shows_its_own_mfd() {
+        let mut stage = Stage::with_two();
+        assert_eq!(stage.seen_at(), [None, None], "they have no picture yet");
+        stage.at(100);
+        assert_eq!(stage.seen_at(), BOTH);
+        for (pane, mfd) in stage.panes.iter().zip(&stage.desk.program.mfds) {
+            let painted = crate::canvas::paint(&mfd.picture, 1.0);
+            let square = &pane.pixels.borrow()[256 * 768..];
+            let same = |(pixel, rgba): (&u32, &[u8])| pixel.to_be_bytes()[1..] == rgba[..3];
+            assert!(square.iter().zip(painted.data().chunks_exact(4)).all(same));
+        }
+        assert_ne!(stage.panes[0].pixels, stage.panes[1].pixels);
+    }
+
+    /// Both go, and only the first one comes back, where the second one was. The keys act on
+    /// the page of their own MFD, so it needs its own window.
+    #[test]
+    fn a_window_comes_back_on_its_own_screen() {
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.screens.clear();
+        stage.at(5_100);
+        assert_eq!(stage.seen_at(), [None, None]);
+        stage.screens = vec![screen("a", -768)];
+        stage.at(7_200);
+        assert_eq!(stage.seen_at(), [Some([-768, 0]), None]);
+        stage.screens = vec![screen("b", -1536), screen("a", -768)];
+        stage.at(9_300);
+        assert_eq!(stage.seen_at(), [Some([-768, 0]), Some([-1536, 0])]);
+        // It is drawn anew, as Windows may have forgotten it.
+        assert!(stage.panes.iter().all(|pane| pane.redraws.get() >= 2));
+        stage.at(20_000);
+        assert_eq!(stage.seen_at(), [Some([-768, 0]), Some([-1536, 0])]);
+    }
+
+    /// In another socket of the PC a monitor can be a new one. It has to stay for a while
+    /// before it counts.
+    #[test]
+    fn a_new_screen_goes_to_the_mfd_that_has_none() {
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.screens = vec![screen("c", 2560), screen("b", -768)];
+        stage.at(5_700);
+        assert_eq!(stage.seen_at(), [None, BOTH[1]]);
+        stage.at(6_500);
+        assert_eq!(stage.seen_at(), [Some([2560, 0]), BOTH[1]]);
+        // One more is left alone, also when the first MFD loses its screen again.
+        stage.screens.push(screen("d", 0));
+        stage.at(12_000);
+        stage.screens.remove(0);
+        stage.at(18_000);
+        assert_eq!(stage.seen_at(), [None, BOTH[1]]);
+    }
+
+    /// Windows counts all places from the corner of the main monitor. If that is another one
+    /// now, the game can be where a window was.
+    #[test]
+    fn a_window_that_moves_with_its_monitor_is_not_pushed_back() {
+        let mut stage = Stage::with_two();
+        stage.at(2_100);
+        for pane in &stage.panes {
+            pane.place.set([pane.place.get()[0] + 1536, 0]);
+        }
+        stage.screens = vec![screen("a", 0), screen("b", 768)];
+        stage.moved(0);
+        stage.at(2_300);
+        assert_eq!(stage.seen_at(), [Some([0, 0]), Some([768, 0])]);
+        for pane in &stage.panes {
+            assert_eq!(*pane.moves.borrow(), [[0; 2]; 0]);
+        }
+        // If Windows doesn't move the windows, the program does at the next look.
+        stage.screens = vec![screen("a", 10), screen("b", 778)];
+        stage.at(4_400);
+        assert_eq!(stage.seen_at(), [Some([10, 0]), Some([778, 0])]);
+    }
+
+    #[test]
+    fn a_window_that_something_else_moves_goes_back() {
+        let mut stage = Stage::with_two();
+        stage.at(2_100);
+        stage.panes[1].place.set([5, 5]);
+        stage.panes[1].wrong_size.set(true);
+        stage.moved(1);
+        stage.at(2_300);
+        assert_eq!(stage.seen_at(), BOTH);
+        assert!(stage.panes[1].has_its_size());
+        // Its own moves are no reason to look again.
+        let looks = stage.looks.len();
+        stage.moved(1);
+        stage.at(3_900);
+        assert_eq!(stage.looks.len(), looks);
+        // Something that never gives up doesn't keep the program busy.
+        while stage.now < 13_900 {
+            stage.panes[1].place.set([5, 5]);
+            stage.moved(1);
+            stage.at(stage.now + 10);
+        }
+        assert!((35..=41).contains(&(stage.looks.len() - looks)), "{:?}", stage.looks);
+    }
+
+    #[test]
+    fn it_looks_at_the_monitors_every_two_seconds() {
+        let mut stage = Stage::with_two();
+        stage.at(11_000);
+        assert_eq!(stage.looks, [2_000, 4_000, 6_000, 8_000, 10_000]);
+        // More often while they change, and then again as before.
+        stage.screens.pop();
+        stage.at(18_500);
+        let sooner = (0..=8).map(|n| 12_000 + 250 * n);
+        assert_eq!(stage.looks[5..], sooner.chain([16_000, 18_000]).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn a_window_that_was_minimised_with_its_monitor_is_shown_again() {
+        // Windows does it before the program sees that the monitor is gone, or after.
+        for before in [true, false] {
+            let mut stage = Stage::with_two();
+            stage.at(3_000);
+            stage.screens.remove(0);
+            if before {
+                stage.panes[0].minimise();
+                stage.moved(0);
+                stage.at(3_300);
+            } else {
+                stage.at(4_100);
+                stage.panes[0].minimise();
+            }
+            stage.screens.insert(0, screen("a", -1536));
+            stage.at(6_000);
+            assert_eq!(stage.seen_at(), BOTH, "{before}");
+        }
+        // The monitor was gone for so short a time that only a look at the others tells.
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.panes[0].minimise();
+        stage.screens[1].place = [-700, 0];
+        stage.at(4_100);
+        assert_eq!(stage.seen_at(), [BOTH[0], Some([-700, 0])]);
+    }
+
+    #[test]
+    fn a_window_that_the_player_minimised_stays_so() {
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.panes[0].minimise();
+        stage.moved(0);
+        stage.at(12_000);
+        assert_eq!(stage.seen_at(), [None, BOTH[1]]);
+        assert!(stage.panes[0].visible.get());
+    }
+
+    #[test]
+    fn it_stops_when_it_is_told_to() {
+        let mut stage = Stage::with_two();
+        assert!(stage.at(1_000));
+        stage.desk.stop.store(true, Ordering::Relaxed);
+        assert!(!stage.at(1_010));
+        assert_eq!(stage.desk.end.code(), 130);
+    }
+
+    #[test]
+    fn it_ends_with_its_last_window() {
+        let mut stage = Stage::with_two();
+        assert!(stage.at(100));
+        assert!(stage.desk.closed(1.into()));
+        // winit can still send something for it.
+        assert!(stage.desk.closed(1.into()));
+        stage.moved(0);
+        // Its screen is there, but no longer anybody's.
+        stage.screens = vec![screen("a", -1536)];
+        assert!(stage.at(6_000));
+        assert_eq!(stage.panes[1].seen_at(), None);
+        assert_eq!(stage.desk.program.mfds.len(), 1);
+        assert!(!stage.desk.closed(2.into()));
+        assert_eq!(stage.desk.end.code(), 0);
+    }
+
+    #[test]
+    fn without_a_window_it_does_not_begin() {
+        let desk = || Desk::<Rc<Pretended>>::new(Program::new(Designs::default()), Arc::default());
+        let mut nowhere = desk();
+        assert!(!nowhere.open(vec![], |_, _| unreachable!()));
+        assert_eq!(nowhere.end.code(), 0, "there is nothing wrong with the program");
+        let mut broken = desk();
+        let screens = vec![screen("a", 0), screen("b", 768)];
+        assert!(!broken.open(screens.clone(), |_, _| Err("no".into())));
+        assert_eq!(broken.end.code(), 1);
+        let mut half = desk();
+        let second = |index, _| if index == 2 { Ok(Rc::default()) } else { Err("no".into()) };
+        assert!(half.open(screens, second));
+        assert_eq!(half.program.mfds.iter().map(|mfd| mfd.index).collect::<Vec<_>>(), [2]);
+        assert_eq!(half.screens[0].index, 2);
+    }
 
     /// A hold needs the time to go on.
     #[test]
@@ -247,13 +650,12 @@ mod tests {
         let (links, ends) = Links::loose();
         let mut program = Program::new(Designs::default());
         program.links = Some(links);
-        program.add_mfds(1);
-        hold_to_close(&mut program, &ends);
-        let mut shell = Shell::new(program, Arc::default());
-        let closes = (0..200).find(|_| {
-            // As if each frame came so much later.
-            shell.start -= Duration::from_millis(25);
-            shell.frame() == Go::Close
+        let mut desk = Desk::new(program, Arc::default());
+        assert!(desk.open(vec![screen("a", 0)], |_, _| Ok(Rc::<Pretended>::default())));
+        hold_to_close(&mut desk.program, &ends);
+        let closes = (0..200).find(|frame| {
+            let now = desk.start + Duration::from_millis(25) * *frame;
+            !desk.turn(now, |_| vec![screen("a", 0)])
         });
         assert!((50..80).contains(&closes.unwrap()), "{closes:?}");
     }
@@ -261,7 +663,7 @@ mod tests {
     #[test]
     fn frames_keep_their_pace() {
         let start = Instant::now();
-        let mut clock = Clock { next: start, step: STEP };
+        let mut clock = Clock::new(start, STEP);
         assert!(clock.is_due(start));
         assert!(!clock.is_due(start));
         assert!(!clock.is_due(start + STEP - Duration::from_nanos(1)));
@@ -275,7 +677,7 @@ mod tests {
     #[test]
     fn a_stall_is_not_made_up_for() {
         let start = Instant::now();
-        let mut clock = Clock { next: start, step: STEP };
+        let mut clock = Clock::new(start, STEP);
         assert!(clock.is_due(start));
         let late = start + Duration::from_secs(5);
         assert!(clock.is_due(late));

@@ -1,6 +1,7 @@
 //! The window of an MFD, and the pixels in it.
 
 use std::error::Error;
+use std::fmt::Display;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
@@ -11,7 +12,7 @@ use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::canvas::{Picture, paint};
 use crate::mfd_window::{MFD_HEIGHT, MFD_WIDTH};
-use crate::shell::monitors::{Id, MfdScreen};
+use crate::shell::monitors::{Had, Id, MfdScreen};
 
 /// In real pixels, whatever scaling the monitor has.
 pub const SIZE: PhysicalSize<u32> = PhysicalSize::new(MFD_WIDTH, MFD_HEIGHT);
@@ -19,16 +20,113 @@ pub const SIZE: PhysicalSize<u32> = PhysicalSize::new(MFD_WIDTH, MFD_HEIGHT);
 /// The square that an MFD shows is below this many rows of its screen.
 const TOP: usize = 256;
 
-type Surface = softbuffer::Surface<Rc<Window>, Rc<Window>>;
+/// What an MFD needs of a window. The tests have one that isn't there.
+pub trait Pane {
+    fn id(&self) -> WindowId;
+    /// `None` if the system doesn't tell.
+    fn place(&self) -> Option<[i32; 2]>;
+    fn has_its_size(&self) -> bool;
+    fn move_to(&self, place: [i32; 2]);
+    fn ask_for_its_size(&self);
+    fn is_minimised(&self) -> bool;
+    /// Undoes that it is minimised.
+    fn restore(&self);
+    /// Showing it doesn't give it the focus.
+    fn set_visible(&self, visible: bool);
+    /// Asks for a call of [`copy`](Self::copy).
+    fn redraw(&self);
+    fn copy(&mut self, pixels: &[u32]) -> Result<(), impl Display>;
+}
+
+/// A real window.
+pub struct Glass {
+    window: Rc<Window>,
+    surface: softbuffer::Surface<Rc<Window>, Rc<Window>>,
+}
+
+impl Glass {
+    /// It can't be seen yet.
+    pub fn new(
+        event_loop: &ActiveEventLoop,
+        index: u32,
+        place: [i32; 2],
+    ) -> Result<Self, Box<dyn Error>> {
+        let window = Rc::new(event_loop.create_window(on_windows(looks(index, place)))?);
+        let context = softbuffer::Context::new(window.clone())?;
+        let mut surface = softbuffer::Surface::new(&context, window.clone())?;
+        // This is the only time. It has all its pixels even while the window is minimised.
+        let [width, height] = [MFD_WIDTH, MFD_HEIGHT].map(|n| NonZeroU32::new(n).unwrap());
+        surface.resize(width, height)?;
+        Ok(Self { window, surface })
+    }
+}
+
+impl Pane for Glass {
+    fn id(&self) -> WindowId {
+        self.window.id()
+    }
+
+    fn place(&self) -> Option<[i32; 2]> {
+        self.window.outer_position().ok().map(|place| [place.x, place.y])
+    }
+
+    fn has_its_size(&self) -> bool {
+        self.window.inner_size() == SIZE
+    }
+
+    fn move_to(&self, place: [i32; 2]) {
+        self.window.set_outer_position(PhysicalPosition::<i32>::from(place));
+    }
+
+    fn ask_for_its_size(&self) {
+        let _ = self.window.request_inner_size(SIZE);
+    }
+
+    fn is_minimised(&self) -> bool {
+        self.window.is_minimized() == Some(true)
+    }
+
+    /// winit would give it the focus.
+    #[cfg(windows)]
+    fn restore(&self) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow};
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+        if let Ok(handle) = self.window.window_handle()
+            && let RawWindowHandle::Win32(handle) = handle.as_raw()
+        {
+            // SAFETY: the window belongs to this thread, and is there as long as `self`.
+            unsafe { ShowWindow(handle.hwnd.get() as _, SW_SHOWNOACTIVATE) };
+        }
+    }
+
+    #[cfg(not(windows))]
+    fn restore(&self) {
+        self.window.set_minimized(false);
+    }
+
+    fn set_visible(&self, visible: bool) {
+        self.window.set_visible(visible);
+    }
+
+    fn redraw(&self) {
+        self.window.request_redraw();
+    }
+
+    fn copy(&mut self, pixels: &[u32]) -> Result<(), impl Display> {
+        let mut buffer = self.surface.buffer_mut()?;
+        buffer.copy_from_slice(pixels);
+        buffer.present()
+    }
+}
 
 /// The window of one MFD.
-pub struct Screen {
+pub struct Screen<P> {
     /// The number of its MFD.
     pub index: u32,
-    window: Rc<Window>,
-    surface: Surface,
-    /// Its monitor, or the last one if that is gone.
-    pub monitor: MfdScreen<Id>,
+    pane: P,
+    /// Its monitors. The last one can be gone.
+    pub had: Had<Id>,
     /// Whether the monitor is gone. The window is hidden then, or Windows would show it on
     /// another one, in front of the game.
     away: bool,
@@ -38,26 +136,16 @@ pub struct Screen {
     failed: bool,
 }
 
-impl Screen {
-    /// Makes the window. It can't be seen before it has a picture.
-    pub fn open(
-        event_loop: &ActiveEventLoop,
-        index: u32,
-        monitor: MfdScreen<Id>,
-    ) -> Result<Self, Box<dyn Error>> {
-        let window = Rc::new(event_loop.create_window(on_windows(looks(index, monitor.place)))?);
-        let context = softbuffer::Context::new(window.clone())?;
-        let mut surface = Surface::new(&context, window.clone())?;
-        // This is the only time. It has all its pixels even while the window is minimised.
-        let [width, height] = [MFD_WIDTH, MFD_HEIGHT].map(|n| NonZeroU32::new(n).unwrap());
-        surface.resize(width, height)?;
+impl<P: Pane> Screen<P> {
+    /// It can't be seen before it has a picture.
+    pub fn new(index: u32, pane: P, monitor: MfdScreen<Id>) -> Self {
         let (away, visible, failed) = (false, false, false);
-        let pixels = Pixels::default();
-        Ok(Self { index, window, surface, monitor, away, pixels, visible, failed })
+        let had = Had { first: monitor.clone(), last: monitor };
+        Self { index, pane, had, away, pixels: Pixels::default(), visible, failed }
     }
 
     pub fn id(&self) -> WindowId {
-        self.window.id()
+        self.pane.id()
     }
 
     /// Paints the picture, unless it is there already.
@@ -67,7 +155,7 @@ impl Screen {
             return;
         }
         if self.visible {
-            self.window.request_redraw();
+            self.pane.redraw();
         } else {
             self.appear();
         }
@@ -78,56 +166,66 @@ impl Screen {
         // Something may have moved it since it was made, such as other scaling.
         self.hold_place();
         self.present();
-        self.window.set_visible(true);
+        self.pane.set_visible(true);
         self.visible = true;
-        self.window.request_redraw();
+        self.pane.redraw();
     }
 
     /// Hides the window, as its monitor is gone. The rest of the MFD goes on.
     pub fn hide(&mut self) {
         if !std::mem::replace(&mut self.away, true) {
             info!("The screen of MFD{} is gone, so its window is hidden", self.index);
-            self.window.set_visible(false);
+        }
+        // Windows can minimise it at that moment. It is in nobody's way then, and it could
+        // forget its place if it was hidden too.
+        if self.visible && !self.pane.is_minimised() {
+            self.pane.set_visible(false);
             self.visible = false;
         }
     }
 
     /// Puts the window on this monitor, and shows it again if it was hidden. The game keeps
-    /// the focus.
-    pub fn put(&mut self, monitor: MfdScreen<Id>) {
-        self.monitor = monitor;
-        if std::mem::take(&mut self.away) {
-            info!("The screen of MFD{} is back at {:?}", self.index, self.monitor.place);
+    /// the focus. If the player has made the window small it stays so, but not if that could
+    /// come from a change of the monitors, which was `lately`.
+    pub fn put(&mut self, monitor: MfdScreen<Id>, lately: bool) {
+        self.had.last = monitor;
+        let was_away = std::mem::take(&mut self.away);
+        if (was_away || lately) && self.visible && self.pane.is_minimised() {
+            info!("The window of MFD{} was minimised, and is shown again", self.index);
+            self.pane.restore();
+        }
+        if was_away {
+            info!("The screen of MFD{} is back at {:?}", self.index, self.had.last.place);
             self.appear();
         } else {
             self.hold_place();
         }
     }
 
-    /// Puts the window back if it isn't where it belongs, or has another size. This asks only
-    /// once, so it can't fight for ever with something that wants it elsewhere.
-    pub fn hold_place(&self) {
+    /// Whether something else has moved the window, or made it larger or smaller.
+    pub fn is_out_of_place(&self) -> bool {
+        let is_there = self.pane.place().is_none_or(|place| place == self.had.last.place);
+        !self.away && !(is_there && self.pane.has_its_size())
+    }
+
+    /// Puts the window back if it isn't where it belongs, or has another size.
+    fn hold_place(&self) {
         // Windows moves a minimised window far away.
-        if self.away || self.window.is_minimized() == Some(true) {
+        if self.pane.is_minimised() {
             return;
         }
-        if self.window.inner_size() != SIZE {
-            let _ = self.window.request_inner_size(SIZE);
+        if !self.pane.has_its_size() {
+            self.pane.ask_for_its_size();
         }
-        let place: PhysicalPosition<i32> = self.monitor.place.into();
-        if self.window.outer_position().is_ok_and(|now| now != place) {
-            self.window.set_outer_position(place);
+        if self.pane.place().is_some_and(|place| place != self.had.last.place) {
+            self.pane.move_to(self.had.last.place);
         }
     }
 
     /// Copies the pixels to the window. If that fails the program goes on, as the buttons
     /// still work.
     pub fn present(&mut self) {
-        let copied = self.surface.buffer_mut().and_then(|mut buffer| {
-            buffer.copy_from_slice(&self.pixels.all);
-            buffer.present()
-        });
-        if let Err(err) = copied
+        if let Err(err) = self.pane.copy(&self.pixels.all)
             && !std::mem::replace(&mut self.failed, true)
         {
             error!("MFD{} can't show its picture: {err}", self.index);

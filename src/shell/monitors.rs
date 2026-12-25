@@ -20,12 +20,19 @@ pub struct MfdScreen<I> {
     pub place: [i32; 2],
 }
 
-/// The monitor, and which part of it in a rehearsal.
-pub type Id = (MonitorHandle, usize);
+/// Tells one monitor from the others, also after it was away.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Id {
+    /// See [`path_of`]. If there is no such path, this is the name that the system gives it
+    /// for now.
+    pub monitor: String,
+    /// Which part of the monitor it is in a rehearsal.
+    pub part: usize,
+}
 
 /// Looks for monitors.
 pub struct Monitors {
-    /// When the screens of a rehearsal go and come back.
+    /// When the screens of a rehearsal go, move and come back.
     #[cfg(feature = "rehearsal")]
     events: Vec<ScreenEvent>,
 }
@@ -65,15 +72,33 @@ impl Monitors {
                 );
             }
         }
-        let mut found = mfds_among(&all);
+        #[cfg_attr(not(feature = "rehearsal"), allow(unused_mut))]
+        let mut found: Vec<_> = mfds_among(&all)
+            .into_iter()
+            .map(|([_, part], Monitor { name, place, .. })| {
+                let name = name.unwrap_or_default();
+                let monitor = path_of(&name).unwrap_or(name);
+                MfdScreen { id: Id { monitor, part }, place }
+            })
+            .collect();
         #[cfg(feature = "rehearsal")]
-        found.retain(|([_, part], _)| !rehearsal::is_off(&self.events, *part, now));
+        if let Some([left, top]) = found.first().map(|first| first.place) {
+            found.retain_mut(|screen| {
+                let part = screen.id.part;
+                if let Some([x, y]) = rehearsal::moved_to(&self.events, part, now) {
+                    screen.place = [left + x, top + y];
+                }
+                !rehearsal::is_off(&self.events, part, now)
+            });
+        }
         #[cfg(not(feature = "rehearsal"))]
         let _ = now;
-        let screen = |([monitor, part], Monitor { place, .. }): ([usize; 2], Monitor)| {
-            MfdScreen { id: (handles[monitor].clone(), part), place }
-        };
-        found.drain(..).map(screen).collect()
+        if log {
+            for screen in &found {
+                info!("  {} is at {:?}", screen.id.monitor, screen.place);
+            }
+        }
+        found
     }
 }
 
@@ -92,50 +117,127 @@ fn ask(handle: &MonitorHandle) -> Option<Monitor> {
     catch_unwind(AssertUnwindSafe(ask)).ok()
 }
 
-/// Notices when the screens are other ones, and waits until they are the same twice. In
-/// between, Windows can have some of them in another place, or none at all.
+/// The path under which Windows knows the monitor as a device. It holds the model and
+/// either a serial number or the place where it is plugged in, and stays the same after the
+/// monitor was away and after Windows was started again. In another socket of the PC the
+/// monitor can get another path. The name, such as `\\.\DISPLAY2`, says only which one it is
+/// for now.
+#[cfg(windows)]
+fn path_of(name: &str) -> Option<String> {
+    use windows_sys::Win32::Graphics::Gdi::{
+        DISPLAY_DEVICE_ACTIVE, DISPLAY_DEVICEW, EnumDisplayDevicesW,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::EDD_GET_DEVICE_INTERFACE_NAME;
+
+    if name.is_empty() {
+        return None;
+    }
+    let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+    let device = |number| {
+        let cb = size_of::<DISPLAY_DEVICEW>() as u32;
+        let mut device = DISPLAY_DEVICEW { cb, ..Default::default() };
+        let flags = EDD_GET_DEVICE_INTERFACE_NAME;
+        // SAFETY: the name ends with 0, and the structure says how large it is.
+        let there = unsafe { EnumDisplayDevicesW(name.as_ptr(), number, &mut device, flags) };
+        (there != 0).then_some(device)
+    };
+    // The list can have monitors that are off too.
+    let is_on = |device: &DISPLAY_DEVICEW| device.StateFlags & DISPLAY_DEVICE_ACTIVE != 0;
+    let path = (0..).map_while(device).find(is_on)?.DeviceID;
+    let path = String::from_utf16_lossy(path.split(|letter| *letter == 0).next()?);
+    (!path.is_empty()).then_some(path)
+}
+
+#[cfg(not(windows))]
+fn path_of(_: &str) -> Option<String> {
+    None
+}
+
+/// How long the screens have to stay the same before they count as settled. Until then,
+/// Windows can have some of them in another place, or none at all.
+pub const SETTLES: Duration = Duration::from_secs(2);
+
+/// Notices when the screens change.
 pub struct Watch<S> {
-    used: Vec<S>,
     last: Vec<S>,
+    /// When they changed.
+    since: Option<Duration>,
 }
 
-impl<S: Clone + PartialEq> Watch<S> {
-    pub fn new(used: Vec<S>) -> Self {
-        Self { last: used.clone(), used }
+impl<S: PartialEq> Watch<S> {
+    pub fn new(last: Vec<S>) -> Self {
+        Self { last, since: None }
     }
 
-    /// Takes in what there is now. If it has settled on something new, that is what is used
-    /// from now on. Returns what was used until then.
-    pub fn look(&mut self, now: Vec<S>) -> Option<Vec<S>> {
-        let settled = now == self.last && now != self.used;
-        self.last = now;
-        settled.then(|| std::mem::replace(&mut self.used, self.last.clone()))
+    /// Takes in what there is `now`. Returns whether that is new.
+    pub fn look(&mut self, screens: Vec<S>, now: Duration) -> bool {
+        let changed = screens != self.last;
+        if changed {
+            self.last = screens;
+            self.since = Some(now);
+        }
+        changed
+    }
+
+    pub fn has_settled(&self, now: Duration) -> bool {
+        self.since.is_none_or(|since| now >= since + SETTLES)
     }
 }
 
-/// Which of the screens `now` belongs to each of `mfds`, given the ones they had. The same
-/// monitor comes first, wherever it is now. Then one that is where the old one was. Then the
-/// first one that wasn't there `before`. `None` means that it has none.
+/// The screen that an MFD had when the program started, and the last one it had.
+#[derive(Debug, Clone)]
+pub struct Had<I> {
+    pub first: MfdScreen<I>,
+    pub last: MfdScreen<I>,
+}
+
+/// Which of the screens `now` belongs to each of `mfds`. `None` means that it has none.
+///
+/// Each MFD gets the screen that it had when the program started, wherever that is now. The
+/// keys stay with their panel, so with the screen of another MFD they would act on the wrong
+/// page.
+///
+/// A screen that nobody knows can still be one of these, plugged in elsewhere. `others`
+/// are those that surely belong to no MFD. For the rest, once all has `settled`: if there is
+/// one for each MFD that has none, all of them are given out anew, as after a new start.
+/// Otherwise an MFD keeps what it had last. Then comes a screen where its first one was, and
+/// then the first that is free.
 pub fn assign<I: PartialEq>(
-    mfds: &[MfdScreen<I>],
-    before: &[MfdScreen<I>],
+    mfds: &[Had<I>],
+    others: &[I],
     now: &[MfdScreen<I>],
+    settled: bool,
 ) -> Vec<Option<usize>> {
-    let is_new = |screen: &MfdScreen<I>| before.iter().all(|old| old.id != screen.id);
-    type Fits<'a, I> = &'a dyn Fn(&MfdScreen<I>, &MfdScreen<I>) -> bool;
-    let ways: [Fits<I>; 3] = [
-        &|mfd, screen| mfd.id == screen.id,
-        &|mfd, screen| is_new(screen) && mfd.place == screen.place,
-        &|_, screen| is_new(screen),
-    ];
+    type Fits<'a, I> = &'a dyn Fn(&Had<I>, &MfdScreen<I>) -> bool;
+    let first: Fits<I> = &|mfd, screen| mfd.first.id == screen.id;
+    let last: Fits<I> = &|mfd, screen| mfd.last.id == screen.id;
+    let place: Fits<I> = &|mfd, screen| mfd.first.place == screen.place;
+    let any: Fits<I> = &|_, _| true;
+
     let mut found = vec![None; mfds.len()];
-    for fits in ways {
+    let give = |found: &mut Vec<Option<usize>>, fits: Fits<I>| {
         for (i, mfd) in mfds.iter().enumerate() {
             if found[i].is_none() {
-                let free = |at: &usize| !found.contains(&Some(*at)) && fits(mfd, &now[*at]);
+                let free = |at: &usize| {
+                    !found.contains(&Some(*at))
+                        && !others.contains(&now[*at].id)
+                        && fits(mfd, &now[*at])
+                };
                 found[i] = (0..now.len()).find(free);
             }
         }
+    };
+    give(&mut found, first);
+    let free = |at: &usize| !found.contains(&Some(*at)) && !others.contains(&now[*at].id);
+    let unknown = (0..now.len()).filter(free).count();
+    let without = found.iter().filter(|at| at.is_none()).count();
+    let ways: &[Fits<I>] = match settled {
+        false => &[last],
+        true if unknown == without => &[place, any],
+        true => &[last, place, any],
+    };
+    for fits in ways {
+        give(&mut found, fits);
     }
     found
 }
@@ -144,8 +246,8 @@ pub fn assign<I: PartialEq>(
 mod tests {
     use super::*;
 
-    fn screens(all: &[(char, i32)]) -> Vec<MfdScreen<char>> {
-        all.iter().map(|(id, x)| MfdScreen { id: *id, place: [*x, 0] }).collect()
+    fn screen((id, x): (char, i32)) -> MfdScreen<char> {
+        MfdScreen { id, place: [x, 0] }
     }
 
     /// Two MFDs, on the left of the monitor of the game.
@@ -153,67 +255,142 @@ mod tests {
 
     type All = [(char, i32)];
 
-    fn assigned(mfds: &All, before: &All, now: &All) -> Vec<Option<usize>> {
-        assign(&screens(mfds), &screens(before), &screens(now))
+    /// After all has settled. The MFDs had `last` before that.
+    fn assigned_after(last: &All, others: &[char], now: &All) -> Vec<Option<usize>> {
+        let had = |(first, last)| Had { first: screen(first), last: screen(last) };
+        let mfds: Vec<_> = START.into_iter().zip(last.iter().copied()).map(had).collect();
+        assign(&mfds, others, &now.iter().copied().map(screen).collect::<Vec<_>>(), true)
+    }
+
+    fn assigned(now: &All) -> Vec<Option<usize>> {
+        assigned_after(&START, &[], now)
     }
 
     #[test]
     fn an_mfd_whose_screen_is_gone_has_none_and_the_others_stay() {
-        assert_eq!(assigned(&START, &START, &[('b', -768)]), [None, Some(0)]);
-        assert_eq!(assigned(&START, &START, &[('a', -1536)]), [Some(0), None]);
-        assert_eq!(assigned(&START, &START, &[]), [None, None]);
+        assert_eq!(assigned(&[('b', -768)]), [None, Some(0)]);
+        assert_eq!(assigned(&[('a', -1536)]), [Some(0), None]);
+        assert_eq!(assigned(&[]), [None, None]);
     }
 
     /// Windows closes the gap, so the second one is where the first one was.
     #[test]
     fn a_screen_that_moves_keeps_its_mfd() {
-        assert_eq!(assigned(&START, &START, &[('b', -1536)]), [None, Some(0)]);
-        assert_eq!(assigned(&START, &START, &[('b', -1536), ('a', -768)]), [Some(1), Some(0)]);
+        assert_eq!(assigned(&[('b', -1536)]), [None, Some(0)]);
+        assert_eq!(assigned(&[('b', -1536), ('a', -768)]), [Some(1), Some(0)]);
     }
 
+    /// Both are gone, and the first one is back alone, where the second one was.
+    #[test]
+    fn a_screen_that_comes_back_elsewhere_gets_its_own_mfd() {
+        assert_eq!(assigned(&[('a', -768)]), [Some(0), None]);
+        assert_eq!(assigned(&[('b', -1536)]), [None, Some(0)]);
+        // The other one follows.
+        assert_eq!(assigned(&[('a', -768), ('b', -1536)]), [Some(0), Some(1)]);
+    }
+
+    /// Such as in another socket of the PC.
     #[test]
     fn a_screen_that_comes_back_gets_its_own_mfd() {
-        // As another one to Windows, but in its old place.
-        let left = [('b', -768)];
-        assert_eq!(assigned(&START, &left, &[('b', -768), ('c', -1536)]), [Some(1), Some(0)]);
+        // Windows doesn't know it any more, but it is in its old place.
+        assert_eq!(assigned(&[('b', -768), ('c', -1536)]), [Some(1), Some(0)]);
         // Both were gone, and come back in another order.
-        let back = [('d', -768), ('c', -1536)];
-        assert_eq!(assigned(&START, &[], &back), [Some(1), Some(0)]);
+        assert_eq!(assigned(&[('d', -768), ('c', -1536)]), [Some(1), Some(0)]);
         // Only one is back, and nobody knows which one it is.
-        assert_eq!(assigned(&START, &[], &[('c', 2560)]), [Some(0), None]);
+        assert_eq!(assigned(&[('c', 2560)]), [Some(0), None]);
+        assert_eq!(assigned(&[('c', -768)]), [None, Some(0)]);
         // Somewhere else: it is the only one that isn't there yet.
-        assert_eq!(assigned(&START, &left, &[('b', -768), ('c', 2560)]), [Some(1), Some(0)]);
+        assert_eq!(assigned(&[('b', -768), ('c', 2560)]), [Some(1), Some(0)]);
         // The first one is back in its place, and the other one in a new place.
-        let back = [('c', 2560), ('d', -1536)];
-        assert_eq!(assigned(&START, &[], &back), [Some(1), Some(0)]);
+        assert_eq!(assigned(&[('c', 2560), ('d', -1536)]), [Some(1), Some(0)]);
+    }
+
+    /// Nothing that was only a guess stays wrong once more is known.
+    #[test]
+    fn a_wrong_guess_ends_when_the_other_screen_is_back() {
+        // The first one was alone in the place of the second one, and got its page.
+        let guessed = [('a', -1536), ('c', -768)];
+        assert_eq!(assigned_after(&guessed, &[], &[('c', -768)]), [None, Some(0)]);
+        // It keeps that while it is alone, wherever it goes.
+        assert_eq!(assigned_after(&guessed, &[], &[('c', -1536)]), [None, Some(0)]);
+        // With both, it is as after a new start.
+        let both = [('c', -1536), ('d', -768)];
+        assert_eq!(assigned_after(&guessed, &[], &both), [Some(0), Some(1)]);
+        // The one that is known again is not a guess.
+        assert_eq!(assigned_after(&guessed, &[], &[('c', -768), ('b', 0)]), [Some(0), Some(1)]);
+    }
+
+    /// In between, an MFD has only what is certain, or what it had anyway.
+    #[test]
+    fn nobody_guesses_before_all_has_settled() {
+        let had = |last| Had { first: screen(START[0]), last: screen(last) };
+        let now = [screen(('b', -1536)), screen(('c', 0))];
+        assert_eq!(assign(&[had(START[0])], &[], &now, false), [None]);
+        assert_eq!(assign(&[had(('c', -1536))], &[], &now, false), [Some(1)]);
+        let now = [screen(('c', 0)), screen(('a', 9))];
+        assert_eq!(assign(&[had(('c', -1536))], &[], &now, false), [Some(1)]);
     }
 
     /// Such as the one of an MFD whose window was closed, or one that came later.
     #[test]
     fn a_screen_that_was_free_before_stays_free() {
-        let first = &START[..1];
-        assert_eq!(assigned(first, &START, &[('b', -768)]), [None]);
-        assert_eq!(assigned(first, &START, &[('b', -1536)]), [None], "it moved there");
-        assert_eq!(assigned(first, &START, &[('b', -768), ('c', -1536)]), [Some(1)]);
+        let first = [Had { first: screen(START[0]), last: screen(START[0]) }];
+        let assigned = |others: &[char], now: &All| {
+            assign(&first, others, &now.iter().copied().map(screen).collect::<Vec<_>>(), true)
+        };
+        assert_eq!(assigned(&['b'], &[('b', -768)]), [None]);
+        assert_eq!(assigned(&['b'], &[('b', -1536)]), [None], "it moved there");
+        assert_eq!(assigned(&['b'], &[('b', -768), ('c', -1536)]), [Some(1)]);
         let more = [('x', 0), START[0], START[1]];
-        assert_eq!(assigned(&START, &START, &more), [Some(1), Some(2)]);
+        assert_eq!(assigned_after(&START, &['x'], &more), [Some(1), Some(2)]);
+        assert_eq!(assigned_after(&START, &['x'], &more[..2]), [Some(1), None]);
     }
 
     #[test]
-    fn a_change_counts_once_it_is_there_twice() {
+    fn a_change_counts_once_it_has_settled() {
+        let at = Duration::from_millis;
         let mut watch = Watch::new(vec!['a', 'b']);
-        assert_eq!(watch.look(vec!['a', 'b']), None);
-        assert_eq!(watch.look(vec!['b']), None);
-        assert_eq!(watch.look(vec!['b']), Some(vec!['a', 'b']));
-        assert_eq!(watch.look(vec!['b']), None, "only once");
-        // It goes through several states before it settles.
-        for now in [vec![], vec!['c'], vec!['b', 'c']] {
-            assert_eq!(watch.look(now), None);
+        assert!(watch.has_settled(at(0)));
+        assert!(!watch.look(vec!['a', 'b'], at(0)));
+        assert!(watch.look(vec!['b'], at(5_000)));
+        assert!(!watch.look(vec!['b'], at(6_999)), "only once");
+        assert!(!watch.has_settled(at(6_999)));
+        // It goes on changing, and the time begins anew.
+        assert!(watch.look(vec![], at(6_999)));
+        assert!(!watch.has_settled(at(8_998)));
+        assert!(watch.has_settled(at(8_999)));
+        // Gone for one look only.
+        assert!(watch.look(vec!['b'], at(9_000)));
+        assert!(!watch.has_settled(at(9_001)));
+    }
+
+    /// The one that the tests run on has no MFD, but it has a path like one.
+    #[cfg(windows)]
+    #[test]
+    fn a_monitor_has_a_path_that_does_not_change() {
+        use windows_sys::Win32::Graphics::Gdi::{DISPLAY_DEVICEW, EnumDisplayDevicesW};
+
+        assert_eq!(path_of(r"\\.\DISPLAY99"), None);
+        assert_eq!(path_of(""), None);
+        let mut paths = Vec::new();
+        for number in 0..16 {
+            let cb = size_of::<DISPLAY_DEVICEW>() as u32;
+            let mut device = DISPLAY_DEVICEW { cb, ..Default::default() };
+            // SAFETY: without a name it lists the outputs, and the structure says its size.
+            if unsafe { EnumDisplayDevicesW(std::ptr::null(), number, &mut device, 0) } == 0 {
+                break;
+            }
+            let name = device.DeviceName.split(|letter| *letter == 0).next().unwrap();
+            let name = String::from_utf16_lossy(name);
+            let path = path_of(&name);
+            assert_eq!(path, path_of(&name));
+            paths.extend(path);
         }
-        assert_eq!(watch.look(vec!['b', 'c']), Some(vec!['b']));
-        // Gone for one look only: nothing to do.
-        for now in [vec!['b'], vec!['b', 'c'], vec!['b', 'c']] {
-            assert_eq!(watch.look(now), None);
-        }
+        println!("The monitors are {paths:?}");
+        let with_prefix = |path: &String| path.starts_with(r"\\?\DISPLAY#");
+        assert!(paths.iter().all(with_prefix), "{paths:?}");
+        let mut unique = paths.clone();
+        unique.dedup();
+        assert_eq!(unique, paths);
     }
 }
