@@ -217,6 +217,7 @@ impl Session {
                         self.holds.push((press, self.now + hold));
                     }
                 }
+                Command::Close => unreachable!("nobody closes the app here"),
                 Command::Release { id, tap } => {
                     out.push_str(if tap { " -tap" } else { " -cancel" });
                     if let Some(at) = self.holds.iter().position(|(press, _)| *press == id) {

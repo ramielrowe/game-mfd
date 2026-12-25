@@ -77,7 +77,7 @@ pub struct Program {
     pub snapshots: FastPathSnapshots,
     pub(crate) prompts: PromptClock,
     pub(crate) readouts: ReadoutClock,
-    /// `None` before [`connect`](Self::connect).
+    /// `None` before [`connect`](Self::connect) and after [`close`](Self::close).
     pub(crate) links: Option<Links>,
 }
 
@@ -125,6 +125,12 @@ impl Program {
     /// can't be chosen for another one.
     pub fn remove_mfd(&mut self, index: u32) {
         self.mfds.retain(|mfd| mfd.index != index);
+    }
+
+    /// Lets go of all that is held in the game, and ends the threads. It takes a moment.
+    /// Dropping the program does the same.
+    pub fn close(&mut self) {
+        self.links = None;
     }
 
     /// One frame. `now` is the time since the program started. It goes on to the end even

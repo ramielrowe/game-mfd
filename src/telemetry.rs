@@ -91,6 +91,8 @@ pub(crate) enum Command {
     Press(PressId, GameAction),
     /// `tap` is whether an unfinished hold may send its tap action.
     Release { id: PressId, tap: bool },
+    /// The program closes. Nothing that is still held is sent.
+    Close,
 }
 
 /// Cheaply-cloneable, thread-safe handle for triggering game actions. The
@@ -135,7 +137,7 @@ impl TelemetryHandle {
     }
 }
 
-/// The connection to the game. Always there. While the game is unreachable, presses are
+/// The connection to the game. There as long as the program runs. While the game is unreachable, presses are
 /// dropped with a logged reason.
 pub struct Telemetry {
     handle: TelemetryHandle,
@@ -173,6 +175,11 @@ impl Telemetry {
         self.handle.clone()
     }
 
+    /// Ends the thread, and every hold with it. What is pressed later is dropped.
+    pub(crate) fn close(&self) {
+        let _ = self.handle.commands.send(Command::Close);
+    }
+
     /// The ship as the game had it last.
     pub(crate) fn ship(&self) -> ShipState {
         self.ship.borrow().clone()
@@ -185,11 +192,11 @@ impl Telemetry {
 }
 
 /// Starts the telemetry thread.
-pub(crate) fn start() -> Telemetry {
+pub(crate) fn start() -> (Telemetry, thread::JoinHandle<()>) {
     let (commands, command_rx) = mpsc::unbounded_channel();
     let (ship_tx, ship) = watch::channel(ShipState::default());
     let (results_tx, results) = crossbeam_channel::unbounded();
-    thread::Builder::new()
+    let thread = thread::Builder::new()
         .name("sc-telemetry".into())
         .spawn(move || {
             match tokio::runtime::Builder::new_current_thread().enable_all().build() {
@@ -198,7 +205,7 @@ pub(crate) fn start() -> Telemetry {
             }
         })
         .expect("spawn sc-telemetry thread");
-    Telemetry { handle: TelemetryHandle::new(commands), ship, results }
+    (Telemetry { handle: TelemetryHandle::new(commands), ship, results }, thread)
 }
 
 /// When the ship on the pages was last brought up to date.
@@ -288,8 +295,8 @@ impl Drop for Session {
 }
 
 /// The telemetry thread's main loop: keeps a session open for the current
-/// passphrase and turns button presses into game actions. Ends when every
-/// [`TelemetryHandle`] is gone.
+/// passphrase and turns button presses into game actions. Ends with [`Command::Close`], or
+/// when every [`TelemetryHandle`] is gone.
 async fn run(
     addr: &str,
     passphrase_source: impl Fn() -> Option<String>,
@@ -323,6 +330,12 @@ async fn run(
             }
             command = commands.recv() => match command {
                 None => return,
+                Some(Command::Close) => {
+                    for (_, task) in held.into_values() {
+                        task.abort();
+                    }
+                    return;
+                }
                 Some(Command::Press(id, action)) => {
                     let receivers = session.as_ref().map(|s| s.receivers.clone());
                     // Sent from tasks of their own, so that a slow reply never
@@ -526,10 +539,15 @@ pub(crate) mod tests {
     /// that are sent here.
     pub(crate) fn connection()
     -> (Telemetry, watch::Sender<ShipState>, crossbeam_channel::Sender<ConfirmResult>) {
-        let (commands, _) = mpsc::unbounded_channel();
+        connection_with(TelemetryHandle::recording().0)
+    }
+
+    /// The same, for this handle.
+    pub(crate) fn connection_with(handle: TelemetryHandle)
+    -> (Telemetry, watch::Sender<ShipState>, crossbeam_channel::Sender<ConfirmResult>) {
         let (ship_tx, ship) = watch::channel(ShipState::default());
         let (results_tx, results) = crossbeam_channel::unbounded();
-        (Telemetry { handle: TelemetryHandle::new(commands), ship, results }, ship_tx, results_tx)
+        (Telemetry { handle, ship, results }, ship_tx, results_tx)
     }
 
     const WAIT: Duration = Duration::from_secs(5);
@@ -763,6 +781,33 @@ pub(crate) mod tests {
                     ConfirmResult { press: full, outcome: Outcome::NotConnected },
                 ];
                 assert_eq!(results.try_iter().collect::<Vec<_>>(), ends);
+            })
+            .await;
+    }
+
+    /// Neither what is still held nor its tap, even if the thread went on for longer.
+    #[tokio::test]
+    async fn closing_sends_nothing_that_is_held() {
+        const POWER: GameAction = confirm("v_power_set_off", Some("v_power_set_on"));
+        let mock = MockServer::builder().frames([frame(1, Some(true))]).start().await;
+        let Loop { handle, mut ship, local, .. } =
+            start(mock.addr().to_string(), || Some("x".into()));
+        let results = crossbeam_channel::never();
+        local
+            .run_until(async {
+                wait_for(&mut ship, Reading::Is(true)).await;
+                let held = [handle.press(POWER), handle.press(FASTER)];
+                assert_eq!(mock.wait_for_trigger_calls(1, WAIT).await, [FASTER.name]);
+                tokio::time::sleep(HOLD / 4).await;
+                Telemetry { handle: handle.clone(), ship, results }.close();
+                // The thread is gone when the panels let go.
+                tokio::time::timeout(WAIT, handle.commands.closed()).await.expect("it ends");
+                for press in held {
+                    handle.cancel(press);
+                }
+                handle.press(LIGHTS);
+                tokio::time::sleep(HOLD + CONFIRM_SETTLE * 2).await;
+                assert_eq!(mock.counters().trigger_calls, [FASTER.name]);
             })
             .await;
     }

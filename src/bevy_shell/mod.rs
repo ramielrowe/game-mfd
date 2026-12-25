@@ -37,6 +37,15 @@ impl Plugin for GameMfdPlugin {
 /// as it is drawn.
 fn add_frame(app: &mut App) {
     app.add_systems(Update, (open_windows, run_frame, show_pictures).chain());
+    app.add_systems(Last, close);
+}
+
+/// Closes the program with the app, whatever ended it: EXIT, Ctrl+C or the last window.
+/// Bevy doesn't promise to drop what it holds.
+fn close(mut running: ResMut<Running>, mut exits: EventReader<AppExit>) {
+    if exits.read().next().is_some() {
+        running.0.close();
+    }
 }
 
 fn connect(mut running: ResMut<Running>) {
@@ -259,6 +268,19 @@ mod tests {
         assert!(app.should_exit().is_none());
     }
 
+    /// Whatever ends the app, the threads end with it. Bevy says so after the last window too.
+    #[test]
+    fn the_program_closes_with_the_app() {
+        let (mut app, _ends) = app();
+        app.update();
+        assert!(program(&mut app).links.is_some());
+        app.world_mut().send_event(AppExit::from_code(130));
+        app.update();
+        assert!(program(&mut app).links.is_none());
+        // Another frame does no harm.
+        app.update();
+    }
+
     #[test]
     fn the_exit_button_ends_the_app() {
         let (mut app, ends) = app();
@@ -279,5 +301,6 @@ mod tests {
             app.update();
         }
         assert_eq!(app.should_exit(), Some(AppExit::Success));
+        assert!(program(&mut app).links.is_none(), "in the same frame");
     }
 }

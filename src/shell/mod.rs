@@ -49,8 +49,9 @@ pub fn run(mut program: Program, stop: Arc<AtomicBool>) -> Result<End, EventLoop
     let event_loop = EventLoop::new()?;
     program.connect();
     let mut shell = Shell::new(program, stop);
-    event_loop.run_app(&mut shell)?;
-    Ok(shell.end)
+    let ended = event_loop.run_app(&mut shell);
+    shell.program.close();
+    ended.map(|()| shell.end)
 }
 
 /// The program and its windows.

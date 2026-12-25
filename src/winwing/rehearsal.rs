@@ -8,7 +8,7 @@
 
 use std::time::{Duration, Instant};
 
-use super::BUTTON_REPORT_ID;
+use super::{BUTTON_REPORT_ID, TURN};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Event {
@@ -18,7 +18,7 @@ enum Event {
 
 /// All that happens on one panel, the first thing first.
 #[derive(Debug, Default, PartialEq)]
-pub(super) struct Script(Vec<(Duration, Event)>);
+pub(crate) struct Script(Vec<(Duration, Event)>);
 
 /// What the environment asks for, if anything. A file that is no use ends the app: nobody
 /// wants to look at a rehearsal of something else.
@@ -33,7 +33,7 @@ pub(super) fn scripts() -> Option<Vec<Script>> {
 }
 
 /// One for each panel, up to the last that has a line.
-fn read_scripts(text: &str) -> Result<Vec<Script>, String> {
+pub(crate) fn read_scripts(text: &str) -> Result<Vec<Script>, String> {
     let mut scripts: Vec<Script> = Vec::new();
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() || line.starts_with('#') {
@@ -70,23 +70,22 @@ fn read_line(line: &str) -> Option<(usize, Duration, Event)> {
 }
 
 /// Reads as from a device: it waits until something happens, and gives the report that
-/// says so. The first one, with nothing pressed, comes at once.
+/// says so, or nothing after a [`TURN`]. The first report, with nothing pressed, comes at
+/// once.
 pub(super) fn reader(
     script: Script,
     start: Instant,
 ) -> impl FnMut(&mut [u8]) -> Result<usize, String> {
     let mut report = [BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0];
-    let mut events = script.0.into_iter();
+    let mut events = script.0.into_iter().peekable();
     let mut first = true;
     move |buf| {
         if !std::mem::take(&mut first) {
-            let Some((at, event)) = events.next() else {
-                // Nothing more is pressed.
-                loop {
-                    std::thread::park();
-                }
+            let left = events.peek().map(|(at, _)| at.saturating_sub(start.elapsed()));
+            std::thread::sleep(left.unwrap_or(TURN).min(TURN));
+            let Some((_, event)) = events.next_if(|(at, _)| *at <= start.elapsed()) else {
+                return Ok(0);
             };
-            std::thread::sleep(at.saturating_sub(start.elapsed()));
             match event {
                 Event::Unplug => return Err("unplugged by the rehearsal".into()),
                 Event::Button { raw, down } => {
@@ -103,7 +102,7 @@ pub(super) fn reader(
 #[cfg(test)]
 mod tests {
     use super::super::{
-        FastPathSnapshots, GameOutputs, TelemetryHandle, VJoyHandle, WinwingDeviceId, WinwingEvent,
+        AtomicBool, FastPathSnapshots, GameOutputs, TelemetryHandle, VJoyHandle, WinwingDeviceId, WinwingEvent,
         read_loop, unbounded,
     };
     use super::*;
@@ -156,7 +155,8 @@ mod tests {
         let outputs = GameOutputs { vjoy: VJoyHandle::unavailable(), telemetry };
         // It comes back when the panel is unplugged.
         let read = reader(script, Instant::now());
-        read_loop(read, id.clone(), tx, outputs, FastPathSnapshots::default());
+        let stop = AtomicBool::new(false);
+        read_loop(read, id.clone(), tx, outputs, FastPathSnapshots::default(), &stop);
         let events: Vec<_> = rx.iter().collect();
         let [WinwingEvent::Button(down), WinwingEvent::Button(up), WinwingEvent::Gone(gone)] =
             &events[..]

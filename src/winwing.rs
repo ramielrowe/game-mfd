@@ -12,6 +12,7 @@
 //!    drains it and turns them into the [`MfdInput`]s that the MFDs act on.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -35,7 +36,7 @@ use crate::telemetry::{PressId, TelemetryHandle};
 use crate::vjoy::VJoyHandle;
 
 #[cfg(any(test, feature = "rehearsal"))]
-mod rehearsal;
+pub(crate) mod rehearsal;
 #[cfg(test)]
 mod session;
 
@@ -45,6 +46,10 @@ pub const WINWING_VENDOR_ID: u16 = 0x4098;
 /// Verified empirically against the hardware — other report ids (`0x02`) are
 /// firmware telemetry and never represent user input.
 const BUTTON_REPORT_ID: u8 = 0x01;
+
+/// A panel that sends nothing gives its thread a turn this often, to see whether the
+/// program closes. A report doesn't wait for it.
+const TURN: Duration = Duration::from_millis(100);
 
 /// How long a button of [`Slots::rests`] does nothing after it is let go.
 const REST: Duration = Duration::from_millis(500);
@@ -211,8 +216,8 @@ impl GameOutputs {
         }
     }
 
-    /// Ends a hold because the MFD is gone or another button came in between, not
-    /// because the player let go.
+    /// Ends a hold because the MFD is gone, another button came in between, or the program
+    /// closes, not because the player let go.
     fn cancel(&self, down: Down) {
         match down {
             Down::VJoy(_) => self.release(down),
@@ -394,7 +399,7 @@ impl Panel {
         events
     }
 
-    /// The MFD can't be read any more: ends what is held down.
+    /// The MFD isn't read any more: ends what is held down.
     fn unplugged(self, outputs: &GameOutputs) {
         self.down.cancel_all(outputs);
     }
@@ -425,36 +430,29 @@ pub struct FastPathSnapshots {
 }
 
 /// Looks for the panels, adds them to `panels`, and starts a thread for each that reads
-/// it. The threads tell what is pressed. Without any panel there is nobody to tell.
+/// it. The threads tell what is pressed. Without any panel there is nobody to tell. They
+/// end when `stop` is set, and then let go of all that is held.
 pub(crate) fn start(
     panels: &mut Panels,
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
-) -> Receiver<WinwingEvent> {
+    stop: Arc<AtomicBool>,
+) -> (Receiver<WinwingEvent>, Vec<thread::JoinHandle<()>>) {
     let (tx, rx) = unbounded();
+    let mut threads = Vec::new();
     #[cfg(feature = "rehearsal")]
     if let Some(scripts) = rehearsal::scripts() {
         info!("Rehearsal with {} panel(s)", scripts.len());
-        let start = Instant::now();
-        for (i, script) in scripts.into_iter().enumerate() {
-            let path = format!("rehearsal {i}");
-            let id = WinwingDeviceId { vendor_id: WINWING_VENDOR_ID, product_id: 0, path };
-            panels.add(id.clone());
-            let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
-            let read = rehearsal::reader(script, start);
-            thread::spawn(move || read_loop(read, id, tx, outputs, snapshots));
-        }
-        return rx;
+        return rehearse(scripts, panels, outputs, snapshots, stop);
     }
     let api = match HidApi::new() {
         Ok(api) => api,
         Err(e) => {
             warn!("hidapi init failed, no WinWing input: {e}");
-            return rx;
+            return (rx, threads);
         }
     };
 
-    let mut opened = 0;
     for info in api.device_list() {
         if info.vendor_id() != WINWING_VENDOR_ID {
             continue;
@@ -476,27 +474,57 @@ pub(crate) fn start(
 
         let path = info.path().to_owned();
         let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
-        thread::Builder::new()
+        let stop = stop.clone();
+        let thread = thread::Builder::new()
             .name(format!("winwing-{:04X}", id.product_id))
-            .spawn(move || run_device_thread(path, id, tx, outputs, snapshots))
+            .spawn(move || run_device_thread(path, id, tx, outputs, snapshots, &stop))
             .expect("spawn winwing thread");
-        opened += 1;
+        threads.push(thread);
     }
-    if opened == 0 {
+    if threads.is_empty() {
         warn!("No WinWing HID devices found (vendor 0x{:04X}).", WINWING_VENDOR_ID);
     } else {
-        info!("Started {opened} WinWing HID read thread(s).");
+        info!("Started {} WinWing HID read thread(s).", threads.len());
     }
-    rx
+    (rx, threads)
 }
 
-/// Opens a device and reads it until it is gone.
+/// The same as [`start`], with a panel for each script in place of the real ones.
+#[cfg(any(test, feature = "rehearsal"))]
+pub(crate) fn rehearse(
+    scripts: Vec<rehearsal::Script>,
+    panels: &mut Panels,
+    outputs: GameOutputs,
+    snapshots: FastPathSnapshots,
+    stop: Arc<AtomicBool>,
+) -> (Receiver<WinwingEvent>, Vec<thread::JoinHandle<()>>) {
+    let (tx, rx) = unbounded();
+    let start = Instant::now();
+    let play = |(i, script)| {
+        let path = format!("rehearsal {i}");
+        let id = WinwingDeviceId { vendor_id: WINWING_VENDOR_ID, product_id: 0, path };
+        panels.add(id.clone());
+        let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
+        let stop = stop.clone();
+        thread::Builder::new()
+            .name(format!("winwing-rehearsal-{i}"))
+            .spawn(move || {
+                read_loop(rehearsal::reader(script, start), id, tx, outputs, snapshots, &stop);
+            })
+            .expect("spawn winwing thread")
+    };
+    let threads = scripts.into_iter().enumerate().map(play).collect();
+    (rx, threads)
+}
+
+/// Opens a device and reads it until it is gone or the program closes.
 fn run_device_thread(
     path: std::ffi::CString,
     id: WinwingDeviceId,
     tx: Sender<WinwingEvent>,
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
+    stop: &AtomicBool,
 ) {
     let api = match HidApi::new() {
         Ok(api) => api,
@@ -513,12 +541,17 @@ fn run_device_thread(
         }
     };
     info!("WinWing HID opened: {:?}", id);
-    read_loop(|buf| device.read(buf).map_err(|e| e.to_string()), id, tx, outputs, snapshots);
+    let read = |buf: &mut [u8]| {
+        device.read_timeout(buf, TURN.as_millis() as i32).map_err(|e| e.to_string())
+    };
+    read_loop(read, id, tx, outputs, snapshots, stop);
 }
 
 /// Per-device read loop. Blocks on `read`, filters to the MFD's button
 /// report id (`0x01`), and diffs consecutive button reports to extract per-bit
-/// press/release events. `read` puts one report into the buffer and gives its length.
+/// press/release events. `read` puts one report into the buffer and gives its length, or
+/// 0 if none has come for a while. Once `stop` is set, nothing is sent any more but the
+/// end of what is held.
 ///
 /// For bezel slots that map to a vJoy or game-action button on the device's
 /// current page (per `snapshots`), this drives the game *directly from this
@@ -531,12 +564,18 @@ fn read_loop(
     tx: Sender<WinwingEvent>,
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
+    stop: &AtomicBool,
 ) {
     let mut buf = [0u8; 128];
     let mut panel = Panel::default();
 
     loop {
-        let n = match read(&mut buf) {
+        let read = read(&mut buf);
+        if stop.load(Ordering::Relaxed) {
+            panel.unplugged(&outputs);
+            return;
+        }
+        let n = match read {
             Ok(n) => n,
             Err(e) => {
                 warn!("WinWing HID read error ({:?}): {e}", id);

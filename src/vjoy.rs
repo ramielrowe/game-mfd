@@ -122,18 +122,33 @@ impl Drop for VJoyLib {
 #[derive(Clone)]
 pub struct VJoyHandle {
     lib: Arc<Option<VJoyLib>>,
+    /// Gets what a test sets, in place of the device.
+    #[cfg(test)]
+    sets: Option<crossbeam_channel::Sender<(u32, bool)>>,
 }
 
 impl VJoyHandle {
     /// Loads vJoy and takes hold of its device. Without vJoy, the buttons do nothing.
     pub(crate) fn acquire() -> Self {
-        Self { lib: Arc::new(VJoyLib::acquire()) }
+        Self {
+            lib: Arc::new(VJoyLib::acquire()),
+            #[cfg(test)]
+            sets: None,
+        }
     }
 
     /// A handle with no device behind it.
     #[cfg(test)]
     pub(crate) fn unavailable() -> Self {
-        Self { lib: Arc::new(None) }
+        Self { lib: Arc::new(None), sets: None }
+    }
+
+    /// A handle that tells the test which buttons are set. That ends when the last clone is
+    /// gone, which is when a real device would be given back.
+    #[cfg(test)]
+    pub(crate) fn recording() -> (Self, crossbeam_channel::Receiver<(u32, bool)>) {
+        let (sets, seen) = crossbeam_channel::unbounded();
+        (Self { lib: Arc::new(None), sets: Some(sets) }, seen)
     }
 
     /// True if a vJoy device was acquired and button output is live.
@@ -145,6 +160,10 @@ impl VJoyHandle {
     /// in `star_citizen/const.py`) pressed or released. No-op when vJoy is
     /// unavailable. Safe to call from any thread.
     pub fn set_button(&self, vbutton: u32, pressed: bool) {
+        #[cfg(test)]
+        if let Some(sets) = &self.sets {
+            let _ = sets.send((vbutton, pressed));
+        }
         let Some(lib) = self.lib.as_ref() else { return };
         // SAFETY: `set_btn` came from the still-loaded library held in `lib`;
         // the `Arc` keeps the library alive for as long as any handle exists.
