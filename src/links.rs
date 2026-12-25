@@ -10,17 +10,17 @@ use crossbeam_channel::Receiver;
 #[cfg(test)]
 use crossbeam_channel::{Sender, unbounded};
 #[cfg(test)]
-use tokio::sync::watch;
+use tokio::sync::{mpsc::UnboundedReceiver, watch};
 use tracing::{info, warn};
 
 #[cfg(test)]
 use crate::ship::ShipState;
 #[cfg(test)]
-use crate::telemetry::ConfirmResult;
+use crate::telemetry::{Command, ConfirmResult, TelemetryHandle};
 use crate::telemetry::{self, Telemetry};
 use crate::uex::{self, feed};
 use crate::vjoy::VJoyHandle;
-use crate::winwing::{self, FastPathSnapshots, GameOutputs, Panels, WinwingEvent};
+use crate::winwing::{self, FastPathSnapshots, GameOutputs, Panels, Started, WinwingEvent};
 
 /// How long the threads get to end. Windows gives a console that is closed 5 seconds.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -43,13 +43,23 @@ pub(crate) struct Links {
 impl Links {
     /// Starts them all, and adds the panels that there are to `panels`.
     pub(crate) fn start(panels: &mut Panels, snapshots: &FastPathSnapshots) -> Self {
-        let vjoy = VJoyHandle::acquire();
-        let (telemetry, game) = telemetry::start();
-        let uex = uex::start();
+        let (vjoy, game, uex) = (VJoyHandle::acquire(), telemetry::start(), uex::start());
+        Self::with(vjoy, game, uex, |outputs, stop| {
+            winwing::start(panels, outputs, snapshots.clone(), stop)
+        })
+    }
+
+    /// With these ways out to the game. `start_panels` gets them too, as the panels send to
+    /// the game themselves.
+    fn with(
+        vjoy: VJoyHandle,
+        (telemetry, game): (Telemetry, JoinHandle<()>),
+        uex: Receiver<feed::Update>,
+        start_panels: impl FnOnce(GameOutputs, Arc<AtomicBool>) -> Started,
+    ) -> Self {
         let outputs = GameOutputs { vjoy: vjoy.clone(), telemetry: telemetry.handle() };
         let stop = Arc::new(AtomicBool::new(false));
-        let (events, mut threads) =
-            winwing::start(panels, outputs, snapshots.clone(), stop.clone());
+        let (events, mut threads) = start_panels(outputs, stop.clone());
         threads.push(game);
         Self { events, telemetry, uex, stop, threads, _vjoy: vjoy }
     }
@@ -98,6 +108,24 @@ impl Links {
         let links = Self { events, telemetry, uex, stop, threads, _vjoy: vjoy };
         (links, Ends { presses, prices, game, answers })
     }
+
+    /// Starts a thread for each panel of a rehearsal, as [`start`](Self::start) does it for
+    /// real ones. What they send to vJoy and to the game goes to the test.
+    pub(crate) fn rehearsed(
+        script: &str,
+        panels: &mut Panels,
+        snapshots: &FastPathSnapshots,
+    ) -> (Self, Receiver<(u32, bool)>, UnboundedReceiver<Command>) {
+        let (vjoy, sets) = VJoyHandle::recording();
+        let (handle, commands) = TelemetryHandle::recording();
+        let (telemetry, ..) = telemetry::tests::connection_with(handle);
+        let game = (telemetry, thread::spawn(|| ()));
+        let scripts = winwing::rehearsal::read_scripts(script).unwrap();
+        let links = Self::with(vjoy, game, unbounded().1, |outputs, stop| {
+            winwing::rehearse(scripts, panels, outputs, snapshots.clone(), stop)
+        });
+        (links, sets, commands)
+    }
 }
 
 #[cfg(test)]
@@ -107,8 +135,7 @@ mod tests {
     use crate::buttons::{ButtonKind, Face, GameAction, Press};
     use crate::f16::formats::Formats;
     use crate::f16::{CurrentPage, Page, PageId, PageRegistry};
-    use crate::telemetry::{Command, TelemetryHandle};
-    use crate::winwing::{WinwingDeviceId, rehearsal};
+    use crate::winwing::WinwingDeviceId;
 
     const DESTRUCT: GameAction = GameAction {
         name: "v_self_destruct",
@@ -122,9 +149,7 @@ mod tests {
 
     /// Two panels with a page of a button for vJoy and one that takes a hold, in use as
     /// `script` says.
-    fn played(
-        script: &str,
-    ) -> (Links, Receiver<(u32, bool)>, tokio::sync::mpsc::UnboundedReceiver<Command>) {
+    fn played(script: &str) -> (Links, Receiver<(u32, bool)>, UnboundedReceiver<Command>) {
         const PAGE: PageId = PageId("page");
         let vjoy = ButtonKind::VJoy { label: "V".into(), vbutton: 7 };
         let hold = ButtonKind::Live(|_| {
@@ -135,24 +160,14 @@ mod tests {
         let mut registry = PageRegistry::default();
         registry.register(PAGE, Page::new().with(0, vjoy).with(1, hold));
         let mut app = Bench::new(registry, &[Part::Snapshots]);
-        let mut panels = Panels::default();
-        let scripts = rehearsal::read_scripts(script).unwrap();
-        for i in 0..scripts.len() {
+        for i in 0..2 {
             let path = format!("rehearsal {i}");
             let panel = app.add_panel(WinwingDeviceId { vendor_id: 0x4098, product_id: 0, path });
             let page = CurrentPage::Registered(PAGE);
-            app.add_mfd(i as u32 + 1, page, Page::new(), Formats::default(), Some(panel));
+            app.add_mfd(i + 1, page, Page::new(), Formats::default(), Some(panel));
         }
         app.at(0);
-        let (vjoy, sets) = VJoyHandle::recording();
-        let (handle, commands) = TelemetryHandle::recording();
-        let outputs = GameOutputs { vjoy: vjoy.clone(), telemetry: handle.clone() };
-        let stop = Arc::new(AtomicBool::new(false));
-        let (events, threads) =
-            winwing::rehearse(scripts, &mut panels, outputs, app.snapshots().clone(), stop.clone());
-        let (telemetry, ..) = telemetry::tests::connection_with(handle);
-        let (_, uex) = unbounded();
-        (Links { events, telemetry, uex, stop, threads, _vjoy: vjoy }, sets, commands)
+        Links::rehearsed(script, &mut Panels::default(), app.snapshots())
     }
 
     #[test]
@@ -162,7 +177,8 @@ mod tests {
         for _ in 0..4 {
             links.events.recv_timeout(Duration::from_secs(5)).unwrap();
         }
-        assert_eq!([sets.recv().unwrap(), sets.recv().unwrap()], [(7, true); 2]);
+        let set = || sets.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!([set(), set()], [(7, true); 2]);
         let mut presses = Vec::new();
         for _ in 0..2 {
             let Ok(Command::Press(id, DESTRUCT)) = commands.try_recv() else { panic!("no hold") };
@@ -189,9 +205,11 @@ mod tests {
 
     /// Windows ends a program that takes too long to close.
     #[test]
-    fn a_thread_that_hangs_does_not_keep_the_program_open() {
+    fn threads_that_hang_do_not_keep_the_program_open() {
         let (mut links, _) = Links::loose();
-        links.threads.push(thread::spawn(|| thread::sleep(PATIENCE * 10)));
+        for _ in 0..3 {
+            links.threads.push(thread::spawn(|| thread::sleep(PATIENCE * 10)));
+        }
         links.threads.push(thread::spawn(|| panic!("a thread that fails, on purpose")));
         let start = Instant::now();
         drop(links);

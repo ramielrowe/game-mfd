@@ -229,6 +229,26 @@ impl Clock {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bench::hold_to_close;
+    use crate::design::Designs;
+    use crate::links::Links;
+
+    /// A hold needs the time to go on.
+    #[test]
+    fn the_program_gets_the_time() {
+        let (links, ends) = Links::loose();
+        let mut program = Program::new(Designs::default());
+        program.links = Some(links);
+        program.add_mfds(1);
+        hold_to_close(&mut program, &ends);
+        let mut shell = Shell::new(program, Arc::default());
+        let closes = (0..200).find(|_| {
+            // As if each frame came so much later.
+            shell.start -= Duration::from_millis(25);
+            shell.frame() == Go::Close
+        });
+        assert!((50..80).contains(&closes.unwrap()), "{closes:?}");
+    }
 
     #[test]
     fn frames_keep_their_pace() {

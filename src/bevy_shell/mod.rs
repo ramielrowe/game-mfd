@@ -153,13 +153,17 @@ fn run_frame(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
+    use bevy::time::TimeUpdateStrategy;
+
     use super::*;
-    use crate::buttons::SIDE_BUTTONS;
+    use crate::bench::{button, device, hold_to_close};
     use crate::canvas::paint;
     use crate::design::tests::ALL_READY;
     use crate::f16::{CurrentPage, PageId};
+    use crate::f16::formats::Formats;
     use crate::links::{Ends, Links};
-    use crate::winwing::{WinwingButtonEvent, WinwingEvent};
 
     fn monitor(width: u32, height: u32, x: i32) -> bevy::window::Monitor {
         bevy::window::Monitor {
@@ -228,9 +232,13 @@ mod tests {
             let at = |x| WindowPosition::At(IVec2::new(x, 0));
             let all: Vec<_> = windows.into_iter().map(|(_, title, at, size)| (title, at, size)).collect();
             assert_eq!(all, [("MFD1".into(), at(2560), size), ("MFD2".into(), at(-768), size)]);
-            assert_eq!(program(&mut app).mfds.len(), 2);
+            // There are two, not one for each monitor. The row at the bottom depends on it.
+            let rows: Vec<_> = program(&mut app).mfds.iter().map(|mfd| mfd.formats).collect();
+            assert_eq!(rows, [1, 2].map(|index| Formats::at_start(index, 2)));
             app.update();
         }
+        let mut windows = app.world_mut().query::<&Window>();
+        assert!(windows.iter(app.world()).all(|window| !window.decorations && !window.resizable));
     }
 
     #[test]
@@ -308,23 +316,27 @@ mod tests {
         assert!(program(&mut app).links.is_none());
     }
 
+    /// A hold needs the time to go on.
+    #[test]
+    fn the_program_gets_the_time() {
+        let (mut app, ends) = app();
+        hold_to_close(program(&mut app), &ends);
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(25)));
+        let closes = (0..200).find(|_| {
+            app.update();
+            app.should_exit().is_some()
+        });
+        assert!((50..80).contains(&closes.unwrap()), "{closes:?}");
+    }
+
     #[test]
     fn the_exit_button_ends_the_app() {
         let (mut app, ends) = app();
-        let device = crate::bench::device("p");
+        let device = device("p");
         program(&mut app).panels.add(device.clone());
         for pressed in [true, false] {
-            let event = WinwingButtonEvent {
-                device: device.clone(),
-                raw_button_id: SIDE_BUTTONS[9],
-                pressed,
-                alone: true,
-                page: None,
-                sent: None,
-                resting: false,
-            };
             assert!(app.should_exit().is_none());
-            ends.presses.send(WinwingEvent::Button(event)).unwrap();
+            ends.presses.send(button(device.clone(), 9, pressed)).unwrap();
             app.update();
         }
         assert_eq!(app.should_exit(), Some(AppExit::Success));

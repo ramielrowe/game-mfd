@@ -113,7 +113,11 @@ impl Program {
 
     /// Looks for the panels, and starts the threads for them, the game and the prices.
     pub fn connect(&mut self) {
-        self.links = Some(Links::start(&mut self.panels, &self.snapshots));
+        self.connect_with(Links::start);
+    }
+
+    fn connect_with(&mut self, start: impl FnOnce(&mut Panels, &FastPathSnapshots) -> Links) {
+        self.links = Some(start(&mut self.panels, &self.snapshots));
     }
 
     /// Adds the MFDs 1 to `count`, each on its start screen.
@@ -180,18 +184,92 @@ impl Program {
 mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::thread;
+    use std::time::Instant;
 
     use tracing::span::{Attributes, Id, Record};
     use tracing::{Event, Metadata, Subscriber, warn};
 
     use super::*;
-    use crate::bench::{Bench, MfdId, Part, device};
-    use crate::buttons::SIDE_BUTTONS;
-    use crate::f16::star_citizen as sc;
+    use crate::bench::{Bench, MfdId, Part, button, device};
+    use crate::buttons::{ButtonKind, GameAction};
+    use crate::design::tests::{ALL_READY, Folder};
+    use crate::f16::{Page, PageId, star_citizen as sc};
+    use crate::mfd_window::claim_slot;
+    use crate::telemetry::Command;
     use crate::trade::Panel;
     use crate::uex::tests::{NewPrices, news};
     use crate::uex::{Failure, UexStatus};
-    use crate::winwing::{WinwingButtonEvent, WinwingEvent};
+
+    #[test]
+    fn it_begins_with_the_design_of_last_time() {
+        let folder = Folder::new("program");
+        let designs = Designs::of(ALL_READY).kept_in(folder.files());
+        let mut last = Design::Classic;
+        for design in [Design::Futuristic, Design::Modern] {
+            let program = Program::new(designs.clone());
+            assert_eq!(program.design, last);
+            program.designs.save(design);
+            last = design;
+        }
+        assert_eq!(Program::new(designs).design, last);
+    }
+
+    #[test]
+    fn each_mfd_begins_on_a_start_screen_of_its_own() {
+        for count in 0..=3 {
+            let mut program = Program::new(Designs::default());
+            program.add_mfds(count);
+            assert_eq!(program.mfds.len(), count as usize);
+            for (index, mfd) in (1..).zip(&program.mfds) {
+                assert_eq!((mfd.index, mfd.page, mfd.bound), (index, CurrentPage::Init, None));
+                assert_eq!(mfd.formats, Formats::at_start(index, count));
+                let ButtonKind::MfdConfig { label } = &mfd.init.0.buttons[&claim_slot(index)]
+                else { panic!("it can't be claimed") };
+                assert_eq!(*label, format!("MFD{index}"));
+            }
+        }
+    }
+
+    /// From the start to the first command for the game. Each MFD is claimed with the panel
+    /// that belongs to it, and then the threads know what its buttons send.
+    #[test]
+    fn the_panels_that_are_found_drive_the_mfds() {
+        let mut program = Program::new(Designs::default());
+        let lights = GameAction::tap("v_lights");
+        let button = ButtonKind::GameAction { label: "LIGHTS".into(), action: lights };
+        program.registry.register(PageId::ROOT, Page::new().with(0, button));
+        program.add_mfds(2);
+        // MFD2 is claimed first, and with the first panel. The second one gets MFD1.
+        let mut script = String::from("0 0 down 47\n0 0 up 47\n0.1 1 down 49\n0.1 1 up 49\n");
+        for tenth in 3..100 {
+            script += &format!("{0} 1 down 8\n{0} 1 up 8\n", f64::from(tenth) / 10.0);
+        }
+        let mut commands = None;
+        program.connect_with(|panels, snapshots| {
+            let (links, _, sent) = Links::rehearsed(&script, panels, snapshots);
+            commands = Some(sent);
+            links
+        });
+        let mut commands = commands.unwrap();
+        let start = Instant::now();
+        let first = loop {
+            assert!(start.elapsed() < Duration::from_secs(9), "nothing was sent");
+            assert_eq!(program.frame(start.elapsed()), Go::On);
+            if let Ok(command) = commands.try_recv() {
+                break command;
+            }
+            thread::sleep(Duration::from_millis(1));
+        };
+        assert!(matches!(first, Command::Press(_, action) if action == lights));
+        let names = program.mfds.iter().map(|mfd| {
+            let path = &program.panels.device(mfd.bound.unwrap()).path;
+            (mfd.index, path.as_str(), mfd.page)
+        });
+        let root = CurrentPage::Registered(PageId::ROOT);
+        assert!(names.eq([(1, "rehearsal 1", root), (2, "rehearsal 0", root)]));
+        program.close();
+    }
 
     /// MFDs in use on these pages, each with the panel of its number, and the whole frame.
     fn in_use(pages: &[f16::PageId]) -> (Bench, Vec<MfdId>) {
@@ -211,16 +289,7 @@ mod tests {
 
     /// Moves a button on the panel with this number.
     fn set(app: &Bench, panel: u32, slot: u8, pressed: bool) {
-        let event = WinwingButtonEvent {
-            device: device(&format!("{panel}")),
-            raw_button_id: SIDE_BUTTONS[usize::from(slot)],
-            pressed,
-            alone: true,
-            page: None,
-            sent: None,
-            resting: false,
-        };
-        app.presses.send(WinwingEvent::Button(event)).unwrap();
+        app.presses.send(button(device(&format!("{panel}")), slot, pressed)).unwrap();
     }
 
     /// Presses a button and lets go of it.
@@ -319,6 +388,21 @@ mod tests {
         tap(&app, 3, 5);
         app.at(64);
         assert_eq!(sends(&app), [None, None, Some(pages[0])]);
+    }
+
+    #[test]
+    fn a_closed_mfd_does_not_give_its_panel_back() {
+        let (mut app, mfds) = in_use(&[sc::PG_SHIP_OPS, sc::PG_NAV_OPS]);
+        app.unbind(mfds[1]);
+        app.set_page(mfds[1], CurrentPage::Init);
+        app.remove_mfd(0);
+        // Its panel can't have the MFD that is still free, but a new one can.
+        for (panel, bound) in [(1, false), (3, true)] {
+            app.add_panel(device(&panel.to_string()));
+            tap(&app, panel, claim_slot(2));
+            app.at(16);
+            assert_eq!(app.bound(0).is_some(), bound);
+        }
     }
 
     /// Counts what is logged.

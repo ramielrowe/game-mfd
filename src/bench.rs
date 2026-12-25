@@ -7,6 +7,7 @@ use std::time::Duration;
 use crossbeam_channel::Sender;
 use tokio::sync::watch;
 
+use crate::buttons::SIDE_BUTTONS;
 use crate::canvas::Picture;
 use crate::classic::settings::MfdSettings;
 use crate::design::{Design, Designs};
@@ -20,7 +21,7 @@ use crate::ship::ShipState;
 use crate::telemetry::ConfirmResult;
 use crate::trade::Trade;
 use crate::uex::{self, UexData};
-use crate::winwing::{FastPathSnapshots, PanelId, WinwingDeviceId, WinwingEvent};
+use crate::winwing::{FastPathSnapshots, PanelId, WinwingButtonEvent, WinwingDeviceId, WinwingEvent};
 use crate::{futuristic, modern};
 
 /// An MFD, by its place among those that were added.
@@ -29,6 +30,30 @@ pub(crate) type MfdId = usize;
 /// A panel with this name.
 pub(crate) fn device(name: &str) -> WinwingDeviceId {
     WinwingDeviceId { vendor_id: 1, product_id: 2, path: name.into() }
+}
+
+/// What a panel sends when the button on this slot goes down or up, and does nothing in
+/// the game.
+pub(crate) fn button(device: WinwingDeviceId, slot: u8, pressed: bool) -> WinwingEvent {
+    WinwingEvent::Button(WinwingButtonEvent {
+        device,
+        raw_button_id: SIDE_BUTTONS[usize::from(slot)],
+        pressed,
+        alone: true,
+        page: None,
+        sent: None,
+        resting: false,
+    })
+}
+
+/// Shows Futuristic on the first MFD, and holds the button there that closes the app.
+pub(crate) fn hold_to_close(program: &mut Program, ends: &Ends) {
+    program.design = Design::Futuristic;
+    let panel = program.panels.add(device("p"));
+    program.panels.claim(panel);
+    program.mfds[0].bound = Some(panel);
+    program.mfds[0].page = CurrentPage::Registered(futuristic::ALL_PAGES);
+    ends.presses.send(button(device("p"), 4, true)).unwrap();
 }
 
 /// The parts of a frame. They run in this order, whichever of them a test wants.

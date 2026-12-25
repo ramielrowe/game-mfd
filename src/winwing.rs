@@ -429,6 +429,9 @@ pub struct FastPathSnapshots {
     map: Arc<RwLock<HashMap<WinwingDeviceId, DeviceFastPathMap>>>,
 }
 
+/// What the panels send, and the threads that read them.
+pub(crate) type Started = (Receiver<WinwingEvent>, Vec<thread::JoinHandle<()>>);
+
 /// Looks for the panels, adds them to `panels`, and starts a thread for each that reads
 /// it. The threads tell what is pressed. Without any panel there is nobody to tell. They
 /// end when `stop` is set, and then let go of all that is held.
@@ -437,7 +440,7 @@ pub(crate) fn start(
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
     stop: Arc<AtomicBool>,
-) -> (Receiver<WinwingEvent>, Vec<thread::JoinHandle<()>>) {
+) -> Started {
     let (tx, rx) = unbounded();
     let mut threads = Vec::new();
     #[cfg(feature = "rehearsal")]
@@ -470,16 +473,13 @@ pub(crate) fn start(
             "WinWing HID: vendor=0x{:04X} product=0x{:04X} usage_page=0x{:04X} usage=0x{:04X} product_string={:?} serial={:?} path={:?}",
             id.vendor_id, id.product_id, usage_page, usage, product_string, serial, id.path
         );
-        panels.add(id.clone());
-
         let path = info.path().to_owned();
         let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
         let stop = stop.clone();
-        let thread = thread::Builder::new()
-            .name(format!("winwing-{:04X}", id.product_id))
-            .spawn(move || run_device_thread(path, id, tx, outputs, snapshots, &stop))
-            .expect("spawn winwing thread");
-        threads.push(thread);
+        let name = format!("winwing-{:04X}", id.product_id);
+        threads.push(start_thread(name, id, panels, move |id| {
+            run_device_thread(path, id, tx, outputs, snapshots, &stop);
+        }));
     }
     if threads.is_empty() {
         warn!("No WinWing HID devices found (vendor 0x{:04X}).", WINWING_VENDOR_ID);
@@ -487,6 +487,17 @@ pub(crate) fn start(
         info!("Started {} WinWing HID read thread(s).", threads.len());
     }
     (rx, threads)
+}
+
+/// Adds a panel to `panels`, and starts the thread that reads it.
+fn start_thread(
+    name: String,
+    id: WinwingDeviceId,
+    panels: &mut Panels,
+    read: impl FnOnce(WinwingDeviceId) + Send + 'static,
+) -> thread::JoinHandle<()> {
+    panels.add(id.clone());
+    thread::Builder::new().name(name).spawn(move || read(id)).expect("spawn winwing thread")
 }
 
 /// The same as [`start`], with a panel for each script in place of the real ones.
@@ -497,21 +508,17 @@ pub(crate) fn rehearse(
     outputs: GameOutputs,
     snapshots: FastPathSnapshots,
     stop: Arc<AtomicBool>,
-) -> (Receiver<WinwingEvent>, Vec<thread::JoinHandle<()>>) {
+) -> Started {
     let (tx, rx) = unbounded();
     let start = Instant::now();
     let play = |(i, script)| {
         let path = format!("rehearsal {i}");
         let id = WinwingDeviceId { vendor_id: WINWING_VENDOR_ID, product_id: 0, path };
-        panels.add(id.clone());
         let (tx, outputs, snapshots) = (tx.clone(), outputs.clone(), snapshots.clone());
         let stop = stop.clone();
-        thread::Builder::new()
-            .name(format!("winwing-rehearsal-{i}"))
-            .spawn(move || {
-                read_loop(rehearsal::reader(script, start), id, tx, outputs, snapshots, &stop);
-            })
-            .expect("spawn winwing thread")
+        start_thread(format!("winwing-rehearsal-{i}"), id, panels, move |id| {
+            read_loop(rehearsal::reader(script, start), id, tx, outputs, snapshots, &stop);
+        })
     };
     let threads = scripts.into_iter().enumerate().map(play).collect();
     (rx, threads)

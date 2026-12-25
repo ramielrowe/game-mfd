@@ -45,17 +45,7 @@ impl Screen {
         index: u32,
         monitor: MfdScreen<Id>,
     ) -> Result<Self, Box<dyn Error>> {
-        let looks = Window::default_attributes()
-            .with_title(format!("MFD{index}"))
-            // winit would show it before it has its size and place.
-            .with_visible(false)
-            // The game keeps the focus.
-            .with_active(false)
-            .with_decorations(false)
-            .with_resizable(false)
-            .with_inner_size(SIZE)
-            .with_position(position(&monitor));
-        let window = Rc::new(event_loop.create_window(on_windows(looks))?);
+        let window = Rc::new(event_loop.create_window(on_windows(looks(index, monitor.place)))?);
         let context = softbuffer::Context::new(window.clone())?;
         let mut surface = Surface::new(&context, window.clone())?;
         // This is the only time. It has all its pixels even while the window is minimised.
@@ -124,7 +114,7 @@ impl Screen {
         if self.window.inner_size() != SIZE {
             let _ = self.window.request_inner_size(SIZE);
         }
-        let place = position(&self.monitor);
+        let place: PhysicalPosition<i32> = self.monitor.place.into();
         if self.window.outer_position().is_ok_and(|now| now != place) {
             self.window.set_outer_position(place);
         }
@@ -145,9 +135,18 @@ impl Screen {
     }
 }
 
-fn position(monitor: &MfdScreen<Id>) -> PhysicalPosition<i32> {
-    let [x, y] = monitor.place;
-    PhysicalPosition::new(x, y)
+/// The window of an MFD, on every system.
+fn looks(index: u32, place: [i32; 2]) -> WindowAttributes {
+    Window::default_attributes()
+        .with_title(format!("MFD{index}"))
+        // winit would show it before it has its size and place.
+        .with_visible(false)
+        // The game keeps the focus.
+        .with_active(false)
+        .with_decorations(false)
+        .with_resizable(false)
+        .with_inner_size(SIZE)
+        .with_position(PhysicalPosition::<i32>::from(place))
 }
 
 /// The settings that only Windows has.
@@ -204,6 +203,15 @@ mod tests {
     use crate::design::{Designs, tests::ALL_READY};
     use crate::program::Program;
     use std::time::Duration;
+
+    #[test]
+    fn a_window_is_as_large_as_its_screen_and_leaves_the_focus_alone() {
+        let looks = looks(2, [-768, 30]);
+        assert_eq!(looks.title, "MFD2");
+        assert_eq!(looks.inner_size, Some(SIZE.into()));
+        assert_eq!(looks.position, Some(PhysicalPosition::new(-768, 30).into()));
+        assert!([looks.decorations, looks.resizable, looks.visible, looks.active] == [false; 4]);
+    }
 
     /// Row and column of the screen.
     fn at(pixels: &Pixels, x: usize, y: usize) -> u32 {
