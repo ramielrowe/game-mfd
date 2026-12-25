@@ -49,7 +49,7 @@ const BUTTON_REPORT_ID: u8 = 0x01;
 
 /// A panel that sends nothing gives its thread a turn this often, to see whether the
 /// program closes. A report doesn't wait for it.
-const TURN: Duration = Duration::from_millis(100);
+pub(crate) const TURN: Duration = Duration::from_millis(100);
 
 /// How long a button of [`Slots::rests`] does nothing after it is let go.
 const REST: Duration = Duration::from_millis(500);
@@ -1153,6 +1153,26 @@ pub(crate) mod tests {
         assert_eq!([place(&mut app), place(&mut app)], [first; 2]);
         app.ship().controls.lights = Reading::Is(true);
         assert_ne!(place(&mut app), first);
+    }
+
+    /// One that has no panel yet, or is on a page that isn't there, sends nothing.
+    #[test]
+    fn an_mfd_that_is_not_in_use_does_not_keep_the_others_from_it() {
+        const PAGE: PageId = PageId("test_page");
+        let lights = ButtonKind::GameAction { label: String::new(), action: LIGHTS };
+        let mut registry = PageRegistry::default();
+        registry.register(PAGE, Page::new().with(3, lights));
+        let mut app = bench::Bench::new(registry, &[Part::Snapshots]);
+        let [start, lost, used] = ["start", "lost", "used"].map(|name| app.add_panel(device(name)));
+        app.add_mfd(1, CurrentPage::Init, Page::new(), Formats::default(), None);
+        app.add_mfd(2, CurrentPage::Init, Page::new(), Formats::default(), Some(start));
+        add_mfd(&mut app, 3, PageId("nowhere"), lost);
+        add_mfd(&mut app, 4, PAGE, used);
+        app.update();
+        let map = app.snapshots().map.read().unwrap();
+        assert_eq!(map.keys().collect::<Vec<_>>(), [&device("used")]);
+        let sends = &map[&device("used")].slots.outputs;
+        assert_eq!(*sends, HashMap::from([(3, GameOutput::Action(LIGHTS))]));
     }
 
     /// Each part of it counts: the page, by which a release is judged, and the rests.

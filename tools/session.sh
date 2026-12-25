@@ -22,8 +22,8 @@
 #   # screens <number of MFDs>
 #   # shot <seconds> <name>
 #
-# The new folder gets the pictures, what the game was told (game.txt), how the app ended
-# (end.txt), and the logs. With a folder to compare with, the script counts the pixels that
+# The new folder gets the pictures, what the game was told (game.txt), how the app ended and
+# which design it keeps (end.txt), and the logs. With a folder to compare with, the script counts the pixels that
 # differ, compares the first two files, and fails if anything is different.
 #
 # It needs Linux, Xvfb, xdotool, setxkbmap, ImageMagick, and Vulkan in software for the
@@ -75,7 +75,7 @@ screens=${screens:-1}
 
 "$mock" > "$out/game.txt" 2> "$out/game.log" &
 pids+=($!)
-until_true 5 grep -q "The mock game is at" "$out/game.log" || fail "no mock game: $(cat "$out/game.log")"
+until_true 5 grep -qs "The mock game is at" "$out/game.log" || fail "no mock game: $(cat "$out/game.log")"
 
 Xvfb -displayfd 1 -screen 0 "$((768 * screens))x1024x24" > "$place/display" 2> /dev/null &
 pids+=($!)
@@ -119,6 +119,11 @@ if until_true 5 ended; then
     echo "the app ended with $code" > "$out/end.txt"
 else
     echo "the app went on" > "$out/end.txt"
+fi
+
+# The app keeps the design for the next time.
+if [ -e "$place/run/design.txt" ]; then
+    echo "it keeps the design $(cat "$place/run/design.txt")" >> "$out/end.txt"
 fi
 
 [ -n "$before" ] || exit 0

@@ -22,6 +22,10 @@
 //! | `-tap`, `-cancel` | and its end |
 //! | `EXIT` | the app closes. The session goes on all the same |
 //!
+//! Four things are tested only here from end to end: that an MFD is let go of when its panel
+//! is unplugged, DAY and NIGHT, that all answers of the game are taken in, and that another
+//! page ends the hold that closes the app. So this has to stay.
+//!
 //! What happens was made up at random, once. Whoever changes something on purpose writes
 //! down anew what comes of it, with
 //!

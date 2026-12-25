@@ -203,6 +203,26 @@ mod tests {
         assert!(commands.is_closed());
     }
 
+    /// A thread looks now and then whether the program closes. That holds up no press.
+    #[test]
+    fn a_press_goes_to_the_game_as_soon_as_it_comes() {
+        let at = [0.03, 0.17, 0.35, 0.36, 0.49, 0.6];
+        let script: String =
+            at.iter().map(|at| format!("{at} 0 down 10\n{at} 0 up 10\n")).collect();
+        let start = Instant::now();
+        let (links, _, _commands) = played(&script);
+        for at in at {
+            let mut sent = None;
+            for _ in 0..2 {
+                let event = links.events.recv_timeout(Duration::from_secs(5)).unwrap();
+                let WinwingEvent::Button(event) = event else { panic!("it is there") };
+                sent = sent.or(event.sent);
+            }
+            let late = (sent.unwrap().at - start).saturating_sub(Duration::from_secs_f64(at));
+            assert!(late < winwing::TURN / 2, "{late:?} after {at}");
+        }
+    }
+
     /// Windows ends a program that takes too long to close.
     #[test]
     fn threads_that_hang_do_not_keep_the_program_open() {
