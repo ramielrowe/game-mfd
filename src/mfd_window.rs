@@ -23,13 +23,21 @@ pub struct Monitor {
 /// With the feature `rehearsal`, `GAME_MFD_SCREENS=<n>` takes the first monitor for `n`
 /// MFDs beside each other.
 pub fn mfd_screens(all: &[Monitor]) -> Vec<Monitor> {
+    mfds_among(all).into_iter().map(|(_, monitor)| monitor).collect()
+}
+
+/// The same, each with its place in `all` and the number of the part that it is of that
+/// monitor, which is 0 but for a rehearsal.
+pub(crate) fn mfds_among(all: &[Monitor]) -> Vec<([usize; 2], Monitor)> {
     #[cfg(feature = "rehearsal")]
     if let Ok(count) = std::env::var("GAME_MFD_SCREENS") {
         let count = count.parse().expect("GAME_MFD_SCREENS is a number");
-        return all.first().map_or(Vec::new(), |first| split(first, count));
+        let parts = all.first().map_or(Vec::new(), |first| split(first, count));
+        return parts.into_iter().enumerate().map(|(part, monitor)| ([0, part], monitor)).collect();
     }
-    let is_mfd = |monitor: &&Monitor| monitor.size == [MFD_WIDTH, MFD_HEIGHT];
-    all.iter().filter(is_mfd).cloned().collect()
+    let is_mfd = |monitor: &Monitor| monitor.size == [MFD_WIDTH, MFD_HEIGHT];
+    let found = all.iter().enumerate().filter(|(_, monitor)| is_mfd(monitor));
+    found.map(|(i, monitor)| ([i, 0], monitor.clone())).collect()
 }
 
 /// `count` MFDs beside each other on this monitor.
@@ -75,7 +83,8 @@ mod tests {
         let game = monitor("game", [0, 0], [2560, 1440]);
         let turned = monitor("turned", [0, 1440], [1024, 768]);
         let all = [right.clone(), game.clone(), left.clone(), turned];
-        assert_eq!(mfd_screens(&all), [right, left]);
+        assert_eq!(mfd_screens(&all), [right.clone(), left.clone()]);
+        assert_eq!(mfds_among(&all), [([0, 0], right), ([2, 0], left)]);
         assert_eq!(mfd_screens(&[game]), []);
         assert_eq!(mfd_screens(&[]), []);
     }

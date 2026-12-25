@@ -1,0 +1,61 @@
+# A session with two MFDs whose screens go and come back, for `tools/session.sh`. Their
+# buttons go on working meanwhile. The program on Bevy leaves its windows where they are, so
+# only the pictures with both screens are the same there.
+#
+# The HID numbers are in `src/buttons.rs`.
+#
+# screens 2
+
+# Both are claimed, and open the game.
+6 0 down 49
+6.1 0 up 49
+6.3 1 down 47
+6.4 1 up 47
+6.6 0 down 19
+6.7 0 up 19
+6.9 0 down 8
+7 0 up 8
+7.2 1 down 19
+7.3 1 up 19
+7.5 1 down 8
+7.6 1 up 8
+# shot 8.6 both
+
+# The second one goes. It gets another page, and tells the game something.
+9 screen 1 off
+14 1 down 25
+14.1 1 up 25
+14.4 1 down 23
+14.5 1 up 23
+14.8 1 down 8
+14.9 1 up 8
+# shot 15.9 second-gone
+16.2 screen 1 on
+# shot 21.4 second-back
+
+# Both go, and come back one after the other.
+21.7 screen 0 off
+21.7 screen 1 off
+# shot 26.9 none
+27.2 0 down 23
+27.3 0 up 23
+27.6 screen 1 on
+# shot 32.8 first-gone
+33.1 screen 0 on
+# shot 38.3 both-back
+
+# One that is gone for a moment only.
+38.6 screen 0 off
+39.6 screen 0 on
+# shot 43.8 both-stay
+44.1 0 down 19
+44.2 0 up 19
+# shot 45.2 swapped
+
+# Classic's way out: the page of the app, then the first page, then EXIT.
+45.5 0 down 55
+45.6 0 up 55
+45.9 0 down 23
+46 0 up 23
+46.3 0 down 30
+46.4 0 up 30

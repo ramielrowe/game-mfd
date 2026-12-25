@@ -13,7 +13,8 @@
 #   tools/session.sh tools/session.txt /tmp/bevy target/release/game-mfd
 #   tools/session.sh tools/session.txt /tmp/next target/release/game-mfd-next /tmp/bevy
 #
-# `tools/session-one.txt` does it with one MFD.
+# `tools/session-one.txt` does it with one MFD. In `tools/session-screens.txt` the screens go
+# and come back.
 #
 # The session is a file as in `src/winwing/rehearsal.rs`. The lines for this script begin
 # with `#`:

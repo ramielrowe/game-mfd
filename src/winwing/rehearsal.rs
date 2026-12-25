@@ -4,7 +4,9 @@
 //!
 //! There is one line for each event, `<seconds> <panel> down|up <HID number>` or
 //! `<seconds> <panel> unplug`. The seconds count from the start, and the panels from 0.
-//! A line that begins with `#` is not for the panels.
+//! `<seconds> screen <number> off|on` takes one of the screens of `GAME_MFD_SCREENS` away
+//! and brings it back, also counted from 0. The program on Bevy doesn't look at those. A
+//! line that begins with `#` is not for the app.
 
 use std::time::{Duration, Instant};
 
@@ -16,6 +18,22 @@ enum Event {
     Unplug,
 }
 
+/// The screen of an MFD goes or comes back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct ScreenEvent {
+    at: Duration,
+    screen: usize,
+    on: bool,
+}
+
+/// A line of the file.
+enum Line {
+    Panel(usize, Duration, Event),
+    // Only the program without Bevy looks at it.
+    #[cfg_attr(not(feature = "winit"), allow(dead_code))]
+    Screen(ScreenEvent),
+}
+
 /// All that happens on one panel, the first thing first.
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Script(Vec<(Duration, Event)>);
@@ -23,50 +41,88 @@ pub(crate) struct Script(Vec<(Duration, Event)>);
 /// What the environment asks for, if anything. A file that is no use ends the app: nobody
 /// wants to look at a rehearsal of something else.
 #[cfg(feature = "rehearsal")]
-pub(super) fn scripts() -> Option<Vec<Script>> {
+fn from_environment<T>(read: impl Fn(&str) -> Result<T, String>) -> Option<T> {
     let file = std::path::PathBuf::from(std::env::var_os("GAME_MFD_PANELS")?);
     let text = std::fs::read_to_string(&file).map_err(|e| e.to_string());
-    match text.and_then(|text| read_scripts(&text)) {
-        Ok(scripts) => Some(scripts),
+    match text.and_then(|text| read(&text)) {
+        Ok(read) => Some(read),
         Err(e) => panic!("{}: {e}", file.display()),
     }
+}
+
+#[cfg(feature = "rehearsal")]
+pub(super) fn scripts() -> Option<Vec<Script>> {
+    from_environment(read_scripts)
+}
+
+/// When the screens go and come back.
+#[cfg(all(feature = "rehearsal", feature = "winit"))]
+pub(crate) fn screen_events() -> Vec<ScreenEvent> {
+    from_environment(read_screens).unwrap_or_default()
+}
+
+/// Whether this screen is away.
+#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+pub(crate) fn is_off(events: &[ScreenEvent], screen: usize, now: Duration) -> bool {
+    let last = events.iter().rfind(|event| event.screen == screen && event.at <= now);
+    last.is_some_and(|event| !event.on)
+}
+
+#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+fn read_screens(text: &str) -> Result<Vec<ScreenEvent>, String> {
+    let screen = |(_, line)| match line {
+        Line::Screen(event) => Some(event),
+        Line::Panel(..) => None,
+    };
+    Ok(read_lines(text)?.into_iter().filter_map(screen).collect())
 }
 
 /// One for each panel, up to the last that has a line.
 pub(crate) fn read_scripts(text: &str) -> Result<Vec<Script>, String> {
     let mut scripts: Vec<Script> = Vec::new();
-    for (i, line) in text.lines().enumerate() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        let (panel, at, event) =
-            read_line(line).ok_or_else(|| format!("line {} makes no sense: {line}", i + 1))?;
+    for (number, line) in read_lines(text)? {
+        let Line::Panel(panel, at, event) = line else { continue };
         if scripts.len() <= panel {
             scripts.resize_with(panel + 1, Script::default);
         }
         let events = &mut scripts[panel].0;
         if events.last().is_some_and(|(last, _)| *last > at) {
-            return Err(format!("line {} goes back in time: {line}", i + 1));
+            return Err(format!("line {number} goes back in time"));
         }
         events.push((at, event));
     }
     Ok(scripts)
 }
 
-fn read_line(line: &str) -> Option<(usize, Duration, Event)> {
+/// Each line that is for the app, with its number.
+fn read_lines(text: &str) -> Result<Vec<(usize, Line)>, String> {
+    let lines = (1..).zip(text.lines());
+    let lines = lines.filter(|(_, line)| !line.trim().is_empty() && !line.starts_with('#'));
+    let read = |(number, line)| match read_line(line) {
+        Some(read) => Ok((number, read)),
+        None => Err(format!("line {number} makes no sense: {line}")),
+    };
+    lines.map(read).collect()
+}
+
+fn read_line(line: &str) -> Option<Line> {
     let words: Vec<&str> = line.split_whitespace().collect();
-    let (at, panel, event) = match words[..] {
-        [at, panel, "unplug"] => (at, panel, Event::Unplug),
-        [at, panel, way @ ("down" | "up"), raw] => {
+    let at = Duration::try_from_secs_f64(words.first()?.parse().ok()?).ok()?;
+    let below_8 = |number: &str| number.parse().ok().filter(|number| *number < 8);
+    let (panel, event) = match words[1..] {
+        ["screen", screen, way @ ("off" | "on")] => {
+            let screen = below_8(screen)?;
+            return Some(Line::Screen(ScreenEvent { at, screen, on: way == "on" }));
+        }
+        [panel, "unplug"] => (panel, Event::Unplug),
+        [panel, way @ ("down" | "up"), raw] => {
             // The first byte of a report says what kind it is.
             let raw = raw.parse().ok().filter(|raw| (8..64).contains(raw))?;
-            (at, panel, Event::Button { raw, down: way == "down" })
+            (panel, Event::Button { raw, down: way == "down" })
         }
         _ => return None,
     };
-    let at = Duration::try_from_secs_f64(at.parse().ok()?).ok()?;
-    let panel = panel.parse().ok().filter(|panel| *panel < 8)?;
-    Some((panel, at, event))
+    Some(Line::Panel(below_8(panel)?, at, event))
 }
 
 /// Reads as from a device: it waits until something happens, and gives the report that
@@ -102,8 +158,8 @@ pub(super) fn reader(
 #[cfg(test)]
 mod tests {
     use super::super::{
-        AtomicBool, FastPathSnapshots, GameOutputs, TelemetryHandle, VJoyHandle, WinwingDeviceId, WinwingEvent,
-        read_loop, unbounded,
+        AtomicBool, FastPathSnapshots, GameOutputs, TelemetryHandle, VJoyHandle, WinwingDeviceId,
+        WinwingEvent, read_loop, unbounded,
     };
     use super::*;
 
@@ -118,10 +174,25 @@ mod tests {
     }
 
     #[test]
+    fn a_screen_is_away_until_it_comes_back() {
+        let text = "1 0 down 8\n2 screen 1 off\n3 screen 1 on\n0 screen 2 off\n4 screen 1 off";
+        assert_eq!(read_scripts(text).unwrap().len(), 1);
+        let events = read_screens(text).unwrap();
+        let off = |millis| {
+            [0, 1, 2].map(|screen| is_off(&events, screen, Duration::from_millis(millis)))
+        };
+        assert_eq!(off(0), [false, false, true]);
+        assert_eq!(off(1_999), [false, false, true]);
+        assert_eq!(off(2_000), [false, true, true]);
+        assert_eq!(off(3_000), [false, false, true]);
+        assert_eq!(off(9_000), [false, true, true]);
+    }
+
+    #[test]
     fn a_line_that_makes_no_sense_is_named() {
         for line in [
             "1 0", "x 0 unplug", "-1 0 unplug", "1 -1 unplug", "1 0 press 49", "1 0 down 7",
-            "1 0 up 64",
+            "1 0 up 64", "1 screen 0", "1 screen 0 gone", "1 screen 8 off", "x screen 0 off",
         ] {
             let error = read_scripts(&format!("0 0 down 8\n{line}")).unwrap_err();
             assert!(error.contains("line 2") && error.contains(line), "{error}");

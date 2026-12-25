@@ -4,13 +4,14 @@ use std::error::Error;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 
-use tracing::error;
+use tracing::{error, info};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowAttributes, WindowId};
 
 use crate::canvas::{Picture, paint};
 use crate::mfd_window::{MFD_HEIGHT, MFD_WIDTH};
+use crate::shell::monitors::{Id, MfdScreen};
 
 /// In real pixels, whatever scaling the monitor has.
 pub const SIZE: PhysicalSize<u32> = PhysicalSize::new(MFD_WIDTH, MFD_HEIGHT);
@@ -26,8 +27,11 @@ pub struct Screen {
     pub index: u32,
     window: Rc<Window>,
     surface: Surface,
-    /// Where its monitor is.
-    place: PhysicalPosition<i32>,
+    /// Its monitor, or the last one if that is gone.
+    pub monitor: MfdScreen<Id>,
+    /// Whether the monitor is gone. The window is hidden then, or Windows would show it on
+    /// another one, in front of the game.
+    away: bool,
     pixels: Pixels,
     visible: bool,
     /// Whether the pixels didn't get to the window once. The log says so only the first time.
@@ -39,9 +43,8 @@ impl Screen {
     pub fn open(
         event_loop: &ActiveEventLoop,
         index: u32,
-        [x, y]: [i32; 2],
+        monitor: MfdScreen<Id>,
     ) -> Result<Self, Box<dyn Error>> {
-        let place = PhysicalPosition::new(x, y);
         let looks = Window::default_attributes()
             .with_title(format!("MFD{index}"))
             // winit would show it before it has its size and place.
@@ -51,15 +54,16 @@ impl Screen {
             .with_decorations(false)
             .with_resizable(false)
             .with_inner_size(SIZE)
-            .with_position(place);
+            .with_position(position(&monitor));
         let window = Rc::new(event_loop.create_window(on_windows(looks))?);
         let context = softbuffer::Context::new(window.clone())?;
         let mut surface = Surface::new(&context, window.clone())?;
         // This is the only time. It has all its pixels even while the window is minimised.
         let [width, height] = [MFD_WIDTH, MFD_HEIGHT].map(|n| NonZeroU32::new(n).unwrap());
         surface.resize(width, height)?;
+        let (away, visible, failed) = (false, false, false);
         let pixels = Pixels::default();
-        Ok(Self { index, window, surface, place, pixels, visible: false, failed: false })
+        Ok(Self { index, window, surface, monitor, away, pixels, visible, failed })
     }
 
     pub fn id(&self) -> WindowId {
@@ -68,7 +72,8 @@ impl Screen {
 
     /// Paints the picture, unless it is there already.
     pub fn show(&mut self, picture: &Picture) {
-        if !self.pixels.set(picture) {
+        // It stays up to date while its monitor is gone.
+        if !self.pixels.set(picture) || self.away {
             return;
         }
         if self.visible {
@@ -88,18 +93,40 @@ impl Screen {
         self.window.request_redraw();
     }
 
+    /// Hides the window, as its monitor is gone. The rest of the MFD goes on.
+    pub fn hide(&mut self) {
+        if !std::mem::replace(&mut self.away, true) {
+            info!("The screen of MFD{} is gone, so its window is hidden", self.index);
+            self.window.set_visible(false);
+            self.visible = false;
+        }
+    }
+
+    /// Puts the window on this monitor, and shows it again if it was hidden. The game keeps
+    /// the focus.
+    pub fn put(&mut self, monitor: MfdScreen<Id>) {
+        self.monitor = monitor;
+        if std::mem::take(&mut self.away) {
+            info!("The screen of MFD{} is back at {:?}", self.index, self.monitor.place);
+            self.appear();
+        } else {
+            self.hold_place();
+        }
+    }
+
     /// Puts the window back if it isn't where it belongs, or has another size. This asks only
     /// once, so it can't fight for ever with something that wants it elsewhere.
     pub fn hold_place(&self) {
         // Windows moves a minimised window far away.
-        if self.window.is_minimized() == Some(true) {
+        if self.away || self.window.is_minimized() == Some(true) {
             return;
         }
         if self.window.inner_size() != SIZE {
             let _ = self.window.request_inner_size(SIZE);
         }
-        if self.window.outer_position().is_ok_and(|place| place != self.place) {
-            self.window.set_outer_position(self.place);
+        let place = position(&self.monitor);
+        if self.window.outer_position().is_ok_and(|now| now != place) {
+            self.window.set_outer_position(place);
         }
     }
 
@@ -116,6 +143,11 @@ impl Screen {
             error!("MFD{} can't show its picture: {err}", self.index);
         }
     }
+}
+
+fn position(monitor: &MfdScreen<Id>) -> PhysicalPosition<i32> {
+    let [x, y] = monitor.place;
+    PhysicalPosition::new(x, y)
 }
 
 /// The settings that only Windows has.

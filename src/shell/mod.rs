@@ -12,15 +12,19 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::window::WindowId;
 
-use crate::mfd_window::{Monitor, mfd_screens};
 use crate::program::{Go, Program};
 
+mod monitors;
 mod screen;
 
+use monitors::{Id, MfdScreen, Monitors, Watch, assign};
 use screen::{SIZE, Screen};
 
 /// The time from one frame to the next, for 60 in a second.
 const STEP: Duration = Duration::from_nanos(16_666_667);
+
+/// The time from one look at the monitors to the next.
+const LOOK: Duration = Duration::from_secs(2);
 
 /// Why the program has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +63,10 @@ struct Shell {
     program: Program,
     /// One for each MFD.
     screens: Vec<Screen>,
+    monitors: Monitors,
+    watch: Watch<MfdScreen<Id>>,
+    /// Says when to look at the monitors.
+    look: Clock,
     /// Whether the windows have been opened.
     opened: bool,
     start: Instant,
@@ -73,9 +81,12 @@ impl Shell {
         Self {
             program,
             screens: Vec::new(),
+            monitors: Monitors::new(),
+            watch: Watch::new(Vec::new()),
+            look: Clock { next: start + LOOK, step: LOOK },
             opened: false,
             start,
-            clock: Clock { next: start },
+            clock: Clock { next: start, step: STEP },
             stop,
             end: End::Closed,
         }
@@ -83,13 +94,13 @@ impl Shell {
 
     /// Opens a window on each monitor that is an MFD.
     fn open(&mut self, event_loop: &ActiveEventLoop) {
-        let monitors = monitors(event_loop);
-        let screens = mfd_screens(&monitors);
+        let screens = self.monitors.mfds(event_loop, self.start.elapsed(), true);
+        self.watch = Watch::new(screens.clone());
         self.program.add_mfds(screens.len() as u32);
         for (index, monitor) in (1..).zip(&screens) {
-            match Screen::open(event_loop, index, monitor.place) {
+            match Screen::open(event_loop, index, monitor.clone()) {
                 Ok(screen) => {
-                    info!("Opened MFD{index} on monitor {:?}", monitor.name);
+                    info!("Opened MFD{index} at {:?}", monitor.place);
                     self.screens.push(screen);
                 }
                 Err(err) => {
@@ -105,6 +116,30 @@ impl Shell {
         }
         if self.screens.is_empty() {
             event_loop.exit();
+        }
+    }
+
+    /// Hides the windows whose monitors are gone, and shows them again once those are back.
+    /// winit doesn't tell about that. An MFD keeps its number, and there are never more of
+    /// them than at the start.
+    fn look(&mut self, event_loop: &ActiveEventLoop) {
+        let now = self.monitors.mfds(event_loop, self.start.elapsed(), false);
+        let Some(before) = self.watch.look(now.clone()) else { return };
+        info!("The screens of the MFDs have changed");
+        self.monitors.mfds(event_loop, self.start.elapsed(), true);
+        let had: Vec<_> = self.screens.iter().map(|screen| screen.monitor.clone()).collect();
+        let found = assign(&had, &before, &now);
+        for (screen, at) in self.screens.iter_mut().zip(&found) {
+            match at {
+                Some(at) => screen.put(now[*at].clone()),
+                None => screen.hide(),
+            }
+        }
+        for (at, monitor) in now.iter().enumerate() {
+            if !found.contains(&Some(at)) && before.iter().all(|old| old.id != monitor.id) {
+                let place = monitor.place;
+                info!("There is one more MFD at {place:?}. It is used after the next start.");
+            }
         }
     }
 
@@ -159,6 +194,9 @@ impl ApplicationHandler for Shell {
             event_loop.exit();
             return;
         }
+        if self.look.is_due(Instant::now()) {
+            self.look(event_loop);
+        }
         if self.clock.is_due(Instant::now()) && self.frame() == Go::Close {
             event_loop.exit();
         }
@@ -166,48 +204,23 @@ impl ApplicationHandler for Shell {
     }
 }
 
-/// All monitors. The log gets them too, as that helps to find out why an MFD isn't there.
-fn monitors(event_loop: &ActiveEventLoop) -> Vec<Monitor> {
-    let monitors: Vec<_> = event_loop.available_monitors().collect();
-    info!("Enumerating {} monitor(s):", monitors.len());
-    let plain = monitors.iter().map(|monitor| {
-        let (size, place) = (monitor.size(), monitor.position());
-        let plain = Monitor {
-            name: monitor.name(),
-            place: [place.x, place.y],
-            size: [size.width, size.height],
-            scale: monitor.scale_factor(),
-        };
-        info!(
-            "  monitor name={:?} physical={}x{} position={:?} refresh={:?} scale={}",
-            plain.name,
-            size.width,
-            size.height,
-            plain.place,
-            monitor.refresh_rate_millihertz(),
-            plain.scale,
-        );
-        plain
-    });
-    plain.collect()
-}
-
-/// Says when the next frame is.
+/// Says when the next frame is, or the next look at the monitors.
 struct Clock {
     next: Instant,
+    step: Duration,
 }
 
 impl Clock {
-    /// Whether it is time for a frame. The frames keep their pace if one is a bit late. After
+    /// Whether it is time for one. The frames keep their pace if one is a bit late. After
     /// a longer stall the pace begins anew, so that the ones that were missed don't come all
     /// at once.
     fn is_due(&mut self, now: Instant) -> bool {
         if now < self.next {
             return false;
         }
-        self.next += STEP;
+        self.next += self.step;
         if self.next <= now {
-            self.next = now + STEP;
+            self.next = now + self.step;
         }
         true
     }
@@ -220,7 +233,7 @@ mod tests {
     #[test]
     fn frames_keep_their_pace() {
         let start = Instant::now();
-        let mut clock = Clock { next: start };
+        let mut clock = Clock { next: start, step: STEP };
         assert!(clock.is_due(start));
         assert!(!clock.is_due(start));
         assert!(!clock.is_due(start + STEP - Duration::from_nanos(1)));
@@ -234,7 +247,7 @@ mod tests {
     #[test]
     fn a_stall_is_not_made_up_for() {
         let start = Instant::now();
-        let mut clock = Clock { next: start };
+        let mut clock = Clock { next: start, step: STEP };
         assert!(clock.is_due(start));
         let late = start + Duration::from_secs(5);
         assert!(clock.is_due(late));
