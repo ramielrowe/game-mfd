@@ -1,0 +1,84 @@
+# Builds the program without Bevy on Windows, tries whether it opens and closes a window, and
+# runs the tests there. It costs minutes, so it only runs by hand or on the branch
+# windows-build. It needs no secrets.
+#
+# The actions are pinned to a commit. The version behind it is for people.
+name: windows
+
+on:
+  push:
+    branches: [windows-build]
+  workflow_dispatch:
+    inputs:
+      with_bevy:
+        description: Build the version on Bevy too
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        # This one also stops a step at the first error in a pipe.
+        shell: bash
+    env:
+      # There is no NASM on the runner.
+      AWS_LC_SYS_PREBUILT_NASM: 1
+      CARGO_INCREMENTAL: 0
+      NO_COLOR: 1
+      # Panels and screens from a file do nothing until the environment asks for them.
+      NEXT: --locked --no-default-features --features winit,rehearsal
+    steps:
+      # The tests compare some files byte by byte.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: choco install protoc --version=37.1.0 --yes --no-progress
+      - run: rustc --version && protoc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: No Bevy in the new program
+        run: |
+          cargo tree $NEXT --target all -e normal,build,dev --prefix none > tree.txt
+          if grep -E '^bevy' tree.txt; then exit 1; fi
+      - run: cargo build --release $NEXT --bin game-mfd-next
+      # Before the tests, so that one that fails doesn't cost the build.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: game-mfd-next
+          path: target/release/game-mfd-next.exe
+          if-no-files-found: error
+          retention-days: 30
+      - name: It starts, finds no MFD and ends
+        run: |
+          timeout 30 target/release/game-mfd-next.exe 2>&1 | tee start.log
+          grep -q 'No 768x1024 monitors detected' start.log
+      - name: It opens two windows, and EXIT closes them
+        run: |
+          printf '3 0 down 27\n3.1 0 up 27\n' > exit.txt
+          export GAME_MFD_PANELS=exit.txt GAME_MFD_SCREENS=2
+          timeout 30 target/release/game-mfd-next.exe 2>&1 | tee windows.log
+          grep -q 'Opened MFD2' windows.log
+          if grep ERROR windows.log; then exit 1; fi
+      - run: cargo test --release $NEXT --lib
+
+      - name: The version on Bevy
+        if: ${{ inputs.with_bevy }}
+        run: cargo build --release --locked --bin game-mfd
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ inputs.with_bevy }}
+        with:
+          name: game-mfd
+          path: target/release/game-mfd.exe
+          if-no-files-found: error
+          retention-days: 30
