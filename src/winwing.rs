@@ -585,7 +585,11 @@ fn read_loop(
         let n = match read {
             Ok(n) => n,
             Err(e) => {
-                warn!("WinWing HID read error ({:?}): {e}", id);
+                warn!(
+                    "WinWing HID read error ({:?}): {e}. The keys of this panel work again after \
+                     the next start.",
+                    id
+                );
                 panel.unplugged(&outputs);
                 let _ = tx.send(WinwingEvent::Gone(id));
                 return;
