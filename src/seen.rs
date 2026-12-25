@@ -153,4 +153,17 @@ mod tests {
             assert_eq!(in_steps(step), step);
         }
     }
+
+    #[test]
+    fn a_design_sees_the_time_go_on_in_steps() {
+        let (mfd, ship, registry) = (Mfd::new(1, 1), ShipState::default(), PageRegistry::default());
+        let at = |millis| {
+            let now = Duration::from_millis(millis);
+            let common =
+                Common { ship: &ship, registry: &registry, in_use: 1, design_key: true, now };
+            Seen::new(&mfd, common).now
+        };
+        assert_eq!(at(1_010), at(1_020));
+        assert_ne!(at(1_020), at(1_040));
+    }
 }

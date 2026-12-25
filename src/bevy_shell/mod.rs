@@ -224,6 +224,27 @@ mod tests {
         }
     }
 
+    /// Painting takes much longer than all the rest of a frame.
+    #[test]
+    fn a_picture_that_stays_the_same_is_not_painted_again() {
+        #[derive(Resource, Default)]
+        struct New(usize);
+        let count = |canvases: Query<(), Changed<Canvas>>, mut new: ResMut<New>| {
+            new.0 += canvases.iter().count();
+        };
+        let (mut app, _ends) = app();
+        app.init_resource::<New>().add_systems(Last, count);
+        app.update();
+        app.world_mut().resource_mut::<New>().0 = 0;
+        app.update();
+        app.update();
+        assert_eq!(app.world().resource::<New>().0, 0);
+        program(&mut app).mfds[0].page = CurrentPage::Registered(PageId::SYS);
+        app.update();
+        app.update();
+        assert_eq!(app.world().resource::<New>().0, 1);
+    }
+
     #[test]
     fn a_closed_window_takes_its_mfd_along() {
         let (mut app, _ends) = app();

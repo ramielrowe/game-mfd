@@ -203,20 +203,24 @@ mod tests {
         (app, mfds)
     }
 
-    /// Presses and lets go of a button on the panel with this number.
+    /// Moves a button on the panel with this number.
+    fn set(app: &Bench, panel: u32, slot: u8, pressed: bool) {
+        let event = WinwingButtonEvent {
+            device: device(&format!("{panel}")),
+            raw_button_id: SIDE_BUTTONS[usize::from(slot)],
+            pressed,
+            alone: true,
+            page: None,
+            sent: None,
+            resting: false,
+        };
+        app.presses.send(WinwingEvent::Button(event)).unwrap();
+    }
+
+    /// Presses a button and lets go of it.
     fn tap(app: &Bench, panel: u32, slot: u8) {
-        for pressed in [true, false] {
-            let event = WinwingButtonEvent {
-                device: device(&format!("{panel}")),
-                raw_button_id: SIDE_BUTTONS[usize::from(slot)],
-                pressed,
-                alone: true,
-                page: None,
-                sent: None,
-                resting: false,
-            };
-            app.presses.send(WinwingEvent::Button(event)).unwrap();
-        }
+        set(app, panel, slot, true);
+        set(app, panel, slot, false);
     }
 
     #[test]
@@ -232,6 +236,27 @@ mod tests {
         assert_ne!(page, sc::PG_SHIP_OPS);
         assert!(*app.picture(mfds[0]) != before);
         assert_eq!(app.snapshots().page_of(&device("1")), Some(page));
+    }
+
+    /// EXIT does it at once, and in Futuristic it takes a hold.
+    #[test]
+    fn a_frame_says_when_the_program_is_to_close() {
+        let (mut app, mfds) = in_use(&[f16::PageId::ROOT]);
+        app.set_page(mfds[0], CurrentPage::Init);
+        app.unbind(mfds[0]);
+        app.add_panel(device("2"));
+        assert!(!app.at(16).closed_now());
+        tap(&app, 2, 9);
+        assert!(app.at(32).closed_now());
+        assert!(!app.at(48).closed_now());
+
+        let (mut app, _) = in_use(&[futuristic::ALL_PAGES]);
+        app.set_design(Design::Futuristic);
+        app.at(16);
+        set(&app, 1, 4, true);
+        let frames: Vec<u64> = (2..200).map(|frame| frame * 16).collect();
+        let closes = frames.iter().find(|millis| app.at(**millis).closed_now());
+        assert!((1_500..2_000).contains(closes.unwrap()));
     }
 
     #[test]

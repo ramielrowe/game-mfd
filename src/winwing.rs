@@ -1178,6 +1178,18 @@ pub(crate) mod tests {
         assert!(!app.snapshots().map.is_poisoned());
     }
 
+    /// On Linux the same path can be listed once for each of its uses.
+    #[test]
+    fn a_device_that_is_listed_twice_is_one_panel() {
+        let mut panels = Panels::default();
+        let [one, other] = ["one", "other"].map(device);
+        let ids = [&one, &other, &one].map(|device| panels.add(device.clone()));
+        assert!(ids[0] == ids[2] && ids[0] != ids[1]);
+        assert_eq!([panels.device(ids[1]), panels.device(ids[2])], [&other, &one]);
+        assert_eq!([panels.claim(ids[0]), panels.claim(ids[2])], [true, false]);
+        assert!(!panels.is_claimed(ids[1]));
+    }
+
     #[test]
     fn the_screen_hears_of_a_press_that_was_resting() {
         let device = device("p");
