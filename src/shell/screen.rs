@@ -140,7 +140,7 @@ impl<P: Pane> Screen<P> {
     /// It can't be seen before it has a picture.
     pub fn new(index: u32, pane: P, monitor: MfdScreen<Id>) -> Self {
         let (away, visible, failed) = (false, false, false);
-        let had = Had { first: monitor.clone(), last: monitor };
+        let had = Had::new(monitor);
         Self { index, pane, had, away, pixels: Pixels::default(), visible, failed }
     }
 

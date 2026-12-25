@@ -184,11 +184,21 @@ impl<S: PartialEq> Watch<S> {
     }
 }
 
-/// The screen that an MFD had when the program started, and the last one it had.
+/// The screens that an MFD had.
 #[derive(Debug, Clone)]
 pub struct Had<I> {
-    pub first: MfdScreen<I>,
+    /// When the program started.
+    pub first: I,
+    /// When each MFD had one the last time. Nothing was left to guess then.
+    pub sure: MfdScreen<I>,
+    /// The last one, which can be a guess.
     pub last: MfdScreen<I>,
+}
+
+impl<I: Clone> Had<I> {
+    pub fn new(screen: MfdScreen<I>) -> Self {
+        Self { first: screen.id.clone(), sure: screen.clone(), last: screen }
+    }
 }
 
 /// Which of the screens `now` belongs to each of `mfds`. `None` means that it has none.
@@ -197,11 +207,15 @@ pub struct Had<I> {
 /// keys stay with their panel, so with the screen of another MFD they would act on the wrong
 /// page.
 ///
-/// A screen that nobody knows can still be one of these, plugged in elsewhere. `others`
-/// are those that surely belong to no MFD. For the rest, once all has `settled`: if there is
-/// one for each MFD that has none, all of them are given out anew, as after a new start.
-/// Otherwise an MFD keeps what it had last. Then comes a screen where its first one was, and
-/// then the first that is free.
+/// A screen in another socket of the PC can be a new one. So the one that an MFD had when
+/// there was one for each counts in the same way, or they could change places each time that
+/// Windows lists them in another order. If it is now in the socket of another MFD, it gets
+/// the page of that one.
+///
+/// `others` are the screens that surely belong to no MFD. For the rest, once all has
+/// `settled`: if there is one for each MFD that has none, they are given out anew, as after a
+/// new start. Otherwise an MFD keeps what it had last. Then comes a screen where its sure one
+/// was, and then the first that is free.
 pub fn assign<I: PartialEq>(
     mfds: &[Had<I>],
     others: &[I],
@@ -209,9 +223,10 @@ pub fn assign<I: PartialEq>(
     settled: bool,
 ) -> Vec<Option<usize>> {
     type Fits<'a, I> = &'a dyn Fn(&Had<I>, &MfdScreen<I>) -> bool;
-    let first: Fits<I> = &|mfd, screen| mfd.first.id == screen.id;
+    let first: Fits<I> = &|mfd, screen| mfd.first == screen.id;
+    let sure: Fits<I> = &|mfd, screen| mfd.sure.id == screen.id;
     let last: Fits<I> = &|mfd, screen| mfd.last.id == screen.id;
-    let place: Fits<I> = &|mfd, screen| mfd.first.place == screen.place;
+    let place: Fits<I> = &|mfd, screen| mfd.sure.place == screen.place;
     let any: Fits<I> = &|_, _| true;
 
     let mut found = vec![None; mfds.len()];
@@ -228,6 +243,7 @@ pub fn assign<I: PartialEq>(
         }
     };
     give(&mut found, first);
+    give(&mut found, sure);
     let free = |at: &usize| !found.contains(&Some(*at)) && !others.contains(&now[*at].id);
     let unknown = (0..now.len()).filter(free).count();
     let without = found.iter().filter(|at| at.is_none()).count();
@@ -257,7 +273,7 @@ mod tests {
 
     /// After all has settled. The MFDs had `last` before that.
     fn assigned_after(last: &All, others: &[char], now: &All) -> Vec<Option<usize>> {
-        let had = |(first, last)| Had { first: screen(first), last: screen(last) };
+        let had = |(first, last)| Had { last: screen(last), ..Had::new(screen(first)) };
         let mfds: Vec<_> = START.into_iter().zip(last.iter().copied()).map(had).collect();
         assign(&mfds, others, &now.iter().copied().map(screen).collect::<Vec<_>>(), true)
     }
@@ -323,7 +339,7 @@ mod tests {
     /// In between, an MFD has only what is certain, or what it had anyway.
     #[test]
     fn nobody_guesses_before_all_has_settled() {
-        let had = |last| Had { first: screen(START[0]), last: screen(last) };
+        let had = |last| Had { last: screen(last), ..Had::new(screen(START[0])) };
         let now = [screen(('b', -1536)), screen(('c', 0))];
         assert_eq!(assign(&[had(START[0])], &[], &now, false), [None]);
         assert_eq!(assign(&[had(('c', -1536))], &[], &now, false), [Some(1)]);
@@ -334,7 +350,7 @@ mod tests {
     /// Such as the one of an MFD whose window was closed, or one that came later.
     #[test]
     fn a_screen_that_was_free_before_stays_free() {
-        let first = [Had { first: screen(START[0]), last: screen(START[0]) }];
+        let first = [Had::new(screen(START[0]))];
         let assigned = |others: &[char], now: &All| {
             assign(&first, others, &now.iter().copied().map(screen).collect::<Vec<_>>(), true)
         };

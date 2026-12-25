@@ -166,6 +166,11 @@ impl<P: Pane> Desk<P> {
             self.look.hurry(LOOK_SOON);
             return changed;
         }
+        if found.iter().all(Option::is_some) {
+            for window in &mut self.screens {
+                window.had.sure = window.had.last.clone();
+            }
+        }
         for (at, screen) in screens.into_iter().enumerate() {
             if !found.contains(&Some(at)) && !self.others.contains(&screen.id) {
                 let place = screen.place;
@@ -191,7 +196,8 @@ impl<P: Pane> Desk<P> {
         if let Some(at) = self.screens.iter().position(|screen| screen.id() == id) {
             let closed = self.screens.remove(at);
             info!("MFD{} was closed", closed.index);
-            self.others.extend([closed.had.first.id, closed.had.last.id]);
+            // If the last one was only a guess, it can still belong to another MFD.
+            self.others.extend([closed.had.first, closed.had.sure.id]);
             self.program.remove_mfd(closed.index);
         }
         !self.screens.is_empty()
@@ -502,6 +508,92 @@ mod tests {
         stage.screens.remove(0);
         stage.at(18_000);
         assert_eq!(stage.seen_at(), [None, BOTH[1]]);
+    }
+
+    /// All are there, so each keeps its screen from then on.
+    #[test]
+    fn a_screen_in_a_new_socket_stays_with_its_mfd() {
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        // The one of the first MFD moves to another socket. It can only be that one.
+        stage.screens = vec![screen("b", -768)];
+        stage.at(6_000);
+        stage.screens = vec![screen("b", -768), screen("c", -1536)];
+        stage.at(12_000);
+        assert_eq!(stage.seen_at(), BOTH);
+        // Then the other one moves, and comes back as the first in the list and in place.
+        stage.screens = vec![screen("c", -768)];
+        stage.at(18_000);
+        assert_eq!(stage.seen_at(), [BOTH[1], None]);
+        stage.screens = vec![screen("d", -1536), screen("c", -768)];
+        stage.at(24_000);
+        assert_eq!(stage.seen_at(), [BOTH[1], BOTH[0]]);
+    }
+
+    /// Both are in new sockets. The places tell which one is which, but only once.
+    #[test]
+    fn two_new_screens_do_not_change_places_later() {
+        let new = |[c, d]: [i32; 2]| vec![screen("c", c), screen("d", d)];
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.screens = new([-1536, -768]);
+        stage.at(9_000);
+        assert_eq!(stage.seen_at(), BOTH);
+        // The whole desktop moves by the width of an MFD.
+        stage.screens = new([-768, 0]);
+        stage.at(15_000);
+        assert_eq!(stage.seen_at(), [Some([-768, 0]), Some([0, 0])]);
+
+        // In no place that anybody knows, and then in another order.
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.screens = new([2560, 3328]);
+        stage.at(9_000);
+        let there = [Some([2560, 0]), Some([3328, 0])];
+        assert_eq!(stage.seen_at(), there);
+        stage.screens.reverse();
+        stage.at(15_000);
+        assert_eq!(stage.seen_at(), there);
+        // Also after both were away.
+        stage.screens.clear();
+        stage.at(18_000);
+        assert_eq!(stage.seen_at(), [None, None]);
+        stage.screens = new([-768, -1536]);
+        stage.at(24_000);
+        assert_eq!(stage.seen_at(), [BOTH[1], BOTH[0]]);
+        // The one of a closed window is nobody's.
+        assert!(stage.desk.closed(1.into()));
+        stage.screens.pop();
+        stage.at(30_000);
+        assert_eq!(stage.panes[1].seen_at(), None);
+    }
+
+    /// An MFD that was off at the start is on now, and gets the page of the one that is away.
+    #[test]
+    fn the_first_screen_of_an_mfd_comes_before_a_later_one() {
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.screens[0] = screen("x", 0);
+        stage.at(9_000);
+        assert_eq!(stage.seen_at(), [Some([0, 0]), BOTH[1]]);
+        stage.screens.push(screen("a", -1536));
+        stage.at(15_000);
+        assert_eq!(stage.seen_at(), BOTH);
+    }
+
+    /// The first MFD got the only screen that is back, and then its window was closed.
+    #[test]
+    fn a_screen_that_was_only_a_guess_is_free_again() {
+        let mut stage = Stage::with_two();
+        stage.at(3_000);
+        stage.screens.clear();
+        stage.at(6_000);
+        stage.screens = vec![screen("c", 2560)];
+        stage.at(12_000);
+        assert_eq!(stage.seen_at(), [Some([2560, 0]), None]);
+        assert!(stage.desk.closed(1.into()));
+        stage.at(18_000);
+        assert_eq!(stage.panes[1].seen_at(), Some([2560, 0]));
     }
 
     /// Windows counts all places from the corner of the main monitor. If a different one
