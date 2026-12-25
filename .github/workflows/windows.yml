@@ -2,6 +2,9 @@
 # (see examples/try_windows), and runs the tests there. It costs minutes, so it only runs by
 # hand or on the branch windows-build. It needs no secrets.
 #
+# The version on Bevy takes longer. A run by hand can ask for it, and so can the message of
+# the last commit with [with bevy].
+#
 # The actions are pinned to a commit. The version behind it is for people.
 name: windows
 
@@ -95,10 +98,10 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
 
       - name: The version on Bevy
-        if: ${{ inputs.with_bevy }}
+        if: ${{ inputs.with_bevy || contains(github.event.head_commit.message, '[with bevy]') }}
         run: cargo build --release --locked --bin game-mfd
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ inputs.with_bevy }}
+        if: ${{ inputs.with_bevy || contains(github.event.head_commit.message, '[with bevy]') }}
         with:
           name: game-mfd
           path: target/release/game-mfd.exe
