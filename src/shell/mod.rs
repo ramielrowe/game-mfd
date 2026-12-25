@@ -115,7 +115,7 @@ impl Shell {
             self.end = End::Failed;
         }
         if self.screens.is_empty() {
-            event_loop.exit();
+            leave(event_loop);
         }
     }
 
@@ -155,6 +155,13 @@ impl Shell {
     }
 }
 
+/// Ends the program. winit looks at that only after its next wait. On Windows that wait could
+/// last until somebody moves the mouse, unless it is told not to wait at all.
+fn leave(event_loop: &ActiveEventLoop) {
+    event_loop.exit();
+    event_loop.set_control_flow(ControlFlow::Poll);
+}
+
 impl ApplicationHandler for Shell {
     /// winit says when windows can be made. It may say so again later.
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
@@ -178,7 +185,7 @@ impl ApplicationHandler for Shell {
                 info!("MFD{} was closed", closed.index);
                 self.program.remove_mfd(closed.index);
                 if self.screens.is_empty() {
-                    event_loop.exit();
+                    leave(event_loop);
                 }
             }
             _ => {}
@@ -191,14 +198,15 @@ impl ApplicationHandler for Shell {
         }
         if self.stop.load(Ordering::Relaxed) {
             self.end = End::Interrupted;
-            event_loop.exit();
+            leave(event_loop);
             return;
         }
         if self.look.is_due(Instant::now()) {
             self.look(event_loop);
         }
         if self.clock.is_due(Instant::now()) && self.frame() == Go::Close {
-            event_loop.exit();
+            leave(event_loop);
+            return;
         }
         event_loop.set_control_flow(ControlFlow::WaitUntil(self.clock.next));
     }
