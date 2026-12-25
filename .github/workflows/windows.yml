@@ -81,12 +81,13 @@ jobs:
       - name: Pictures, focus, screens and ways out
         run: |
           cd target/release
-          timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../try
+          # Not in target, as the cache brings back the folders from there, and it has to be new.
+          timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../../try
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: try
-          path: target/try
+          path: try
           if-no-files-found: warn
           retention-days: 30
       # Also if something was wrong before, so that one run tells everything.
