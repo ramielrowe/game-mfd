@@ -15,7 +15,8 @@ use windows_sys::Win32::Graphics::Gdi::{
 };
 use windows_sys::Win32::System::Console::{
     AttachConsole, CTRL_C_EVENT, FreeConsole, GenerateConsoleCtrlEvent, GetConsoleWindow,
-    SetConsoleCtrlHandler,
+    GetStdHandle, STD_ERROR_HANDLE, STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, SetConsoleCtrlHandler,
+    SetStdHandle,
 };
 use windows_sys::Win32::System::Threading::{
     DETACHED_PROCESS, GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
@@ -242,6 +243,22 @@ pub fn picture() -> Option<Vec<[u8; 3]>> {
         [red, green, blue]
     };
     copied.then(|| pixels.into_iter().map(rgb).collect())
+}
+
+/// Does `work` as a program without input and output. What it starts has none either.
+pub fn without_handles<T>(work: impl FnOnce() -> T) -> T {
+    let kinds = [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE];
+    // SAFETY: these only give and keep a number. The handles stay open meanwhile.
+    let before = kinds.map(|kind| unsafe { GetStdHandle(kind) });
+    let set = |kind, handle| unsafe { SetStdHandle(kind, handle) };
+    for kind in kinds {
+        set(kind, null_mut());
+    }
+    let done = work();
+    for (kind, handle) in kinds.into_iter().zip(before) {
+        set(kind, handle);
+    }
+    done
 }
 
 /// The argument that begins an [`Errand`].

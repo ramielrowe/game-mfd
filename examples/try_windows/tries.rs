@@ -225,7 +225,8 @@ impl Tries {
     fn start(&self, name: &str, script: &str) -> Result<Rehearsal> {
         let log = File::create(self.folder.join(format!("{name}.log")))?;
         let mut command = Command::new(&self.program);
-        command.stdout(Stdio::null()).stderr(log).creation_flags(CREATE_NO_WINDOW);
+        command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(log);
+        command.creation_flags(CREATE_NO_WINDOW);
         self.start_with(name, script, &mut command)
     }
 
@@ -239,7 +240,6 @@ impl Tries {
             .env("GAME_MFD_PANELS", &panels)
             .env("GAME_MFD_SCREENS", SCREENS)
             .env("NO_COLOR", "1")
-            .stdin(Stdio::null())
             .spawn()?;
         let mut rehearsal = Rehearsal { app: Running(app), log, start: Instant::now() };
         let began = until(10, || rehearsal.log().contains("Rehearsal with"));
@@ -422,7 +422,9 @@ impl Tries {
         command.args(["cmd.exe", "/d", "/c", "..\\start.cmd"]);
         command.env("TRY_PROGRAM", &self.program);
         command.env("TRY_LOG", self.folder.join("console.log"));
-        let app = self.start_with("console", HOLD, &mut command);
+        // With an input or output it would be the hidden part of another terminal, and it would
+        // close as soon as the input ends.
+        let app = desktop::without_handles(|| self.start_with("console", HOLD, &mut command));
         self.check(app.is_ok(), "it starts again after a crash");
         let app = app?;
         let Some(program) = windows()[0].and_then(Window::program) else {
