@@ -11,7 +11,10 @@ The program has run on a Windows PC at GitHub. That one has no MFDs, no vJoy, an
 - Two windows open in the right place, and the pictures in them are right.
 - Another window keeps the focus while they open.
 - A window hides when its screen goes, and comes back with it.
+- When the screens move, each page follows its own screen.
+- A window that was minimized when its screen went comes back too.
 - **Ctrl+C** ends the program. A hold that was going on sends nothing.
+- Closing the terminal with the **X** also sends nothing of a hold that was not finished.
 - A second program ends and says why.
 - After a crash, the program starts again.
 
@@ -32,7 +35,7 @@ Now build the new one. Run this in the project folder:
 cargo build --release --no-default-features --features winit --bin game-mfd-next
 ```
 
-You can also use the `game-mfd-next.exe` that GitHub has built. Put it in the project folder, and use its name in the commands below.
+You can also use the `game-mfd-next.exe` that GitHub has built. Put it in the project folder, and use its name in the commands below. It also has the parts for the pretend MFDs, but they do nothing in normal use.
 
 Plug in your MFDs. Leave the game closed for now.
 
@@ -96,10 +99,15 @@ Now look at `new.log` again.
 
 If you like, plug the screen into another socket of the PC. Windows may give it a new name then. If only this one was away, it still gets its page back. The program can only guess if both of them are new.
 
-Two things are known already. The program that you use today does the same.
+A few things are known already. The first two are about pages on the wrong MFD. A restart puts them right.
+
+- If you swap the plugs of the two screens, their pages swap too.
+- An MFD that was off at the start can get the page of one whose screen is away just then.
+
+The program that you use today does these two as well.
 
 - After you unplug the USB cable of the buttons, they do nothing until you restart the program. The log says so.
-- An MFD that was off when the program started is not used until the next start.
+- Otherwise, an MFD that was off at the start is not used until the next start.
 
 ## 6. Try vJoy
 
@@ -118,7 +126,7 @@ Start the program again after each step. The log must say `vJoy: acquired device
 - [ ] Press **Ctrl+C** in the terminal.
 - [ ] Hold a vJoy button, and close the terminal with the **X** in its corner. The light in the vJoy monitor goes out.
 
-For that last step, start the program in a terminal of its own. GitHub could not try it so far.
+For that last step, start the program in a terminal of its own. It worked at GitHub, but there was no vJoy there.
 
 - [ ] None of these shows a message that the program has stopped working.
 
