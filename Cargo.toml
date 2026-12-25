@@ -7,12 +7,24 @@ license = "MIT"
 publish = false
 
 [features]
+default = ["bevy"]
+# The program on Bevy, which has the windows, the clock and the graphics card.
+bevy = ["dep:bevy"]
 # Panels, screens and a game that aren't there, to try the app without any of them. Nothing
 # changes until the environment asks for it. See `tools/session.sh`.
 rehearsal = []
 
+[[bin]]
+name = "game-mfd"
+path = "src/main.rs"
+required-features = ["bevy"]
+
+[[bin]]
+name = "hid_debug"
+path = "src/bin/hid_debug.rs"
+
 [dependencies]
-bevy = { version = "0.16", default-features = false, features = [
+bevy = { version = "0.16", optional = true, default-features = false, features = [
     "bevy_window",
     "bevy_winit",
     "bevy_ui",
@@ -47,6 +59,7 @@ swash = "0.2.7"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 
 [dev-dependencies]
+glam = "0.29"
 png = "0.17"
 sc-telemetry-mock = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 tonic = { version = "0.14", default-features = false }

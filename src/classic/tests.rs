@@ -1,4 +1,4 @@
-use bevy::math::Vec2;
+use glam::Vec2;
 
 use super::centre::{ALERT_WIDTH, ALERTS_GAP, ALERTS_TOP};
 use super::layout::{Horizontal, Vertical, slot_position};

@@ -5,10 +5,13 @@ use bevy::prelude::*;
 use bevy::window::{WindowPosition, WindowResolution};
 use tracing::{info, warn};
 
-use crate::canvas::{Canvas, show_pictures};
 use crate::design::{self, Designs};
 use crate::mfd_window::{MFD_HEIGHT, MFD_WIDTH, Monitor, mfd_screens};
 use crate::program::{Go, Program};
+
+mod screen;
+
+use screen::{Canvas, show_pictures};
 
 #[derive(Resource)]
 struct Running(Program);

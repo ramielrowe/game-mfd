@@ -2,13 +2,13 @@
 //!
 //! - [`program`]: the MFDs, what they share, and what happens in a frame.
 //! - `links`: the threads beside it, for the panels, the game and the prices.
-//! - [`bevy_shell`]: the windows, for which it uses Bevy.
+//! - `bevy_shell`: the windows of the program on Bevy, with the feature `bevy`.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
 //! - [`design`]: which of the three designs is on, which are finished, and who asks.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
 //! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
-//! - [`canvas`]: the pictures that the designs draw, painted without Bevy.
+//! - [`canvas`]: the pictures that the designs draw, and their pixels.
 //! - [`classic`]: the first design.
 //! - [`modern`]: the second.
 //! - [`futuristic`]: the third, with pages of its own.
@@ -21,6 +21,7 @@
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 pub mod actions;
+#[cfg(feature = "bevy")]
 pub mod bevy_shell;
 pub mod buttons;
 pub mod canvas;

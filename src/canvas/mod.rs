@@ -1,6 +1,5 @@
 //! What the designs draw with: a [`Picture`] is a list of shapes and texts, [`paint()`]
-//! turns it into pixels without a graphics card, and [`show_pictures`] puts it on the
-//! screen of an MFD.
+//! turns it into pixels without a graphics card.
 //!
 //! All measures are pixels of the 768 x 768 square that an MFD shows, from its top left
 //! corner.
@@ -9,11 +8,9 @@ use std::time::Duration;
 
 mod font;
 mod paint;
-mod screen;
 
 pub use font::{Font, baseline, drawn_width, width};
 pub use paint::paint;
-pub use screen::{Canvas, show_pictures};
 
 /// Width and height of a picture.
 pub const SIZE: f32 = 768.0;

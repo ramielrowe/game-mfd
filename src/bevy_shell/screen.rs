@@ -6,7 +6,7 @@ use bevy::render::camera::RenderTarget;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::WindowRef;
 
-use super::{Picture, Rgb, SIZE, paint};
+use crate::canvas::{Picture, Rgb, SIZE, paint};
 
 /// Where the square that an MFD shows begins on its 768 x 1024 screen.
 const TOP: f32 = 256.0;
