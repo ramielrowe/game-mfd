@@ -6,6 +6,7 @@
 //! starts cleanly on a machine without vJoy installed — vJoy buttons simply go
 //! inert, the same way the WinWing HID path degrades when no MFD is attached.
 
+use std::mem::ManuallyDrop;
 use std::sync::Arc;
 
 use libloading::Library;
@@ -34,11 +35,11 @@ type DeviceFn = unsafe extern "C" fn(u32) -> i32;
 /// `RelinquishVJD(UINT rID) -> VOID`.
 type RelinquishFn = unsafe extern "C" fn(u32);
 
-/// Resolved entry points from a loaded `vJoyInterface.dll`. The `Library` is
-/// held for the life of the program so the function pointers stay valid;
-/// dropping it relinquishes the acquired device.
+/// Resolved entry points from a loaded `vJoyInterface.dll`. Dropping it gives
+/// the device back, but never unloads the DLL. That one starts threads of its own
+/// which never end, and they would crash the program once their code is gone.
 struct VJoyLib {
-    _lib: Library,
+    _lib: ManuallyDrop<Library>,
     set_btn: SetBtnFn,
     relinquish: RelinquishFn,
 }
@@ -62,7 +63,8 @@ impl VJoyLib {
             }
         }
         let lib = match loaded {
-            Some(lib) => lib,
+            // From here on, as a device that can't be had may have started a thread too.
+            Some(lib) => ManuallyDrop::new(lib),
             None => {
                 warn!("vJoy: vJoyInterface.dll not found — vJoy buttons disabled.");
                 return None;
@@ -71,7 +73,7 @@ impl VJoyLib {
 
         // SAFETY: every symbol below is a documented `vJoyInterface.dll` export
         // with the C signature declared in its type alias. Pointers are copied
-        // out while `lib` stays alive in the returned struct.
+        // out, and stay good as `lib` is never unloaded.
         unsafe {
             let enabled = *lib.get::<unsafe extern "C" fn() -> i32>(b"vJoyEnabled\0").ok()?;
             let status = *lib.get::<DeviceFn>(b"GetVJDStatus\0").ok()?;
@@ -106,7 +108,7 @@ impl VJoyLib {
 
 impl Drop for VJoyLib {
     fn drop(&mut self) {
-        // SAFETY: `relinquish` came from the still-loaded library held in `_lib`.
+        // SAFETY: `relinquish` came from the library, which is never unloaded.
         unsafe { (self.relinquish)(VJOY_DEVICE_ID) };
         info!("vJoy: released device {VJOY_DEVICE_ID}.");
     }
@@ -160,8 +162,8 @@ impl VJoyHandle {
             let _ = sets.send((vbutton, pressed));
         }
         let Some(lib) = self.lib.as_ref() else { return };
-        // SAFETY: `set_btn` came from the still-loaded library held in `lib`;
-        // the `Arc` keeps the library alive for as long as any handle exists.
+        // SAFETY: `set_btn` came from the library, which is never unloaded. The `Arc` keeps
+        // the device for as long as any handle exists.
         unsafe { (lib.set_btn)(pressed as i32, VJOY_DEVICE_ID, vbutton as u8) };
     }
 }
