@@ -4,11 +4,16 @@
 # to the real game or to UEX, and reads none of your key files.
 #
 #   cargo build --release --features rehearsal --bin game-mfd --example mock_game
+#   cargo build --release --no-default-features --features winit,rehearsal --bin game-mfd-next
 #   tools/session.sh <session> <new folder> <program> [<folder to compare with>]
 #
-# For example, with a folder outside the project:
+# For example, to compare the program without Bevy with the other one, in folders outside the
+# project:
 #
-#   tools/session.sh tools/session.txt /tmp/before target/release/game-mfd
+#   tools/session.sh tools/session.txt /tmp/bevy target/release/game-mfd
+#   tools/session.sh tools/session.txt /tmp/next target/release/game-mfd-next /tmp/bevy
+#
+# `tools/session-one.txt` does it with one MFD.
 #
 # The session is a file as in `src/winwing/rehearsal.rs`. The lines for this script begin
 # with `#`:

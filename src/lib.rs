@@ -3,6 +3,7 @@
 //! - [`program`]: the MFDs, what they share, and what happens in a frame.
 //! - `links`: the threads beside it, for the panels, the game and the prices.
 //! - `bevy_shell`: the windows of the program on Bevy, with the feature `bevy`.
+//! - `shell`: the windows of the program without Bevy, with the feature `winit`.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
 //! - [`design`]: which of the three designs is on, which are finished, and who asks.
@@ -36,6 +37,8 @@ pub mod mfd_window;
 pub mod modern;
 pub mod program;
 pub mod seen;
+#[cfg(feature = "winit")]
+pub mod shell;
 pub mod ship;
 pub mod telemetry;
 pub mod trade;
