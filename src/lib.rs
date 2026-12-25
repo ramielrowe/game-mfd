@@ -17,6 +17,7 @@
 //! - [`mfd_window`]: which monitors are MFDs, and their start screens.
 //! - [`input`]: what the buttons of a panel do to its MFD.
 //! - [`ship`]: the live ship state the pages show.
+//! - [`guard`]: only one program at a time.
 //! - [`limits`]: from where on a percentage is low or critical.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
 //! - [`trade`]: the price lists and each MFD's filters for them.
@@ -32,6 +33,7 @@ pub mod console;
 pub mod design;
 pub mod f16;
 pub mod futuristic;
+pub mod guard;
 pub mod input;
 pub mod limits;
 mod links;

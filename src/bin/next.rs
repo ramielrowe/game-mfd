@@ -10,10 +10,12 @@ use tracing_subscriber::EnvFilter;
 
 use game_mfd::console;
 use game_mfd::design::{self, Designs};
+use game_mfd::guard;
 use game_mfd::program::Program;
 use game_mfd::shell;
 
 fn main() -> ExitCode {
+    let Some(_guard) = guard::only_one() else { return ExitCode::FAILURE };
     start_log();
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();

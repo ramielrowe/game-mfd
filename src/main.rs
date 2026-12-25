@@ -1,9 +1,13 @@
+use std::process::ExitCode;
+
 use bevy::prelude::*;
 use bevy::window::{ExitCondition, WindowPlugin};
 
 use game_mfd::bevy_shell::GameMfdPlugin;
+use game_mfd::guard;
 
-fn main() {
+fn main() -> ExitCode {
+    let Some(_guard) = guard::only_one() else { return ExitCode::FAILURE };
     App::new()
         .add_plugins(
             DefaultPlugins
@@ -18,4 +22,5 @@ fn main() {
         )
         .add_plugins(GameMfdPlugin)
         .run();
+    ExitCode::SUCCESS
 }
