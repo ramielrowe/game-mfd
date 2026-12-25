@@ -1,6 +1,6 @@
 # Builds the program without Bevy on Windows, tries its windows, its ways out and the focus
-# (see examples/try_windows), and runs the tests there. It costs minutes, so it only runs by hand or on the branch
-# windows-build. It needs no secrets.
+# (see examples/try_windows), and runs the tests there. It costs minutes, so it only runs by
+# hand or on the branch windows-build. It needs no secrets.
 #
 # The actions are pinned to a commit. The version behind it is for people.
 name: windows

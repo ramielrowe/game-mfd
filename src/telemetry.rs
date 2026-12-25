@@ -137,8 +137,8 @@ impl TelemetryHandle {
     }
 }
 
-/// The connection to the game. There as long as the program runs. While the game is unreachable, presses are
-/// dropped with a logged reason.
+/// The connection to the game, for as long as the program runs. While the game can't be
+/// reached, presses are dropped, and the log says why.
 pub struct Telemetry {
     handle: TelemetryHandle,
     ship: watch::Receiver<ShipState>,

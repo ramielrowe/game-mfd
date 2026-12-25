@@ -23,8 +23,9 @@
 #   # shot <seconds> <name>
 #
 # The new folder gets the pictures, what the game was told (game.txt), how the app ended and
-# which design it keeps (end.txt), and the logs. With a folder to compare with, the script counts the pixels that
-# differ, compares the first two files, and fails if anything is different.
+# which design it keeps (end.txt), and the logs. With a folder to compare with, the script
+# counts the pixels that differ, compares the first two files, and fails if anything is
+# different.
 #
 # It needs Linux, Xvfb, xdotool, setxkbmap, ImageMagick, and Vulkan in software for the
 # version on Bevy (the package mesa-vulkan-drivers).

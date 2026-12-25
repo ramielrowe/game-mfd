@@ -128,7 +128,7 @@ pub struct Screen<P> {
     /// Its monitors. The last one can be gone.
     pub had: Had<Id>,
     /// Whether the monitor is gone. The window is hidden then, or Windows would show it on
-    /// another one, in front of the game.
+    /// another monitor, in front of the game.
     away: bool,
     pixels: Pixels,
     visible: bool,
@@ -278,7 +278,7 @@ impl Default for Pixels {
 }
 
 impl Pixels {
-    /// Paints the picture, if it is another one than before. The part above the square stays
+    /// Paints the picture, if it isn't the one that is there. The part above the square stays
     /// black. Returns whether anything is new.
     fn set(&mut self, picture: &Picture) -> bool {
         if self.picture.as_ref() == Some(picture) {

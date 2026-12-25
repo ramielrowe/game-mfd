@@ -1,6 +1,6 @@
 //! Panels that aren't there, to try the app without any. The file that `GAME_MFD_PANELS`
-//! names says what is pressed on them, and when. Only the reading of the reports is
-//! another one. All behind it is as with real panels.
+//! names says what is pressed on them, and when. The reports come from there, and all that
+//! happens after that is as with real panels.
 //!
 //! There is one line for each event, `<seconds> <panel> down|up <HID number>` or
 //! `<seconds> <panel> unplug`. The seconds count from the start, and the panels from 0.

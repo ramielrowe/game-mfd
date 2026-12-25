@@ -362,7 +362,7 @@ fn states() -> Vec<Scene> {
         // Let go, which isn't confirmed yet.
         scene("hold-let-go", let_go(nav().hold(10, actions::LEAVE_SEAT, long(700)))),
         scene("hold-power-tap", let_go(ship().hold(11, actions::ALL_POWER, long(300)))),
-        // Begun on SHIP, where the button is another one than here.
+        // Begun on SHIP, where this button does something else.
         scene("hold-other-page", {
             let mut it = ship().hold(4, actions::SELF_DESTRUCT, long(900));
             it.page = CurrentPage::Registered(sc::PG_BINDS);

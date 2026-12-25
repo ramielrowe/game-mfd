@@ -893,7 +893,7 @@ mod tests {
         assert_eq!(page(third), CurrentPage::Registered(PAGE));
     }
 
-    /// Both show the same page, but a format button there can be another one.
+    /// Both show the same page, but a format button there can be for a different page.
     #[test]
     fn a_button_held_while_the_mfds_swap_does_nothing() {
         let mut bench = Bench::new();
@@ -1267,7 +1267,7 @@ mod tests {
         assert!(bench.closed());
     }
 
-    /// The panel can be faster than the screen: the button was another one when it went down.
+    /// The panel can be faster than the screen: the button did something else when it went down.
     #[test]
     fn a_press_on_the_page_before_does_not_close_the_app() {
         for (page, closes) in [(pages::FLY, false), (futuristic::ALL_PAGES, true)] {

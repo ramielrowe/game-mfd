@@ -100,7 +100,7 @@ pub(crate) struct Bench {
     answered: Vec<ConfirmResult>,
     /// Whether the app was told to close: at any time, and in the last frame.
     closed: [bool; 2],
-    /// The last picture of each MFD, and how many were another one than before.
+    /// The last picture of each MFD, and how many were different from the one before.
     pictures: Vec<Option<Picture>>,
     new_pictures: usize,
 }
@@ -243,7 +243,7 @@ impl Bench {
         self.closed[1]
     }
 
-    /// How many pictures were another one than before, the first of each MFD included.
+    /// How many pictures were different from the one before, the first of each MFD included.
     pub(crate) fn new_pictures(&self) -> usize {
         self.new_pictures
     }

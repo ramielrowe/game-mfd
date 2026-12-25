@@ -185,7 +185,7 @@ impl<P: Pane> Desk<P> {
         }
     }
 
-    /// Somebody closed this window. Returns whether there is still another one.
+    /// Somebody closed this window. Returns whether there are any left.
     fn closed(&mut self, id: WindowId) -> bool {
         // The last events of a window can come after it was closed.
         if let Some(at) = self.screens.iter().position(|screen| screen.id() == id) {
@@ -504,8 +504,8 @@ mod tests {
         assert_eq!(stage.seen_at(), [None, BOTH[1]]);
     }
 
-    /// Windows counts all places from the corner of the main monitor. If that is another one
-    /// now, the game can be where a window was.
+    /// Windows counts all places from the corner of the main monitor. If a different one
+    /// is that now, the game can be where a window was.
     #[test]
     fn a_window_that_moves_with_its_monitor_is_not_pushed_back() {
         let mut stage = Stage::with_two();

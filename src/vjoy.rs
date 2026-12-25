@@ -119,8 +119,7 @@ impl Drop for VJoyLib {
 /// the last clone drops.
 ///
 /// The WinWing HID read threads each hold a clone so a bezel press can drive
-/// vJoy straight from the read thread, without waiting for a
-/// frame of the app. See `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
+/// vJoy straight from the read thread, without waiting for a frame of the app.
 #[derive(Clone)]
 pub struct VJoyHandle {
     lib: Arc<Option<VJoyLib>>,

@@ -354,7 +354,7 @@ mod tests {
         empty(&mut app);
         app.at(32).at(48);
         assert_eq!(offers(&app), [0, 0]);
-        // The status alone is something new too, if it is another one.
+        // The status alone is something new too, if it has changed.
         let status = UexStatus::Failed(Failure::RateLimited);
         app.feed(NewPrices { data: None, status }).at(64);
         assert_eq!(offers(&app), filled);

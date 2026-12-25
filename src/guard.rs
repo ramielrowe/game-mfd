@@ -3,8 +3,8 @@
 //!
 //! The one that runs keeps a file open that nobody else may open meanwhile. Windows closes
 //! it with the program, also after a crash, so there is nothing to clean up. A program from
-//! before this was built doesn't know about it. The file is one for each user of the PC, so
-//! a program that runs as another one isn't noticed either.
+//! before this was built doesn't know about it. Each user of the PC has a file of their own,
+//! so a program that runs as another user isn't noticed either.
 //!
 //! On any other system there is no game, so any number can run.
 

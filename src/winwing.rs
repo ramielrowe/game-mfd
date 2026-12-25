@@ -422,8 +422,7 @@ struct DeviceFastPathMap {
 /// Written by `Program::update_snapshots` when what a slot does has changed (a
 /// few times a second at most); read by [`read_loop`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
-/// meaningfully blocks the latency-critical HID path. See
-/// `docs/zzz_scratch/todo-11-decouple-input-from-render-loop.md`.
+/// meaningfully blocks the latency-critical HID path.
 #[derive(Clone, Default)]
 pub struct FastPathSnapshots {
     map: Arc<RwLock<HashMap<WinwingDeviceId, DeviceFastPathMap>>>,
@@ -620,7 +619,7 @@ impl FastPathSnapshots {
 
 impl Program {
     /// Builds the [`FastPathSnapshots`] map that the HID read threads consult on the
-    /// fast path. Runs every frame, but writes the map only when it is another one, so
+    /// fast path. Runs every frame, but writes the map only when it has changed, so
     /// that the threads hardly ever have to wait.
     ///
     /// The whole map is built each time: there are only a handful of MFDs and ~20
