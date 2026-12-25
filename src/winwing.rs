@@ -1307,7 +1307,7 @@ pub(crate) mod tests {
     /// Two MFDs in use as in the app: the read thread, the pages behind it, and the prices.
     struct Cockpit {
         app: bench::Bench,
-        windows: [MfdId; 2],
+        mfds: [MfdId; 2],
         panels: [(Panel, WinwingDeviceId, Vec<u8>); 2],
         outputs: GameOutputs,
         commands: UnboundedReceiver<Command>,
@@ -1325,7 +1325,7 @@ pub(crate) mod tests {
             *app.uex() = crate::samples::prices();
             *app.ship() = crate::samples::ship(SeatMode::Mining);
             let mut panels = Vec::new();
-            let windows = [0, 1].map(|i| {
+            let mfds = [0, 1].map(|i| {
                 let device = device(&format!("{i}"));
                 let panel = app.add_panel(device.clone());
                 panels.push((Panel::default(), device, vec![BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0]));
@@ -1337,7 +1337,7 @@ pub(crate) mod tests {
             });
             let (outputs, commands) = outputs();
             let Ok(panels) = panels.try_into() else { panic!("there are two") };
-            let mut cockpit = Self { app, windows, panels, outputs, commands };
+            let mut cockpit = Self { app, mfds, panels, outputs, commands };
             for i in [0, 1] {
                 cockpit.report(i, Duration::ZERO);
             }
@@ -1374,13 +1374,13 @@ pub(crate) mod tests {
         }
 
         fn page(&self, mfd: usize) -> PageId {
-            let page = self.app.page(self.windows[mfd]);
+            let page = self.app.page(self.mfds[mfd]);
             let CurrentPage::Registered(page) = page else { panic!("it has a page") };
             page
         }
 
         fn trade(&self, mfd: usize) -> &crate::trade::Trade {
-            self.app.trade(self.windows[mfd])
+            self.app.trade(self.mfds[mfd])
         }
     }
 
@@ -1485,7 +1485,7 @@ pub(crate) mod tests {
         for (design, _, list) in ORE_PAGES {
             let slot = if design == Design::Futuristic { 11 } else { 9 };
             let mut cockpit = Cockpit::new(design, [list; 2]);
-            let held = |cockpit: &Cockpit| cockpit.app.held(cockpit.windows[0]).prompt;
+            let held = |cockpit: &Cockpit| cockpit.app.held(cockpit.mfds[0]).prompt;
             cockpit.tap(15, 0);
             cockpit.tap(15, 0);
             assert_eq!(cockpit.slot(slot, true, 450), [], "{design:?}");
@@ -1566,7 +1566,7 @@ pub(crate) mod tests {
     #[test]
     fn the_page_of_one_ore_stays_through_a_change_of_mode_and_of_design() {
         let mut cockpit = Cockpit::new(Design::Classic, [PageId::SYS, sc::PG_UTIL_OPS]);
-        let second = cockpit.windows[1];
+        let second = cockpit.mfds[1];
         cockpit.app.set_page(second, CurrentPage::Registered(sc::PG_UTIL_ORE));
         {
             let trade = cockpit.app.trade_mut(second);

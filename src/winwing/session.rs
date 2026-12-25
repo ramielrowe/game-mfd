@@ -64,7 +64,7 @@ struct Played {
 
 struct Session {
     app: Bench,
-    windows: [MfdId; 2],
+    mfds: [MfdId; 2],
     panels: [Played; 2],
     outputs: GameOutputs,
     commands: UnboundedReceiver<Command>,
@@ -97,14 +97,14 @@ impl Session {
             app.add_panel(id.clone());
             Played { panel: Panel::default(), id, report: [BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0] }
         });
-        let windows = [1, 2].map(|index| {
+        let mfds = [1, 2].map(|index| {
             let row = Formats::at_start(index, 2);
             app.add_mfd(index, CurrentPage::Init, init_page_for(index), row, None)
         });
         let (telemetry, commands) = TelemetryHandle::recording();
         let mut session = Self {
             app,
-            windows,
+            mfds,
             panels,
             outputs: GameOutputs { vjoy: VJoyHandle::unavailable(), telemetry },
             commands,
@@ -247,11 +247,11 @@ impl Session {
         let answers = self.game(&mut out);
         self.frame(answers);
         for mfd in [0, 1] {
-            let page = match self.app.page(self.windows[mfd]) {
+            let page = match self.app.page(self.mfds[mfd]) {
                 CurrentPage::Init => "init",
                 CurrentPage::Registered(page) => page.0.trim_start_matches("star_citizen_"),
             };
-            let picture = self.app.picture(self.windows[mfd]);
+            let picture = self.app.picture(self.mfds[mfd]);
             let shown = format!("{page}/{:08x}", hash(&rounded(&format!("{picture:?}"))) as u32);
             let slots = self.slots(mfd);
             for (now, told, mark) in [(shown, 0, ':'), (slots, 1, '=')] {

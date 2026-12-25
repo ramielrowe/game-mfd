@@ -301,7 +301,7 @@ pub(crate) mod tests {
     /// panels, the game and the graphics card are missing.
     struct Bench {
         app: bench::Bench,
-        windows: [MfdId; 2],
+        mfds: [MfdId; 2],
         panels: [PanelId; 2],
     }
 
@@ -313,7 +313,7 @@ pub(crate) mod tests {
             app.set_designs(Designs::of(ALL_READY));
             let panels = [1, 2].map(|i| app.add_panel(device(&format!("mfd{i}"))));
             let pages = [PageId::SYS, sc::PG_COMMODITY];
-            let windows = [0, 1].map(|i| {
+            let mfds = [0, 1].map(|i| {
                 let index = i as u32 + 1;
                 let mut row = Formats::at_start(index, 2);
                 row.come_back(pages[i]);
@@ -321,7 +321,7 @@ pub(crate) mod tests {
                 app.add_mfd(index, page, Page::new(), row, Some(panels[i]))
             });
             app.update();
-            Self { app, windows, panels }
+            Self { app, mfds, panels }
         }
 
         /// Presses the DESIGN key on the first MFD.
@@ -334,14 +334,14 @@ pub(crate) mod tests {
         }
 
         fn canvases(&self) -> [Picture; 2] {
-            self.windows.map(|mfd| self.app.picture(mfd).clone())
+            self.mfds.map(|mfd| self.app.picture(mfd).clone())
         }
     }
 
     #[test]
     fn a_switch_goes_all_the_way_to_the_screen_and_back() {
         let mut bench = Bench::new();
-        let pages = |bench: &Bench| bench.windows.map(|mfd| bench.app.page(mfd));
+        let pages = |bench: &Bench| bench.mfds.map(|mfd| bench.app.page(mfd));
         let (before, classic) = (pages(&bench), bench.canvases());
         for _ in 0..2 {
             assert!(classic[0] != classic[1], "each MFD has its own page");

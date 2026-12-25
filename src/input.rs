@@ -662,11 +662,11 @@ mod tests {
     const OTHER: PageId = PageId("test_other");
     const HOLD: Duration = Duration::from_secs(1);
 
-    /// One window bound to one MFD, showing `PAGE`: slot 0 is a hold-to-confirm
+    /// One MFD bound to one panel, showing `PAGE`: slot 0 is a hold-to-confirm
     /// action, slot 1 opens `OTHER`, whose slot 1 goes back.
     struct Bench {
         app: bench::Bench,
-        window: MfdId,
+        mfd: MfdId,
         panel: PanelId,
         telemetry: TelemetryHandle,
         sent: Option<SentAction>,
@@ -677,8 +677,8 @@ mod tests {
     fn add_mfd(app: &mut bench::Bench, index: u32, page: PageId) -> (MfdId, PanelId) {
         let panel = app.add_panel(device(&format!("mfd{index}")));
         let page = CurrentPage::Registered(page);
-        let window = app.add_mfd(index, page, Page::new(), Formats::default(), Some(panel));
-        (window, panel)
+        let mfd = app.add_mfd(index, page, Page::new(), Formats::default(), Some(panel));
+        (mfd, panel)
     }
 
     impl Bench {
@@ -693,9 +693,9 @@ mod tests {
             registry.register(OTHER, Page::new().with(1, select(PAGE)));
 
             let mut app = bench::Bench::new(registry, &[Part::Prompts, Part::Input]);
-            let (window, panel) = add_mfd(&mut app, 1, PAGE);
+            let (mfd, panel) = add_mfd(&mut app, 1, PAGE);
             let telemetry = TelemetryHandle::recording().0;
-            Self { app, window, panel, telemetry, sent: None, down: HashSet::new() }
+            Self { app, mfd, panel, telemetry, sent: None, down: HashSet::new() }
         }
 
         fn at(&mut self, millis: u64) -> &mut Self {
@@ -738,11 +738,11 @@ mod tests {
         }
 
         fn stage(&self) -> Option<HoldStage> {
-            self.app.held(self.window).prompt.map(|p| p.stage)
+            self.app.held(self.mfd).prompt.map(|p| p.stage)
         }
 
         fn page(&self) -> CurrentPage {
-            self.app.page(self.window)
+            self.app.page(self.mfd)
         }
     }
 
@@ -849,7 +849,7 @@ mod tests {
         let mut bench = Bench::new();
         bench.press(1).at(100);
         // The page changes under the finger; the new page's button wasn't pressed.
-        bench.app.set_page(bench.window, CurrentPage::Registered(OTHER));
+        bench.app.set_page(bench.mfd, CurrentPage::Registered(OTHER));
         assert_eq!(bench.release(1).at(200).page(), CurrentPage::Registered(OTHER));
         assert_eq!(bench.press(1).release(1).at(300).page(), CurrentPage::Registered(PAGE));
     }
@@ -857,8 +857,8 @@ mod tests {
     #[test]
     fn swap_trades_the_page_and_formats_with_the_next_mfd() {
         let mut bench = Bench::new();
-        let get = |bench: &Bench, window| (bench.app.page(window), *bench.app.formats(window));
-        let first = bench.window;
+        let get = |bench: &Bench, mfd| (bench.app.page(mfd), *bench.app.formats(mfd));
+        let first = bench.mfd;
         let before = get(&bench, first);
         // Alone, there is nothing to swap with.
         bench.press(5).release(5).at(100);
@@ -888,7 +888,7 @@ mod tests {
         bench.app.send(MfdInput::Unplugged { panel });
         bench.press(5).at(100).release(5).at(200);
         assert_eq!(bench.page(), CurrentPage::Registered(PageId::SYS));
-        let page = |window| bench.app.page(window);
+        let page = |mfd| bench.app.page(mfd);
         assert_eq!(page(second), CurrentPage::Registered(OTHER));
         assert_eq!(page(third), CurrentPage::Registered(PAGE));
     }
@@ -916,17 +916,17 @@ mod tests {
             .with_panel(Panel::Goods)
             .with_panel_when(|c| c.lights == Reading::Is(true));
         bench.app.registry().register(PAGE, page);
-        for window in [bench.window, other] {
-            let trade = bench.app.trade_mut(window);
+        for mfd in [bench.mfd, other] {
+            let trade = bench.app.trade_mut(mfd);
             trade.list_mut(Panel::Goods).unwrap().refill(offers(0..99), false);
         }
-        let (panel, first) = (bench.panel, bench.window);
+        let (panel, first) = (bench.panel, bench.mfd);
         let mut after_gain = |on| {
             bench.app.ship().controls.lights = Reading::Is(on);
             bench.app.send(MfdInput::GainDownPressed { panel });
             bench.app.update();
-            [first, other].map(|window| {
-                let trade = bench.app.trade(window);
+            [first, other].map(|mfd| {
+                let trade = bench.app.trade(mfd);
                 trade.list(Panel::Goods).unwrap().page(LINES)
             })
         };
@@ -941,8 +941,8 @@ mod tests {
         let raw = ButtonKind::Trade(TradeKey::Raw);
         bench.app.registry().get_mut(PAGE).unwrap().insert(2, raw);
         let set = |bench: &Bench| {
-            [bench.window, other].map(|window| {
-                let trade = bench.app.trade(window);
+            [bench.mfd, other].map(|mfd| {
+                let trade = bench.app.trade(mfd);
                 crate::classic::trade_text::face(trade, TradeKey::Raw).unwrap().label
             })
         };
@@ -954,14 +954,14 @@ mod tests {
 
     /// Two MFDs with the real pages and all three designs to choose from: the first
     /// on SYS, where the key is, the second on `page`. Returns the second one's
-    /// window and panel too.
+    /// MFD and panel too.
     fn designs(page: PageId) -> (Bench, MfdId, PanelId) {
         let mut bench = Bench::new();
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
         *bench.app.registry() = registry;
         bench.app.set_designs(Designs::of(ALL_READY));
-        bench.app.set_page(bench.window, CurrentPage::Registered(PageId::SYS));
+        bench.app.set_page(bench.mfd, CurrentPage::Registered(PageId::SYS));
         let (other, panel) = add_mfd(&mut bench.app, 2, page);
         (bench, other, panel)
     }
@@ -1066,10 +1066,10 @@ mod tests {
     #[test]
     fn day_night_and_the_knob_belong_to_the_design() {
         let (mut bench, _, _) = designs(PG_NAV_OPS);
-        let (window, panel) = (bench.window, bench.panel);
+        let (mfd, panel) = (bench.mfd, bench.panel);
         let looks = |bench: &Bench| {
-            let colour = bench.app.settings(window).palette_idx;
-            (colour, bench.app.light(window), bench.app.futuristic(window).look)
+            let colour = bench.app.settings(mfd).palette_idx;
+            (colour, bench.app.light(mfd), bench.app.futuristic(mfd).look)
         };
         use futuristic::Look;
         use modern::Light;
@@ -1089,7 +1089,7 @@ mod tests {
 
         bench.send(MfdInput::RootPressed { panel });
         assert_eq!(bench.page(), CurrentPage::Registered(PageId::ROOT));
-        bench.app.set_page(window, CurrentPage::Registered(PageId::SYS));
+        bench.app.set_page(mfd, CurrentPage::Registered(PageId::SYS));
         bench.next_design().press(5).release(5).at(20_000);
         assert_eq!(bench.page(), CurrentPage::Registered(pages::FLY));
         bench.send(MfdInput::RootPressed { panel });
@@ -1120,7 +1120,7 @@ mod tests {
     #[test]
     fn a_swap_in_the_third_design_takes_the_fifth_button_along_and_not_the_row() {
         let (mut bench, other, _) = designs(PG_PLAYER_OPS);
-        let first = bench.window;
+        let first = bench.mfd;
         bench.app.formats_mut(other).come_back(PG_SHIP_OPS);
         bench.next_design().next_design();
         let rows = |bench: &Bench| [first, other].map(|w| *bench.app.formats(w));
@@ -1141,15 +1141,15 @@ mod tests {
         ] {
             let mut bench = Bench::new();
             let claim = ButtonKind::MfdConfig { label: "MFD1".into() };
-            bench.app.unbind(bench.window);
-            bench.app.set_page(bench.window, CurrentPage::Init);
-            bench.app.set_init(bench.window, Page::new().with(19, claim));
+            bench.app.unbind(bench.mfd);
+            bench.app.set_page(bench.mfd, CurrentPage::Init);
+            bench.app.set_init(bench.mfd, Page::new().with(19, claim));
             bench.app.set_design(design);
             bench.press(3).release(3).at(100);
             assert_eq!(bench.page(), CurrentPage::Init);
             bench.press(19).release(19).at(200);
             assert_eq!(bench.page(), CurrentPage::Registered(home));
-            assert_eq!(bench.app.bound(bench.window), Some(bench.panel));
+            assert_eq!(bench.app.bound(bench.mfd), Some(bench.panel));
         }
     }
 
@@ -1165,8 +1165,8 @@ mod tests {
     #[test]
     fn a_hold_let_go_early_is_kept_apart_for_a_second() {
         let mut bench = Bench::new();
-        let window = bench.window;
-        let cancelled = |bench: &Bench| bench.app.held(window).cancelled;
+        let mfd = bench.mfd;
+        let cancelled = |bench: &Bench| bench.app.held(mfd).cancelled;
         bench.press(0).at(100).release(0).at(600).end(Outcome::Cancelled).at(620);
         let ended = cancelled(&bench).expect("it is there to be drawn");
         assert_eq!((ended.slot, ended.since), (0, cancelled(&bench).unwrap().since));
@@ -1215,7 +1215,7 @@ mod tests {
         let hold = (CONFIRM_HOLD + CONFIRM_SETTLE).as_millis() as u64;
         bench.press(4).frames(20_016, 20_016 + hold - 5);
         assert_eq!(bench.stage(), Some(HoldStage::Holding));
-        assert_eq!(bench.app.held(bench.window).prompt.unwrap().what, Holding::CloseApp);
+        assert_eq!(bench.app.held(bench.mfd).prompt.unwrap().what, Holding::CloseApp);
         assert!(!bench.closed());
         bench.at(20_016 + hold);
         assert!(bench.closed());
@@ -1223,9 +1223,9 @@ mod tests {
 
     #[test]
     fn letting_go_or_any_other_button_keeps_the_app_open() {
-        let (window, panel) = {
+        let (mfd, panel) = {
             let bench = closing();
-            (bench.window, bench.panel)
+            (bench.mfd, bench.panel)
         };
         type Disturb = fn(&mut Bench, PanelId, MfdId);
         let disturb: [(&str, Disturb); 11] = [
@@ -1239,16 +1239,16 @@ mod tests {
             ("night", |b, panel, _| { b.send(MfdInput::NightPressed { panel }); }),
             ("gain", |b, panel, _| { b.send(MfdInput::GainUpPressed { panel }); }),
             ("unplugged", |b, panel, _| { b.send(MfdInput::Unplugged { panel }); }),
-            ("another page", |b, _, window| {
-                b.app.set_page(window, CurrentPage::Registered(pages::FLY));
+            ("another page", |b, _, mfd| {
+                b.app.set_page(mfd, CurrentPage::Registered(pages::FLY));
             }),
         ];
         for (what, disturb) in disturb {
             let mut bench = closing();
-            assert_eq!((bench.window, bench.panel), (window, panel));
+            assert_eq!((bench.mfd, bench.panel), (mfd, panel));
             bench.press(4).frames(20_016, 21_500);
             assert_eq!(bench.stage(), Some(HoldStage::Holding));
-            disturb(&mut bench, panel, window);
+            disturb(&mut bench, panel, mfd);
             bench.frames(21_510, 24_000);
             assert!(!bench.closed(), "{what}");
             assert_eq!(bench.stage(), None, "{what}");
@@ -1312,10 +1312,10 @@ mod tests {
     fn start_screens() -> (Bench, MfdId, PanelId) {
         let mut bench = Bench::new();
         let (other, second) = add_mfd(&mut bench.app, 2, OTHER);
-        for (window, index) in [(bench.window, 1), (other, 2)] {
-            bench.app.unbind(window);
-            bench.app.set_page(window, CurrentPage::Init);
-            bench.app.set_init(window, crate::mfd_window::init_page_for(index));
+        for (mfd, index) in [(bench.mfd, 1), (other, 2)] {
+            bench.app.unbind(mfd);
+            bench.app.set_page(mfd, CurrentPage::Init);
+            bench.app.set_init(mfd, crate::mfd_window::init_page_for(index));
         }
         bench.app.set_design(Design::Futuristic);
         bench.app.set_designs(Designs::of(ALL_READY));
@@ -1335,8 +1335,8 @@ mod tests {
             let (mut bench, other, _) = start_screens();
             let panel = bench.panel;
             bench.press(9).frames(20_016, 21_000);
-            for window in [bench.window, other] {
-                assert_eq!(bench.app.held(window).prompt.unwrap().what, Holding::CloseApp);
+            for mfd in [bench.mfd, other] {
+                assert_eq!(bench.app.held(mfd).prompt.unwrap().what, Holding::CloseApp);
             }
             bench.send(event(panel)).frames(21_010, 24_000);
             assert!(!bench.closed());
@@ -1368,9 +1368,9 @@ mod tests {
             bench.release(19).at(20_100);
             bench.send(MfdInput::SlotReleased { panel: second, slot: 18 }).at(20_200);
             let home = CurrentPage::Registered(futuristic::ALL_PAGES);
-            for (window, panel) in [(bench.window, bench.panel), (other, second)] {
-                assert_eq!(bench.app.page(window), home);
-                assert_eq!(bench.app.bound(window), Some(panel));
+            for (mfd, panel) in [(bench.mfd, bench.panel), (other, second)] {
+                assert_eq!(bench.app.page(mfd), home);
+                assert_eq!(bench.app.bound(mfd), Some(panel));
             }
             let panel = if first { bench.panel } else { second };
             bench.send(MfdInput::SlotPressed { panel, slot: 4, alone: true, page: None, sent: None });
@@ -1412,9 +1412,9 @@ mod tests {
         // On the start screen, where the third design has that hold as well.
         for (design, holds) in [(Design::Classic, false), (Design::Modern, false), (Design::Futuristic, true)] {
             let mut bench = Bench::new();
-            let window = bench.window;
-            bench.app.unbind(window);
-            bench.app.set_page(window, CurrentPage::Init);
+            let mfd = bench.mfd;
+            bench.app.unbind(mfd);
+            bench.app.set_page(mfd, CurrentPage::Init);
             bench.app.set_design(design);
             bench.press(9).frames(100, 1000);
             assert_eq!(bench.stage().is_some(), holds, "{design:?}");
@@ -1432,7 +1432,7 @@ mod tests {
             bench.send(MfdInput::SlotPressed { panel, slot: 2, alone: true, page: None, sent });
         };
         let running = |bench: &Bench| {
-            [bench.window, other].map(|window| bench.app.held(window).scan.is_some())
+            [bench.mfd, other].map(|mfd| bench.app.held(mfd).scan.is_some())
         };
         bench.at(1000);
         scan(&mut bench);
