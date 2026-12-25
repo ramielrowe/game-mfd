@@ -13,13 +13,15 @@
 #   tools/session.sh tools/session.txt /tmp/bevy target/release/game-mfd
 #   tools/session.sh tools/session.txt /tmp/next target/release/game-mfd-next /tmp/bevy
 #
-# `tools/session-one.txt` does it with one MFD. In `tools/session-screens.txt` the screens go
-# and come back.
+# `tools/session-one.txt` does it with one MFD. `tools/session-trade.txt` has the lists with
+# prices, swaps and more holds. In `tools/session-screens.txt` the screens go, move and come
+# back.
 #
 # The session is a file as in `src/winwing/rehearsal.rs`. The lines for this script begin
 # with `#`:
 #
 #   # screens <number of MFDs>
+#   # prices, for a session with the made-up prices of the mock game
 #   # shot <seconds> <name>
 #
 # The new folder gets the pictures, what the game was told (game.txt), how the app ended and
@@ -88,6 +90,7 @@ unset WAYLAND_DISPLAY
 # Bevy's way over OpenGL doesn't work on Xvfb.
 export WGPU_BACKEND=vulkan VK_DRIVER_FILES=${VK_DRIVER_FILES:-/usr/share/vulkan/icd.d/lvp_icd.json}
 export GAME_MFD_PANELS=$session GAME_MFD_SCREENS=$screens NO_COLOR=1
+if grep -qx "# prices" "$session"; then export GAME_MFD_PRICES=http://127.0.0.1:2943; fi
 (cd "$place/run" && exec "$program") > "$out/app.log" 2>&1 &
 app=$!
 pids+=("$app")

@@ -1,5 +1,6 @@
 //! A game that isn't there, at the address of the real one, to try the app without it.
-//! It prints every action that it is told. The passphrase is `rehearsal`.
+//! It prints every action that it is told. The passphrase is `rehearsal`. It has made-up
+//! prices too, for an app that `GAME_MFD_PRICES` sends here.
 //!
 //! ```sh
 //! cargo run --release --example mock_game
@@ -19,8 +20,16 @@ use sc_telemetry_proto::v1::{
     VehicleState, WeaponsFrame, WeaponsSettings,
 };
 
+mod prices;
+#[allow(dead_code)]
+#[path = "../pictures/samples.rs"]
+mod samples;
+
 /// Where the app looks for the game.
 const GAME: &str = "127.0.0.1:2942";
+
+/// Where the prices are.
+const PRICES: &str = "127.0.0.1:2943";
 
 /// So often there is a frame, for so long.
 const INTERVAL: Duration = Duration::from_millis(50);
@@ -70,6 +79,13 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    match TcpListener::bind(PRICES) {
+        Ok(listener) => drop(thread::spawn(|| prices::serve(listener))),
+        Err(e) => {
+            eprintln!("{PRICES} can't be used: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     let mock = MockServer::builder()
         .frames((1..FRAMES).map(frame))
         .interval(INTERVAL)

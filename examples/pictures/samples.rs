@@ -288,14 +288,20 @@ const BONUSES: &[(&str, [i64; 20])] = &[
     ("Lindinium",   [NO, NO, NO, NO, NO, NO, NO, NO,  6, NO, NO, NO,  3, NO, NO, NO, NO, NO, NO, NO]),
 ];
 
-/// What the refineries make of the ores.
+/// What the refineries make of the ores: what it becomes, the place, its star system, and
+/// the bonus.
+pub fn yields() -> impl Iterator<Item = (&'static str, &'static str, &'static str, i64)> {
+    BONUSES.iter().flat_map(|(ore, bonuses)| {
+        let known = REFINERIES.iter().zip(bonuses).filter(|(_, bonus)| **bonus != NO);
+        known.map(|((place, system), bonus)| (*ore, *place, *system, *bonus))
+    })
+}
+
+/// The same, put together.
 pub fn refineries() -> Refineries {
     let mut all = Refineries::default();
-    for (ore, bonuses) in BONUSES {
-        let known = REFINERIES.iter().zip(bonuses).filter(|(_, bonus)| **bonus != NO);
-        for ((place, system), bonus) in known {
-            all.add(ore, place, system, *bonus);
-        }
+    for (ore, place, system, bonus) in yields() {
+        all.add(ore, place, system, bonus);
     }
     all
 }

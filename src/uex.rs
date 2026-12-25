@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::thread;
 use std::time::SystemTime;
 
-use crossbeam_channel::{Receiver, TryRecvError, unbounded};
+use crossbeam_channel::{Receiver, Sender, TryRecvError, unbounded};
 use serde::Deserialize;
 
 pub mod feed;
@@ -578,13 +578,23 @@ fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bo
 // ---------------------------------------------------------------------------
 
 /// Starts the thread that fetches the prices.
+///
+/// With the feature `rehearsal`, `GAME_MFD_PRICES=<address>` takes them from there, and
+/// doesn't look for a key.
 pub(crate) fn start() -> Receiver<feed::Update> {
     let (tx, rx) = unbounded();
-    thread::Builder::new()
-        .name("uex".into())
-        .spawn(move || feed::Feed::new(feed::API_BASE, feed::key_from_file).run(&tx))
-        .expect("spawn uex thread");
+    #[cfg(feature = "rehearsal")]
+    if let Ok(base) = std::env::var("GAME_MFD_PRICES") {
+        run(feed::Feed::new(base, || Some("rehearsal".into())), tx);
+        return rx;
+    }
+    run(feed::Feed::new(feed::API_BASE, feed::key_from_file), tx);
     rx
+}
+
+fn run<K: Fn() -> Option<String> + Send + 'static>(feed: feed::Feed<K>, tx: Sender<feed::Update>) {
+    let thread = thread::Builder::new().name("uex".into());
+    thread.spawn(move || feed.run(&tx)).expect("spawn uex thread");
 }
 
 impl UexData {
