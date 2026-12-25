@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
+use crate::f16::{CurrentPage, Page, PageRegistry};
 use crate::f16::formats::Formats;
 use crate::futuristic;
 use crate::input::Held;
@@ -55,7 +55,7 @@ impl<'a> Seen<'a> {
         Self {
             ship: common.ship,
             page: mfd.page,
-            buttons: buttons(mfd.page, Some(&mfd.init), common.registry),
+            buttons: buttons(mfd.page, &mfd.init, common.registry),
             mfd: mfd.index,
             in_use: common.in_use,
             held: &mfd.held,
@@ -77,14 +77,14 @@ impl<'a> Seen<'a> {
     }
 }
 
-/// `buttons` as [`Seen::buttons`] has it.
+/// `buttons` as [`Seen::buttons`] has it. `init` is the start screen of the MFD.
 pub fn buttons<'a>(
     page: CurrentPage,
-    init: Option<&'a InitPage>,
+    init: &'a Page,
     registry: &'a PageRegistry,
 ) -> Option<&'a Page> {
     match page {
-        CurrentPage::Init => init.map(|init| &init.0),
+        CurrentPage::Init => Some(init),
         CurrentPage::Registered(id) => registry.get(id),
     }
 }
@@ -127,17 +127,17 @@ mod tests {
     fn the_buttons_are_those_of_the_page() {
         let mut registry = PageRegistry::default();
         crate::f16::builtin::register_all(&mut registry);
-        let init = InitPage(crate::mfd_window::init_page_for(2));
+        let init = crate::mfd_window::init_page_for(2);
         let slots = |page| {
             let mut slots: Vec<u8> =
-                buttons(page, Some(&init), &registry).unwrap().buttons.keys().copied().collect();
+                buttons(page, &init, &registry).unwrap().buttons.keys().copied().collect();
             slots.sort();
             slots
         };
         assert_eq!(slots(CurrentPage::Init), [9, 18]);
         assert_eq!(slots(CurrentPage::Registered(PageId::GAMES)), [0, 7]);
         let unknown = CurrentPage::Registered(futuristic::ALL_PAGES);
-        assert!(buttons(unknown, Some(&init), &registry).is_none());
+        assert!(buttons(unknown, &init, &registry).is_none());
     }
 
     #[test]

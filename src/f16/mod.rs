@@ -188,7 +188,7 @@ impl PageRegistry {
 }
 
 /// Which page an MFD is currently showing. The `init` variant uses the MFD's own
-/// `InitPage` rather than the shared registry, since each has its own labels there
+/// start screen rather than the shared registry, since each has its own labels there
 /// (e.g. "MFD1", "MFD2").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CurrentPage {
@@ -201,7 +201,3 @@ impl CurrentPage {
         matches!(self, CurrentPage::Init)
     }
 }
-
-/// The start screen of an MFD, shown until it has a panel.
-#[derive(Debug, Clone)]
-pub struct InitPage(pub Page);

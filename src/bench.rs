@@ -12,7 +12,7 @@ use crate::canvas::Picture;
 use crate::classic::settings::MfdSettings;
 use crate::design::{Design, Designs};
 use crate::f16::formats::Formats;
-use crate::f16::{CurrentPage, InitPage, Page, PageRegistry};
+use crate::f16::{CurrentPage, Page, PageRegistry};
 use crate::input::{Held, MfdInput};
 use crate::links::{Ends, Links};
 use crate::program::{Go, Mfd, Program};
@@ -142,7 +142,6 @@ impl Bench {
         formats: Formats,
         bound: Option<PanelId>,
     ) -> MfdId {
-        let init = InitPage(init);
         self.program.mfds.push(Mfd { page, init, formats, bound, ..Mfd::new(index, index) });
         self.pictures.push(None);
         self.program.mfds.len() - 1
@@ -263,7 +262,7 @@ impl Bench {
     }
 
     pub(crate) fn set_init(&mut self, mfd: MfdId, init: Page) {
-        self.program.mfds[mfd].init.0 = init;
+        self.program.mfds[mfd].init = init;
     }
 
     pub(crate) fn bound(&self, mfd: MfdId) -> Option<PanelId> {

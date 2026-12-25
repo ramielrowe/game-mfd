@@ -8,7 +8,7 @@ use crate::canvas::{Picture, Rgb};
 use crate::classic::settings::MfdSettings;
 use crate::design::{Design, Designs};
 use crate::f16::formats::Formats;
-use crate::f16::{self, CurrentPage, InitPage, PageRegistry};
+use crate::f16::{self, CurrentPage, Page, PageRegistry};
 use crate::input::{Held, MfdInput, PromptClock};
 use crate::links::Links;
 use crate::mfd_window::init_page_for;
@@ -24,7 +24,8 @@ pub struct Mfd {
     /// Its number, from 1.
     pub index: u32,
     pub page: CurrentPage,
-    pub init: InitPage,
+    /// Its start screen, shown until it has a panel. Each has its own labels there.
+    pub init: Page,
     /// The panel that drives it, once that has been chosen on its start screen.
     pub bound: Option<PanelId>,
     pub held: Held,
@@ -47,7 +48,7 @@ impl Mfd {
         Self {
             index,
             page: CurrentPage::Init,
-            init: InitPage(init_page_for(index)),
+            init: init_page_for(index),
             bound: None,
             held: Held::default(),
             trade: Trade::default(),
@@ -194,7 +195,7 @@ mod tests {
     use crate::bench::{Bench, MfdId, Part, button, device};
     use crate::buttons::{ButtonKind, GameAction};
     use crate::design::tests::{ALL_READY, Folder};
-    use crate::f16::{Page, PageId, star_citizen as sc};
+    use crate::f16::{PageId, star_citizen as sc};
     use crate::mfd_window::claim_slot;
     use crate::telemetry::Command;
     use crate::trade::Panel;
@@ -224,7 +225,7 @@ mod tests {
             for (index, mfd) in (1..).zip(&program.mfds) {
                 assert_eq!((mfd.index, mfd.page, mfd.bound), (index, CurrentPage::Init, None));
                 assert_eq!(mfd.formats, Formats::at_start(index, count));
-                let ButtonKind::MfdConfig { label } = &mfd.init.0.buttons[&claim_slot(index)]
+                let ButtonKind::MfdConfig { label } = &mfd.init.buttons[&claim_slot(index)]
                 else { panic!("it can't be claimed") };
                 assert_eq!(*label, format!("MFD{index}"));
             }

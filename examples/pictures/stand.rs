@@ -6,7 +6,7 @@ use std::time::Duration;
 use game_mfd::actions;
 use game_mfd::buttons::GameAction;
 use game_mfd::f16::formats::Formats;
-use game_mfd::f16::{self, CurrentPage, InitPage, PageId, PageRegistry};
+use game_mfd::f16::{self, CurrentPage, Page, PageId, PageRegistry};
 use game_mfd::input::{CANCELLED_SHOWN, Held, HoldPrompt, HoldStage, RESULT_SHOWN, Scan};
 use game_mfd::mfd_window::init_page_for;
 use game_mfd::seen::{self, Seen, in_steps};
@@ -35,7 +35,7 @@ pub struct Stand {
     /// The pages of Classic and Modern. The test page has its switches in here.
     pub registry: PageRegistry,
     /// The start screen of Classic and Modern.
-    pub start: InitPage,
+    pub start: Page,
 }
 
 impl Stand {
@@ -57,7 +57,7 @@ impl Stand {
             design_key: true,
             now: Duration::from_secs(60),
             registry,
-            start: InitPage(init_page_for(1)),
+            start: init_page_for(1),
         };
         let of_second = Formats::at_start(2, 2).come_back(page) == page;
         stand.mfd(if of_second { 2 } else { 1 }, 2).prices(|_| (), &[])
@@ -77,7 +77,7 @@ impl Stand {
         if let CurrentPage::Registered(page) = self.page {
             self.formats.come_back(page);
         }
-        self.start = InitPage(init_page_for(mfd));
+        self.start = init_page_for(mfd);
         self
     }
 
@@ -150,7 +150,7 @@ impl Stand {
         Seen {
             ship: &self.ship,
             page: self.page,
-            buttons: seen::buttons(self.page, Some(&self.start), &self.registry),
+            buttons: seen::buttons(self.page, &self.start, &self.registry),
             mfd: self.mfd,
             in_use: self.in_use,
             held: &self.held,

@@ -151,11 +151,6 @@ impl VJoyHandle {
         (Self { lib: Arc::new(None), sets: Some(sets) }, seen)
     }
 
-    /// True if a vJoy device was acquired and button output is live.
-    pub fn available(&self) -> bool {
-        self.lib.is_some()
-    }
-
     /// Sets virtual button `vbutton` (1-based, matching the `VBUTTON_*` values
     /// in `star_citizen/const.py`) pressed or released. No-op when vJoy is
     /// unavailable. Safe to call from any thread.

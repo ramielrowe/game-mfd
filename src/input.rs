@@ -9,7 +9,7 @@ use crate::buttons::{GameAction, Press};
 use crate::actions::{self, CONFIRM_HOLD};
 use crate::classic::trade_text::LINES;
 use crate::design::Design;
-use crate::f16::{self, CurrentPage, InitPage, PageId, PageRegistry};
+use crate::f16::{self, CurrentPage, Page, PageId, PageRegistry};
 use crate::futuristic;
 use crate::modern;
 use crate::program::{Go, Mfd, Program};
@@ -323,7 +323,7 @@ impl Program {
 
 impl Mfd {
     /// What a release can change, and the start screen's buttons beside it.
-    pub(crate) fn mine(&mut self) -> (Mine<'_>, &mut InitPage) {
+    pub(crate) fn mine(&mut self) -> (Mine<'_>, &mut Page) {
         let mine = Mine {
             page: &mut self.page,
             trade: &mut self.trade,
@@ -435,7 +435,7 @@ impl Program {
                             Design::Classic | Design::Modern => {
                                 let (mut mine, init) = mfd.mine();
                                 let button = match page {
-                                    CurrentPage::Init => init.0.get_mut(slot),
+                                    CurrentPage::Init => init.get_mut(slot),
                                     CurrentPage::Registered(id) => {
                                         registry.get_mut(id).and_then(|p| p.get_mut(slot))
                                     }
