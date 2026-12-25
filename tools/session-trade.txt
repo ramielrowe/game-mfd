@@ -76,7 +76,7 @@
 21.5 0 down 27
 23.6 1 up 16
 23.7 0 up 27
-# shot 25.1 classic-two-holds
+# shot 24.2 classic-two-holds
 # A hold goes on while the other MFD swaps their pages.
 25.4 1 down 16
 25.9 0 down 19
@@ -142,7 +142,7 @@
 # shot 47.7 futuristic-hold-disturbed
 48 1 down 32
 50.1 1 up 32
-# shot 51.5 futuristic-hold-done
+# shot 51 futuristic-hold-done
 
 # Modern. There only letting go ends a hold.
 51.8 0 down 55
@@ -205,10 +205,10 @@
 73.7 1 down 12
 73.8 1 up 12
 76 1 up 16
-# shot 76.9 modern-hold-goes-on
+# shot 76.4 modern-hold-goes-on
 77.2 1 down 16
 79.3 1 up 16
-# shot 80.7 modern-hold-done
+# shot 80.2 modern-hold-done
 81 1 down 55
 81.1 1 up 55
 81.3 1 down 30
