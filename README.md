@@ -117,6 +117,8 @@ cargo run --release --bin game-mfd
 
 The first build takes a while. After that, it starts quickly.
 
+There is also [a newer program](#the-newer-program) that you can try.
+
 ### 4. Match each screen to its buttons
 
 Each screen shows a label, such as **MFD1**. Press the button next to that label. The app now knows which buttons belong to which screen.
@@ -182,13 +184,33 @@ Futuristic is stricter with the risky buttons. If you press another button on th
   <img src="docs/images/hold.png" width="49%" alt="A bar filling up while the self destruct button is held">
 </p>
 
+## The newer program
+
+There are two programs that do the same. They have the same pages and buttons, and they read the same files.
+
+- **game-mfd** is the one from the steps above. Use this one if you are not sure.
+- **game-mfd-next** is newer. It does without the game engine that the other one is built on, so there is less to build and less to run. It has not been used with real MFDs yet.
+
+To build and start the newer one, run this command in the project folder:
+
+```sh
+cargo run --release --no-default-features --features winit --bin game-mfd-next
+```
+
+Only one of them can run at a time. With both, each press would count twice. If you start a second one, it tells you so and ends. Versions from before this was added do not notice each other, so please close those yourself.
+
+The newer one also does better when a screen goes away. If an MFD is unplugged or asleep, its window hides, and it does not end up on top of your game. The window comes back with the screen.
+
+Would you like to help with testing? The [Windows test](docs/windows-test.md) goes through everything step by step.
+
 ## If something does not work
 
 - **No screens appear.** Check that Windows sees each MFD as a display of 768 by 1024 pixels. Then restart the app.
 - **The page says NO DATA.** Check that the game is running and that both telemetry options are on. Then check your passphrase. You can fix the file while the app is running.
 - **The page says NO UEX KEY.** Check that `uexkeys.txt` is in the project folder.
 - **One of the vJoy buttons does nothing.** Check that you have set it up in the game. The **BINDS** page lists them all.
-- **An MFD was unplugged.** Plug it back in and restart the app.
+- **An MFD was unplugged.** Plug it back in and restart the app. Without that, its buttons do nothing.
+- **The app says that it is running already.** Close the other one first. It can be either of the [two programs](#the-newer-program).
 
 The terminal window shows messages from the app. They often explain what went wrong.
 
@@ -202,12 +224,13 @@ The terminal window shows messages from the app. They often explain what went wr
 
 ## For developers
 
-The app is written in Rust and uses the [Bevy](https://bevyengine.org) game engine. It talks to the game through the official [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk). The SDK version is set in `Cargo.toml`, and it should match your version of the game.
+The app is written in Rust. Its windows come from the [Bevy](https://bevyengine.org) game engine, or from [winit](https://github.com/rust-windowing/winit) in [the newer program](#the-newer-program). Everything else is the same in both. The app talks to the game through the official [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk). The SDK version is set in `Cargo.toml`, and it should match your version of the game.
 
-Run the tests with this command:
+Run the tests with these commands. The second one is for the newer program.
 
 ```sh
 cargo test --lib
+cargo test --lib --no-default-features --features winit
 ```
 
 There is also a small tool that shows the raw button data from an MFD:
@@ -228,13 +251,17 @@ cargo run --release --example pictures -- classic <folder>
 
 It can also show you whether a change has moved anything. Make the pictures before your change, and again after it into another folder. Add `--compare <first folder>` the second time. It counts the pixels that differ.
 
+### Trying it without MFDs
+
+On Linux, a script can take either program through a whole session. It has pretend panels, screens, and prices, and a pretend game. It makes pictures on the way, and it notes what the game was told. It can also compare the session with an earlier one. The top of `tools/session.sh` shows you how.
+
 ### Designs
 
 The app has room for three designs: Classic, Modern, and Futuristic. Only the finished ones can be chosen.
 
 - `src/design.rs` holds the list of finished designs, called `READY`. With only one in it, there is nothing to choose. With more, a key for the design shows up, and the app keeps the choice in a file called `design.txt`.
 - `src/classic`, `src/modern`, and `src/futuristic` each turn what they see into a list of shapes and texts, and `src/canvas` paints it.
-- Bevy opens the windows and shows each finished picture. It draws no part of a page itself, and it doesn't read the buttons. `src/winwing.rs` does that.
+- `src/bevy_shell` and `src/shell` open the windows of the two programs and show each finished picture. They draw no part of a page themselves, and they don't read the buttons. `src/winwing.rs` does that.
 - `src/seen.rs` holds what a design gets to see. `src/actions.rs` holds what can be sent to the game. All three designs share both.
 - Modern uses the pages and buttons of Classic, from `src/f16`. Futuristic has its own.
 
