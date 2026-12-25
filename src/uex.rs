@@ -14,6 +14,8 @@
 //! [`UexStatus::NoKey`] says so.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
+#[cfg(any(test, feature = "rehearsal"))]
+use std::ffi::OsString;
 use std::sync::Arc;
 use std::thread;
 use std::time::SystemTime;
@@ -579,17 +581,29 @@ fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bo
 
 /// Starts the thread that fetches the prices.
 ///
-/// With the feature `rehearsal`, `GAME_MFD_PRICES=<address>` takes them from there, and
-/// doesn't look for a key.
+/// A rehearsal never looks for the key, and never asks UEX. With `GAME_MFD_PRICES=<address>`
+/// it gets the prices from there. Without that it is as if there were no key.
 pub(crate) fn start() -> Receiver<feed::Update> {
     let (tx, rx) = unbounded();
     #[cfg(feature = "rehearsal")]
-    if let Ok(base) = std::env::var("GAME_MFD_PRICES") {
-        run(feed::Feed::new(base, || Some("rehearsal".into())), tx);
+    if let Some((base, key)) = rehearsed(|name| std::env::var_os(name)) {
+        run(feed::Feed::new(base, move || key.clone()), tx);
         return rx;
     }
     run(feed::Feed::new(feed::API_BASE, feed::key_from_file), tx);
     rx
+}
+
+/// Where a rehearsal gets the prices from, and with which key. `None` if this is no rehearsal.
+#[cfg(any(test, feature = "rehearsal"))]
+fn rehearsed(variable: impl Fn(&str) -> Option<OsString>) -> Option<(String, Option<String>)> {
+    if let Some(base) = variable("GAME_MFD_PRICES") {
+        let base = base.into_string().expect("GAME_MFD_PRICES is an address");
+        return Some((base, Some("rehearsal".into())));
+    }
+    let is_one = |name: &&str| variable(name).is_some();
+    let names = ["GAME_MFD_PANELS", "GAME_MFD_SCREENS"];
+    names.iter().any(is_one).then(|| (String::new(), None))
 }
 
 fn run<K: Fn() -> Option<String> + Send + 'static>(feed: feed::Feed<K>, tx: Sender<feed::Update>) {
@@ -641,6 +655,22 @@ pub(crate) mod tests {
         let UexData { terminal_commodities: prices, refineries, fetched, status } = uex;
         let fetched = fetched.unwrap();
         NewPrices { data: Some(feed::Fetched { prices, refineries, fetched }), status }
+    }
+
+    /// It could begin in the project folder, where the real key is.
+    #[test]
+    fn a_rehearsal_has_neither_the_key_nor_the_address_of_uex() {
+        let with = |set: &[&str]| rehearsed(|name| set.contains(&name).then(|| "there".into()));
+        assert_eq!(with(&[]), None);
+        for name in ["GAME_MFD_PANELS", "GAME_MFD_SCREENS"] {
+            let (base, key) = with(&[name]).unwrap();
+            assert_eq!((base.as_str(), &key), ("", &None));
+            // Without a key the feed asks nobody.
+            let (update, _) = feed::Feed::new(base, move || key.clone()).step(SystemTime::now());
+            assert_eq!(update.status, UexStatus::NoKey);
+            let prices = Some(("there".to_string(), Some("rehearsal".to_string())));
+            assert_eq!(with(&[name, "GAME_MFD_PRICES"]), prices);
+        }
     }
 
     /// Two MFDs with the prices, and the parts that bring them there.
