@@ -76,6 +76,10 @@ rustybuzz = "0.14.1"
 swash = "0.2.7"
 tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
 
+# The console window. Many others bring it too.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_System_Console"] }
+
 [dev-dependencies]
 glam = "0.29"
 png = "0.17"

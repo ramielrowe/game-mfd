@@ -1,10 +1,14 @@
 //! Runs the [`Program`] in Bevy, which has the windows, the clock and the graphics card.
 //! Nothing here knows what an MFD does.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use bevy::prelude::*;
 use bevy::window::{WindowPosition, WindowResolution};
 use tracing::{info, warn};
 
+use crate::console;
 use crate::design::{self, Designs};
 use crate::mfd_window::{MFD_HEIGHT, MFD_WIDTH, Monitor, mfd_screens};
 use crate::program::{Go, Program};
@@ -15,6 +19,10 @@ use screen::{Canvas, show_pictures};
 
 #[derive(Resource)]
 struct Running(Program);
+
+/// Is set when the console window is closed. Bevy only sees to Ctrl+C.
+#[derive(Resource, Default)]
+struct Stop(Arc<AtomicBool>);
 
 /// The window of the MFD with this number.
 #[derive(Component, Debug, Clone, Copy)]
@@ -30,6 +38,8 @@ impl Plugin for GameMfdPlugin {
         let designs = Designs::default().kept_in(design::FILES);
         app.insert_resource(Running(Program::new(designs))).add_systems(Startup, connect);
         add_frame(app);
+        // Bevy's handler for Ctrl+C is there by now.
+        console::stop_when_closed(app.world().resource::<Stop>().0.clone());
     }
 }
 
@@ -37,7 +47,13 @@ impl Plugin for GameMfdPlugin {
 /// as it is drawn.
 fn add_frame(app: &mut App) {
     app.add_systems(Update, (open_windows, run_frame, show_pictures).chain());
-    app.add_systems(Last, close);
+    app.init_resource::<Stop>().add_systems(PostUpdate, end_if_asked).add_systems(Last, close);
+}
+
+fn end_if_asked(stop: Res<Stop>, mut exit: EventWriter<AppExit>) {
+    if stop.0.load(Ordering::Relaxed) {
+        exit.write(AppExit::Success);
+    }
 }
 
 /// Closes the program with the app, whatever ended it: EXIT, Ctrl+C or the last window.
@@ -279,6 +295,17 @@ mod tests {
         assert!(program(&mut app).links.is_none());
         // Another frame does no harm.
         app.update();
+    }
+
+    #[test]
+    fn closing_the_console_ends_the_app() {
+        let (mut app, _ends) = app();
+        app.update();
+        assert!(app.should_exit().is_none());
+        app.world().resource::<Stop>().0.store(true, Ordering::Relaxed);
+        app.update();
+        assert_eq!(app.should_exit(), Some(AppExit::Success));
+        assert!(program(&mut app).links.is_none());
     }
 
     #[test]

@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tracing::{error, warn};
 use tracing_subscriber::EnvFilter;
 
+use game_mfd::console;
 use game_mfd::design::{self, Designs};
 use game_mfd::program::Program;
 use game_mfd::shell;
@@ -19,6 +20,7 @@ fn main() -> ExitCode {
     if let Err(err) = ctrlc::try_set_handler(move || flag.store(true, Ordering::Relaxed)) {
         warn!("The program can't listen for Ctrl+C: {err}");
     }
+    console::stop_when_closed(stop.clone());
     let program = Program::new(Designs::default().kept_in(design::FILES));
     match shell::run(program, stop) {
         Ok(end) => end.code().into(),

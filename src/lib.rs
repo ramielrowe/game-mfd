@@ -6,6 +6,7 @@
 //! - `shell`: the windows of the program without Bevy, with the feature `winit`.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
+//! - [`console`]: what happens when the console window is closed.
 //! - [`design`]: which of the three designs is on, which are finished, and who asks.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
 //! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
@@ -27,6 +28,7 @@ pub mod bevy_shell;
 pub mod buttons;
 pub mod canvas;
 pub mod classic;
+pub mod console;
 pub mod design;
 pub mod f16;
 pub mod futuristic;
