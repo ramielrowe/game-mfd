@@ -1,5 +1,5 @@
-# Builds the program without Bevy on Windows, tries whether it opens and closes a window, and
-# runs the tests there. It costs minutes, so it only runs by hand or on the branch
+# Builds the program without Bevy on Windows, tries its windows, its ways out and the focus
+# (see examples/try_windows), and runs the tests there. It costs minutes, so it only runs by hand or on the branch
 # windows-build. It needs no secrets.
 #
 # The actions are pinned to a commit. The version behind it is for people.
@@ -46,12 +46,20 @@ jobs:
       - run: choco install protoc --version=37.1.0 --yes --no-progress
       - run: rustc --version && protoc --version
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Building is what takes long, so the next run needs it also if a try fails.
+          cache-on-failure: true
 
       - name: No Bevy in the new program
         run: |
-          cargo tree $NEXT --target all -e normal,build,dev --prefix none > tree.txt
+          cargo tree $NEXT --target x86_64-pc-windows-msvc -e normal,build,dev --prefix none > tree.txt
           if grep -E '^bevy' tree.txt; then exit 1; fi
-      - run: cargo build --release $NEXT --bin game-mfd-next
+      # All at once, as the examples and the tests need more of some packages. Those would be
+      # built twice.
+      - id: build
+        run: >
+          cargo build --release $NEXT --bin game-mfd-next
+          --example mock_game --example try_windows
       # Before the tests, so that one that fails doesn't cost the build.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -70,7 +78,20 @@ jobs:
           timeout 30 target/release/game-mfd-next.exe 2>&1 | tee windows.log
           grep -q 'Opened MFD2' windows.log
           if grep ERROR windows.log; then exit 1; fi
+      - name: Pictures, focus, screens and ways out
+        run: |
+          cd target/release
+          timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../try
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        with:
+          name: try
+          path: target/try
+          if-no-files-found: warn
+          retention-days: 30
+      # Also if something was wrong before, so that one run tells everything.
       - run: cargo test --release $NEXT --lib
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
 
       - name: The version on Bevy
         if: ${{ inputs.with_bevy }}

@@ -21,7 +21,7 @@ pub struct Monitor {
 /// The monitors that are MFDs, in the order of their numbers.
 ///
 /// With the feature `rehearsal`, `GAME_MFD_SCREENS=<n>` takes the first monitor for `n`
-/// MFDs beside each other.
+/// MFDs beside each other. `<n>@<x>,<y>` begins that far to the right and down.
 pub fn mfd_screens(all: &[Monitor]) -> Vec<Monitor> {
     mfds_among(all).into_iter().map(|(_, monitor)| monitor).collect()
 }
@@ -30,9 +30,9 @@ pub fn mfd_screens(all: &[Monitor]) -> Vec<Monitor> {
 /// monitor, which is 0 but for a rehearsal.
 pub(crate) fn mfds_among(all: &[Monitor]) -> Vec<([usize; 2], Monitor)> {
     #[cfg(feature = "rehearsal")]
-    if let Ok(count) = std::env::var("GAME_MFD_SCREENS") {
-        let count = count.parse().expect("GAME_MFD_SCREENS is a number");
-        let parts = all.first().map_or(Vec::new(), |first| split(first, count));
+    if let Ok(text) = std::env::var("GAME_MFD_SCREENS") {
+        let (count, by) = read_screens(&text).expect("GAME_MFD_SCREENS is <n> or <n>@<x>,<y>");
+        let parts = all.first().map_or(Vec::new(), |first| split(first, count, by));
         return parts.into_iter().enumerate().map(|(part, monitor)| ([0, part], monitor)).collect();
     }
     let is_mfd = |monitor: &Monitor| monitor.size == [MFD_WIDTH, MFD_HEIGHT];
@@ -40,12 +40,20 @@ pub(crate) fn mfds_among(all: &[Monitor]) -> Vec<([usize; 2], Monitor)> {
     found.map(|(i, monitor)| ([i, 0], monitor.clone())).collect()
 }
 
-/// `count` MFDs beside each other on this monitor.
+/// How many MFDs there are, and how far from the corner of the monitor they begin.
 #[cfg(any(test, feature = "rehearsal"))]
-fn split(monitor: &Monitor, count: u32) -> Vec<Monitor> {
+fn read_screens(text: &str) -> Option<(u32, [i32; 2])> {
+    let (count, by) = text.split_once('@').unwrap_or((text, "0,0"));
+    let (x, y) = by.split_once(',')?;
+    Some((count.parse().ok()?, [x.parse().ok()?, y.parse().ok()?]))
+}
+
+/// `count` MFDs beside each other on this monitor, moved by so much.
+#[cfg(any(test, feature = "rehearsal"))]
+fn split(monitor: &Monitor, count: u32, by: [i32; 2]) -> Vec<Monitor> {
     let [x, y] = monitor.place;
     let part = |i| Monitor {
-        place: [x + (i * MFD_WIDTH) as i32, y],
+        place: [x + by[0] + (i * MFD_WIDTH) as i32, y + by[1]],
         size: [MFD_WIDTH, MFD_HEIGHT],
         ..monitor.clone()
     };
@@ -91,8 +99,13 @@ mod tests {
 
     #[test]
     fn one_monitor_can_stand_in_for_several_mfds() {
-        let parts = split(&monitor("all", [100, 20], [2560, 1440]), 3);
-        let places = [[100, 20], [868, 20], [1636, 20]];
+        let parts = split(&monitor("all", [100, 20], [2560, 1440]), 3, [0, -256]);
+        let places = [[100, -236], [868, -236], [1636, -236]];
         assert_eq!(parts, places.map(|place| monitor("all", place, [768, 1024])));
+        assert_eq!(read_screens("2"), Some((2, [0, 0])));
+        assert_eq!(read_screens("3@8,-256"), Some((3, [8, -256])));
+        for wrong in ["", "x", "2@", "2@8", "2@8,y", "-1"] {
+            assert_eq!(read_screens(wrong), None, "{wrong}");
+        }
     }
 }
