@@ -383,7 +383,8 @@ pub(super) fn after(seen: &Seen, my: &futuristic::State, act: impl FnOnce(&mut M
 
 /// What the script does when the button is let go.
 pub(super) fn let_go(seen: &Seen, own: &Own, slot: u8, sent: bool, mine: &mut Mine) -> Ask {
-    let button = seen.scripts.button(seen, own, slot).expect("the script works");
+    let button = seen.scripts.button(seen, own, slot);
+    let button = button.unwrap_or_else(|| panic!("the script works: {:?}", seen.scripts.wrongs(own.design())));
     let wish = button.and_then(|button| button.wish_after(sent));
     wish.map_or(Ask::Nothing, |wish| wish.grant(own.design(), seen.scripts, mine))
 }
@@ -401,29 +402,33 @@ pub(super) fn apart(a: &Picture, b: &Picture) -> (usize, u8) {
 
 type Make = fn(PageId, &mut Dice) -> (stand::Stand, futuristic::State);
 
+static RUNNING: Mutex<usize> = Mutex::new(0);
+static DONE: Condvar = Condvar::new();
+
+/// Whoever has one may use a core. Only half as many are given out as there are cores.
+/// Scripts have a limit in time, and would run into it if they had to wait for a core.
+pub(super) struct Turn;
+
+impl Turn {
+    pub(super) fn wait() -> Self {
+        let most = std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).max(1));
+        let mut running = DONE.wait_while(RUNNING.lock().unwrap(), |running| *running >= most).unwrap();
+        *running += 1;
+        Self
+    }
+}
+
+impl Drop for Turn {
+    fn drop(&mut self) {
+        *RUNNING.lock().unwrap() -= 1;
+        DONE.notify_one();
+    }
+}
+
 /// Does `work` in parts at once, each with its number and how many states it has to look at.
-///
-/// With those of the other tests, only half as many run as there are cores. Scripts have
-/// a limit in time, and would run into it if they had to wait for a core.
+/// Each part waits for its [`Turn`].
 pub(super) fn in_parts(work: impl Fn(u64, u64) + Sync) {
     const PARTS: u64 = 4;
-    static RUNNING: Mutex<usize> = Mutex::new(0);
-    static DONE: Condvar = Condvar::new();
-    struct Turn;
-    impl Turn {
-        fn wait() -> Self {
-            let most = std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).max(1));
-            let mut running = DONE.wait_while(RUNNING.lock().unwrap(), |running| *running >= most).unwrap();
-            *running += 1;
-            Self
-        }
-    }
-    impl Drop for Turn {
-        fn drop(&mut self) {
-            *RUNNING.lock().unwrap() -= 1;
-            DONE.notify_one();
-        }
-    }
     std::thread::scope(|scope| {
         for part in 0..PARTS {
             let work = &work;

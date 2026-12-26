@@ -1,6 +1,6 @@
 //! What a page has given is kept, and no page ever shows or does something old for it.
 //!
-//! The other tests ask every page each time, and fail if what was kept isn't what it gives.
+//! The other tests ask every page again in each frame, and fail if what was kept isn't what it gives.
 //! See `strict` in `kept.rs`. Only those in here leave out what the app does.
 
 use std::time::Duration;
@@ -25,7 +25,7 @@ use super::super::pages;
 use super::super::{Button, Kept, Memories, Own, Scripts};
 use super::Folder;
 use super::app::App;
-use super::same::{Dice, hands, ship, trade};
+use super::same::{Dice, hands, Turn, in_parts, ship, trade};
 
 const FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
 /// How often a second there is another time in `Seen::now`, for what moves.
@@ -160,6 +160,7 @@ fn as_in_the_app(design: Design) -> Host {
 /// Goes from one state to the next, which differs in one thing, and asks a page that has kept
 /// nothing beside it. `STEPS` is how many there are, if not some thousands.
 fn walk(design: Design) {
+    let _turn = Turn::wait();
     let steps: u64 = std::env::var("STEPS").map_or(4_000, |steps| steps.parse().unwrap());
     let (mut host, mut fresh) = (as_in_the_app(design), as_in_the_app(design));
     let mut d = Dice(0x9E37_79B9_7F4A_7C15);
@@ -353,10 +354,8 @@ fn a_button_does_not_lag_behind_the_picture() {
 }
 
 /// Two whole apps with the same presses, ships and prices. One of them keeps nothing.
-/// `APPS` is how many such pairs there are.
 #[test]
 fn an_app_does_the_same_as_one_that_keeps_nothing() {
-    let pairs: u64 = std::env::var("APPS").map_or(3, |pairs| pairs.parse().unwrap());
     let folder = Folder::new();
     for (name, below) in [("One", "futuristic"), ("Two", "futuristic"), ("Three", "modern")] {
         let about = format!("return {{ api = 1, name = \"{name}\", based_on = \"{below}\" }}");
@@ -374,8 +373,7 @@ fn an_app_does_the_same_as_one_that_keeps_nothing() {
           g.text(3, 300, "left", { { text = table.concat(seen.designs) .. seen.design, size = 20, color = 0 } })
         end,
       }"#);
-    let folder = &folder;
-    std::thread::scope(|all| (0..pairs).for_each(|seed| drop(all.spawn(move || go_along(folder, seed)))));
+    in_parts(|part, _| go_along(&folder, part));
 }
 
 fn go_along(folder: &Folder, seed: u64) {

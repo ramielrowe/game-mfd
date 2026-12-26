@@ -239,7 +239,8 @@ pub struct Pages {
     restless: HashSet<PageId>,
     /// How often each page was asked though nothing was new.
     asked_again: HashMap<PageId, u32>,
-    /// Asks every time, and stops the app if what was kept isn't what the page gives. The
+    /// Asks each time that the time has gone on, and stops the app if what was kept isn't what
+    /// the page gives. The
     /// tests do so, and `GAME_MFD_LUA_CHECK` in a rehearsal.
     pub strict: bool,
     /// How often a page was asked.
@@ -291,10 +292,11 @@ impl Pages {
             // A script that keeps something may have changed it while it drew. Then the picture
             // is new and the buttons are not, which must be over at once.
             && (!past.settled
+                || self.strict
                 || self.restless.contains(&page)
                 || seen.now.abs_diff(past.at) >= AGAIN
                 || drawing && *again < AT_FIRST);
-        if fits && !is_due && !self.strict {
+        if fits && !is_due {
             return Need::No;
         }
         *again += u32::from(fits);
