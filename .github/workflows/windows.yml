@@ -39,7 +39,7 @@ jobs:
       CARGO_INCREMENTAL: 0
       NO_COLOR: 1
       # Panels and screens from a file do nothing until the environment asks for them.
-      NEXT: --locked --no-default-features --features winit,rehearsal
+      NEXT: --locked --no-default-features --features winit,rehearsal,lua
     steps:
       # The tests compare some files byte by byte.
       - run: git config --global core.autocrlf false
@@ -81,16 +81,38 @@ jobs:
           timeout 30 target/release/game-mfd-next.exe 2>&1 | tee windows.log
           grep -q 'Opened MFD2' windows.log
           if grep ERROR windows.log; then exit 1; fi
+      - name: The same with scripts, and with a design of one's own
+        run: |
+          # Futuristic wants the finger to stay on EXIT.
+          printf '3 0 down 27\n6 0 up 27\n' > exit.txt
+          export GAME_MFD_PANELS=exit.txt GAME_MFD_SCREENS=2 GAME_MFD_LUA=scripts
+          target/release/game-mfd-next.exe --copy-design futuristic mine
+          for design in classic modern futuristic mine; do
+            echo $design > design.txt
+            timeout 30 target/release/game-mfd-next.exe 2>&1 | tee scripts.log
+            grep -q 'Opened MFD2' scripts.log
+            grep -qi "$design has .* from scripts" scripts.log
+            if grep -E 'ERROR|WARN game_mfd::(scripts|design)' scripts.log; then exit 1; fi
+          done
+          rm -r design.txt designs
       - name: Pictures, focus, screens and ways out
         run: |
           cd target/release
           # Not in target, as the cache brings back the folders from there, and it has to be new.
           timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../../try
+      - name: The same with scripts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          export GAME_MFD_LUA="$(cygpath -m "$PWD/scripts")"
+          cd target/release
+          timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../../try-scripts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: try
-          path: try
+          path: |
+            try
+            try-scripts
           if-no-files-found: warn
           retention-days: 30
       # Also if something was wrong before, so that one run tells everything.
