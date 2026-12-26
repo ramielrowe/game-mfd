@@ -175,7 +175,7 @@ impl Bench {
     pub(crate) fn update(&mut self) -> &mut Self {
         let close = if self.parts == Part::ALL {
             assert!(self.inputs.is_empty() && self.answered.is_empty(), "use the channels");
-            self.program.frame(self.now) == Go::Close
+            self.program.frame(self.now, |_| None) == Go::Close
         } else {
             self.some_parts()
         };
@@ -209,7 +209,7 @@ impl Bench {
                     let inputs = std::mem::take(&mut self.inputs);
                     close |= program.handle(now, &inputs) == Go::Close;
                 }
-                Part::Snapshots => program.update_snapshots(now),
+                Part::Snapshots => program.show(program.next_buttons(now), |_| None),
                 Part::Lists => program.fill_lists(),
                 Part::Draw => program.draw(now),
             }

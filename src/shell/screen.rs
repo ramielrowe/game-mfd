@@ -149,14 +149,15 @@ impl<P: Pane> Screen<P> {
         self.pane.id()
     }
 
-    /// Paints the picture, unless it is there already. Returns how long that took.
+    /// Paints the picture, unless it is there already. The window has it at the end, and that can
+    /// take a while if something holds it up. Returns how long the painting took.
     pub fn show(&mut self, picture: &Picture) -> Option<Duration> {
         let start = Instant::now();
         let took = self.pixels.set(picture).then(|| start.elapsed())?;
         // It stays up to date while its monitor is gone.
         if !self.away {
             if self.visible {
-                self.pane.redraw();
+                self.present();
             } else {
                 self.appear();
             }
@@ -335,7 +336,7 @@ mod tests {
             let mut program = Program::new(Designs::of(ALL_READY));
             program.design = *design;
             program.add_mfds(2);
-            let _ = program.frame(Duration::ZERO);
+            let _ = program.frame(Duration::ZERO, |_| None);
             let mut pixels = Pixels::default();
             // The second one shows nothing of the first.
             for mfd in &program.mfds {

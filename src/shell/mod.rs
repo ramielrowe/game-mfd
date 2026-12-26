@@ -31,6 +31,15 @@ const LOOK: Duration = Duration::from_secs(2);
 /// could want a window elsewhere again and again.
 const LOOK_SOON: Duration = Duration::from_millis(250);
 
+/// The log says so when a frame comes this late.
+const LATE: Duration = Duration::from_millis(100);
+
+/// So long after the first frame it doesn't, as the windows still open.
+const OPENING: Duration = Duration::from_secs(5);
+
+/// The least time from one such line in the log to the next.
+const QUIET: Duration = Duration::from_secs(10);
+
 /// Why the program has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
@@ -84,6 +93,7 @@ struct Desk<P> {
     look: Clock,
     start: Instant,
     clock: Clock,
+    stalls: Stalls,
     stop: Arc<AtomicBool>,
     end: End,
 }
@@ -99,6 +109,7 @@ impl<P: Pane> Desk<P> {
             look: Clock::new(start + LOOK, LOOK),
             start,
             clock: Clock::new(start, STEP),
+            stalls: Stalls::default(),
             stop,
             end: End::Closed,
         }
@@ -144,7 +155,18 @@ impl<P: Pane> Desk<P> {
             info!("The screens of the MFDs have changed");
             screens(true);
         }
-        !(self.clock.is_due(now) && self.frame(now) == Go::Close)
+        let late = now.saturating_duration_since(self.clock.next);
+        if !self.clock.is_due(now) {
+            return true;
+        }
+        if let Some((times, longest)) = self.stalls.note(late, now) {
+            let longest = longest.as_millis();
+            warn!(
+                "The MFDs stood still {times} time(s), for up to {longest} ms. Until a new page is \
+                 on the screen, the keys belong to the one before."
+            );
+        }
+        self.frame(now) != Go::Close
     }
 
     /// Hides the windows whose screens are gone, and shows them again once those are back.
@@ -205,15 +227,11 @@ impl<P: Pane> Desk<P> {
 
     /// One frame of the program, for the MFDs whose windows are still there.
     fn frame(&mut self, now: Instant) -> Go {
-        let go = self.program.frame(now - self.start);
-        for screen in &mut self.screens {
-            if let Some(mfd) = self.program.mfds.iter().find(|mfd| mfd.index == screen.index)
-                && let Some(took) = screen.show(&mfd.picture)
-            {
-                self.program.scripts.painted(self.program.design, mfd.page, took);
-            }
-        }
-        go
+        let screens = &mut self.screens;
+        self.program.frame(now - self.start, |mfd| {
+            let screen = screens.iter_mut().find(|screen| screen.index == mfd.index)?;
+            screen.show(&mfd.picture)
+        })
     }
 }
 
@@ -269,6 +287,34 @@ impl ApplicationHandler for Shell {
         } else {
             leave(event_loop);
         }
+    }
+}
+
+/// The times that something has held up the windows, such as a game that needs all of the PC.
+#[derive(Default)]
+struct Stalls {
+    first_frame: Option<Instant>,
+    last_line: Option<Instant>,
+    /// Those that the log doesn't know yet.
+    times: u32,
+    longest: Duration,
+}
+
+impl Stalls {
+    /// Takes in how late a frame is. Returns how often one was late and by how much, if it is
+    /// time to say so.
+    fn note(&mut self, late: Duration, now: Instant) -> Option<(u32, Duration)> {
+        let first = *self.first_frame.get_or_insert(now);
+        if late >= LATE && now - first >= OPENING {
+            self.times += 1;
+            self.longest = self.longest.max(late);
+        }
+        let is_quiet = self.last_line.is_none_or(|last| now - last >= QUIET);
+        if self.times == 0 || !is_quiet {
+            return None;
+        }
+        self.last_line = Some(now);
+        Some((std::mem::take(&mut self.times), std::mem::take(&mut self.longest)))
     }
 }
 
@@ -470,6 +516,99 @@ mod tests {
             assert!(square.iter().zip(painted.data().chunks_exact(4)).all(same));
         }
         assert_ne!(stage.panes[0].pixels, stage.panes[1].pixels);
+    }
+
+    /// The log tells of each time that something holds up the windows, but not in many lines.
+    #[test]
+    fn late_frames_are_noted() {
+        let start = Instant::now();
+        let mut stalls = Stalls::default();
+        let mut note = |at: u64, late: u64| {
+            let said = stalls.note(Duration::from_millis(late), start + Duration::from_millis(at));
+            said.map(|(times, longest)| (times, longest.as_millis()))
+        };
+        // The windows have taken long to open.
+        assert_eq!(note(9_000, 9_000), None);
+        assert_eq!(note(13_900, 400), None);
+        assert_eq!(note(14_000, 99), None);
+        assert_eq!(note(14_100, 100), Some((1, 100)));
+        assert_eq!(note(15_000, 700), None);
+        assert_eq!(note(16_000, 300), None);
+        assert_eq!(note(24_000, 0), None);
+        assert_eq!(note(24_100, 0), Some((2, 700)), "also if nothing more happens");
+        assert_eq!(note(50_000, 0), None);
+        // The PC was asleep. That doesn't hide what comes later.
+        assert_eq!(note(3_650_000, 3_600_000), Some((1, 3_600_000)));
+        assert_eq!(note(3_661_000, 200), Some((1, 200)));
+    }
+
+    /// While something holds up a window, the key does what the player still sees.
+    #[test]
+    fn the_buttons_are_new_only_once_the_window_shows_them() {
+        use crate::bench::device;
+        use crate::design::Design;
+        use crate::f16::star_citizen as sc;
+
+        /// What the panel would send while the window gets its pixels.
+        #[derive(Clone)]
+        struct Slow(Rc<Pretended>, Rc<dyn Fn()>);
+        impl Pane for Slow {
+            fn id(&self) -> WindowId {
+                Pane::id(&self.0)
+            }
+            fn place(&self) -> Option<[i32; 2]> {
+                self.0.place()
+            }
+            fn has_its_size(&self) -> bool {
+                true
+            }
+            fn move_to(&self, _: [i32; 2]) {}
+            fn ask_for_its_size(&self) {}
+            fn is_minimised(&self) -> bool {
+                false
+            }
+            fn restore(&self) {}
+            fn set_visible(&self, _: bool) {}
+            fn redraw(&self) {}
+            fn copy(&mut self, _: &[u32]) -> Result<(), impl Display> {
+                self.1();
+                Ok::<_, &str>(())
+            }
+        }
+
+        let mut program = Program::new(Designs::default());
+        program.design = Design::Classic;
+        let ids = ["a", "b"].map(device);
+        let panels = ids.each_ref().map(|id| program.panels.add(id.clone()));
+        let snapshots = program.snapshots.clone();
+        let seen: Rc<RefCell<Vec<_>>> = Rc::default();
+        let look: Rc<dyn Fn()> = Rc::new({
+            let (seen, ids) = (seen.clone(), ids.clone());
+            move || seen.borrow_mut().push(ids.each_ref().map(|id| snapshots.page_of(id)))
+        });
+        let mut desk = Desk::new(program, Arc::default());
+        let screens = vec![screen("a", -1536), screen("b", -768)];
+        desk.open(screens, |index, _| {
+            let id = u64::from(index);
+            Ok(Slow(Rc::new(Pretended { id, ..Default::default() }), look.clone()))
+        });
+        let mut show = |millis: u64, pages: [crate::f16::PageId; 2]| {
+            for ((mfd, page), panel) in desk.program.mfds.iter_mut().zip(pages).zip(panels) {
+                mfd.bound = Some(panel);
+                mfd.page = crate::f16::CurrentPage::Registered(page);
+            }
+            seen.borrow_mut().clear();
+            let _ = desk.frame(desk.start + Duration::from_millis(millis));
+            let after = ids.each_ref().map(|id| desk.program.snapshots.page_of(id));
+            (seen.take(), after)
+        };
+        let (nav, fight) = (sc::PG_NAV_OPS, sc::PG_WEAPON_OPS);
+        show(20, [nav, fight]);
+        let (during, after) = show(40, [fight, nav]);
+        let [nav, fight] = [Some(nav), Some(fight)];
+        // First one window, and then the other. Each has its own buttons.
+        assert_eq!(during, [[nav, fight], [fight, fight]]);
+        assert_eq!(after, [fight, nav]);
     }
 
     /// Both go, and only the first one comes back, where the second one was. The keys act on

@@ -154,6 +154,8 @@ Start the game first. Go somewhere safe, and start the program with the log from
 - [ ] A vJoy button does what you have set up for it.
 - [ ] Fly for a while. The buttons feel as quick as before.
 
+Look for lines in `new.log` that say `The MFDs stood still`, and how often. A heavy game can hold up the windows for a moment. Until a new page is on the screen, the keys still belong to the page before. A few times are fine, for example while the game loads. If it happens again and again, keep the log and treat it as something that is wrong.
+
 Open the Task Manager and find the program. Write down how much processor time, memory, and graphics it needs. Do the same with the old one on the same page.
 
 - [ ] The new one does not need more than the old one.

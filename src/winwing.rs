@@ -430,7 +430,7 @@ struct DeviceFastPathMap {
 /// Shared snapshot handed to the WinWing HID read threads so a bezel press can
 /// drive the game directly, decoupled from the frame rate.
 ///
-/// Written by `Program::update_snapshots` when what a slot does has changed (a
+/// Written by `Program::show` when what a slot does has changed (a
 /// few times a second at most); read by [`read_loop`] on every
 /// bezel press. The read is a brief `RwLock` read of a tiny map, so it never
 /// meaningfully blocks the latency-critical HID path.
@@ -636,18 +636,60 @@ impl FastPathSnapshots {
     }
 }
 
+/// What the slots of one device do from the next picture on, and whether it leaves a page
+/// with that, so that they rest first.
+struct Next {
+    map: DeviceFastPathMap,
+    leaves: bool,
+}
+
+/// What each device does as soon as its MFD shows the next picture.
+pub(crate) struct NextButtons(HashMap<WinwingDeviceId, Next>);
+
+impl FastPathSnapshots {
+    /// From now on this device does what `next` says. Writes only what has changed, so that
+    /// the threads hardly ever have to wait.
+    pub(crate) fn turn_on(&self, next: &mut NextButtons, device: &WinwingDeviceId) {
+        let Some(Next { mut map, leaves }) = next.0.remove(device) else { return };
+        if leaves {
+            map.left = Some(Instant::now());
+        }
+        let has = |all: &HashMap<_, _>| all.get(device) == Some(&map);
+        if !has(&self.map.read().unwrap_or_else(PoisonError::into_inner)) {
+            self.change(|all| {
+                all.insert(device.clone(), map);
+            });
+        }
+    }
+
+    /// A device for which there is nothing in `next` does nothing from now on.
+    pub(crate) fn turn_off_others(&self, next: &NextButtons) {
+        let has_others = |all: &HashMap<_, _>| all.keys().any(|device| !next.0.contains_key(device));
+        let read = self.map.read().unwrap_or_else(PoisonError::into_inner);
+        let is_whole = !has_others(&read) && !self.map.is_poisoned();
+        drop(read);
+        if !is_whole {
+            self.change(|all| all.retain(|device, _| next.0.contains_key(device)));
+        }
+    }
+
+    fn change(&self, change: impl FnOnce(&mut HashMap<WinwingDeviceId, DeviceFastPathMap>)) {
+        change(&mut self.map.write().unwrap_or_else(PoisonError::into_inner));
+        // Whatever broke while it was locked, it is whole again after the end of the frame.
+        self.map.clear_poison();
+    }
+}
+
 impl Program {
-    /// Builds the [`FastPathSnapshots`] map that the HID read threads consult on the
-    /// fast path. Runs every frame, but writes the map only when it has changed, so
-    /// that the threads hardly ever have to wait.
+    /// Builds what the HID read threads consult on the fast path, in every frame. They get it
+    /// with [`FastPathSnapshots::turn_on`].
     ///
-    /// The whole map is built each time: there are only a handful of MFDs and ~20
+    /// All of it is built each time: there are only a handful of MFDs and ~20
     /// buttons each, which is cheaper than keeping track of all that a button can
     /// depend on. Only MFDs that have a panel and are on a `Registered` page
     /// contribute: the start screen has no game controls.
-    pub(crate) fn update_snapshots(&mut self, now: Duration) {
+    pub(crate) fn next_buttons(&self, now: Duration) -> NextButtons {
         let Program { mfds, registry, design, designs, scripts, ship, panels, snapshots, .. } = self;
-        // Built before taking the lock, so a press never waits for more than a swap.
         let mut map = HashMap::new();
         let before = snapshots.map.read().unwrap_or_else(PoisonError::into_inner);
         let common = Common {
@@ -690,20 +732,11 @@ impl Program {
                     || last.page == PageId::APP && id != PageId::APP
                     || last.scripts != all
             });
-            let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
-            map.insert(device.clone(), DeviceFastPathMap { page: id, load, scripts: all, slots, left });
+            let left = last.and_then(|last| last.left);
+            let next = DeviceFastPathMap { page: id, load, scripts: all, slots, left };
+            map.insert(device.clone(), Next { map: next, leaves });
         }
-        let same = *before == map;
-        drop(before);
-        if same && !snapshots.map.is_poisoned() {
-            return;
-        }
-        // Whatever broke while it was locked, it is whole again after this.
-        snapshots.map.clear_poison();
-        match snapshots.map.write() {
-            Ok(mut current) => *current = map,
-            Err(_) => warn!("fast-path snapshot lock poisoned, so it is not brought up to date"),
-        }
+        NextButtons(map)
     }
 }
 
@@ -762,6 +795,16 @@ pub(crate) mod tests {
         app.update();
         let (sends, then) = left(&app);
         assert!(sends && then.is_some() && then != first);
+        // They rest from when the window shows it. That can take a while.
+        app.program_mut().scripts = folder.scripts();
+        let shown = std::cell::Cell::new(None);
+        let program = app.program();
+        program.show(program.next_buttons(Duration::from_secs(1)), |_| {
+            std::thread::sleep(Duration::from_millis(5));
+            shown.set(Some(Instant::now()));
+            None
+        });
+        assert!(left(&app).1 >= shown.get());
     }
 
     /// A script that has just failed or changed puts other buttons under the finger. Going to
@@ -784,7 +827,7 @@ pub(crate) mod tests {
             (6, SHIP, true),
         ] {
             app.program_mut().mfds[0].page = CurrentPage::Registered(page);
-            let _ = app.program_mut().frame(Duration::from_secs(second));
+            let _ = app.program_mut().frame(Duration::from_secs(second), |_| None);
             let map = app.program().snapshots.map.read().unwrap();
             assert_eq!(map[&device].left.is_some(), rests, "after {second} s");
         }
@@ -793,7 +836,7 @@ pub(crate) mod tests {
         let before = left(&app);
         for (second, page) in [(7, ALL_PAGES), (8, SHIP), (9, ALL_PAGES)] {
             app.program_mut().mfds[0].page = CurrentPage::Registered(page);
-            let _ = app.program_mut().frame(Duration::from_secs(second));
+            let _ = app.program_mut().frame(Duration::from_secs(second), |_| None);
             assert_eq!(left(&app), before, "after {second} s");
         }
     }
@@ -810,7 +853,7 @@ pub(crate) mod tests {
         let program = app.program_mut();
         (program.design, program.scripts) = (Design::Futuristic, folder.scripts());
         (program.uex, program.uex_is_new) = (crate::samples::prices(), true);
-        let _ = program.frame(Duration::from_secs(1));
+        let _ = program.frame(Duration::from_secs(1), |_| None);
         let map = program.snapshots.map.read().unwrap();
         assert_eq!(map[&device].slots.outputs[&0], GameOutput::VJoy(96));
     }
@@ -1259,11 +1302,11 @@ pub(crate) mod tests {
         f16::builtin::register_all(&mut registry);
         let page = crate::f16::star_citizen::PG_NAV_OPS;
         let (mut app, device, _) = one_mfd(registry, page);
-        // A map that was replaced is somewhere else in memory.
+        // Buttons that were replaced are somewhere else in memory.
         let place = |app: &mut bench::Bench| {
             app.update();
             let map = app.snapshots().map.read().unwrap();
-            std::ptr::from_ref(&map[&device]) as usize
+            std::ptr::from_ref(map[&device].slots.outputs.values().next().unwrap()) as usize
         };
         let first = place(&mut app);
         assert_eq!([place(&mut app), place(&mut app)], [first; 2]);

@@ -139,7 +139,7 @@ fn run_frame(
     for index in all.into_iter().filter(|index| !open.contains(index)) {
         program.remove_mfd(index);
     }
-    if program.frame(time.elapsed()) == Go::Close {
+    if program.frame(time.elapsed(), |_| None) == Go::Close {
         exit.write(AppExit::Success);
     }
     for (window, mut canvas) in &mut windows {

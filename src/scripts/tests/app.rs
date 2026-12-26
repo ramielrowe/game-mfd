@@ -47,7 +47,7 @@ impl App {
     /// A whole frame, `after` so many milliseconds. Whether it goes on.
     pub(super) fn frame(&mut self, after: u64) -> Go {
         self.now += after;
-        self.program.frame(Duration::from_millis(self.now))
+        self.program.frame(Duration::from_millis(self.now), |_| None)
     }
 
     /// Presses the button and lets it go, each in a frame of its own.
@@ -73,7 +73,7 @@ impl App {
         self.now += 16;
         let go = self.program.handle(Duration::from_millis(self.now), &[input]);
         self.program.fill_lists();
-        self.program.update_snapshots(Duration::from_millis(self.now));
+        self.program.show(self.program.next_buttons(Duration::from_millis(self.now)), |_| None);
         go
     }
 

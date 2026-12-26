@@ -107,11 +107,33 @@ fn a_page_that_nothing_can_show_does_nothing() {
     folder.own("alone", "design", "return { api = 1, looks = 'classic', home = 'nav' }").own("alone", "nav", broken);
     let mut app = app(&folder, "alone");
     let _ = app.frame(16);
-    app.program.update_snapshots(Duration::from_millis(1500));
+    app.program.show(app.program.next_buttons(Duration::from_millis(1500)), |_| None);
     assert!(app.program.scripts.is_lost(app.page(0)));
     for slot in 0..20 {
         assert_eq!(app.program.snapshots.sends(&device("a"), slot).0, None);
     }
+}
+
+/// The script fails only when it draws a finger, and the page below it has other buttons.
+#[test]
+fn the_buttons_are_those_of_the_page_that_is_drawn() {
+    let folder = Folder::new();
+    let broken = r#"return { buttons = function() return { L1 = { vjoy = 96 } } end,
+      draw = function(g, seen, buttons) if buttons.L1.down then error("no") end end }"#;
+    folder.own("mine", "design", r#"return { api = 1, based_on = "futuristic" }"#).own("mine", "all_pages", broken);
+    let mut app = app(&folder, "mine");
+    app.program.scripts.not_strict();
+    for _ in 0..100 {
+        let _ = app.frame(16);
+    }
+    let first = CurrentPage::Registered(pages::ALL_PAGES);
+    let sends = |app: &App| app.program.snapshots.sends(&device("a"), 0).0;
+    assert_eq!((app.page(0), sends(&app)), (first, Some(GameOutput::VJoy(96))));
+    let mfd = &mut app.program.mfds[0];
+    mfd.held.press(0, mfd.page, true);
+    let _ = app.frame(16);
+    assert_eq!(app.page(0), first);
+    assert_ne!(sends(&app), Some(GameOutput::VJoy(96)));
 }
 
 #[test]

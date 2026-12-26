@@ -17,7 +17,7 @@ use crate::ship::ShipState;
 use crate::telemetry::{ConfirmResult, ReadoutClock};
 use crate::trade::Trade;
 use crate::uex::UexData;
-use crate::winwing::{FastPathSnapshots, PanelId, Panels};
+use crate::winwing::{FastPathSnapshots, NextButtons, PanelId, Panels};
 use crate::{futuristic, modern};
 
 /// All that belongs to one MFD.
@@ -188,8 +188,9 @@ impl Program {
     /// if the program is to close.
     ///
     /// The order matters. What was pressed is on the screen, and known to the panels, at
-    /// the end of the same frame.
-    pub fn frame(&mut self, now: Duration) -> Go {
+    /// the end of the same frame. `window` puts the picture of an MFD there. If it had to paint
+    /// the picture, it returns how long that took.
+    pub fn frame(&mut self, now: Duration, window: impl FnMut(&Mfd) -> Option<Duration>) -> Go {
         let inputs = self.take_presses();
         self.take_prices();
         self.take_ship(now);
@@ -206,14 +207,45 @@ impl Program {
         self.leave_what_is_lost(now);
         // What a button does can depend on the list that it is about.
         self.fill_lists();
-        self.update_snapshots(now);
+        let mut buttons_then = self.next_buttons(now);
+        let loads = self.loads();
         self.draw(now);
         // A script can fail only now.
-        if self.leave_what_is_lost(now) {
-            self.update_snapshots(now);
+        let is_lost = self.leave_what_is_lost(now);
+        if is_lost {
             self.draw(now);
         }
+        // The picture can also be the one of the page below it.
+        if is_lost || self.loads() != loads {
+            buttons_then = self.next_buttons(now);
+        }
+        self.show(buttons_then, window);
         if [prompts, buttons].contains(&Go::Close) { Go::Close } else { Go::On }
+    }
+
+    /// The scripts of the page on each MFD.
+    fn loads(&self) -> Vec<u64> {
+        self.mfds.iter().map(|mfd| self.scripts.load(self.design, mfd.page)).collect()
+    }
+
+    /// Shows the pictures. Only then do the panels get their new buttons. The windows can be held
+    /// up for a while, and until then a key must do what the player still sees.
+    ///
+    /// The program on Bevy has its windows get the pictures later, so there it isn't so.
+    pub(crate) fn show(
+        &self,
+        mut buttons: NextButtons,
+        mut window: impl FnMut(&Mfd) -> Option<Duration>,
+    ) {
+        self.snapshots.turn_off_others(&buttons);
+        for mfd in &self.mfds {
+            if let Some(took) = window(mfd) {
+                self.scripts.painted(self.design, mfd.page, took);
+            }
+            if let Some(panel) = mfd.bound {
+                self.snapshots.turn_on(&mut buttons, self.panels.device(panel));
+            }
+        }
     }
 
     /// What was pressed since the last frame. Once all threads of the panels have ended,
@@ -316,7 +348,7 @@ mod tests {
         let start = Instant::now();
         let first = loop {
             assert!(start.elapsed() < Duration::from_secs(9), "nothing was sent");
-            assert_eq!(program.frame(start.elapsed()), Go::On);
+            assert_eq!(program.frame(start.elapsed(), |_| None), Go::On);
             if let Ok(command) = commands.try_recv() {
                 break command;
             }
