@@ -1,20 +1,24 @@
 //! The ways between the pages of a design and the one of the app, what a press does
 //! meanwhile, and what a design that goes wrong can't do.
 
+use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crate::actions;
 use crate::bench::device;
+use crate::buttons::{GameAction, GameOutput};
 use crate::design::Design::{self, Classic, Futuristic, Modern};
 use crate::design::Designs;
-use crate::f16::{CurrentPage, PageId};
+use crate::f16::{CurrentPage, PageId, star_citizen as sc};
 use crate::futuristic::pages;
 use crate::input::MfdInput;
 use crate::program::{Go, Program};
+use crate::ship::Reading;
 
 use super::super::copy::copy_to;
 use super::super::files::Files;
-use super::super::Scripts;
+use super::super::{Kept, Scripts, index};
 use super::Folder;
 use super::app::App;
 use super::own::{ALONE, APP, BACK, EXIT, ON_FUTURISTIC, app, called, own, page, wait, why, wrongs};
@@ -462,4 +466,147 @@ fn a_copy_says_what_comes_of_it() {
     }
     assert!(copy_to(&designs, "classic", "A").unwrap_err().contains("is there already"));
     assert!(copy_to(&designs, "classic", "h").unwrap().contains("room for seven designs"));
+}
+
+/// The pages in Rust step in, and nothing there may be easier to do by mistake.
+#[test]
+fn the_page_behind_a_broken_script_is_as_strict() {
+    for design in [Classic, Modern] {
+        let folder = Folder::new();
+        folder.write(design, "root", "return {").write(design, "ship", "return {");
+        let mut app = App::with(folder.scripts(), design.into(), Designs::default());
+        let _ = app.frame(16);
+        assert!(wrongs(&app).iter().any(|wrong| wrong.contains("root.luau")), "{:?}", wrongs(&app));
+        assert_eq!(app.page(0), CurrentPage::Registered(PageId::ROOT));
+        // EXIT.
+        app.press(0, 10);
+        assert!(!frames(&mut app, 500));
+        let panel = app.panels[0];
+        assert!(app.input(MfdInput::SlotReleased { panel, slot: 10 }) != Go::Close);
+        assert!(!frames(&mut app, 3000), "it was let go");
+        app.press(0, 10);
+        assert!(frames(&mut app, 2000), "it was held");
+
+        app.program.mfds[0].page = CurrentPage::Registered(sc::PG_SHIP_OPS);
+        let mut sends = |shields| {
+            app.program.ship.controls.shields = shields;
+            let _ = app.frame(16);
+            [4, 9, 12].map(|slot| match app.program.snapshots.sends(&device("a"), slot).0 {
+                Some(GameOutput::Action(action)) => Some(action),
+                _ => None,
+            })
+        };
+        let last = [actions::SELF_DESTRUCT, actions::EJECT].map(|action| Some(action.alone()));
+        let off = actions::SHIELD_POWER.tap_within(actions::POWER_TAP);
+        for (shields, switch) in [
+            (Reading::Is(true), Some(off)),
+            (Reading::Is(false), Some(GameAction::tap("v_power_set_shields_on"))),
+            (Reading::NotFitted, None),
+        ] {
+            assert_eq!(sends(shields), [last[0], last[1], switch]);
+        }
+        assert!(wrongs(&app).iter().any(|wrong| wrong.contains("ship.luau")), "{:?}", wrongs(&app));
+    }
+}
+
+/// The page has just come under the finger. It counts when that pressed, not when it let go.
+#[test]
+fn a_press_on_a_page_that_has_just_come_chooses_nothing() {
+    let folder = Folder::new();
+    let broken = "return { draw = function(g, seen) if seen.seconds > 1.2 then error('no') end end }";
+    folder.own("alone", "design", ALONE).own("alone", "first", broken);
+    // FORGET, and a design.
+    for slot in [7, 2] {
+        let mut app = app(&folder, "alone");
+        app.program.mfds[0].memory.of(Classic).keep(vec![("a".into(), Kept::Number(1.0))]);
+        let which = app.program.scripts.which(Classic);
+        app.program.mfds[0].memory.of(which).keep(vec![("a".into(), Kept::Number(1.0))]);
+        app.now = 1500;
+        let _ = app.frame(16);
+        assert_eq!(app.page(0), APP);
+        app.press(0, slot);
+        assert!(!frames(&mut app, 700));
+        app.release(0, slot);
+        let _ = app.frame(16);
+        let keeps = |app: &App| app.program.mfds[0].memory.get(which).iter().count();
+        assert_eq!((app.page(0), app.program.design, keeps(&app)), (APP, Classic, 1), "{slot}");
+        app.tap(0, slot);
+        assert!(keeps(&app) == 0 || app.program.design == Futuristic, "{slot}");
+    }
+}
+
+/// Four frames a second are few, but they aren't a stall.
+#[test]
+fn the_knob_takes_as_long_with_slow_frames() {
+    let mut app = App::with(Scripts::default(), Classic.into(), Designs::default());
+    let panel = app.panels[0];
+    let _ = app.input(MfdInput::KnobPressed { panel });
+    let _ = app.frame(0);
+    let took = (1..40).find(|_| {
+        let _ = app.frame(200);
+        app.page(0) == APP
+    });
+    assert_eq!(took, Some(10));
+}
+
+/// Such as a program for text on Windows does.
+#[test]
+fn a_file_can_begin_with_a_mark() {
+    let folder = Folder::new();
+    folder.own("mine", "design", &format!("\u{feff}{ON_FUTURISTIC}")).own("mine", "trade", &format!("\u{feff}{}", page("fly")));
+    let app = app(&folder, "mine");
+    assert_eq!(wrongs(&app), [""; 0]);
+}
+
+/// `GAME_MFD_LUA` is typed by hand.
+#[test]
+fn what_is_no_folder_with_designs_does_not_count() {
+    let has = |value: &OsStr| Scripts::named(value).hosts[index(Classic)].is_some();
+    for off in ["off", "Off", "OFF"] {
+        assert!(!has(off.as_ref()), "{off}");
+    }
+    let folder = Folder::new();
+    for wrong in ["on", "0", "no/such/folder"].map(OsStr::new).into_iter().chain([folder.0.as_os_str()]) {
+        assert!(has(wrong), "{wrong:?}");
+    }
+    folder.write(Modern, "root", SENDS);
+    assert!(!has(folder.0.as_os_str()) && Scripts::named(folder.0.as_os_str()).hosts[index(Modern)].is_some());
+}
+
+/// The app was started in the folder of the program, say, and the first place is above it.
+#[test]
+fn the_folder_can_come_in_any_of_its_places() {
+    let folder = Folder::new();
+    let places = [folder.0.join("here/designs"), folder.0.join("designs")];
+    let mut scripts = Scripts::default().with_own(&places);
+    assert!(scripts.own().is_empty());
+    folder.own("mine", "design", ON_FUTURISTIC);
+    wait();
+    assert!(scripts.refresh());
+    assert_eq!(names(&scripts), ["Mine"]);
+}
+
+/// The one that is on stays.
+#[test]
+fn designs_that_come_back_do_not_make_too_many() {
+    let folder = Folder::new();
+    for name in 'a'..='g' {
+        folder.own(&name.to_string(), "design", ON_FUTURISTIC);
+    }
+    let mut scripts = folder.own_scripts();
+    let (here, away) = (folder.0.join("designs/a"), folder.0.join("away"));
+    std::fs::rename(&here, &away).unwrap();
+    wait();
+    assert!(scripts.refresh());
+    folder.own("z", "design", ON_FUTURISTIC);
+    wait();
+    assert!(scripts.refresh());
+    let folders = |scripts: &Scripts| scripts.own().iter().map(|own| own.folder.clone()).collect::<String>();
+    assert_eq!(folders(&scripts), "bcdefgz");
+    let last = own(&scripts, "z");
+    scripts.put_on(last.own);
+    std::fs::rename(&away, &here).unwrap();
+    wait();
+    assert!(scripts.refresh());
+    assert_eq!(folders(&scripts), "abcdefz");
 }

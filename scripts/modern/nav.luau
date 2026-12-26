@@ -139,7 +139,7 @@ end
 local function center(p, seen)
   local flight, trip, phase = seen.flight, seen.trip or {}, phase_of(seen)
   -- No trip is a million gigametres long, so that is no distance.
-  local far = trip.metres
+  local far = trip.meters
   if far and (far < 0 or far >= 1e15) then far = nil end
   if not flight and not phase and not far and not trip.destination then return M.no_data(p) end
 

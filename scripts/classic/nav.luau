@@ -77,7 +77,7 @@ local function center(g, seen)
   if trip then
     if trip.destination then add(C.text("TO " .. g.upper(trip.destination))) end
     if trip.seconds then add(C.pair("ETA", C.countdown(trip.seconds))) end
-    if trip.metres then add(C.pair("DIST", distance(trip.metres))) end
+    if trip.meters then add(C.pair("DIST", distance(trip.meters))) end
     if FILLING[seen.quantum] then
       add(C.gauges({ filling("SPOOL", trip.spool), filling("CAL", trip.calibration) }))
     end

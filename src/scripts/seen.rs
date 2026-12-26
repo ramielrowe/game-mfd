@@ -71,7 +71,7 @@ pub const KINDS: &[Kind] = &[
         ("tool", "string?", "mining, salvage or scan: whose controls are of use now"),
         ("scan", "Scan?", "The scan that the app has started, while it runs"),
         ("limits", "Limits", "From which percentage on something is low or critical"),
-        ("trade", "Trade?", "The prices, on the pages about them"),
+        ("trade", "Trade?", "The prices. Only on the pages that show them, and on your own pages"),
     ] },
     Kind { name: "colors", fields: &[
         ("primary", "number", "For nearly everything"),
@@ -88,11 +88,11 @@ pub const KINDS: &[Kind] = &[
         ("fifth", "string?", "The one of trade, on_foot and set_up, if the pilot has picked one"),
     ] },
     Kind { name: "flight", fields: &[
-        ("speed", "number", "Metres in a second"),
+        ("speed", "number", "Meters in a second"),
         ("heading", "number", "Degrees"),
-        ("altitude", "number?", "Metres. nil far from a planet"),
-        ("radar_altitude", "number?", "Metres above the ground"),
-        ("climb", "number?", "Metres in a second"),
+        ("altitude", "number?", "Meters. nil far from a planet"),
+        ("radar_altitude", "number?", "Meters above the ground"),
+        ("climb", "number?", "Meters in a second"),
         ("hydrogen", "number?", "Percent"),
         ("quantum_fuel", "number?", "Percent"),
         ("boost", "number?", "Percent"),
@@ -162,7 +162,7 @@ pub const KINDS: &[Kind] = &[
     Kind { name: "trip", fields: &[
         ("destination", "string?", "Its name"),
         ("seconds", "number?", "To the destination"),
-        ("metres", "number?", "To the destination"),
+        ("meters", "number?", "To the destination"),
         ("spool", "number", "Percent"),
         ("calibration", "number", "Percent"),
     ] },
@@ -323,10 +323,7 @@ pub const CONTROLS: &[Control] = &[
         name: "all_power",
         state: |c| word(c.all_power, |on| if on { "on" } else { "off" }),
         states: "on or off. A press turns it on, and a hold turns it off",
-        press: |c| {
-            let any = [c.engines, c.shields, c.weapons].into_iter().any(may_be_on);
-            power_press(c.all_power, any, actions::ALL_POWER)
-        },
+        press: |c| power_press(c.all_power, actions::any_power(c), actions::ALL_POWER),
     },
     Control {
         name: "master_mode",
@@ -612,7 +609,7 @@ impl Script {
             let trip = self.fields("trip")?;
             trip.set("destination", q.destination.as_deref())?;
             trip.set("seconds", q.eta_seconds)?;
-            trip.set("metres", q.metres)?;
+            trip.set("meters", q.metres)?;
             trip.set("spool", q.spool)?;
             trip.set("calibration", q.calibration)?;
             t.set("trip", trip.done()?)?;

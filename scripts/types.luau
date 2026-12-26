@@ -37,7 +37,7 @@ export type Seen = {
   tool: string?, -- mining, salvage or scan: whose controls are of use now
   scan: Scan?, -- The scan that the app has started, while it runs
   limits: Limits, -- From which percentage on something is low or critical
-  trade: Trade?, -- The prices, on the pages about them
+  trade: Trade?, -- The prices. Only on the pages that show them, and on your own pages
 
   -- What has a button too: `control` with the same name. Each can also be unknown, or
   -- none if the ship hasn't got it.
@@ -89,11 +89,11 @@ export type Last = {
 }
 
 export type Flight = {
-  speed: number, -- Metres in a second
+  speed: number, -- Meters in a second
   heading: number, -- Degrees
-  altitude: number?, -- Metres. nil far from a planet
-  radar_altitude: number?, -- Metres above the ground
-  climb: number?, -- Metres in a second
+  altitude: number?, -- Meters. nil far from a planet
+  radar_altitude: number?, -- Meters above the ground
+  climb: number?, -- Meters in a second
   hydrogen: number?, -- Percent
   quantum_fuel: number?, -- Percent
   boost: number?, -- Percent
@@ -173,7 +173,7 @@ export type Contract = {
 export type Trip = {
   destination: string?, -- Its name
   seconds: number?, -- To the destination
-  metres: number?, -- To the destination
+  meters: number?, -- To the destination
   spool: number, -- Percent
   calibration: number, -- Percent
 }
@@ -274,7 +274,7 @@ export type Piece = {
   text: string, -- The words
   size: number, -- In pixels
   color: number, -- Such as 0xffb020
-  font: string?, -- `cascadia mono` if it isn't there. The reference has the others
+  font: string?, -- `cascadia mono` if it isn't there. The others are in the list of fonts in the reference
   spacing: number?, -- More room between the letters, or less if negative
   steady: boolean?, -- All digits are as wide as each other, for a number that keeps changing
 }
@@ -294,7 +294,7 @@ export type Pen = {
 export type Button = {
   control: string?, -- Sends what this control needs now. The names are below
   action: string?, -- Sends this action to the game. The names are below
-  vjoy: number?, -- Presses this button of vJoy, for as long as it is down
+  vjoy: number?, -- Presses this button of vJoy, for as long as it is down. The numbers are below
   choose: { list: string, id: string? }?, -- Puts the line of a list on this item: `goods`, `ores`, `sell_at` or `refine_at`. Without an `id`, on the first one
   prices: string?, -- Changes the lists: `system`, `price`, `reset`, `mineral`, `refined`, `raw`, `harvested`, `illegal`, `in_shops`, `box_size`, `expand` for the details, or `ores` to put the ores away
   planet: string?, -- Goes on to the next setting of this planet: any, only this one, or not this one
@@ -317,7 +317,7 @@ export type Page = {
   draw: (g: Pen, seen: Seen, buttons: Buttons) -> (), -- Draws the page. Only this one has to be there
   center: ((g: Pen, seen: Seen, buttons: Buttons) -> ())?, -- Draws the part that makes room for the hold screen
   buttons: ((seen: Seen) -> Buttons)?, -- Says what each button is
-  keys: ({number} | (seen: Seen) -> {number})?, -- How far the labels come in from the left and the right. The hold screen leaves room for them
+  keys: ({number} | (seen: Seen) -> {number})?, -- Two numbers: how far the labels come in from the left and the right, in pixels. The hold screen leaves room for them
   ground: number?, -- The color of the empty screen
   rest_after: boolean?, -- Buttons that send something rest for a moment after the page is left
 }

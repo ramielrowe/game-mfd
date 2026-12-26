@@ -543,6 +543,35 @@ fn what_is_written_down_is_up_to_date() {
     }
 }
 
+#[test]
+fn every_action_that_is_written_down_works() {
+    let text = reference::reference();
+    let (_, actions) = text.split_once("## Actions").unwrap();
+    let (actions, numbers) = actions.split_once("## vJoy buttons").unwrap();
+    let lists = actions.lines().filter(|line| line.starts_with("**"));
+    let names: Vec<_> = lists.flat_map(|line| line.split('`').skip(1).step_by(2)).collect();
+    assert!(names.len() > 80, "{}", names.len());
+    for name in names {
+        assert!(l1(&format!("action = {name:?}")).is_some_and(|button| button.sends.is_some()), "{name}");
+    }
+    assert_eq!(numbers.lines().filter(|line| line.contains("| ")).count(), 1 + actions::VBUTTONS.len());
+}
+
+#[test]
+fn the_buttons_of_vjoy_and_the_shared_files_are_written_down() {
+    let numbers: Vec<_> = reference::VJOY.iter().map(|(number, ..)| *number).collect();
+    assert_eq!(numbers, actions::VBUTTONS);
+    let text = |file: &str| super::super::files::WITHIN.iter().find(|(name, _)| *name == file).unwrap().1;
+    let lua = mlua::Lua::new();
+    let file: mlua::Table = lua.load(text("common/vjoy")).eval().unwrap();
+    assert_eq!(file.clone().pairs::<String, u32>().count(), numbers.len());
+    for (number, name, _) in reference::VJOY {
+        assert_eq!(file.get::<u32>(*name).unwrap(), *number, "{name}");
+    }
+    let shared = super::super::files::WITHIN.iter().map(|(name, _)| *name).filter(|name| name.starts_with("common/"));
+    assert!(shared.eq(reference::SHARED.iter().map(|(name, _)| *name)));
+}
+
 /// The pen can do what is written down, and nothing else.
 #[test]
 fn all_that_the_pen_can_do_is_written_down() {

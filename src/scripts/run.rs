@@ -1,6 +1,7 @@
 //! What the app asks the scripts.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -35,18 +36,31 @@ fn is_same(a: &str, b: &str) -> bool {
 
 impl Scripts {
     /// The designs of the app are the files in the program. `GAME_MFD_LUA` can name another
-    /// folder with them, for whoever works on them, or be `off` for the pages in Rust.
+    /// folder with them, for whoever works on them, or be `off` for the pages in Rust. If it
+    /// is anything else, that is said, and it doesn't count.
     /// Those of a person are in the first of these folders that is there. The one in the
     /// folder `wanted` is always one of them.
     pub fn from_env(own: &[PathBuf], wanted: Option<String>) -> Self {
-        let scripts = match std::env::var_os("GAME_MFD_LUA") {
-            Some(off) if off == "off" => Self::default(),
-            Some(folder) => Self::in_folder(folder.as_ref()),
+        let scripts = match std::env::var_os("GAME_MFD_LUA").filter(|named| !named.is_empty()) {
+            Some(named) => Self::named(&named),
             // The tests of the pages in Rust are about those. `tests` has the scripts.
             None if cfg!(test) => Self::default(),
             None => Self::within(),
         };
         Self { wanted, ..scripts }.with_own(own)
+    }
+
+    /// Those that this value of `GAME_MFD_LUA` means.
+    pub(super) fn named(value: &OsStr) -> Self {
+        if value.eq_ignore_ascii_case("off") {
+            return Self::default();
+        }
+        let scripts = Self::in_folder(value.as_ref());
+        if scripts.hosts.iter().all(Option::is_none) {
+            warn!("GAME_MFD_LUA is {value:?}, which is neither off nor a folder with designs of the app. So it doesn't count");
+            return Self::within();
+        }
+        scripts
     }
 
     /// Those in the program.
@@ -67,8 +81,7 @@ impl Scripts {
 
     /// With the designs that are in the first of these folders.
     pub fn with_own(self, folders: &[PathBuf]) -> Self {
-        let folder = folders.iter().find(|folder| folder.is_dir()).or(folders.first()).cloned();
-        let mut scripts = Self { folder, ..self };
+        let mut scripts = Self { folders: folders.into(), ..self };
         scripts.look_for_more();
         scripts.list();
         scripts
@@ -76,6 +89,10 @@ impl Scripts {
 
     /// Notes the designs that are new in the folder.
     fn look_for_more(&mut self) {
+        // Once it is found it stays that one.
+        if self.folder.is_none() {
+            self.folder = self.folders.iter().find(|folder| folder.is_dir()).cloned();
+        }
         let Some(folder) = self.folder.clone() else { return };
         let entries = std::fs::read_dir(&folder).into_iter().flatten().flatten();
         let names = entries.filter(|entry| entry.path().is_dir());
@@ -132,6 +149,14 @@ impl Scripts {
             }
             let (name, folder) = (host.about().name.clone(), host.folder().unwrap_or_default());
             all.push(OwnDesign { place, name, folder: folder.into(), looks: host.about().looks });
+        }
+        // Some can have come back. The last ones go, but not the one that is on.
+        while all.len() > MOST {
+            let Some(last) = all.iter().rposition(|own| Some(own.place) != self.on) else { break };
+            let folder = all.remove(last).folder;
+            if self.left_out.insert(folder.clone()) {
+                warn!("The design in the folder {folder} is left out: there are too many");
+            }
         }
         // Two with the same name could not be told apart, and some pages have only capital letters.
         let shown = |name: &str| name.to_uppercase();

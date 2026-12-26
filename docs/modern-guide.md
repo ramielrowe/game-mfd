@@ -28,7 +28,7 @@ Modern has the same pages as Classic. Almost every button does the same thing, i
 2. Press **SYS**.
 3. Press **DESIGN**. It is the top button on the right.
 
-Each press of **DESIGN** goes on to the next design. All your MFDs change together. The app remembers your choice, so it is still there the next time you start.
+Each press of **DESIGN** goes on to the next design. All your MFDs change together. The app remembers your choice, so it is still there the next time you start. Designs that you [made yourself](make-it-your-own.md) come after the three of the app.
 
 <p align="center">
   <img src="images/modern/sys.png" width="49%" alt="The system page in Modern, with DESIGN at the top right and MODERN below it">
@@ -42,7 +42,7 @@ There is a small mark between each name and its button. The mark tells you what 
 - **A thin arrowhead** opens a page. It points at the button. On the **MODE** page, it sets the mode and then goes back.
 - **A row of small cells** is a setting with a few choices. The filled cell is the one you have now. Each press goes on to the next one.
 - **One cell and a box around the name** is a switch. If both are filled, it is on. If both are empty, it is off.
-- **Stripes** mean that you need to hold the button.
+- **Stripes** mean that you need to hold the button. On a power button, you only hold it to turn the power off.
 - **A solid triangle** goes up or down. The name of what it changes is between the two triangles.
 - **Two triangles at one button** mean that it keeps going while you hold it.
 

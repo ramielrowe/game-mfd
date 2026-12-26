@@ -96,7 +96,10 @@ pub struct Scripts {
     /// A folder with the files of the app, instead of those in the program.
     #[cfg(feature = "lua")]
     app: Option<std::path::PathBuf>,
-    /// The folder with the designs of persons.
+    /// Where the folder with the designs of persons can be.
+    #[cfg(feature = "lua")]
+    folders: Vec<std::path::PathBuf>,
+    /// The first of those that is there.
     #[cfg(feature = "lua")]
     folder: Option<std::path::PathBuf>,
     /// Folders in there that can't be a design, as the log has said.

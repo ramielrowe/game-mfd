@@ -8,6 +8,7 @@
 //! - [`actions`]: what the buttons can send to the game.
 //! - [`console`]: what happens when the console window is closed.
 //! - [`design`]: which of the three designs is on, which are finished, and who asks.
+//! - [`scripts`]: the designs as Luau scripts: those of the app, and those of persons.
 //! - [`seen`]: what a design gets to see, and what it can ask for.
 //! - [`mod@f16`]: the pages of Classic and Modern and their buttons, page registry, and the row of three.
 //! - [`canvas`]: the pictures that the designs draw, and their pixels.

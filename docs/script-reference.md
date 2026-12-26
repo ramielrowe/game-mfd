@@ -13,7 +13,7 @@ A file gives back a table with these.
 | `draw` | Draws the page. Only this one has to be there |
 | `center` | Draws the part that makes room for the hold screen |
 | `buttons` | Says what each button is |
-| `keys` | How far the labels come in from the left and the right. The hold screen leaves room for them |
+| `keys` | Two numbers: how far the labels come in from the left and the right, in pixels. The hold screen leaves room for them |
 | `ground` *number?* | The color of the empty screen |
 | `rest_after` *boolean?* | Buttons that send something rest for a moment after the page is left |
 
@@ -27,7 +27,7 @@ A button is a table with any of these. Anything else in it is for you, such as i
 |---|---|
 | `control` *string?* | Sends what this control needs now. The names are below |
 | `action` *string?* | Sends this action to the game. The names are below |
-| `vjoy` *number?* | Presses this button of vJoy, for as long as it is down |
+| `vjoy` *number?* | Presses this button of vJoy, for as long as it is down. The numbers are below |
 | `choose` *{ list: string, id: string? }?* | Puts the line of a list on this item: `goods`, `ores`, `sell_at` or `refine_at`. Without an `id`, on the first one |
 | `prices` *string?* | Changes the lists: `system`, `price`, `reset`, `mineral`, `refined`, `raw`, `harvested`, `illegal`, `in_shops`, `box_size`, `expand` for the details, or `ores` to put the ores away |
 | `planet` *string?* | Goes on to the next setting of this planet: any, only this one, or not this one |
@@ -93,7 +93,7 @@ A text is made of pieces. Each is a table with these.
 | `text` *string* | The words |
 | `size` *number* | In pixels |
 | `color` *number* | Such as 0xffb020 |
-| `font` *string?* | `cascadia mono` if it isn't there. The reference has the others |
+| `font` *string?* | `cascadia mono` if it isn't there. The others are in the list of fonts in the reference |
 | `spacing` *number?* | More room between the letters, or less if negative |
 | `steady` *boolean?* | All digits are as wide as each other, for a number that keeps changing |
 
@@ -135,7 +135,7 @@ These are in `seen`. A name that isn't in the list is an error, so you notice a 
 | `tool` *string?* | mining, salvage or scan: whose controls are of use now |
 | `scan` *Scan?* | The scan that the app has started, while it runs |
 | `limits` *Limits* | From which percentage on something is low or critical |
-| `trade` *Trade?* | The prices, on the pages about them |
+| `trade` *Trade?* | The prices. Only on the pages that show them, and on your own pages |
 
 ### Controls
 
@@ -199,11 +199,11 @@ These are in `seen` too, as words. A button with `control` and the same name wor
 
 | Field | |
 |---|---|
-| `speed` *number* | Metres in a second |
+| `speed` *number* | Meters in a second |
 | `heading` *number* | Degrees |
-| `altitude` *number?* | Metres. nil far from a planet |
-| `radar_altitude` *number?* | Metres above the ground |
-| `climb` *number?* | Metres in a second |
+| `altitude` *number?* | Meters. nil far from a planet |
+| `radar_altitude` *number?* | Meters above the ground |
+| `climb` *number?* | Meters in a second |
 | `hydrogen` *number?* | Percent |
 | `quantum_fuel` *number?* | Percent |
 | `boost` *number?* | Percent |
@@ -303,7 +303,7 @@ These are in `seen` too, as words. A button with `control` and the same name wor
 |---|---|
 | `destination` *string?* | Its name |
 | `seconds` *number?* | To the destination |
-| `metres` *number?* | To the destination |
+| `meters` *number?* | To the destination |
 | `spool` *number* | Percent |
 | `calibration` *number* | Percent |
 
@@ -427,16 +427,41 @@ A file with one of these names is that page. A design on top of another one has 
 
 **Futuristic:** `all_pages`, `fly`, `flight_settings`, `fly_seat`, `fight`, `fight_seat`, `ship`, `work`, `ore`, `work_seat`, `trade`, `filters`, `planets`, `on_foot`, `set_up`, `switch_game`, `blank`, `test`.
 
-**For all designs:** `common/keys`, `common/lists`, `common/vjoy`.
+These files are for all designs. A script gets one with `require`, such as `require("common/vjoy")`.
+
+| File | |
+|---|---|
+| `common/keys` | What each button does on the pages of Classic and Modern |
+| `common/lists` | Moves the line of a list up and down, or by a page |
+| `common/vjoy` | The numbers of the vJoy buttons by name, such as `get_up` |
 
 ## Actions
 
 The app decides how each action is pressed, and a script can't change that. If something has a control, use that instead. It knows what state your ship is in.
 
-**You have to hold the button:** `v_eject`, `v_emergency_exit`, `v_jettison_volatile_cargo`, `v_power_set_off`, `v_power_set_shields_off`, `v_power_set_thrusters_off`, `v_power_set_weapons_off`, `v_self_destruct`.
+**You have to hold the button:** `v_eject`, `v_emergency_exit`, `v_jettison_volatile_cargo`, `v_self_destruct`.
 
 **It repeats while the button is down:** `v_ifcs_speed_limiter_down`, `v_ifcs_speed_limiter_up`.
 
 **One press:** `headtrack_enabled`, `headtrack_recenter_device`, `mobiglas`, `pc_pit_inventory`, `toggleEquipHelmet`, `toggle_flashlight`, `v_atc_loading_area_request`, `v_atc_request`, `v_dec_scan_focus_level`, `v_enter_remote_turret_1`, `v_enter_remote_turret_2`, `v_enter_remote_turret_3`, `v_flightready`, `v_ifcs_reset_gmeter_max`, `v_inc_scan_focus_level`, `v_invoke_ping`, `v_master_mode_cycle`, `v_master_mode_set_nav`, `v_master_mode_set_scm`, `v_mining_use_consumable1`, `v_mining_use_consumable2`, `v_mining_use_consumable3`, `v_mining_use_permanent_modifier`, `v_salvage_cycle_modifiers_focused`, `v_salvage_cycle_modifiers_left`, `v_salvage_cycle_modifiers_right`, `v_salvage_cycle_modifiers_structural`, `v_salvage_decrease_beam_spacing`, `v_salvage_focus_all_heads`, `v_salvage_focus_disintegrate`, `v_salvage_focus_fracture`, `v_salvage_focus_left`, `v_salvage_focus_right`, `v_salvage_increase_beam_spacing`, `v_salvage_toggle_beam_spacing_axis`, `v_salvage_toggle_gimbal_mode`, `v_scanning_trigger_scan`, `v_set_flight_mode`, `v_set_guns_mode`, `v_set_mining_mode`, `v_set_quantum_mode`, `v_set_refuel_mode`, `v_set_salvage_mode`, `v_set_scan_mode`, `v_starmap`, `v_target_hail`, `v_toggle_docking_request`, `v_toggle_mining_laser_type`, `v_toggle_qdrive_engagement`, `v_weapon_pip_combination_type_set_combined_weapon_group`, `v_weapon_pip_combination_type_set_single`, `visor_wipe`.
 
 **One press, for something that has a control:** `v_close_all_doors`, `v_deploy_landing_system`, `v_ifcs_command_off`, `v_ifcs_command_on`, `v_ifcs_command_toggle`, `v_ifcs_gravity_compensation_toggle`, `v_ifcs_proximity_assist_toggle`, `v_ifcs_speed_limiter_toggle`, `v_ifcs_stability_toggle`, `v_ifcs_throttle_swap_mode`, `v_ifcs_toggle_esp`, `v_ifcs_toggle_gforce_safety`, `v_ifcs_vector_decoupling_toggle`, `v_ifcs_wind_compensation_toggle`, `v_light_amplification_off`, `v_light_amplification_on`, `v_light_amplification_toggle`, `v_lights`, `v_lights_off`, `v_lights_on`, `v_lock_all_doors`, `v_open_all_doors`, `v_retract_landing_system`, `v_toggle_all_doorlocks`, `v_toggle_all_doors`, `v_toggle_landing_system`, `v_transform_cycle`, `v_transform_deploy`, `v_transform_retract`, `v_unlock_all_doors`, `v_vtol_off`, `v_vtol_on`, `v_vtol_toggle`, `v_weapon_gimbals_state_set_locked`, `v_weapon_gimbals_state_set_unlocked`, `v_weapon_gimbals_state_toggle`, `v_weapon_pip_prec_line_off`, `v_weapon_pip_prec_line_on`, `v_weapon_pip_prec_line_toggle`, `v_weapon_pip_set_lag`, `v_weapon_pip_set_lead`, `v_weapon_pip_toggle_lead_lag`, `v_weapon_staggered_fire_off`, `v_weapon_staggered_fire_on`, `v_weapon_staggered_fire_toggle`.
+
+## vJoy buttons
+
+The game takes these only from a joystick, so the app presses a button of vJoy. You set each one once in the game: see [the vJoy page](advanced-guide.md#binds-the-vjoy-page). There are no other numbers.
+
+| Number | |
+|---|---|
+| 49 | More power to the engines |
+| 52 | More power to the shields |
+| 55 | More power to the weapons |
+| 57 | The same power for all three |
+| 75 | Respawn |
+| 76 | Get up from your seat |
+| 82 | The menu of your inner thoughts |
+| 86 | The next target |
+| 87 | The target before it |
+| 88 | Back to the first target |
+| 95 | The next fire mode of the guns |
+| 96 | Asks to go through a jump point |

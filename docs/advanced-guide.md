@@ -115,7 +115,7 @@ There is one exception. **LIGHTS** is at the bottom left on the **NAV** page. On
 
 The [page about one ore](#the-details-of-one-ore) has no buttons that send anything to the game. When you leave it, every button that does so rests for half a second. This way, a press that was meant for the list does not fire a mining module.
 
-It does not matter how you leave the page. Buttons that only change the page do not rest. If you press a resting button, let go and press it again.
+It does not matter how you leave the page. Buttons also rest when the design changes, or when a page changes by itself. Buttons that only change the page do not rest. If you press a resting button, let go and press it again.
 
 ### Long presses
 

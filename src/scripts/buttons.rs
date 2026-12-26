@@ -219,11 +219,16 @@ fn prices_key(name: &str) -> mlua::Result<TradeKey> {
     })
 }
 
+/// Whether this turns the power off. Only a control does that, as it knows what is on.
+pub(super) fn is_power_off(name: &str) -> bool {
+    let groups = [actions::ENGINE_POWER, actions::SHIELD_POWER, actions::WEAPON_POWER, actions::ALL_POWER];
+    groups.iter().any(|group| group.name == name)
+}
+
 /// The action with this name. One that has to be held is as strict as it can be: any other
 /// button ends the hold.
 fn action_called(name: &str) -> mlua::Result<GameAction> {
-    let groups = [actions::ENGINE_POWER, actions::SHIELD_POWER, actions::WEAPON_POWER, actions::ALL_POWER];
-    if groups.iter().any(|group| group.name == name) {
+    if is_power_off(name) {
         return Err(wrong(format!(
             "{name} needs to know what is on: use the control engines, shields, weapons or all_power"
         )));

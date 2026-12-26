@@ -199,7 +199,8 @@ impl Files {
             return Err(wrong(format!("{full}.luau is longer than {} KB", LONGEST >> 10)));
         }
         read.map_err(trouble)?;
-        Ok(text)
+        // Some editors put a mark at the beginning, which no Luau can read.
+        Ok(text.strip_prefix('\u{feff}').map_or_else(|| text.clone(), str::to_string))
     }
 
     /// All files that there are now, but for those in the program. They are of all designs of

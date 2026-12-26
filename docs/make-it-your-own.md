@@ -16,6 +16,7 @@ You need a text editor, and a little patience. If you have never seen a script b
 - [Copy a whole design](#copy-a-whole-design)
 - [A design from nothing](#a-design-from-nothing)
 - [How a page works](#how-a-page-works)
+- [When something goes wrong](#when-something-goes-wrong)
 - [What the app looks after](#what-the-app-looks-after)
 - [Designs from other people](#designs-from-other-people)
 
@@ -23,7 +24,7 @@ All examples here are in the folder `scripts/examples`. You can copy any of them
 
 ## Where your designs go
 
-Make a folder called `designs` next to your `uexkeys.txt`. Each design has a folder of its own in there.
+Make a folder called `designs` in the project folder. That is where you start the app. Each design has a folder of its own in there.
 
 The name of a folder can be anything, apart from Classic, Modern and Futuristic. You can have up to seven designs.
 
@@ -69,7 +70,7 @@ return {
 
 `L5` is the lowest button on the left. `action` is what it sends to the game.
 
-Save both files. Then press the **DESIGN** button on your MFD until you see **Star map**. Open Trade, and there is your button.
+Save both files. Then press the **DESIGN** button on your MFD until you see **Star map**. In Classic and Modern, it is on the **SYS** page. In Futuristic, it is on **All pages**. Open Trade, and there is your button.
 
 <p align="center">
   <img src="images/own-star-map.png" width="49%" alt="The Trade page of Futuristic, with a new button called Star map at the bottom left">
@@ -89,13 +90,13 @@ Press the brightness knob in and hold it for two seconds. This opens the app's o
 - **The middle** shows what is wrong with your scripts, with the file and the line.
 - **BACK** goes back to where you were.
 - **FORGET** clears what your design has kept on this MFD. It only shows up if there is something to clear.
-- **EXIT** closes the app. Hold it, as on every other page.
+- **EXIT** closes the app. You need to hold it.
 
 If one of your scripts has a mistake, the page of the design below takes its place. If there is none below, you see the app's own page. Fix the file and save it, and your page comes back.
 
 ## Other colors
 
-All pages of a design share one file with its colors and sizes. For Futuristic this is `futuristic.luau`, for Modern `modern.luau`, and for Classic `classic.luau`.
+All pages of a design share one file with its colors and sizes. For Futuristic this is `futuristic.luau`, for Modern `modern.luau`, and for Classic `classic.luau`. Classic is a little different: it takes its colors from the **DAY** and **NIGHT** buttons, so its file has mostly sizes.
 
 If you put a file with the same name in your folder, every page uses yours. The pages of the app do too. So one file is enough to change them all.
 
@@ -126,6 +127,8 @@ The first line is the important one. `require("futuristic/futuristic")` is alway
 
 The warnings and the hold screens keep their colors. They come from the app.
 
+Your folder needs a `design.luau` too, as in the first example. You can find both files in `scripts/examples/other_colors`.
+
 ## Another order for a list
 
 The third example gives the Trade page a **Sort** button. The app knows nothing about sorting. It only remembers which order you picked.
@@ -149,10 +152,10 @@ You can find the whole example in `scripts/examples/sorted_trade`.
 
 ## Copy a whole design
 
-This writes all files of Futuristic to a new folder called `mine`:
+Open a terminal in the project folder. This writes all files of Futuristic to a new design called `mine`:
 
 ```sh
-game-mfd --copy-design futuristic mine
+cargo run --release --bin game-mfd -- --copy-design futuristic mine
 ```
 
 It is a good way to see how the pages are made. Then delete every file that you don't want to change. The app uses its own file instead, and that one can get better with a new version of the app.
@@ -177,7 +180,7 @@ return {
 - **`home`** is the page that opens when you press the knob.
 - **`pages`** has the names of your pages. Each one is a file.
 
-This is the page `flying`, without the parts for drawing the labels:
+This is the page `flying`. The parts that draw the labels are in a file of their own, `drawing.luau`, which the first line of the real file loads as `D`:
 
 ```lua
 return {
@@ -226,6 +229,23 @@ A page is a file that gives back a table. The app asks it the same few questions
 
 You can find every name in the [full list](script-reference.md).
 
+## When something goes wrong
+
+Mistakes are part of this. Nothing bad happens to the app.
+
+1. Hold the brightness knob in for two seconds, and read the middle of the page. It names the file and the line.
+2. Fix the file and save it. You don't have to restart the app.
+
+If your design is based on another one, a broken page can look quite normal. You see the page of the design below, and only your change is missing. So look at the app's own page whenever a change does not show up.
+
+The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too.
+
+There are a few limits, so that one page can't hold up the whole app:
+
+- Each question to a page can take up to 200 milliseconds. A good page needs far less than one.
+- A page can draw up to 2000 shapes.
+- A file can be up to 256 KB long.
+
 ## What the app looks after
 
 Some things are not up to a script.
@@ -240,4 +260,4 @@ Some things are not up to a script.
 
 You can send a design to a friend. It is only a folder.
 
-Be a little careful with designs that you get from others. A script can't get at your computer. But many things in the game need no hold, such as opening the doors or respawning. A design could give such a button the wrong label. Look at the `action` and `control` lines before you fly with it.
+Be a little careful with designs that you get from others. A script can't get at your computer. But many things in the game need no hold, such as opening the doors or respawning. A design could give such a button the wrong label. Look at the `action`, `control` and `vjoy` lines before you fly with it.

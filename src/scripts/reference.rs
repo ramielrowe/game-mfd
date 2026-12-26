@@ -2,12 +2,13 @@
 //! Luau, and `docs/script-reference.md` to read. A test fails if they aren't up to date, and
 //! `WRITE_TYPES=1 cargo test` writes them anew.
 
-use crate::actions::{ACTIONS, SWITCHES};
+use crate::actions::*;
 use crate::buttons::Press;
 use crate::design::Design;
 
+use super::buttons::is_power_off;
 use super::seen::{CONTROLS, Control, KINDS};
-use super::{files, pages};
+use super::pages;
 
 /// A name, its type as Luau has it, and what it is.
 type Entry = (&'static str, &'static str, &'static str);
@@ -33,7 +34,7 @@ const PIECE: &[Entry] = &[
     ("text", "string", "The words"),
     ("size", "number", "In pixels"),
     ("color", "number", "Such as 0xffb020"),
-    ("font", "string?", "`cascadia mono` if it isn't there. The reference has the others"),
+    ("font", "string?", "`cascadia mono` if it isn't there. The others are in the list of fonts in the reference"),
     ("spacing", "number?", "More room between the letters, or less if negative"),
     ("steady", "boolean?", "All digits are as wide as each other, for a number that keeps changing"),
 ];
@@ -42,7 +43,7 @@ const PIECE: &[Entry] = &[
 const BUTTON: &[Entry] = &[
     ("control", "string?", "Sends what this control needs now. The names are below"),
     ("action", "string?", "Sends this action to the game. The names are below"),
-    ("vjoy", "number?", "Presses this button of vJoy, for as long as it is down"),
+    ("vjoy", "number?", "Presses this button of vJoy, for as long as it is down. The numbers are below"),
     ("choose", "{ list: string, id: string? }?", "Puts the line of a list on this item: `goods`, `ores`, `sell_at` or `refine_at`. Without an `id`, on the first one"),
     ("prices", "string?", "Changes the lists: `system`, `price`, `reset`, `mineral`, `refined`, `raw`, `harvested`, `illegal`, `in_shops`, `box_size`, `expand` for the details, or `ores` to put the ores away"),
     ("planet", "string?", "Goes on to the next setting of this planet: any, only this one, or not this one"),
@@ -65,9 +66,32 @@ const PAGE: &[Entry] = &[
     ("draw", "(g: Pen, seen: Seen, buttons: Buttons) -> ()", "Draws the page. Only this one has to be there"),
     ("center", "((g: Pen, seen: Seen, buttons: Buttons) -> ())?", "Draws the part that makes room for the hold screen"),
     ("buttons", "((seen: Seen) -> Buttons)?", "Says what each button is"),
-    ("keys", "({number} | (seen: Seen) -> {number})?", "How far the labels come in from the left and the right. The hold screen leaves room for them"),
+    ("keys", "({number} | (seen: Seen) -> {number})?", "Two numbers: how far the labels come in from the left and the right, in pixels. The hold screen leaves room for them"),
     ("ground", "number?", "The color of the empty screen"),
     ("rest_after", "boolean?", "Buttons that send something rest for a moment after the page is left"),
+];
+
+/// What the buttons of vJoy are for, each with its name in `common/vjoy`.
+pub const VJOY: &[(u32, &str, &str)] = &[
+    (VBUTTON_ENGINE_MAX, "more_to_engines", "More power to the engines"),
+    (VBUTTON_SHIELDS_MAX, "more_to_shields", "More power to the shields"),
+    (VBUTTON_WEAPONS_MAX, "more_to_weapons", "More power to the weapons"),
+    (VBUTTON_POWER_RESET, "split_evenly", "The same power for all three"),
+    (VBUTTON_RESPAWN, "respawn", "Respawn"),
+    (VBUTTON_PLAYER_EXIT_SEAT, "get_up", "Get up from your seat"),
+    (VBUTTON_PIT_MENU, "inner_thoughts", "The menu of your inner thoughts"),
+    (VBUTTON_TGT_CYCLE_ALL_FORWARD, "next_target", "The next target"),
+    (VBUTTON_TGT_CYCLE_ALL_BACK, "previous_target", "The target before it"),
+    (VBUTTON_TGT_CYCLE_ALL_RESET, "first_target", "Back to the first target"),
+    (VBUTTON_GUN_MODE, "fire_mode", "The next fire mode of the guns"),
+    (VBUTTON_JUMP, "jump_point", "Asks to go through a jump point"),
+];
+
+/// What the files are for that all designs share.
+pub const SHARED: &[(&str, &str)] = &[
+    ("common/keys", "What each button does on the pages of Classic and Modern"),
+    ("common/lists", "Moves the line of a list up and down, or by a page"),
+    ("common/vjoy", "The numbers of the vJoy buttons by name, such as `get_up`"),
 ];
 
 const FONTS: &[&str] = &[
@@ -194,14 +218,14 @@ pub fn reference() -> String {
         let names: Vec<_> = pages::all(design).iter().map(|(name, _)| *name).collect();
         text += &format!("**{title}:** {}.\n\n", names.map_code());
     }
-    let shared: Vec<_> = files::WITHIN.iter().filter_map(|(name, _)| name.starts_with("common/").then_some(*name)).collect();
-    text += &format!("**For all designs:** {}.\n\n", shared.map_code());
+    text += "These files are for all designs. A script gets one with `require`, such as `require(\"common/vjoy\")`.\n\n";
+    table(&mut text, "File", &mut SHARED.iter().map(|(name, what)| [format!("`{name}`"), what.to_string()]));
 
     text += "## Actions\n\n\
              The app decides how each action is pressed, and a script can't change that. If something has a control, \
              use that instead. It knows what state your ship is in.\n\n";
     let (mut held, mut plain, mut repeated) = (Vec::new(), Vec::new(), Vec::new());
-    for action in ACTIONS {
+    for action in ACTIONS.iter().filter(|action| !is_power_off(action.name)) {
         match action.press {
             Press::Confirm { .. } => held.push(action.name),
             Press::Repeat => repeated.push(action.name),
@@ -220,6 +244,10 @@ pub fn reference() -> String {
         names.dedup();
         text += &format!("**{title}:** {}.\n\n", names.map_code());
     }
+    text += "## vJoy buttons\n\n\
+             The game takes these only from a joystick, so the app presses a button of vJoy. \
+             You set each one once in the game: see [the vJoy page](advanced-guide.md#binds-the-vjoy-page). There are no other numbers.\n\n";
+    table(&mut text, "Number", &mut VJOY.iter().map(|(number, _, what)| [number.to_string(), what.to_string()]));
     text.trim_end().to_string() + "\n"
 }
 

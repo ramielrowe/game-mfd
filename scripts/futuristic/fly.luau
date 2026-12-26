@@ -98,7 +98,7 @@ local function center(g, seen)
   local traveling = q == "traveling"
   -- More hours or metres than there is room for tell nobody anything.
   local eta = if trip.seconds and trip.seconds < 360000 then trip.seconds else nil
-  local left = if trip.metres and trip.metres < 1e13 then trip.metres else nil
+  local left = if trip.meters and trip.meters < 1e13 then trip.meters else nil
 
   local text = say(q, trip)
   if text then

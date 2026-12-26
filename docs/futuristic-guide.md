@@ -104,7 +104,7 @@ Press the brightness knob to get to **All pages**. It works from every page afte
 
 Besides the pages, you find these here.
 
-- **Design** goes to the next design.
+- **Design** goes to the next design. Designs that you [made yourself](make-it-your-own.md) come after the three of the app.
 - **Switch game** shows the list of games. For now, Star Citizen is the only one. Press it to go back to the page you had.
 - **Blank screen** makes the screen dark. Only the warnings and one button are left. Press that button to come back.
 - **Swap screens** trades pages with your other MFD. It is only there if you have [more than one](#two-screens).
