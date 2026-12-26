@@ -12,9 +12,13 @@ use game_mfd::console;
 use game_mfd::design::{self, Designs};
 use game_mfd::guard;
 use game_mfd::program::Program;
+use game_mfd::scripts;
 use game_mfd::shell;
 
 fn main() -> ExitCode {
+    if let Some(end) = scripts::command(std::env::args().skip(1)) {
+        return end;
+    }
     let Some(_guard) = guard::only_one() else { return ExitCode::FAILURE };
     start_log();
     let stop = Arc::new(AtomicBool::new(false));

@@ -563,3 +563,18 @@ fn only_pages_of_the_game_go_in_the_row() {
     // Futuristic has no row.
     assert_eq!([l1("row = 1"), l1(r#"pick = "nav""#)], [None, None]);
 }
+
+/// A script can make a copy of what it sees, and change that. The one of the app stays as it is.
+#[test]
+fn a_copy_can_be_changed_and_nothing_else() {
+    let copy = "local c = table.clone(seen) c.page = 'x' c.more = 5 assert(c.page == 'x' and seen.page == 'fly')
+        assert(not pcall(function() return c.pagee end)) g.rect(1, 1, 1, 1, 0)";
+    assert_eq!(drawing(copy).expect("it can be copied").page.len(), 1);
+    for work in [
+        "seen.page = 'x'", "seen.more = 5", "rawset(seen, 'page', 'x')", "setmetatable(seen, nil)", "table.clear(seen)",
+        "getmetatable(seen).__index = print", "rawset(getmetatable(seen), '__index', print)",
+        "setmetatable(getmetatable(seen), {})", "table.insert(seen.designs, 'x')", "seen.alerts.x = 1",
+    ] {
+        assert!(drawing(work).is_none(), "{work}");
+    }
+}

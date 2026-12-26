@@ -1,5 +1,5 @@
 -- Futuristic's Trade page with one key more: Sort. The app knows nothing about it.
--- To try it, put this file in the place of `futuristic/trade.luau`.
+-- To try it, copy the folder `sorted_trade` to `designs`.
 
 local F = require("futuristic")
 local Lists = require("common/lists")

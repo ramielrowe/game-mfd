@@ -425,8 +425,8 @@ impl Names {
             })?;
             let meta = lua.create_table()?;
             meta.raw_set("__index", index)?;
-            // No script can get at it, or it could change what others see.
-            meta.raw_set("__metatable", false)?;
+            // No script can change it, or it would change what others see. It isn't kept from
+            // them, as `table.clone` would refuse a table with one that is.
             meta.set_readonly(true);
             all.insert(kind.name, (kind, meta));
         }

@@ -13,7 +13,8 @@ use crate::futuristic::pages;
 use crate::program::Go;
 use crate::seen::Seen;
 
-use super::super::files::WITHIN;
+use super::super::copy::copy_to;
+use super::super::files::{self, WITHIN};
 use super::super::{Kept, Scripts, Which};
 use super::Folder;
 use super::app::App;
@@ -514,5 +515,67 @@ fn an_error_says_where_it_is() {
         let wrong = wrongs(&app).join("\n");
         assert!(wrong.contains(wanted), "{work}: {wrong}");
         assert_eq!(wrong.starts_with("futuristic/futuristic.luau:"), work.starts_with("F."), "{wrong}");
+    }
+}
+
+/// A copy works as it is, and also with any of its files gone.
+#[test]
+fn a_copy_of_a_design_is_the_same_design() {
+    for (from, home) in [("classic", PageId::ROOT), ("Modern", PageId::ROOT), ("futuristic", pages::ALL_PAGES)] {
+        let folder = Folder::new();
+        let designs = folder.0.join("designs");
+        copy_to(&designs, from, "My copy").unwrap();
+        let mut app = app(&folder, "My copy");
+        let _ = app.frame(16);
+        assert_eq!((wrongs(&app), app.page(0)), (vec![], CurrentPage::Registered(home)));
+        assert_eq!(app.program.scripts.own()[0].name, "My copy");
+        let files = std::fs::read_dir(designs.join("My copy")).unwrap().count();
+        let its = WITHIN.iter().filter(|(name, _)| name.starts_with(&from.to_lowercase())).count();
+        assert_eq!(files, its + 2);
+        // There is no page without its script.
+        for (name, page) in app.program.scripts.about(|about| about.pages()).unwrap() {
+            assert!(files::Files { app: None, own: Some(designs.join("My copy")), below: None }.has(name), "{name}");
+            app.program.mfds[1].page = CurrentPage::Registered(page);
+            let _ = app.frame(16);
+            assert_eq!((wrongs(&app), app.page(1)), (vec![], CurrentPage::Registered(page)), "{name}");
+        }
+        for (name, _) in WITHIN {
+            let Some(name) = name.strip_prefix(&format!("{}/", from.to_lowercase())) else { continue };
+            std::fs::remove_file(designs.join(format!("My copy/{name}.luau"))).unwrap();
+        }
+        wait();
+        let _ = app.frame(16);
+        assert_eq!((wrongs(&app), app.page(0)), (vec![], CurrentPage::Registered(home)));
+    }
+}
+
+#[test]
+fn a_copy_never_takes_the_place_of_anything() {
+    let folder = Folder::new();
+    let designs = folder.0.join("designs");
+    folder.own("mine", "trade", "-- mine");
+    for (from, to) in [
+        ("futuristic", "mine"), ("futuristic", "Futuristic"), ("other", "new"), ("modern", ""), ("modern", ".."),
+        ("modern", "a/b"), ("modern", "a\\b"), ("modern", " a"), ("modern", ".a"), ("modern", "--help"), ("modern", "a\"b"),
+    ] {
+        assert!(copy_to(&designs, from, to).is_err(), "{from} {to}");
+    }
+    assert_eq!(std::fs::read_to_string(designs.join("mine/trade.luau")).unwrap(), "-- mine");
+    assert_eq!(std::fs::read_dir(&designs).unwrap().count(), 1);
+}
+
+#[test]
+fn the_example_works() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/examples");
+    let scripts = Scripts::default().with_own(&[folder]);
+    let choice = own(&scripts, "sorted_trade");
+    let mut app = App::with(scripts, choice, Designs::default());
+    app.tap(0, 0);
+    // The key that the app knows nothing about, on L4.
+    for sort in ["amount", "name", "price"] {
+        app.tap(0, 3);
+        let kept = app.program.mfds[0].memory.get(app.program.scripts.which(Futuristic));
+        assert_eq!(kept.iter().next(), Some(("sort", &Kept::Text(sort.into()))));
+        assert_eq!((wrongs(&app), app.page(0)), (vec![], CurrentPage::Registered(pages::TRADE)));
     }
 }

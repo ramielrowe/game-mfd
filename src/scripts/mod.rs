@@ -29,12 +29,15 @@
 //! the file of the app. Without the folder, a name is the file of the person first, and then
 //! the one below it. See `files.rs`.
 //!
+//! `--copy-design futuristic mine` makes such a folder, with all files of a design of the app.
+//!
 //! A page without a script, or with a broken one, is the one that is built in. If there is
 //! none, the page of the app itself takes its place, which says what is wrong.
 //!
 //! The pages of the app aren't scripts yet, unless `GAME_MFD_LUA` names the folder with them.
 
 use std::collections::BTreeMap;
+use std::process::ExitCode;
 
 use crate::buttons::GameOutput;
 #[cfg(not(feature = "lua"))]
@@ -55,6 +58,8 @@ use crate::trade::{Listed, TradeKey};
 mod about;
 #[cfg(feature = "lua")]
 mod buttons;
+#[cfg(feature = "lua")]
+mod copy;
 #[cfg(feature = "lua")]
 mod files;
 #[cfg(feature = "lua")]
@@ -322,6 +327,25 @@ impl Memories {
     pub fn forget(&mut self, which: impl Into<Which>) {
         self.0.remove(&which.into());
     }
+}
+
+/// Does what the program was started for, if that isn't to show anything: `--copy-design`.
+/// `args` are what came after its name.
+pub fn command(args: impl IntoIterator<Item = String>) -> Option<ExitCode> {
+    let mut args = args.into_iter().skip_while(|arg| arg != "--copy-design");
+    args.next()?;
+    #[cfg(feature = "lua")]
+    let done = copy::copy(&args.collect::<Vec<_>>());
+    #[cfg(not(feature = "lua"))]
+    let done = Err::<String, _>("This version of the app has no scripts");
+    match done {
+        Ok(said) => println!("{said}"),
+        Err(why) => {
+            eprintln!("{why}");
+            return Some(ExitCode::FAILURE);
+        }
+    }
+    Some(ExitCode::SUCCESS)
 }
 
 /// Without scripts, every page is the one that is built in.
