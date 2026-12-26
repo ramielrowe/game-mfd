@@ -271,9 +271,15 @@ pub fn alerts(g: &mut Pen, alerts: &[(&'static str, Warning)], lit: bool) {
     }
 }
 
-/// Clears the middle, whatever a script has drawn there.
-pub fn blank(g: &mut Pen) {
-    g.framed([LEFT, TOP, WIDTH, HEIGHT], Some(BLACK), None);
+/// Clears the middle for [`prompt`], whatever a script has drawn there. It is as wide as what
+/// is said there, as some labels reach into the column. Only the bar takes all of it.
+pub fn blank(g: &mut Pen, stage: HoldStage) {
+    let wide = 20.0 * CHAR;
+    g.framed([middle(wide), TOP, wide, HEIGHT], Some(BLACK), None);
+    if stage == HoldStage::Holding {
+        let middle = TOP + HEIGHT / 2.0;
+        g.framed([LEFT, middle - 2.0 * BAR_HEIGHT, WIDTH, 4.0 * BAR_HEIGHT], Some(BLACK), None);
+    }
 }
 
 /// What takes over the middle while a button is held.
@@ -286,7 +292,8 @@ pub fn prompt(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
         HoldStage::Holding => {
             let held = now.saturating_sub(prompt.since);
             bar = Some(Part::Bar(held.div_duration_f32(prompt.hold).min(1.0)));
-            below = vec![Line::text("LET GO TO"), Line::text(words.let_go)];
+            let late = prompt.tap.is_some() && !prompt.can_tap(now);
+            below = vec![Line::text("LET GO TO"), Line::text(if late { "CANCEL" } else { words.let_go })];
         }
         // Let go early: gone again as soon as that is confirmed.
         HoldStage::Due { at } if at < prompt.since + prompt.hold => {}

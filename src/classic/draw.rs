@@ -40,7 +40,7 @@ fn scripted(g: &mut Pen, seen: &Seen, drawing: Drawing) {
     g.add(drawing.page);
     match &seen.held.prompt {
         Some(prompt) => {
-            centre::blank(g);
+            centre::blank(g, prompt.stage);
             centre::prompt(g, prompt, seen.now);
         }
         None => g.add(drawing.center),

@@ -106,6 +106,8 @@ pub struct HoldPrompt {
     pub what: Holding,
     /// What letting go early sends instead, if anything.
     pub tap: Option<&'static str>,
+    /// How soon that has to be for the tap, if not just before the hold is over.
+    pub tap_within: Option<Duration>,
     /// How long until letting go no longer cancels.
     pub hold: Duration,
     /// When the hold began, on the real-time clock.
@@ -116,17 +118,24 @@ pub struct HoldPrompt {
 impl HoldPrompt {
     /// A hold that begins at `since`, if `action` has to be held.
     pub fn game(slot: u8, press: PressId, action: &GameAction, since: Duration) -> Option<Self> {
-        let Press::Confirm { hold, tap, .. } = action.press else { return None };
+        let Press::Confirm { hold, tap, tap_within, .. } = action.press else { return None };
         let what = Holding::Game { press, action: action.name };
         let hold = hold + CONFIRM_SETTLE;
-        Some(Self { slot, what, tap, hold, since, stage: HoldStage::Holding })
+        Some(Self { slot, what, tap, tap_within, hold, since, stage: HoldStage::Holding })
     }
 
     /// The one that closes the app.
     pub fn close_app(slot: u8, since: Duration) -> Self {
         let hold = CONFIRM_HOLD + CONFIRM_SETTLE;
         let what = Holding::CloseApp;
-        Self { slot, what, tap: None, hold, since, stage: HoldStage::Holding }
+        Self { slot, what, tap: None, tap_within: None, hold, since, stage: HoldStage::Holding }
+    }
+
+    /// Whether letting go at `now` can still send the tap. Close to the limit it is not certain,
+    /// as the read thread has a clock of its own: see [`Held::cancelled`].
+    pub fn can_tap(&self, now: Duration) -> bool {
+        let held = now.saturating_sub(self.since);
+        self.tap.is_some() && self.tap_within.is_none_or(|limit| held <= limit)
     }
 }
 

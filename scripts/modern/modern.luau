@@ -314,7 +314,7 @@ local function hold_mark(p, side, c, run)
     })[side])
   end
   shape(p, stripes, "key")
-  if run and run > 0 then bar(p, side, start, long * run, 12, "key") end
+  if run and run > 0.001 then bar(p, side, start, long * run, 12, "key") end
 end
 
 -- Whether something from `left` to `right` stands above or below the alerts.

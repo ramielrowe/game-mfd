@@ -75,6 +75,21 @@ fn a_hold_has_its_own_title_and_says_what_letting_go_does() {
     assert_eq!(centre(&close), ["KEEP HOLDING", "CLOSE APP", "LET GO TO CANCEL"]);
 }
 
+/// The switches of the scripts turn the power on only with a short press.
+#[test]
+fn a_switch_only_says_what_letting_go_still_does() {
+    let strict = SHIELD_POWER.tap_within(POWER_TAP);
+    let held = |ms| Stand::new(sc::PG_SHIP_OPS, SeatMode::Flight).hold(12, strict, MS(ms));
+    assert_eq!(centre(&held(200)).last().unwrap(), "LET GO TO TURN ON");
+    assert_eq!(centre(&held(350)).last().unwrap(), "LET GO TO CANCEL");
+    let ended = |ms| centre(&held(ms).ended(Outcome::Cancelled, MS(100)));
+    // It may have been a tap, so nothing is said, or it surely was none.
+    let nothing = centre(&Stand::new(sc::PG_SHIP_OPS, SeatMode::Flight));
+    assert_eq!(ended(200), nothing);
+    assert_eq!(ended(350), nothing);
+    assert_eq!(ended(600), ["SHIELD POWER OFF", "CANCELLED", "NOTHING WAS SENT"]);
+}
+
 /// Between letting go and the answer.
 #[test]
 fn a_hold_that_was_let_go_early_is_not_said_to_go_on() {

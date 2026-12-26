@@ -528,7 +528,7 @@ impl Script {
         t.set("connected", seen.ship.linked)?;
         t.set("memory", self.memory(seen.memory.get(design))?)?;
         self.of_design(&t, seen, own)?;
-        self.of_ship(&t, seen)?;
+        self.of_ship(&t, seen, own)?;
         let prices = ["trade", "filters", "planets", "util", "work", "ore"];
         if pages::name_now(design, seen.page).is_some_and(|page| prices.contains(&page)) {
             t.set("trade", self.trade(seen.trade)?)?;
@@ -593,7 +593,7 @@ impl Script {
         }))?)
     }
 
-    fn of_ship(&self, t: &Fields, seen: &Seen) -> mlua::Result<()> {
+    fn of_ship(&self, t: &Fields, seen: &Seen, own: &Own) -> mlua::Result<()> {
         let c = &seen.ship.controls;
         for control in CONTROLS {
             t.set(control.name, (control.state)(c))?;
@@ -652,7 +652,11 @@ impl Script {
         }
         if let Some(c) = &seen.ship.readouts.contract {
             let contract = self.fields("contract")?;
-            contract.set("title", c.title.as_str())?;
+            // To Luau, only some of the spaces that there are part two words.
+            let plain = |c: char| if c.is_whitespace() { ' ' } else { c };
+            let futuristic = matches!(own, Own::Futuristic(_));
+            let title = if futuristic { c.title.clone() } else { c.title.chars().map(plain).collect() };
+            contract.set("title", title)?;
             contract.set("seconds", c.seconds_left)?;
             t.set("contract", contract.done()?)?;
         }

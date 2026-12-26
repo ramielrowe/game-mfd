@@ -448,16 +448,23 @@ fn a_script_hides_neither_the_alerts_nor_a_hold() {
             }
             // On either ground a hold says the same in the same colours, but for the places
             // around it.
-            let hold = |color| {
+            let hold = |color, action| {
                 let mut stand = Stand::new(page, SeatMode::Flight);
                 all(&mut stand.ship, Warning::Nominal);
-                let stand = stand.hold(10, actions::EJECT, Duration::from_millis(700));
+                let stand = stand.hold(10, action, Duration::from_millis(700));
                 picture(&stand, design, color)
             };
-            let (here, plain) = (hold(color), hold(Rgb(1, 2, 3)));
-            for y in 250..450 {
-                for x in 250..518 {
-                    assert_eq!(here.pixel(x, y), plain.pixel(x, y), "{design:?} {color:?} at {x}, {y}");
+            for (action, low) in [(actions::EJECT, 450), (actions::JETTISON_VOLATILE, 494)] {
+                let (here, plain) = (hold(color, action), hold(Rgb(1, 2, 3), action));
+                for (x, y) in (250..low).flat_map(|y| (250..518).map(move |x| (x, y))) {
+                    let same = here.pixel(x, y) == plain.pixel(x, y);
+                    assert!(same || low > 450 && design == Futuristic, "{design:?} {color:?} at {x}, {y}");
+                }
+                // The title of this one is wider than the rest.
+                if design == Modern && low > 450 {
+                    for x in 196..572 {
+                        assert_eq!(here.pixel(x, 318), plain.pixel(x, 318), "{color:?} at {x}");
+                    }
                 }
             }
         }

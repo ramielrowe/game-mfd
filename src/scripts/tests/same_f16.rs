@@ -21,7 +21,7 @@ use crate::f16::formats::FormatKey;
 use crate::f16::{self, CurrentPage, PageId, star_citizen as sc};
 use crate::futuristic;
 use crate::modern::{self, Light};
-use crate::input::Held;
+use crate::input::{Held, HoldStage};
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::{Controls, Reading, SeatMode};
 use crate::stand::Stand;
@@ -46,7 +46,7 @@ const TEST: &str = "test";
 fn make(page: PageId, d: &mut Dice, lines: fn(Panel) -> usize) -> Stand {
     let mut stand = Stand::new(page, SeatMode::Flight);
     stand.ship = ship(d);
-    let in_use = 1 + d.roll(3) as u32;
+    let in_use = 1 + d.roll(4) as u32;
     stand = stand.mfd(1 + d.roll(in_use.into()) as u32, in_use);
     // Another row than the one at the start.
     for _ in 0..d.roll(4) {
@@ -59,15 +59,21 @@ fn make(page: PageId, d: &mut Dice, lines: fn(Panel) -> usize) -> Stand {
     }
     stand.formats.come_back(page);
     stand.design_key = d.roll(3) > 0;
-    stand.now = Duration::from_millis(60_000 + d.roll(10_000));
+    stand.now = Duration::from_millis(60_000 + d.roll(10_000) + d.of(&[0, 0, 86_400_000, 8_640_000_000]));
     stand = hands(stand, d, None);
     match page {
         // EXIT has an outline while it is held, now that it is a hold.
         PageId::ROOT if stand.held.is_held(10, stand.page) => stand.held = Held::default(),
-        // The labels here reach a letter into the middle, which gives way to what is said of a
-        // hold. That can only have been on another page.
-        sc::PG_BINDS | PageId::GAMES => stand.held.prompt = None,
+        // The labels here reach a letter into the middle, where the bar of a hold from another
+        // page has its ends.
+        sc::PG_BINDS | PageId::GAMES if stand.held.prompt.is_some_and(|prompt| prompt.stage == HoldStage::Holding) => {
+            stand.held.prompt = None;
+        }
         _ => {}
+    }
+    if d.roll(3) == 0 {
+        let since = stand.now - Duration::from_millis(d.roll(5300));
+        stand.held.scan = Some(crate::input::Scan { since, until: since + actions::SCAN_HOLD });
     }
     if page == PageId::TEST {
         let on = d.roll(1 << 10);
@@ -144,7 +150,12 @@ fn check(page: PageId, modern: bool, part: u64, count: u64) {
                 });
             }
         }
-        assert!(ours().draw(&seen, &look.own).is_some(), "state {n}: the script works");
+        let drawing = ours().draw(&seen, &look.own).expect("the script works");
+        if modern && page == PageId::ROOT {
+            // The pages have two arrows, and EXIT its stripes.
+            let paths = drawing.page.iter().filter(|shape| matches!(shape, Shape::Path { .. }));
+            assert_eq!(paths.count(), 3, "state {n}");
+        }
         the_same(&stand, &seen, &look, &my, &n);
     }
 }

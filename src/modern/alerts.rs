@@ -97,11 +97,18 @@ pub fn progress(prompt: &HoldPrompt, now: Duration) -> Option<f64> {
     (prompt.stage == HoldStage::Holding).then_some(done.min(1.0))
 }
 
+/// How much later the app can see a release than the thread that reads the panel, so that it
+/// may have been a tap.
+const TWO_CLOCKS: Duration = Duration::from_millis(100);
+
 /// The hold that has the centre: the one that is going on or has just ended.
 pub fn shown_hold(held: &Held) -> Option<&HoldPrompt> {
-    // Letting go of a power switch turns it on, and whether that was sent isn't known
-    // here. So nothing is said about it, and its legend shows what comes of it.
-    let said = |prompt: &&HoldPrompt| prompt.tap.is_none();
+    // Letting go of a power switch soon enough turns it on, and whether that was sent isn't
+    // known here. So nothing is said about it, and its legend shows what comes of it.
+    let said = |prompt: &&HoldPrompt| {
+        let (HoldStage::Due { at } | HoldStage::Ended { at, .. }) = prompt.stage else { return true };
+        !prompt.can_tap(at.saturating_sub(TWO_CLOCKS))
+    };
     let going_on = held.prompt.as_ref().filter(|it| !let_go_early(it) || said(it));
     going_on.or(held.cancelled.as_ref().filter(said))
 }
@@ -117,7 +124,7 @@ fn let_go_early(prompt: &HoldPrompt) -> bool {
 pub fn clear_for_hold(g: &mut Pen, prompt: &HoldPrompt) {
     let title = figure(52.0).width(hold_words(prompt.what).0) + 16.0;
     g.fill([384.0 - title / 2.0, 297.0, title, 42.0], Ink::Black);
-    g.fill([226.0, 246.0, 316.0, 254.0], Ink::Black);
+    g.fill([230.0, 246.0, 308.0, 254.0], Ink::Black);
 }
 
 /// Draws a hold in the centre, between the legends of the two sides.
@@ -137,6 +144,7 @@ pub fn hold(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
         }
         // With the bar full, letting go no longer changes anything.
         if done < 1.0 {
+            let let_go = if prompt.tap.is_some() && !prompt.can_tap(now) { "CANCEL" } else { let_go };
             g.text(cx, 442.0, &format!("LET GO TO {let_go}"), words(28.0).center());
         }
         return;

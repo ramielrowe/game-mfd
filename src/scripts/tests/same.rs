@@ -72,7 +72,8 @@ impl Dice {
 
 /// Texts from the game, of any length. None has a line break: there the built-in pages of
 /// Classic would write over their next line, and the scripts don't.
-const TEXTS: [&str; 13] = [
+const TEXTS: [&str; 16] = [
+    "\u{2003}wide\u{2009}thin", "no\u{a0}break at all, and quite a long one", "a, b. . .",
     "Two  spaces ", " tab\tand\u{a0}no break", "a\u{301}e\u{308} 語語 ▒", "ß ŉ ǆ", "50% %d %1 (x) [y]",
     "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM", ".................................................",
     "Hurston", "Übergroße Raumstation mit Straße 12", "", "L1", "Everus Harbor above Hurston A",
@@ -126,7 +127,7 @@ pub(super) fn ship(d: &mut Dice) -> ShipState {
         food: d.maybe(Dice::percent),
         water: d.maybe(Dice::percent),
         breathable: d.maybe(|d| d.roll(2) == 0),
-        crime_stat: d.maybe(|d| d.roll(6) as u32),
+        crime_stat: d.maybe(|d| { let n = d.of(&[6, 6, 2_000_000_000]); d.roll(n) as u32 }),
         place: d.maybe(|d| Place { law: d.maybe(|d| d.of(&TEXTS).into()), armistice: d.roll(2) == 0 }),
     });
     ship.readouts.contract = d.maybe(|d| Contract {
@@ -174,14 +175,16 @@ pub(super) fn ship(d: &mut Dice) -> ShipState {
             let [powered, ready, selected] = [(); 3].map(|()| d.roll(3) > 0);
             Gun { name: d.of(&TEXTS).into(), powered, ready, selected }
         }).collect(),
-        decoys: d.maybe(|d| d.roll(200) as u32),
+        decoys: d.maybe(|d| { let n = d.of(&[200, 200, 5_000]); d.roll(n) as u32 }),
         noise: d.maybe(|d| d.roll(200) as u32),
     });
     ship
 }
 
 /// What holds send, and how long they take.
-const HOLDS: [(GameAction, u64); 5] = [
+const HOLDS: [(GameAction, u64); 10] = [
+    (actions::SELF_DESTRUCT, 2100), (actions::SHIELD_POWER, 1500), (actions::WEAPON_POWER, 1500),
+    (actions::SHIELD_POWER.tap_within(actions::POWER_TAP), 1500), (actions::ALL_POWER.tap_within(actions::POWER_TAP), 1500),
     (actions::LEAVE_SEAT, 2000), (actions::EJECT, 2000), (actions::ENGINE_POWER, 1000),
     (actions::ALL_POWER, 1000), (actions::JETTISON_VOLATILE, 2000),
 ];
@@ -194,14 +197,18 @@ pub(super) fn hands(mut stand: stand::Stand, d: &mut Dice, exit: Option<u8>) -> 
     }
     // One from another page: only what came of it is still said here.
     if d.roll(4) == 0 {
-        let ((action, hold), slot) = (d.of(&HOLDS), d.of(&[0, 1, 3, 10, 11, 15]));
+        let ((action, hold), slot) = (d.of(&HOLDS), d.roll(20) as u8);
         stand = stand.hold(slot, action, Duration::from_millis(d.roll(hold)));
     } else if let Some(exit) = exit && d.roll(12) == 0 {
         stand = stand.hold_to_close(exit, Duration::from_millis(d.roll(2000)));
     }
     if stand.held.prompt.is_some() && d.roll(3) == 0 {
-        let outcome = d.of(&[Outcome::Cancelled, Outcome::Cancelled, Outcome::Accepted]);
-        stand = stand.ended(outcome, Duration::from_millis(d.roll(250)));
+        let ago = d.of(&[250, 2200]);
+        let outcome = d.of(&[
+            Outcome::Cancelled, Outcome::Cancelled, Outcome::Accepted, Outcome::NotConnected,
+            Outcome::TooSoon, Outcome::Refused, Outcome::NoAnswer,
+        ]);
+        stand = stand.ended(outcome, Duration::from_millis(d.roll(ago)));
     }
     stand
 }
@@ -299,8 +306,10 @@ pub(super) fn trade(d: &mut Dice, ores: bool, lines: usize) -> Trade {
     if let 1.. = d.roll(8) {
         let mut refineries = Refineries::default();
         let (few, longer_place) = (d.of(&[1, 1, 3, 12]), d.of(&["", " Refinement Centre of the Belt"]));
+        // Sometimes there is only this one.
+        let one = (d.roll(5) == 0).then(|| samples::yields().next().unwrap().1);
         for (ore, place, system, bonus) in samples::yields() {
-            if d.roll(few) > 0 {
+            if one.is_some_and(|one| place != one) || one.is_none() && d.roll(few) > 0 {
                 continue;
             }
             let bonus = if d.roll(4) == 0 { d.roll(20) as i64 - 10 } else { bonus };
@@ -324,10 +333,12 @@ pub(super) fn trade(d: &mut Dice, ores: bool, lines: usize) -> Trade {
     let of_goods = [
         System, System, Price, Mineral, Refined, Raw, Harvest, Illegal, Buyable, Size, Expand, Expand,
         Up(Goods), Down(Goods), Down(Goods), Down(Goods), Place(0), Place(1), Place(2),
+        Place(3), Place(4), Place(5), Reset,
     ];
     let sell = [true, false, false].map(|up| SellAt { up });
     let refine = [true, false, false, false].map(|up| RefineAt { up });
-    let of_ores = [&sell[..], &refine, &[Up(Ore), Down(Ore), Down(Ore), OneOre { open: false }]].concat();
+    let other = d.of(&[System, Price, Mineral, Buyable, Size, Place(1)]);
+    let of_ores = [&sell[..], &refine, &[Up(Ore), Down(Ore), Down(Ore), OneOre { open: false }, other, other]].concat();
     for _ in 0..d.roll(14) {
         let key = if ores { d.of(&of_ores) } else { d.of(&of_goods) };
         match d.roll(8) {
