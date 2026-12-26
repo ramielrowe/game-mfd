@@ -117,7 +117,7 @@ fn short(text: String) -> mlua::Result<String> {
     Ok(text)
 }
 
-fn color(c: u32) -> mlua::Result<Rgb> {
+pub fn color(c: u32) -> mlua::Result<Rgb> {
     if c <= 0xff_ffff { Ok(Rgb::hex(c)) } else { Err(wrong(format!("{c:#x} is no colour like 0xffffff"))) }
 }
 

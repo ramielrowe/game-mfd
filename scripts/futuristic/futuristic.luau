@@ -1,5 +1,5 @@
 -- How Futuristic looks: its colours, type, keys, and what stands in the middle.
--- Any page can use it. Only what Fly and Trade need is here.
+-- Any page can use it.
 
 local F = {}
 
@@ -9,12 +9,18 @@ local LOOKS = {
     dim = 0x4c525c, mid = 0x8b929d, ink = 0xf2f4f6, on_ink = 0x141619, quiet = 0xb1b7c0,
     live = 0x5458ff, on_live = 0xffffff, warn = 0xffb020, bad = 0xe0302a, on_bad = 0xffffff,
     bad_dim = 0x6d1a18, on_warn = 0x1c1402,
+    -- A key that has to be held, and one that is dangerous: its plate, its end, and what
+    -- runs over it.
+    deadly = 0x4a1c1d, stop = 0xb1b7c0, stop_bad = 0xa02d2a,
+    run = 0x5458ff, run_lit = 0x3036dc, run_bad = 0xd02a25,
   },
   day = {
     field = 0xf8f9fb, plate = 0xe9ecf1, tide = 0xb4b8ff, tab = 0x4d5461, on_tab = 0xffffff,
     dim = 0xa4abb7, mid = 0x626975, ink = 0x101215, on_ink = 0xf7f8fa, quiet = 0x434954,
     live = 0x3338f0, on_live = 0xffffff, warn = 0xffab0f, bad = 0xcc1f1a, on_bad = 0xffffff,
     bad_dim = 0x8f2320, on_warn = 0x1c1402,
+    deadly = 0xf2cfcc, stop = 0x101215, stop_bad = 0xb5524d,
+    run = 0xa3a8ff, run_lit = 0x575bff, run_bad = 0xe88883,
   },
 }
 
@@ -27,7 +33,7 @@ local function strong(kind) return of(kind.size, "semibold") end
 
 local FIGURE, TANK = of(34, "regular"), of(28, "medium")
 local VALUE, LABEL, SMALL = of(24, "semibold"), of(22, "medium"), of(21, "medium")
-F.PLACE, F.SAY, F.LABEL = of(32, "medium"), of(26, "medium"), LABEL
+F.PLACE, F.SAY, F.LABEL, F.VALUE = of(32, "medium"), of(26, "medium"), LABEL, VALUE
 F.BIG, F.TITLE, F.TANK = of(64, "light"), of(42, "regular"), TANK
 F.ROW, F.SMALL, F.strong = of(22, "medium"), SMALL, strong
 
@@ -125,6 +131,8 @@ end
 -- The keys. Each runs in from the edge.
 
 local SIZE, DEEP_SIDE, DEEP_TOP, PAGES, CORNER = 768, 160, 96, 712, 10
+-- What the bezel can hide of the edge, and the end of a key that is held.
+local BEZEL, STOP, STOP_GAP = 20, 10, 4
 F.SHORT, F.SIDE, F.CORNER = 136, DEEP_SIDE, CORNER
 local TOP_WIDE, WORDS_IN, MARK_IN = 117, 44, 28
 
@@ -207,14 +215,17 @@ local function key_lines(g, side, key, deep)
     if key.value then high = 24 end
     table.insert(lines, { text = F.fit(g, text, most, kind), kind = kind, quiet = key.value ~= nil, high = high })
   end
-  if key.value then
+  for _, text in if key.value then string.split(key.value, "\n") else {} do
     local kind
     if upright then
-      kind = if wide(g, key.value, VALUE) < deep - WORDS_IN - 8 then VALUE else strong(LABEL)
+      kind = if wide(g, text, VALUE) < deep - WORDS_IN - 8 then VALUE else strong(LABEL)
     else
-      kind = if wide(g, key.value, strong(LABEL)) < TOP_WIDE - 9 then strong(LABEL) else strong(SMALL)
+      kind = if wide(g, text, strong(LABEL)) < TOP_WIDE - 9 then strong(LABEL) else strong(SMALL)
     end
-    table.insert(lines, { text = F.fit(g, key.value, most, kind), kind = kind, high = 26 })
+    table.insert(lines, { text = F.fit(g, text, most, kind), kind = kind, high = 26 })
+  end
+  if key.hint then
+    table.insert(lines, { text = F.fit(g, key.hint, most, SMALL), kind = SMALL, quiet = true, high = 22 })
   end
   if #lines > 2 then
     for _, line in lines do line.high = 23 end
@@ -222,31 +233,59 @@ local function key_lines(g, side, key, deep)
   return lines
 end
 
-local function draw_key(g, l, button, key, seconds, left)
-  local side, c = place(button)
-  local deep = if side == "top" then DEEP_TOP elseif side == "left" then left else DEEP_SIDE
-  local fill, ink, quiet = l.plate, l.ink, l.quiet
-  if key.open or (key.kind == "toggle" and key.state == "on") then
-    fill, ink, quiet = l.tab, l.on_tab, l.on_tab
+-- One that has to be held is a track: the colour runs from the button to the stop at its
+-- end. What the bezel can hide doesn't count.
+local function track(g, l, side, c, key, body, fill, lit)
+  local function piece(from, to, color, radii)
+    local x, y, w, h = area(side, c, from, to)
+    g.rect(x, y, w, h, color, nil, nil, radii)
   end
+  piece(0, body, fill)
+  if key.run then
+    local color = if key.deadly then l.run_bad elseif lit then l.run_lit else l.run
+    piece(0, BEZEL + (body - BEZEL) * math.min(key.run, 1), color)
+  end
+  local stop = if not key.deadly then l.stop elseif key.run then l.bad else l.stop_bad
+  local from, to = body + STOP_GAP, body + STOP_GAP + STOP
+  piece(from, to, stop, select(5, area(side, c, from, to)))
+end
+
+local function draw_key(g, l, button, key, seconds, deep)
+  local side, c = place(button)
+  local room = deep
+  if key.hold then
+    -- At the top it hangs lower, so that the words of the row stay in line.
+    if side == "top" then deep += STOP + STOP_GAP else room -= STOP + STOP_GAP end
+  end
+  local fill, ink, quiet = l.plate, l.ink, l.quiet
+  local lit = key.open or (key.kind == "toggle" and key.state == "on")
+  if lit then fill, ink, quiet = l.tab, l.on_tab, l.on_tab end
+  if key.deadly then fill = l.deadly end
   if key.kind == "go" then fill, ink, quiet = l.live, l.on_live, l.on_live end
   if key.kind == "stop" then fill, ink, quiet = l.ink, l.on_ink, l.on_ink end
 
-  local x, y, w, h, radii = area(side, c, 0, deep)
-  g.rect(x, y, w, h, fill, nil, nil, radii)
-  if key.down then
+  local x, y, w, h, radii
+  if key.hold then
+    track(g, l, side, c, key, room, fill, lit)
+  else
+    x, y, w, h, radii = area(side, c, 0, deep)
+    g.rect(x, y, w, h, fill, nil, nil, radii)
+  end
+  -- Where the colour runs, that is the sign instead.
+  if key.down and not key.run then
     -- Its line at the edge of the screen lies outside.
     x, y, w, h, radii = area(side, c, -6, deep)
     g.rect(x, y, w, h, nil, 2, if key.kind == "stop" then l.mid else l.ink, radii)
   end
-  mark(g, l, side, c, key, ink, seconds)
+  if side ~= "bottom" then mark(g, l, side, c, key, ink, seconds) end
 
-  local lines, high = key_lines(g, side, key, deep), 0
+  local lines, high = key_lines(g, side, key, room), 0
   for _, line in lines do high += line.high end
-  local top = if side ~= "top" then c - high / 2
+  local top = if side == "bottom" then SIZE - deep + (deep - BEZEL - high) / 2
+    elseif side ~= "top" then c - high / 2
     elseif high > 56 then 92 - high else 37 + (54 - high) / 2
   local at = if side == "left" then WORDS_IN elseif side == "right" then SIZE - WORDS_IN else c
-  local align = if side == "top" then "center" else side
+  local align = if side == "top" or side == "bottom" then "center" else side
   for _, line in lines do
     F.words(g, at, top + (line.high - line_of(line.kind)) / 2, line.text, line.kind,
       if line.quiet then quiet else ink, { align = align, steady = key.counts })
@@ -272,14 +311,15 @@ local function draw_tab(g, l, button, key)
   chevron(g, left + long + 14, PAGES + 19, 0, -1, l.on_tab)
 end
 
--- All keys, the row of pages last. `left` is how long those on the left are, if not as long
--- as those on the right.
-function F.keys(g, seen, keys, left)
-  local l = F.colors(seen)
+-- All keys, the row of pages last. `left` and `right` are how long those at the sides are,
+-- if not as usual, and `l` other colours.
+function F.keys(g, seen, keys, left, right, l)
+  l = l or F.colors(seen)
+  local deep = { L = left or DEEP_SIDE, B = SIZE - PAGES, R = right or DEEP_SIDE, T = DEEP_TOP }
   for _, side in { "L", "B", "R", "T" } do
     for i = 1, 5 do
       local key = keys[side .. i]
-      if key and key.kind ~= "tab" then draw_key(g, l, side .. i, key, seen.seconds, left or DEEP_SIDE) end
+      if key and key.kind ~= "tab" then draw_key(g, l, side .. i, key, seen.seconds, deep[side]) end
     end
   end
   for i = 1, 5 do
@@ -327,12 +367,39 @@ function F.tabs(seen, keys)
   return keys
 end
 
+-- The key that opens the page to choose a seat mode. It says which one it is.
+local SEAT = {
+  inactive = "No mode", flight = "Flight", guns = "Guns", turret = "Turret", missile = "Missiles",
+  scan = "Scanning", mining = "Mining", quantum = "Quantum", refuel = "Refuel", salvage = "Salvage",
+}
+F.SEAT = SEAT
+
+function F.seat_key(seen, page)
+  local mode = seen.seat_mode
+  return { page = page, kind = "page", name = if mode then "Seat mode" else "Seat\nmode", value = mode and SEAT[mode] }
+end
+
+-- One that is on or off, with the names of the control for that. nil if it isn't fitted.
+function F.toggle(control, state, name, on, off)
+  if state == "none" then return nil end
+  return { control = control, kind = "toggle", name = name, state = ({ [on] = "on", [off] = "off" })[state] or state }
+end
+
 -- What stands in the middle.
 
 local CX, CY, WELL_R, DISC, RIM = 384, 306, 164, 98, 30
-F.CX, F.CY = CX, CY
+F.CX, F.CY, F.COLUMNS = CX, CY, { 240, 384, 528 }
 
-function F.disc(g, color) block(g, CX - DISC, CY - DISC, 2 * DISC, 2 * DISC, DISC, color) end
+-- On most pages it stands in the well, and on some it is higher.
+function F.disc(g, color, y) block(g, CX - DISC, (y or CY) - DISC, 2 * DISC, 2 * DISC, DISC, color) end
+
+-- A figure in the disc, with what it is below. The name can have its own type and colour.
+function F.in_disc(g, y, figure, name, on, kind, name_on)
+  local hero = F.hero(math.min(utf8.len(figure), 5))
+  local half = hero.size * 0.56
+  F.words(g, CX, y - 11 - half, figure, hero, on)
+  F.words(g, CX, y - 11 - half + math.round(56 + half), name, kind or LABEL, name_on or on)
+end
 
 -- A circle that fills from the middle out. When it is full, the wait is over.
 function F.well(g, l, part)
@@ -362,6 +429,7 @@ end
 function F.figure(g, l, x, y, value, unit, name)
   local widest = string.gsub(value, "%d", "0")
   local long = wide(g, widest, FIGURE) + wide(g, unit, SMALL) > 128
+  -- What is measured never stops changing.
   F.words(g, x, y + (if long then 5 else 0), value, if long then of(28, "regular") else FIGURE, l.ink,
     { steady = true, more = { " " .. unit, SMALL, l.quiet } })
   F.words(g, x, y + math.round(FIGURE.size * 1.12), name, SMALL, l.quiet)
@@ -389,10 +457,10 @@ function F.tank(g, l, x, y, name, percent, level)
   F.words(g, x, y + 43, name, SMALL, if low then on else l.quiet)
 end
 
--- Something to say in the middle of the page, with a smaller line below it.
-function F.say(g, l, y, title, line)
+-- Something to say in the middle of the page, with smaller lines below it.
+function F.say(g, l, y, title, ...)
   F.words(g, CX, y, title, F.TITLE, l.ink)
-  if line then F.words(g, CX, y + 62, line, SMALL, l.quiet) end
+  for i, line in { ... } do F.words(g, CX, y + 34 + i * 28, line, SMALL, l.quiet) end
 end
 
 function F.no_data(g, l) F.say(g, l, 290, "No data", "The game is not sending any") end
@@ -404,6 +472,50 @@ function F.grouped(n)
   local digits = string.format("%d", math.abs(n))
   local text = string.gsub(string.reverse(string.gsub(string.reverse(digits), "(%d%d%d)", "%1,")), "^,", "")
   return (if n < 0 then "−" else "") .. text
+end
+
+local function whole(x) return (math.modf(x)) end
+-- With a true minus sign.
+local function signed(text) return (string.gsub(text, "-", "−")) end
+F.signed = signed
+
+-- These give a figure and its unit.
+
+function F.speed(m)
+  if math.abs(m) < 10000 then return F.grouped(m), "m/s" end
+  if math.abs(m) < 1000000 then return signed(string.format("%d", whole(m / 1000))), "km/s" end
+  return signed(string.format("%d", whole(m / 1000000))), "Mm/s"
+end
+
+function F.height(m)
+  if math.abs(m) < 10000 then return F.grouped(m), "m" end
+  if math.abs(m) < 99950 then return signed(string.format("%.1f", m / 1000)), "km" end
+  return F.grouped(math.round(m / 1000)), "km"
+end
+
+-- It always says which way.
+function F.climb(m)
+  local figure, unit = F.speed(math.abs(m))
+  return (if m > 0 then "+" elseif m < 0 then "−" else "") .. figure, unit
+end
+
+function F.distance(m)
+  if m >= 1e9 then return string.format("%.1f", m / 1e9), "Gm" end
+  if m >= 1e6 then return string.format("%.0f", m / 1e6), "Mm" end
+  return F.grouped(math.round(m / 1e3)), "km"
+end
+
+function F.time(s)
+  if s < 3600 then return string.format("%d:%02d", s // 60, s % 60) end
+  return string.format("%d:%02d:%02d", s // 3600, s // 60 % 60, s % 60)
+end
+
+-- Whether that is a worry: low, critical or nil. `limits` is one of `seen.limits`.
+function F.level(percent, limits)
+  for _, limit in limits do
+    if percent and percent <= limit[1] then return limit[2] end
+  end
+  return nil
 end
 
 -- No space before the M: it stands for a million, and isn't a unit.

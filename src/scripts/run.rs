@@ -100,12 +100,13 @@ impl Scripts {
                 buttons.raw_set(NAMES[usize::from(slot)], shown)?;
             }
             Ok(Drawing {
-                page: script.drawn(|g| page.draw.call((g, table, buttons)))?,
+                page: script.drawn(|g| page.draw.call((g, table, &buttons)))?,
                 center: match &page.center {
-                    Some(center) => script.drawn(|g| center.call((g, table)))?,
+                    Some(center) => script.drawn(|g| center.call((g, table, &buttons)))?,
                     None => Vec::new(),
                 },
-                keys: page.keys,
+                keys: page.keys(table, &script.lua)?,
+                ground: page.ground,
             })
         })
     }

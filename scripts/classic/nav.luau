@@ -101,10 +101,10 @@ local function center(g, seen)
   if flight then
     local gauges = {}
     if flight.hydrogen then
-      table.insert(gauges, { name = "H2", percent = flight.hydrogen, limits = seen.fuel_limits })
+      table.insert(gauges, { name = "H2", percent = flight.hydrogen, limits = seen.limits.fuel })
     end
     if flight.quantum_fuel then
-      table.insert(gauges, { name = "QF", percent = flight.quantum_fuel, limits = seen.fuel_limits })
+      table.insert(gauges, { name = "QF", percent = flight.quantum_fuel, limits = seen.limits.fuel })
     end
     if flight.boost then
       table.insert(gauges, {

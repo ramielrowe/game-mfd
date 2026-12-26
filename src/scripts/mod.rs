@@ -9,8 +9,10 @@
 //!   `gain_down` for the rocker. [`Button`] says what one can do.
 //! - `draw(g, seen, buttons)`: the page. `g` is the pen, and `buttons` are those from above.
 //!   For each the app adds `down`, `hold` if it has to be held, and `run`, how far that is.
-//! - `center(g, seen)`: the part that gives way while a button is held.
-//! - `keys`: how far the labels come in from the left and the right, if not as usual.
+//! - `center(g, seen, buttons)`: the part that gives way while a button is held.
+//! - `keys`: how far the labels come in from the left and the right, if not as usual. Or a
+//!   function that says so, given `seen`.
+//! - `ground`: the colour of the empty screen, if not as usual.
 //! - `rest_after`: whether what sends something rests for a moment once the page is left.
 //!
 //! What a script can't decide stays in the app: how long something dangerous has to be held,
@@ -28,7 +30,7 @@ use std::collections::BTreeMap;
 use crate::buttons::GameOutput;
 #[cfg(not(feature = "lua"))]
 use crate::buttons::Slots;
-use crate::canvas::Shape;
+use crate::canvas::{Rgb, Shape};
 use crate::classic::settings::MfdSettings;
 use crate::design::Design;
 use crate::f16::formats::FormatKey;
@@ -96,6 +98,8 @@ pub struct Drawing {
     pub center: Vec<Shape>,
     /// How far the labels come in from the left and the right.
     pub keys: Option<[f64; 2]>,
+    /// The colour of the empty screen, if not as usual.
+    pub ground: Option<Rgb>,
 }
 
 /// What a script says a button does.
@@ -186,7 +190,7 @@ impl Memory {
     pub const LETTERS: usize = 1000;
 
     /// Too many are left out, but one that is there can always be changed.
-    fn keep(&mut self, values: Vec<(String, Kept)>) {
+    pub fn keep(&mut self, values: Vec<(String, Kept)>) {
         for (name, value) in values {
             if self.0.len() < Self::VALUES || self.0.contains_key(&name) {
                 self.0.insert(name, value);

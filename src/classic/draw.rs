@@ -34,6 +34,9 @@ pub fn built_in(seen: &Seen, settings: &MfdSettings) -> Picture {
 /// The page as a script has it. The warnings and what is said during a hold are not up to
 /// the script, and they are always on top.
 fn scripted(g: &mut Pen, seen: &Seen, drawing: Drawing) {
+    if let Some(ground) = drawing.ground {
+        g.ground(ground);
+    }
     g.add(drawing.page);
     match &seen.held.prompt {
         Some(prompt) => {

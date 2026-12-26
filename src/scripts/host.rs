@@ -7,9 +7,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use mlua::{ChunkMode, Function, Lua, MultiValue, Table, Value, VmState};
+use mlua::{ChunkMode, FromLua, Function, Lua, MultiValue, Table, Value, VmState};
 use tracing::{info, warn};
 
+use crate::canvas::Rgb;
 use crate::design::Design;
 use crate::f16::PageId;
 
@@ -72,9 +73,28 @@ pub struct ScriptPage {
     pub buttons: Option<Function>,
     pub draw: Function,
     pub center: Option<Function>,
-    pub keys: Option<[f64; 2]>,
+    keys: Deep,
+    pub ground: Option<Rgb>,
     pub rest_after: bool,
     spent: Cell<Spent>,
+}
+
+/// How far the labels come in from the left and the right.
+enum Deep {
+    Usual,
+    Fixed([f64; 2]),
+    /// Ask this, with `seen`.
+    Ask(Function),
+}
+
+fn deep(value: Value, lua: &Lua) -> mlua::Result<Option<[f64; 2]>> {
+    Ok(match Option::<Vec<f64>>::from_lua(value, lua)?.as_deref() {
+        None => None,
+        Some(&[left, right]) if [left, right].iter().all(|deep| (0.0..=768.0).contains(deep)) => {
+            Some([left, right])
+        }
+        Some(_) => return Err(wrong("`keys` are two numbers, for the left and the right")),
+    })
 }
 
 /// The time that a page has taken since `since`.
@@ -181,13 +201,10 @@ fn too_long() -> mlua::Error {
 }
 
 impl ScriptPage {
-    fn read(table: &Table) -> mlua::Result<Self> {
-        let keys = match table.get::<Option<Vec<f64>>>("keys")?.as_deref() {
-            None => None,
-            Some(&[left, right]) if [left, right].iter().all(|deep| (0.0..=768.0).contains(deep)) => {
-                Some([left, right])
-            }
-            Some(_) => return Err(wrong("`keys` are two numbers, for the left and the right")),
+    fn read(table: &Table, lua: &Lua) -> mlua::Result<Self> {
+        let keys = match table.get("keys")? {
+            Value::Function(ask) => Deep::Ask(ask),
+            value => deep(value, lua)?.map_or(Deep::Usual, Deep::Fixed),
         };
         let spent = Spent { since: Instant::now(), calls: 0, time: Duration::ZERO };
         Ok(Self {
@@ -195,9 +212,19 @@ impl ScriptPage {
             draw: table.get::<Option<Function>>("draw")?.ok_or_else(|| wrong("a page needs `draw`"))?,
             center: table.get("center")?,
             keys,
+            ground: table.get::<Option<u32>>("ground")?.map(pen::color).transpose()?,
             rest_after: table.get::<Option<bool>>("rest_after")?.unwrap_or(false),
             spent: Cell::new(spent),
         })
+    }
+
+    /// How far the labels come in from the left and the right, if not as usual.
+    pub fn keys(&self, seen: &Table, lua: &Lua) -> mlua::Result<Option<[f64; 2]>> {
+        match &self.keys {
+            Deep::Usual => Ok(None),
+            Deep::Fixed(keys) => Ok(Some(*keys)),
+            Deep::Ask(ask) => deep(ask.call(seen)?, lua),
+        }
     }
 
     /// Notes that a call has taken `took`. An error if they take too long on average.
@@ -244,7 +271,7 @@ impl Script {
                 continue;
             }
             let table = require.call::<Value>(*name).and_then(|value| match value {
-                Value::Table(table) => ScriptPage::read(&table),
+                Value::Table(table) => ScriptPage::read(&table, &lua),
                 _ => Err(wrong("a page gives back a table")),
             });
             match table {

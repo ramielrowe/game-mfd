@@ -10,6 +10,8 @@ export type Seen = {
   mfds: number, -- How many MFDs are in use
   can_swap: boolean, -- Whether there is another MFD to swap with
   can_change_design: boolean, -- Whether there is more than one design
+  design: string, -- The name of the design that is on
+  designs: {string}, -- The names of all of them, in the order of the button
   connected: boolean, -- Whether the game is connected
   look: string, -- What the DAY and NIGHT buttons have set: night, day or standard
   colors: Colors?, -- The colours that are chosen, in Classic
@@ -20,7 +22,9 @@ export type Seen = {
   flight: Flight?, -- How the ship flies. nil while the game sends nothing
   trip: Trip?, -- The quantum drive and its destination
   trip_done: number?, -- How much of the trip is over, from 0 to 1
-  fuel_limits: {Limit}, -- From which percentage on fuel is low or critical
+  player: Player?, -- The pilot
+  contract: Contract?, -- The one that the pilot tracks
+  limits: Limits, -- From which percentage on something is low or critical
   trade: Trade?, -- The prices, on the pages about them
 
   -- What has a button too: `control` with the same name. Each can also be unknown, or
@@ -82,6 +86,36 @@ export type Flight = {
   quantum_fuel: number?, -- Percent
   boost: number?, -- Percent
   boost_low: boolean, -- Whether the game says that the boost is low
+  force: number?, -- The one that the pilot feels, in g
+  peak_force: number?, -- The most so far
+}
+
+export type Limits = {
+  fuel: {Limit}, -- Hydrogen and quantum fuel
+  hull: {Limit}, -- The hull
+  shield: {Limit}, -- One shield
+  vital: {Limit}, -- Health and oxygen
+  supply: {Limit}, -- Food and water
+}
+
+export type Player = {
+  health: number?, -- Percent, as the next three
+  oxygen: number?, -- 
+  food: number?, -- 
+  water: number?, -- 
+  breathable: boolean?, -- Whether the air is safe
+  crime_stat: number?, -- The level of the crime stat
+  place: Place?, -- nil while the game doesn't know where the pilot is
+}
+
+export type Place = {
+  law: string?, -- Whose law applies. nil outside of any, and empty if the game doesn't name it
+  armistice: boolean, -- Whether weapons are banned
+}
+
+export type Contract = {
+  title: string, -- Its title
+  seconds: number?, -- What is left of them. nil if there is no limit
 }
 
 export type Trip = {

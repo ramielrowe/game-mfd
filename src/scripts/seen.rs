@@ -11,6 +11,7 @@ use crate::actions::{self, Switch, may_be_on, power_press};
 use crate::buttons::GameAction;
 use crate::canvas::Rgb;
 use crate::classic::settings::ColorClass;
+use crate::design::Design;
 use crate::f16::formats::{FORMAT_COUNT, FormatKey};
 use crate::futuristic::Look;
 use crate::limits::{self, Level};
@@ -41,6 +42,8 @@ pub const KINDS: &[Kind] = &[
         ("mfds", "number", "How many MFDs are in use"),
         ("can_swap", "boolean", "Whether there is another MFD to swap with"),
         ("can_change_design", "boolean", "Whether there is more than one design"),
+        ("design", "string", "The name of the design that is on"),
+        ("designs", "{string}", "The names of all of them, in the order of the button"),
         ("connected", "boolean", "Whether the game is connected"),
         ("look", "string", "What the DAY and NIGHT buttons have set: night, day or standard"),
         ("colors", "Colors?", "The colours that are chosen, in Classic"),
@@ -51,7 +54,9 @@ pub const KINDS: &[Kind] = &[
         ("flight", "Flight?", "How the ship flies. nil while the game sends nothing"),
         ("trip", "Trip?", "The quantum drive and its destination"),
         ("trip_done", "number?", "How much of the trip is over, from 0 to 1"),
-        ("fuel_limits", "{Limit}", "From which percentage on fuel is low or critical"),
+        ("player", "Player?", "The pilot"),
+        ("contract", "Contract?", "The one that the pilot tracks"),
+        ("limits", "Limits", "From which percentage on something is low or critical"),
         ("trade", "Trade?", "The prices, on the pages about them"),
     ] },
     Kind { name: "colors", fields: &[
@@ -78,6 +83,32 @@ pub const KINDS: &[Kind] = &[
         ("quantum_fuel", "number?", "Percent"),
         ("boost", "number?", "Percent"),
         ("boost_low", "boolean", "Whether the game says that the boost is low"),
+        ("force", "number?", "The one that the pilot feels, in g"),
+        ("peak_force", "number?", "The most so far"),
+    ] },
+    Kind { name: "limits", fields: &[
+        ("fuel", "{Limit}", "Hydrogen and quantum fuel"),
+        ("hull", "{Limit}", "The hull"),
+        ("shield", "{Limit}", "One shield"),
+        ("vital", "{Limit}", "Health and oxygen"),
+        ("supply", "{Limit}", "Food and water"),
+    ] },
+    Kind { name: "player", fields: &[
+        ("health", "number?", "Percent, as the next three"),
+        ("oxygen", "number?", ""),
+        ("food", "number?", ""),
+        ("water", "number?", ""),
+        ("breathable", "boolean?", "Whether the air is safe"),
+        ("crime_stat", "number?", "The level of the crime stat"),
+        ("place", "Place?", "nil while the game doesn't know where the pilot is"),
+    ] },
+    Kind { name: "place", fields: &[
+        ("law", "string?", "Whose law applies. nil outside of any, and empty if the game doesn't name it"),
+        ("armistice", "boolean", "Whether weapons are banned"),
+    ] },
+    Kind { name: "contract", fields: &[
+        ("title", "string", "Its title"),
+        ("seconds", "number?", "What is left of them. nil if there is no limit"),
     ] },
     Kind { name: "trip", fields: &[
         ("destination", "string?", "Its name"),
@@ -438,6 +469,10 @@ impl Script {
         t.set("mfds", seen.in_use)?;
         t.set("can_swap", seen.can_swap())?;
         t.set("can_change_design", seen.design_key)?;
+        t.set("design", design.name())?;
+        let designs = self.lua.create_sequence_from(Design::READY.iter().map(|design| design.name()))?;
+        designs.set_readonly(true);
+        t.set("designs", designs)?;
         t.set("connected", seen.ship.linked)?;
         t.set("memory", self.memory(seen.memory.get(design))?)?;
         self.of_design(&t, seen, own)?;
@@ -529,6 +564,8 @@ impl Script {
             flight.set("quantum_fuel", f.quantum_fuel)?;
             flight.set("boost", f.boost.map(|b| b.reserve))?;
             flight.set("boost_low", f.boost.is_some_and(|b| b.low))?;
+            flight.set("force", f.g.map(|(now, _)| f64::from(now) / 10.0))?;
+            flight.set("peak_force", f.g.map(|(_, peak)| f64::from(peak) / 10.0))?;
             t.set("flight", flight.done()?)?;
         }
         if let Some(q) = &seen.ship.readouts.quantum {
@@ -541,13 +578,48 @@ impl Script {
             t.set("trip", trip.done()?)?;
         }
         t.set("trip_done", seen.ship.trip_done())?;
-        t.set("fuel_limits", self.list(limits::FUEL.iter().map(|(limit, level)| {
-            let level = match level {
-                Level::Critical => "critical",
-                _ => "low",
-            };
-            self.lua.create_sequence_from([limit.into_lua(&self.lua)?, level.into_lua(&self.lua)?])
-        }))?)
+        if let Some(p) = &seen.ship.readouts.player {
+            let player = self.fields("player")?;
+            for (name, percent) in [("health", p.health), ("oxygen", p.oxygen), ("food", p.food), ("water", p.water)] {
+                player.set(name, percent)?;
+            }
+            player.set("breathable", p.breathable)?;
+            player.set("crime_stat", p.crime_stat)?;
+            if let Some(at) = &p.place {
+                let place = self.fields("place")?;
+                place.set("law", at.law.as_deref())?;
+                place.set("armistice", at.armistice)?;
+                player.set("place", place.done()?)?;
+            }
+            t.set("player", player.done()?)?;
+        }
+        if let Some(c) = &seen.ship.readouts.contract {
+            let contract = self.fields("contract")?;
+            contract.set("title", c.title.as_str())?;
+            contract.set("seconds", c.seconds_left)?;
+            t.set("contract", contract.done()?)?;
+        }
+        t.set("limits", self.limits()?)
+    }
+
+    fn limits(&self) -> mlua::Result<Table> {
+        let t = self.fields("limits")?;
+        for (name, limits) in [
+            ("fuel", limits::FUEL),
+            ("hull", limits::HULL),
+            ("shield", limits::SHIELD),
+            ("vital", limits::VITAL),
+            ("supply", limits::SUPPLY),
+        ] {
+            t.set(name, self.list(limits.iter().map(|(limit, level)| {
+                let level = match level {
+                    Level::Critical => "critical",
+                    _ => "low",
+                };
+                self.lua.create_sequence_from([limit.into_lua(&self.lua)?, level.into_lua(&self.lua)?])
+            }))?)?;
+        }
+        t.done()
     }
 
     fn rows(&self, list: Shown) -> mlua::Result<Table> {

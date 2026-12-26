@@ -10,15 +10,18 @@ use crate::buttons::{GameAction, GameOutput, Press, Slots};
 use crate::canvas::{Picture, paint};
 use crate::classic::settings::{MfdSettings, PALETTES};
 use crate::design::Design;
-use crate::f16::{self, CurrentPage, star_citizen as sc};
+use crate::f16::{self, CurrentPage, PageId, star_citizen as sc};
+use crate::futuristic::pages;
+use crate::input::{Held, HoldStage};
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::*;
+use crate::telemetry::Outcome;
 use crate::trade::{Panel, Trade, TradeKey};
 use crate::uex::{Failure, UexData, UexStatus};
 use crate::{actions, classic, futuristic, samples, stand};
 
 use super::super::buttons::NAMES;
-use super::super::{Own, Scripts};
+use super::super::{Kept, Memories, Own, Scripts};
 
 /// The scripts of the app.
 pub fn ours() -> &'static Scripts {
@@ -63,6 +66,12 @@ impl Dice {
     }
 }
 
+/// Texts from the game, of any length.
+const TEXTS: [&str; 6] = [
+    "Hurston", "Übergroße Raumstation mit Straße 12", "", "L1", "Everus Harbor above Hurston A",
+    "Recover the lost cargo of the freighter Kern and bring it to the station above microTech",
+];
+
 fn ship(d: &mut Dice) -> ShipState {
     use QuantumPhase as Q;
     use SeatMode as S;
@@ -81,6 +90,17 @@ fn ship(d: &mut Dice) -> ShipState {
         S::Inactive, S::Flight, S::Guns, S::Turret, S::Missile, S::Scan, S::Mining, S::Quantum,
         S::Refuel, S::Salvage,
     ]));
+    for setting in [
+        &mut c.doors_open, &mut c.doors_locked, &mut c.engines, &mut c.shields, &mut c.weapons,
+        &mut c.all_power, &mut c.coupled, &mut c.esp, &mut c.gravity_compensation, &mut c.g_safe,
+        &mut c.cruise, &mut c.speed_limiter, &mut c.proximity_assist, &mut c.stability,
+        &mut c.wind_compensation, &mut c.command_behaviour, &mut c.light_amplification,
+        &mut c.gimbals_locked, &mut c.lag_pips, &mut c.single_pips, &mut c.precision_lines,
+        &mut c.staggered_fire,
+    ] {
+        *setting = d.reading(&[true, false]);
+    }
+    ship.linked = d.roll(8) > 0;
     ship.readouts.flight = d.maybe(|d| Flight {
         speed: d.metres(9),
         radar_altitude: d.maybe(|d| d.metres(5)),
@@ -90,14 +110,30 @@ fn ship(d: &mut Dice) -> ShipState {
         heading: d.roll(360) as u16,
         hydrogen_fuel: d.maybe(Dice::percent),
         quantum_fuel: d.maybe(Dice::percent),
-        g: None,
+        g: d.maybe(|d| (d.metres(3), d.metres(3))),
     });
+    ship.readouts.player = d.maybe(|d| Player {
+        health: d.maybe(Dice::percent),
+        oxygen: d.maybe(Dice::percent),
+        food: d.maybe(Dice::percent),
+        water: d.maybe(Dice::percent),
+        breathable: d.maybe(|d| d.roll(2) == 0),
+        crime_stat: d.maybe(|d| d.roll(6) as u32),
+        place: d.maybe(|d| Place { law: d.maybe(|d| d.of(&TEXTS).into()), armistice: d.roll(2) == 0 }),
+    });
+    ship.readouts.contract = d.maybe(|d| Contract {
+        title: d.of(&TEXTS).to_string(),
+        seconds_left: d.maybe(|d| d.metres(6).unsigned_abs()),
+    });
+    // Nothing at all.
+    if d.roll(8) == 0 {
+        (ship.readouts.player, ship.readouts.contract) = (None, None);
+    }
     ship.readouts.quantum = d.maybe(|d| Quantum {
         spool: d.percent(),
         calibration: d.percent(),
         destination: d.maybe(|d| {
-            d.of(&["Hurston", "Übergroße Raumstation mit Straße 12", "", "L1", "Everus Harbor above Hurston A"])
-                .to_string()
+            d.of(&TEXTS).to_string()
         }),
         eta_seconds: d.maybe(|d| d.metres(6).unsigned_abs()),
         metres: d.maybe(|d| {
@@ -112,8 +148,15 @@ fn ship(d: &mut Dice) -> ShipState {
     ship
 }
 
-fn fly(d: &mut Dice) -> (stand::Stand, futuristic::State) {
-    let mut stand = stand::Stand::new(futuristic::pages::FLY, SeatMode::Flight);
+/// What holds send, and how long they take.
+const HOLDS: [(GameAction, u64); 5] = [
+    (actions::LEAVE_SEAT, 2000), (actions::EJECT, 2000), (actions::ENGINE_POWER, 1000),
+    (actions::ALL_POWER, 1000), (actions::JETTISON_VOLATILE, 2000),
+];
+
+/// A page of Futuristic with anything that doesn't have to do with prices.
+fn on(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
+    let mut stand = stand::Stand::new(page, SeatMode::Flight);
     stand.ship = ship(d);
     stand.ship.trip_metres = d.maybe(|d| d.roll(1_000_000_000_000) as f64);
     stand.mfd = 1 + d.roll(2) as u32;
@@ -123,20 +166,34 @@ fn fly(d: &mut Dice) -> (stand::Stand, futuristic::State) {
         stand = stand.down(d.roll(20) as u8);
     }
     // One from another page: only what came of it is still said here.
-    if d.roll(5) == 0 {
-        stand = stand.hold(10, actions::LEAVE_SEAT, Duration::from_millis(1700));
+    if d.roll(4) == 0 {
+        let ((action, hold), slot) = (d.of(&HOLDS), d.of(&[0, 1, 3, 10, 11, 15]));
+        stand = stand.hold(slot, action, Duration::from_millis(d.roll(hold)));
+    } else if d.roll(12) == 0 {
+        stand = stand.hold_to_close(4, Duration::from_millis(d.roll(2000)));
     }
-    let fifth = [None, Some(futuristic::pages::ON_FOOT), Some(futuristic::pages::SET_UP)];
+    if stand.held.prompt.is_some() && d.roll(3) == 0 {
+        let outcome = d.of(&[Outcome::Cancelled, Outcome::Cancelled, Outcome::Accepted]);
+        stand = stand.ended(outcome, Duration::from_millis(d.roll(250)));
+    }
+    // Set up has nothing to hold, and its long keys would reach below the well. Only what
+    // came of a hold on another page can still be said there.
+    if page == pages::SET_UP && stand.held.prompt.is_some_and(|prompt| prompt.stage == HoldStage::Holding) {
+        stand.held = Held::default();
+    }
+    let fifth = [None, Some(pages::TRADE), Some(pages::ON_FOOT), Some(pages::SET_UP)];
     let look = d.of(&[futuristic::Look::Night, futuristic::Look::Day]);
-    (stand, futuristic::State { fifth: d.of(&fifth), look, ..Default::default() })
+    let last = [None, Some(pages::FIGHT), Some(pages::ON_FOOT)];
+    let on = if page == pages::TEST { d.roll(1 << 10) as u32 } else { 0 };
+    stand.memory.of(Design::Futuristic).keep(vec![("test".into(), Kept::Number(on.into()))]);
+    (stand, futuristic::State { fifth: d.of(&fifth), last: d.of(&last), look, on })
 }
 
 /// Prices as they could be, and what a pilot may have looked up in them.
-fn trade(d: &mut Dice) -> (stand::Stand, futuristic::State) {
+fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     use Panel::Goods;
     use TradeKey::*;
-    let (mut stand, my) = fly(d);
-    stand.page = CurrentPage::Registered(futuristic::pages::TRADE);
+    let (mut stand, my) = on(page, d);
     let mut uex = samples::prices();
     let few = d.roll(4) == 0;
     uex.terminal_commodities.retain(|_| !few || d.roll(20) == 0);
@@ -226,6 +283,15 @@ fn after(seen: &Seen, my: &futuristic::State, act: impl FnOnce(&mut Mine) -> Ask
         futuristic: &mut futuristic,
         memory: &mut memory,
     });
+    // The scripts remember the switches of the test page, and the app has them in its state.
+    let kept = |memory: &Memories| {
+        let test = memory.get(Design::Futuristic).iter().find(|(name, _)| *name == "test");
+        test.map(|(_, on)| on.clone())
+    };
+    if let Some(Kept::Number(on)) = kept(&memory).filter(|on| Some(on) != kept(seen.memory).as_ref()) {
+        futuristic.on = on as u32;
+        memory = seen.memory.clone();
+    }
     format!("{ask:?} {page:?} {formats:?} {futuristic:?} {memory:?} {trade:?}")
 }
 
@@ -257,10 +323,10 @@ fn strict(mut slots: Slots) -> Slots {
     slots
 }
 
-fn same_as_futuristic(make: fn(&mut Dice) -> (stand::Stand, futuristic::State)) {
+fn same_as_futuristic(page: PageId, make: fn(PageId, &mut Dice) -> (stand::Stand, futuristic::State)) {
     let mut d = Dice(0x9E37_79B9_7F4A_7C15);
     for n in 0..states() {
-        let (stand, my) = make(&mut d);
+        let (stand, my) = make(page, &mut d);
         let seen = Seen { scripts: ours(), ..stand.seen() };
         let own = Own::Futuristic(&my);
         let slots = ours().slots(&seen, &own).expect("the script works");
@@ -293,9 +359,10 @@ fn same_as_futuristic(make: fn(&mut Dice) -> (stand::Stand, futuristic::State)) 
             });
             assert_eq!(script, app, "state {n}, GAIN up {up}");
         }
-        let (script, app) = (futuristic::draw(&seen, &my), futuristic::built_in(&seen, &my));
-        assert_eq!(apart(&script, &app), (0, 0), "state {n}");
         assert!(ours().draw(&seen, &own).is_some(), "state {n}: the script works");
+        let (script, app) = (futuristic::draw(&seen, &my), futuristic::built_in(&seen, &my));
+        let other = script.shapes.iter().zip(&app.shapes).find(|(a, b)| a != b);
+        assert_eq!(apart(&script, &app), (0, 0), "state {n}: {other:?}, {:?}", seen.held);
     }
 }
 
@@ -306,14 +373,28 @@ fn with_go(slots: &Slots) -> std::collections::HashSet<u8> {
     slots.rests.iter().copied().chain(go).collect()
 }
 
-#[test]
-fn fly_is_the_same() {
-    same_as_futuristic(fly);
+macro_rules! same {
+    ($($name:ident: $page:ident with $make:ident,)*) => {$(
+        #[test]
+        fn $name() {
+            same_as_futuristic(pages::$page, $make);
+        }
+    )*};
 }
 
-#[test]
-fn trade_is_the_same() {
-    same_as_futuristic(trade);
+same! {
+    all_pages_is_the_same: ALL_PAGES with on,
+    switch_game_is_the_same: SWITCH_GAME with on,
+    the_blank_screen_is_the_same: BLANK with on,
+    the_test_page_is_the_same: TEST with on,
+    fly_is_the_same: FLY with on,
+    flight_settings_are_the_same: FLIGHT_SETTINGS with on,
+    seat_modes_below_fly_are_the_same: FLY_SEAT with on,
+    seat_modes_below_fight_are_the_same: FIGHT_SEAT with on,
+    seat_modes_below_work_are_the_same: WORK_SEAT with on,
+    on_foot_is_the_same: ON_FOOT with on,
+    set_up_is_the_same: SET_UP with on,
+    trade_is_the_same: TRADE with prices,
 }
 
 #[test]
@@ -351,10 +432,10 @@ fn nav_is_the_same() {
             // What sends an action does nothing more in either.
             assert_eq!(script, app, "state {n}, {name}");
         }
+        assert!(ours().draw(&seen, &own).is_some(), "state {n}: the script works");
         let (script, app) = (classic::draw(&seen, &settings), classic::built_in(&seen, &settings));
         // The app rounds a slanted line in another place, which nobody can see.
         let (count, most) = apart(&script, &app);
         assert!(count <= 12 && most <= 8, "state {n}: {count} pixels by {most}");
-        assert!(ours().draw(&seen, &own).is_some(), "state {n}: the script works");
     }
 }

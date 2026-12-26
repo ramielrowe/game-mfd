@@ -23,20 +23,21 @@ pub fn draw(seen: &Seen, my: &State) -> Picture {
 
 /// The furthest that the labels of a script can come in, so that there is always room to
 /// say what a hold does.
-const DEEPEST: f64 = 212.0;
+const DEEPEST: f64 = 226.0;
 
 /// The page as a script has it. The alerts and what is said during a hold are not up to the
 /// script, and they are always on top.
 fn scripted(seen: &Seen, my: &State, drawing: Drawing) -> Picture {
-    let l = my.look.colors();
-    let mut pen = Pen::new(l, l.ground, seen.now);
+    let l = colors(seen, my);
+    let ground = drawing.ground.unwrap_or(l.ground);
+    let mut pen = Pen::new(l, ground, seen.now);
     pen.picture.shapes.extend(drawing.page);
     match holds::busy(seen) {
         Some(busy) => {
             let [left, right] = drawing.keys.unwrap_or([SIDE; 2]).map(|deep| deep.min(DEEPEST));
             let room = SIZE - left - right;
             let high = WELL_R + 8.0;
-            pen.block([left, WELL.1 - high, room, 2.0 * high], 0.0, l.ground);
+            pen.block([left, WELL.1 - high, room, 2.0 * high], 0.0, ground);
             busy.draw(&mut pen, room);
         }
         None => pen.picture.shapes.extend(drawing.center),
@@ -45,12 +46,16 @@ fn scripted(seen: &Seen, my: &State, drawing: Drawing) -> Picture {
     pen.picture
 }
 
+/// The blank screen is as dark as it gets, by day too.
+fn colors(seen: &Seen, my: &State) -> &'static Colors {
+    let is_blank = seen.page == CurrentPage::Registered(BLANK);
+    if is_blank { &DARK } else { my.look.colors() }
+}
+
 /// The same without any script.
 pub fn built_in(seen: &Seen, my: &State) -> Picture {
-    // The blank screen is as dark as it gets, by day too.
-    let blank = seen.page == CurrentPage::Registered(BLANK);
-    let l = if blank { &DARK } else { my.look.colors() };
-    let mut pen = Pen::new(l, if blank { l.field } else { l.ground }, seen.now);
+    let l = colors(seen, my);
+    let mut pen = Pen::new(l, if *l == DARK { l.field } else { l.ground }, seen.now);
     let [left, right] = sides(seen);
     match holds::busy(seen) {
         Some(busy) => busy.draw(&mut pen, SIZE - left - right),

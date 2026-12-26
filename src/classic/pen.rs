@@ -79,6 +79,11 @@ impl<'a> Pen<'a> {
         self.picture.shapes.extend(shapes);
     }
 
+    /// The colour of the empty screen.
+    pub fn ground(&mut self, color: Rgb) {
+        self.picture.ground = color;
+    }
+
     pub fn finish(self) -> Picture {
         self.picture
     }

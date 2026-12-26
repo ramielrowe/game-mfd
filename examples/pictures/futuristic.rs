@@ -7,10 +7,12 @@ use std::time::{Duration, SystemTime};
 
 use game_mfd::actions;
 use game_mfd::buttons::{GameAction, Press};
+use game_mfd::design::Design;
 use game_mfd::f16::{CurrentPage, PageId};
 use game_mfd::futuristic::pages::*;
 use game_mfd::futuristic::{self, State};
 use game_mfd::input::Held;
+use game_mfd::scripts::Kept;
 use game_mfd::ship::{
     Boost, Contract, Controls, Deploy, Flight, Gun, MasterMode, Place, Player, Quantum,
     QuantumPhase, Reading, SeatMode, ShipState, Tool, Warning,
@@ -607,6 +609,9 @@ fn other_boards() -> Vec<Scene> {
             for slot in [1, 2, 7] {
                 test.state.turn(slot);
             }
+            // Its script remembers them itself.
+            let on = Kept::Number(test.state.on.into());
+            test.stand.memory.of(Design::Futuristic).keep(vec![("test".into(), on)]);
             test
         },
         board("b-Blank", BLANK).alerts(&[(MISSILE, MINOR)]),
