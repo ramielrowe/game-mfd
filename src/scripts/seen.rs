@@ -17,8 +17,8 @@ use crate::limits::{self, Level};
 use crate::modern::Light;
 use crate::seen::Seen;
 use crate::ship::{Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode};
-use crate::trade::{Age, Offer, SYSTEMS, Trade};
-use crate::uex::{AggMode, Failure, UexStatus};
+use crate::trade::{Age, Offer, Refining, SALVAGED, SYSTEMS, Trade};
+use crate::uex::{AggMode, Failure, Refinery, UexStatus};
 
 use super::host::{Script, wrong};
 use super::{Kept, Memory, Own, pages};
@@ -52,7 +52,7 @@ pub const KINDS: &[Kind] = &[
         ("trip", "Trip?", "The quantum drive and its destination"),
         ("trip_done", "number?", "How much of the trip is over, from 0 to 1"),
         ("fuel_limits", "{Limit}", "From which percentage on fuel is low or critical"),
-        ("trade", "Trade?", "The prices, on the page called trade"),
+        ("trade", "Trade?", "The prices, on the pages about them"),
     ] },
     Kind { name: "colors", fields: &[
         ("primary", "number", "For nearly everything"),
@@ -97,9 +97,15 @@ pub const KINDS: &[Kind] = &[
         ("planets", "{Planet}", "Those of the chosen system"),
         ("goods", "{Offer}", "The best offer for each"),
         ("line", "number", "The place of the chosen one in goods, from 1"),
-        ("chosen", "string?", "Its name, once the pilot has moved the line. It can be gone from the list"),
+        ("chosen", "string?", "Its id, once the pilot has moved the line. It can be gone from the list"),
         ("expanded", "boolean", "Whether the details are open"),
         ("market", "Market?", "The details"),
+        ("ores", "{Offer}", "The best place to sell each refined ore, whatever is chosen above"),
+        ("ore_line", "number", "The place of the chosen one in ores, from 1"),
+        ("ores_hidden", "boolean", "Whether the pilot has put the ores away"),
+        ("refining", "Refining", "The best refinery for the chosen ore"),
+        ("ore", "Ore", "More about the chosen ore"),
+        ("salvaged", "{Salvaged}", "What the beams of a salvage ship bring in"),
     ] },
     Kind { name: "filters", fields: &[
         ("mineral", "boolean?", "true for only these, false for all but these, nil for any"),
@@ -114,7 +120,33 @@ pub const KINDS: &[Kind] = &[
         ("name", "string", "Its name"),
         ("set", "boolean?", "true for only this one, false for all but this one"),
     ] },
+    Kind { name: "ore", fields: &[
+        ("name", "string", "What it is refined into. Empty if there is none"),
+        ("sell", "{Offer}", "Everywhere to sell it, the best first"),
+        ("sell_line", "number", "The place of the chosen one, from 1"),
+        ("refine", "{Refinery}", "Everywhere to refine it: the best first, and last those that nothing is known about"),
+        ("refine_line", "number", "The place of the chosen one, from 1"),
+        ("refining", "Refining", "The chosen refinery"),
+    ] },
+    Kind { name: "refinery", fields: &[
+        ("id", "string", "For `choose`"),
+        ("place", "string", "Its name"),
+        ("system", "string", "Its star system"),
+        ("bonus", "number?", "How much more than usual comes out, or less if negative. nil if it isn't known"),
+    ] },
+    Kind { name: "refining", fields: &[
+        ("state", "string", "known, or not_known for this ore, or not_loaded for all"),
+        ("place", "string?", "The name of the refinery"),
+        ("system", "string?", "Its star system"),
+        ("bonus", "number?", "As in Refinery"),
+        ("equal", "number?", "How many are as good, with this one, if it is one of the best. Else 1"),
+    ] },
+    Kind { name: "salvaged", fields: &[
+        ("name", "string", "What it is"),
+        ("sell", "{Offer}", "Everywhere to sell it, the best first"),
+    ] },
     Kind { name: "offer", fields: &[
+        ("id", "string", "For `choose`, in a list that has a line"),
         ("name", "string", "The goods"),
         ("terminal", "string", "The place"),
         ("system", "string", "Its star system"),
@@ -347,9 +379,34 @@ impl Fields<'_> {
 
 /// The last lists that were handed over. They rarely change, and are too long to hand over
 /// anew several times in each frame.
-pub type Lists = Mutex<Vec<(Vec<Offer>, Table)>>;
-/// Goods, where to sell and where to buy, for two MFDs.
-const LISTS: usize = 6;
+pub type Lists = Mutex<Vec<(Rows, Table)>>;
+/// All that are in `trade`, for two MFDs.
+const LISTS: usize = 16;
+
+#[derive(PartialEq)]
+pub enum Rows {
+    Goods(Vec<Offer>),
+    Places(Vec<Offer>),
+    Refineries(Vec<Refinery>),
+}
+
+impl Rows {
+    fn are(&self, list: &Shown) -> bool {
+        match (self, list) {
+            (Rows::Goods(known), Shown::Goods(now)) | (Rows::Places(known), Shown::Places(now)) => known == now,
+            (Rows::Refineries(known), Shown::Refineries(now)) => known == now,
+            _ => false,
+        }
+    }
+}
+
+/// A list to hand over. Goods differ in their names, and offers for the same goods in the
+/// place.
+enum Shown<'a> {
+    Goods(&'a [Offer]),
+    Places(&'a [Offer]),
+    Refineries(&'a [Refinery]),
+}
 
 fn rgb(Rgb(r, g, b): Rgb) -> u32 {
     u32::from_be_bytes([0, r, g, b])
@@ -385,7 +442,8 @@ impl Script {
         t.set("memory", self.memory(seen.memory.get(design))?)?;
         self.of_design(&t, seen, own)?;
         self.of_ship(&t, seen)?;
-        if pages::name_now(design, seen.page) == Some("trade") {
+        let prices = ["trade", "filters", "planets", "util", "work", "ore"];
+        if pages::name_now(design, seen.page).is_some_and(|page| prices.contains(&page)) {
             t.set("trade", self.trade(seen.trade)?)?;
         }
         t.done()
@@ -492,13 +550,54 @@ impl Script {
         }))?)
     }
 
-    fn offers(&self, offers: &[Offer]) -> mlua::Result<Table> {
+    fn rows(&self, list: Shown) -> mlua::Result<Table> {
         let mut lists = self.lists.lock().unwrap();
-        if let Some((_, table)) = lists.iter().find(|(known, _)| known == offers) {
+        if let Some((_, table)) = lists.iter().find(|(known, _)| known.are(&list)) {
             return Ok(table.clone());
         }
-        let all = self.list(offers.iter().map(|offer| {
+        let (rows, table) = match list {
+            Shown::Goods(offers) => (Rows::Goods(offers.to_vec()), self.offers(offers, |it| it.name.clone())?),
+            Shown::Places(offers) => (Rows::Places(offers.to_vec()), self.offers(offers, Offer::place_id)?),
+            Shown::Refineries(all) => (Rows::Refineries(all.to_vec()), self.refineries(all)?),
+        };
+        if lists.len() == LISTS {
+            lists.remove(0);
+        }
+        lists.push((rows, table.clone()));
+        Ok(table)
+    }
+
+    fn refineries(&self, all: &[Refinery]) -> mlua::Result<Table> {
+        self.list(all.iter().map(|it| {
+            let one = self.fields("refinery")?;
+            one.set("id", it.id())?;
+            one.set("place", it.place.as_str())?;
+            one.set("system", it.system.as_str())?;
+            one.set("bonus", it.bonus)?;
+            one.done()
+        }))
+    }
+
+    fn refining(&self, refining: Refining) -> mlua::Result<Table> {
+        let t = self.fields("refining")?;
+        t.set("state", match refining {
+            Refining::NotLoaded => "not_loaded",
+            Refining::NotKnown => "not_known",
+            Refining::In(..) => "known",
+        })?;
+        if let Refining::In(it, equal) = refining {
+            t.set("place", it.place.as_str())?;
+            t.set("system", it.system.as_str())?;
+            t.set("bonus", it.bonus)?;
+            t.set("equal", equal)?;
+        }
+        t.done()
+    }
+
+    fn offers(&self, offers: &[Offer], id: fn(&Offer) -> String) -> mlua::Result<Table> {
+        self.list(offers.iter().map(|offer| {
             let one = self.fields("offer")?;
+            one.set("id", id(offer))?;
             one.set("name", offer.name.as_str())?;
             one.set("terminal", offer.terminal.as_str())?;
             one.set("system", offer.system.as_str())?;
@@ -506,12 +605,7 @@ impl Script {
             one.set("scarce", offer.scarce)?;
             one.set("price", offer.price)?;
             one.done()
-        }))?;
-        if lists.len() == LISTS {
-            lists.remove(0);
-        }
-        lists.push((offers.to_vec(), all.clone()));
-        Ok(all)
+        }))
     }
 
     /// The prices, and what this MFD looks up in them.
@@ -564,7 +658,7 @@ impl Script {
             planet.done()
         }))?)?;
 
-        t.set("goods", self.offers(trade.goods.offers())?)?;
+        t.set("goods", self.rows(Shown::Goods(trade.goods.offers()))?)?;
         t.set("line", trade.goods.line() + 1)?;
         t.set("chosen", trade.goods.chosen())?;
         t.set("expanded", trade.expanded)?;
@@ -581,10 +675,30 @@ impl Script {
                 kinds.set("illegal", c.is_illegal == 1)?;
             }
             one.set("kinds", kinds.done()?)?;
-            one.set("sell", self.offers(&market.sell)?)?;
-            one.set("buy", self.offers(&market.buy)?)?;
+            one.set("sell", self.rows(Shown::Places(&market.sell))?)?;
+            one.set("buy", self.rows(Shown::Places(&market.buy))?)?;
             t.set("market", one.done()?)?;
         }
+
+        t.set("ores", self.rows(Shown::Goods(trade.ore.offers()))?)?;
+        t.set("ore_line", trade.ore.line() + 1)?;
+        t.set("ores_hidden", trade.ores_hidden)?;
+        let best = trade.ore.selected().map_or(Refining::NotKnown, |on| trade.refining(on));
+        t.set("refining", self.refining(best)?)?;
+        let (one, ore) = (&trade.one_ore, self.fields("ore")?);
+        ore.set("name", one.name.as_str())?;
+        ore.set("sell", self.rows(Shown::Places(one.sell.offers()))?)?;
+        ore.set("sell_line", one.sell.line() + 1)?;
+        ore.set("refine", self.rows(Shown::Refineries(one.refine.entries()))?)?;
+        ore.set("refine_line", one.refine.line() + 1)?;
+        ore.set("refining", self.refining(trade.refining_one())?)?;
+        t.set("ore", ore.done()?)?;
+        t.set("salvaged", self.list(SALVAGED.iter().zip(&trade.salvaged).map(|(name, offers)| {
+            let one = self.fields("salvaged")?;
+            one.set("name", *name)?;
+            one.set("sell", self.rows(Shown::Places(offers))?)?;
+            one.done()
+        }))?)?;
         t.done()
     }
 }

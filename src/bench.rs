@@ -129,6 +129,7 @@ impl Bench {
         }
     }
 
+    #[cfg(feature = "lua")]
     pub(crate) fn program_mut(&mut self) -> &mut Program {
         &mut self.program
     }

@@ -321,6 +321,11 @@ pub struct Refinery {
 }
 
 impl Refinery {
+    /// What tells it from the others.
+    pub fn id(&self) -> String {
+        format!("{}, {}", self.place, self.system)
+    }
+
     /// The bonus with its sign, as it is more or less than usual. 0 is neither. A dash if
     /// it isn't known.
     pub fn signed(&self) -> String {

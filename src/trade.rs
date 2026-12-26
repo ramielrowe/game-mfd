@@ -75,6 +75,16 @@ pub enum TradeKey {
     RefineAt { up: bool },
 }
 
+/// A list with a line, for whoever says what to put it on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listed {
+    Goods,
+    Ores,
+    /// The places to sell the one ore, and those to refine it.
+    SellAt,
+    RefineAt,
+}
+
 /// One commodity at one terminal, with the names as UEX writes them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Offer {
@@ -88,6 +98,13 @@ pub struct Offer {
     /// Whether that is nearly nothing.
     pub scarce: bool,
     pub price: i64,
+}
+
+impl Offer {
+    /// What tells it from the others for the same goods.
+    pub fn place_id(&self) -> String {
+        format!("{}, {}", self.terminal, self.system)
+    }
 }
 
 /// A list with a selected line, shown a page at a time. How many lines fit on a
@@ -112,7 +129,7 @@ impl Default for List {
 
 impl List {
     pub fn offers(&self) -> &[Offer] {
-        &self.entries
+        self.entries()
     }
 }
 
@@ -120,6 +137,10 @@ impl<T> List<T> {
     /// An empty one, whose entries differ in their `id`.
     fn by(id: fn(&T) -> String) -> Self {
         Self { entries: Vec::new(), line: 0, chosen: None, id }
+    }
+
+    pub fn entries(&self) -> &[T] {
+        &self.entries
     }
 
     pub fn is_empty(&self) -> bool {
@@ -182,6 +203,18 @@ impl<T> List<T> {
         if let Some(entry) = self.selected() {
             self.chosen = Some((self.id)(entry));
         }
+    }
+
+    /// Puts the line on the entry with this `id`, or on the best without one. Whether it
+    /// has.
+    fn pick(&mut self, id: Option<&str>) -> bool {
+        let line = id.map(|id| self.entries.iter().position(|it| (self.id)(it) == id));
+        match line {
+            None => self.rewind(),
+            Some(None) => return false,
+            Some(Some(line)) => self.go(line),
+        }
+        true
     }
 
     /// Moves the line by `by`, or onto the list if what is chosen isn't on it.
@@ -286,8 +319,8 @@ impl OneOre {
     fn of(name: String) -> Self {
         Self {
             name,
-            sell: List::by(|offer| format!("{}, {}", offer.terminal, offer.system)),
-            refine: List::by(|it| format!("{}, {}", it.place, it.system)),
+            sell: List::by(Offer::place_id),
+            refine: List::by(Refinery::id),
         }
     }
 }
@@ -448,30 +481,32 @@ impl Trade {
         let expanded = self.expanded && panel == Panel::Goods;
         let Some(list) = self.list_mut(panel) else { return };
         if expanded {
-            list.step(pages);
-            self.stale = true;
+            self.step(panel, pages);
         } else {
+            let line = list.line();
             list.turn(pages, lines);
-            self.stale |= panel == Panel::Ore;
+            self.stale |= panel == Panel::Ore && self.ore.line() != line;
         }
     }
 
-    /// Puts the line on the goods with this name, if they are in the list. Without a name
-    /// nothing is chosen any more.
-    pub(crate) fn choose(&mut self, name: &str) {
-        if name.is_empty() && !self.expanded {
-            self.goods.rewind();
-        } else if let Some(line) = self.goods.offers().iter().position(|offer| offer.name == name) {
-            self.goods.go(line);
-            self.stale |= self.expanded;
+    /// Puts the line of `list` on what has this `id`, if that is in it. Without one, on the
+    /// best, but the details keep what they are about.
+    pub fn choose(&mut self, list: Listed, id: Option<&str>) {
+        match list {
+            Listed::Goods if id.is_none() && self.expanded => {}
+            Listed::Goods => self.stale |= self.goods.pick(id) && self.expanded,
+            Listed::Ores => self.stale |= self.ore.pick(id),
+            Listed::SellAt => drop(self.one_ore.sell.pick(id)),
+            Listed::RefineAt => drop(self.one_ore.refine.pick(id)),
         }
     }
 
     fn step(&mut self, panel: Panel, by: i32) {
         if let Some(list) = self.list_mut(panel) {
             list.step(by);
+            let is_empty = list.is_empty();
+            self.stale |= !is_empty && (self.expanded || panel == Panel::Ore);
         }
-        self.stale |= self.expanded || panel == Panel::Ore;
     }
 
     /// Does what `key` stands for.

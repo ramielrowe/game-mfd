@@ -24,7 +24,16 @@ impl Folder {
     }
 
     pub(crate) fn write(&self, design: Design, name: &str, text: impl AsRef<[u8]>) -> &Self {
-        let folder = self.0.join(design.name().to_lowercase());
+        self.put(&design.name().to_lowercase(), name, text.as_ref())
+    }
+
+    /// For all designs.
+    pub(crate) fn share(&self, name: &str, text: &str) -> &Self {
+        self.put("common", name, text.as_ref())
+    }
+
+    fn put(&self, folder: &str, name: &str, text: &[u8]) -> &Self {
+        let folder = self.0.join(folder);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(format!("{name}.luau")), text).unwrap();
         self

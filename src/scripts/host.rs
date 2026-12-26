@@ -41,6 +41,7 @@ pub fn wrong(what: impl Into<String>) -> mlua::Error {
 /// The scripts of one design.
 pub struct Host {
     pub design: Design,
+    /// Has a folder for each design, and `common` for what they share.
     folder: PathBuf,
     /// `None` while the folder has no page, or can't be used at all.
     script: Option<Script>,
@@ -103,8 +104,10 @@ impl Host {
         self.load
     }
 
+    /// Of all designs, as one can use the files of another.
     fn stamps(&self) -> Vec<Stamp> {
-        let files = std::fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        let files = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten();
+        let files = files(&self.folder).flat_map(|folder| files(&folder.path()));
         let stamp = |file: std::fs::DirEntry| {
             let about = file.metadata().ok()?;
             Some(Stamp(file.path(), about.len(), about.modified().ok()))
@@ -227,7 +230,9 @@ impl Script {
         let from = folder.to_path_buf();
         // What each file has given back. `false` while it runs.
         let read = lua.create_table()?;
-        let require = lua.create_function(move |lua, name: String| require(lua, &from, &read, &name))?;
+        let require = lua.create_function(move |lua, name: String| {
+            require(lua, &from, &read, &full(design, &name)?)
+        })?;
         lua.globals().set("require", &require)?;
         let (pen, paper) = pen::pen(&lua)?;
         let names = Names::new(&lua)?;
@@ -235,7 +240,7 @@ impl Script {
 
         let mut its = HashMap::new();
         for (name, page) in pages::all(design) {
-            if !file(folder, name).exists() {
+            if !file(folder, &full(design, name)?).exists() {
                 continue;
             }
             let table = require.call::<Value>(*name).and_then(|value| match value {
@@ -288,13 +293,22 @@ fn file(folder: &Path, name: &str) -> PathBuf {
     folder.join(name).with_extension("luau")
 }
 
-/// Runs the file once, and hands out what it gave back from then on. Only files of this
-/// folder.
-fn require(lua: &Lua, folder: &Path, read: &Table, name: &str) -> mlua::Result<Value> {
-    let is_plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
-    if name.is_empty() || !name.chars().all(is_plain) {
-        return Err(wrong(format!("{name:?} is no name of a file: only a-z, 0-9 and _")));
+/// The folder and the name of a file: `common/lists`. Without a folder it is one of this
+/// design.
+fn full(design: Design, name: &str) -> mlua::Result<String> {
+    let is_plain = |name: &str| {
+        let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+        !name.is_empty() && name.chars().all(plain)
+    };
+    match name.split_once('/') {
+        Some((folder, file)) if is_plain(folder) && is_plain(file) => Ok(name.to_string()),
+        None if is_plain(name) => Ok(format!("{}/{name}", design.name().to_lowercase())),
+        _ => Err(wrong(format!("{name:?} is no name of a file: only a-z, 0-9 and _"))),
     }
+}
+
+/// Runs the file with this [`full`] name once, and hands out what it gave back from then on.
+fn require(lua: &Lua, folder: &Path, read: &Table, name: &str) -> mlua::Result<Value> {
     match read.raw_get(name)? {
         Value::Nil => {}
         Value::Boolean(false) => return Err(wrong(format!("{name} needs itself, in a circle"))),

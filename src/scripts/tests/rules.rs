@@ -10,6 +10,7 @@ use crate::futuristic::{self, pages};
 use crate::seen::{Ask, Seen};
 use crate::ship::{Reading, SeatMode};
 use crate::stand::Stand;
+use crate::trade::{Listed, TradeKey};
 
 use super::super::host::Host;
 use super::super::{Button, Drawing, Kept, Own, Scripts, Wish};
@@ -121,7 +122,8 @@ fn what_is_odd_but_harmless_is_drawn() {
 fn a_file_that_is_no_page_is_left_out() {
     for text in [
         "", "return 5", "return {}", "return { draw = 5 }", "return {", "error('no')", "while true do end",
-        "return require('fly')", "return require('../fly')", "return require('nothing')",
+        "return require('fly')", "return require('futuristic/fly')", "return require('../fly')",
+        "return require('/fly')", "return require('common/../fly')", "return require('a/b/c')", "return require('nothing')",
         "return { draw = print, keys = { 1 } }", "return { draw = print, keys = { 0/0, 5 } }",
     ] {
         assert!(drawn(&fly(text)).is_none(), "{text}");
@@ -139,9 +141,9 @@ fn a_file_that_is_no_page_is_left_out() {
 fn files_share_what_they_need() {
     let folder = Folder::new();
     folder
-        .write(Futuristic, "shared", "return { count = 0 }")
-        .write(Futuristic, "fly", "local s = require('shared') s.count += 1 return { draw = function(g) g.rect(s.count, 0, 1, 1, 0) end }")
-        .write(Futuristic, "ship", "local s = require('shared') s.count += 1 return { draw = print }")
+        .share("shared", "return { count = 0 }")
+        .write(Futuristic, "fly", "local s = require('common/shared') s.count += 1 return { draw = function(g) g.rect(s.count, 0, 1, 1, 0) end }")
+        .write(Futuristic, "ship", "local s = require('common/shared') s.count += 1 return { draw = print }")
         .write(Futuristic, "work", "return {");
     let shapes = drawn(&folder.scripts()).unwrap().page;
     assert!(format!("{shapes:?}").contains("x: 2.0"), "{shapes:?}");
@@ -157,11 +159,10 @@ fn a_button_sends_and_does_what_it_says() {
     assert_eq!(both.wish.page, Some(pages::SHIP));
     assert_eq!(both.clone().wish_after(false), None, "the press was for another button");
     assert_eq!(both.clone().wish_after(true), Some(both.wish));
-    let all = l1(r#"choose = "Gold", prices = "price", turn = -1, lines = 5, remember = { b = 1, a = "x", c = true }, app = "swap""#);
+    let all = l1(r#"choose = { list = "goods", id = "Gold" }, prices = "price", remember = { b = 1, a = "x", c = true }, app = "swap""#);
     let wish = Wish {
-        choose: Some("Gold".into()),
-        prices: Some(crate::trade::TradeKey::Price),
-        turn: Some((-1, 5)),
+        choose: Some((Listed::Goods, Some("Gold".into()))),
+        prices: Some(TradeKey::Price),
         remember: vec![
             ("a".into(), Kept::Text("x".into())),
             ("b".into(), Kept::Number(1.0)),
@@ -174,7 +175,9 @@ fn a_button_sends_and_does_what_it_says() {
     assert!(l1(r#"app = "close""#).unwrap().closes_app);
     for wrong in [
         r#"action = "v_nothing""#, "vjoy = 1", r#"control = "nothing""#, r#"page = "nothing""#,
-        r#"prices = "nothing""#, r#"app = "nothing""#, "turn = 1", "turn = 1, lines = 0", "row = 1",
+        r#"prices = "nothing""#, r#"app = "nothing""#,  "row = 1", r#"choose = "Gold""#,
+        r#"choose = { list = "nothing" }"#, r#"choose = { id = "Gold" }"#, r#"planet = "Mars""#,
+        r#"planet = "Bloom""#, r#"prices = "price", planet = "Crusader""#,
         r#"action = "v_starmap", vjoy = 96"#, r#"action = "v_starmap", control = "gear""#,
         r#"app = "close", page = "ship""#, r#"app = "close", action = "v_starmap""#,
         "remember = { a = {} }", "remember = { 5 }", "remember = { a = 0/0 }",
@@ -253,7 +256,7 @@ fn a_page_has_only_the_buttons_that_there_are() {
         assert_eq!(buttons(&format!("{wrong} = {sends}")), None, "{wrong}");
     }
     assert_eq!(buttons("L1 = 5"), None);
-    assert_eq!(buttons("gain_up = { turn = 1, lines = 5 }"), Some(vec![]));
+    assert_eq!(buttons("gain_up = { page = 'ship' }"), Some(vec![]));
 }
 
 #[test]
@@ -265,8 +268,8 @@ fn the_rocker_sends_nothing() {
         let own = Own::Futuristic(&my);
         (scripts.gain(&seen, &own, false), scripts.gain(&seen, &own, true)).1
     };
-    assert!(gain("turn = 1, lines = 5").unwrap().is_some());
-    for wrong in [r#"action = "v_starmap""#, "vjoy = 96", r#"control = "gear""#, r#"app = "close""#] {
+    assert!(gain(r#"page = "ship""#).unwrap().is_some());
+    for wrong in [r#"action = "v_starmap""#, "vjoy = 96", r#"control = "gear""#, r#"control = "aim_marks""#, r#"app = "close""#] {
         assert_eq!(gain(wrong), None, "{wrong}");
     }
 }
@@ -288,7 +291,7 @@ fn a_failure_is_another_load() {
 fn a_changed_file_is_read_again() {
     let folder = Folder::new();
     folder.write(Futuristic, "fly", "return {");
-    let mut host = Host::new(folder.0.join("futuristic"), Futuristic);
+    let mut host = Host::new(folder.0.clone(), Futuristic);
     let load = host.load();
     let works = |host: &mut Host| host.with(pages::FLY, |_, _| Ok(())).is_some();
     assert!(!works(&mut host));

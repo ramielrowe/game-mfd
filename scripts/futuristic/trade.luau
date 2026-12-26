@@ -2,6 +2,7 @@
 -- of them.
 
 local F = require("futuristic")
+local Lists = require("common/lists")
 local words = F.words
 
 -- Where the list begins and ends, and where its amounts end. Lines of it on a page.
@@ -56,6 +57,14 @@ end
 
 -- The keys.
 
+local function step(trade, by) return Lists.step("goods", trade.goods, trade.line, by, trade.chosen) end
+
+-- A page on, or in the details to the next one.
+local function turn(trade, by)
+  if trade.expanded then return step(trade, by) end
+  return Lists.turn("goods", trade.goods, trade.line, by, LINES)
+end
+
 local function keys(seen)
   local trade = seen.trade
   local system = table.find(trade.systems, trade.system)
@@ -70,12 +79,12 @@ local function keys(seen)
       else nil,
     T4 = { page = "filters", kind = "page", name = "Filters", value = if set == 0 then "None" else `{set} set` },
     T5 = { prices = "reset", kind = "once", name = "Clear\nall" },
-    gain_up = { turn = -1, lines = LINES },
-    gain_down = { turn = 1, lines = LINES },
+    gain_up = { choose = turn(trade, -1) },
+    gain_down = { choose = turn(trade, 1) },
   }
   if #trade.goods > 0 then
-    at.L1 = { prices = "up", kind = "step", up = true, name = "Up" }
-    at.L2 = { prices = "down", kind = "step", name = "Down" }
+    at.L1 = { choose = step(trade, -1), kind = "step", up = true, name = "Up" }
+    at.L2 = { choose = step(trade, 1), kind = "step", name = "Down" }
   end
   if #trade.goods > 0 or trade.expanded then
     at.L3 = { prices = "expand", kind = "page", open = trade.expanded, name = "Details" }

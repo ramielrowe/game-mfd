@@ -3,7 +3,9 @@
 //! | Field | When | What it does |
 //! |---|---|---|
 //! | `control`, `action`, `vjoy` | Press | Sends to the game. Only one of them |
-//! | `choose`, `prices`, `turn` | Release | Works on a list or a filter |
+//! | `choose` | Release | `{ list = ..., id = ... }` puts the line of a list there |
+//! | `prices` | Release | Works on a filter, the details, or whether ores are shown |
+//! | `planet` | Release | The next setting for this planet |
 //! | `remember` | Release | Keeps values for this MFD and this design |
 //! | `page` | Release | Opens a page |
 //! | `app` | Release | `swap` or `next_design`. `close` is a hold |
@@ -17,9 +19,9 @@ use crate::actions::{self, ACTIONS, SWITCHES, VBUTTONS};
 use crate::buttons::{GameAction, GameOutput, Press};
 use crate::design::Design;
 use crate::f16::formats::{FORMAT_COUNT, FormatKey};
-use crate::seen::Ask;
+use crate::seen::{Ask, Seen};
 use crate::ship::Controls;
-use crate::trade::{Panel, TradeKey};
+use crate::trade::{Listed, SYSTEMS, TradeKey};
 
 use super::host::wrong;
 use super::seen::CONTROLS;
@@ -61,27 +63,32 @@ fn named<T>(name: &str, result: mlua::Result<T>) -> mlua::Result<T> {
     result.map_err(|e| wrong(format!("{name}: {e}")))
 }
 
-pub fn of_slot(slot: u8, b: &Table, design: Design, controls: &Controls) -> mlua::Result<Button> {
-    named(NAMES[usize::from(slot)], read(b, design, controls))
+pub fn of_slot(slot: u8, b: &Table, design: Design, seen: &Seen) -> mlua::Result<Button> {
+    named(NAMES[usize::from(slot)], read(b, design, seen))
 }
 
 /// The rocker is none of the slots that can send something.
-pub fn of_gain(up: bool, table: &Table, design: Design) -> mlua::Result<Option<Wish>> {
+pub fn of_gain(up: bool, table: &Table, design: Design, seen: &Seen) -> mlua::Result<Option<Wish>> {
     let name = GAIN[usize::from(!up)];
     let Some(b) = table.get::<Option<Table>>(name)? else { return Ok(None) };
-    named(name, read(&b, design, &Controls::default()).and_then(|button| match button {
-        Button { sends: None, closes_app: false, rests: false, wish } => Ok(Some(wish)),
+    named(name, read(&b, design, seen).and_then(|button| match button {
+        Button { sends: None, closes_app: false, rests: false, wish } if !sends(&b) => Ok(Some(wish)),
         _ => Err(wrong("the rocker can only do what a release does")),
     }))
 }
 
-fn read(b: &Table, design: Design, controls: &Controls) -> mlua::Result<Button> {
+/// Whether it is for the game, even if there is nothing to send now.
+fn sends(b: &Table) -> bool {
+    ["control", "action", "vjoy"].iter().any(|field| b.contains_key(*field).unwrap_or(true))
+}
+
+fn read(b: &Table, design: Design, seen: &Seen) -> mlua::Result<Button> {
     let control: Option<String> = b.get("control")?;
     let action: Option<String> = b.get("action")?;
     let vjoy: Option<u32> = b.get("vjoy")?;
-    let sends = match (control, action, vjoy) {
+    let output = match (control, action, vjoy) {
         (None, None, None) => None,
-        (Some(name), None, None) => control_now(&name, controls)?.map(GameOutput::Action),
+        (Some(name), None, None) => control_now(&name, &seen.ship.controls)?.map(GameOutput::Action),
         (None, Some(name), None) => Some(GameOutput::Action(action_called(&name)?)),
         (None, None, Some(button)) if VBUTTONS.contains(&button) => Some(GameOutput::VJoy(button)),
         (None, None, Some(button)) => return Err(wrong(format!("there is no vJoy button {button}"))),
@@ -90,9 +97,8 @@ fn read(b: &Table, design: Design, controls: &Controls) -> mlua::Result<Button> 
     let app: Option<String> = b.get("app")?;
     let closes_app = app.as_deref() == Some("close");
     let wish = Wish {
-        choose: b.get("choose")?,
-        prices: b.get::<Option<String>>("prices")?.as_deref().map(prices_key).transpose()?,
-        turn: turn(b)?,
+        choose: choose(b)?,
+        prices: prices(b, seen.trade.planets())?,
         remember: remember(b)?,
         page: match b.get::<Option<String>>("page")? {
             None => None,
@@ -109,24 +115,40 @@ fn read(b: &Table, design: Design, controls: &Controls) -> mlua::Result<Button> 
             Some(other) => return Err(wrong(format!("the app can't {other}"))),
         },
     };
-    let does_more = ["control", "action", "vjoy"].iter().any(|f| b.contains_key(*f).unwrap_or(true))
-        || wish != Wish::default();
-    if closes_app && does_more {
+    if closes_app && (sends(b) || wish != Wish::default()) {
         return Err(wrong("what closes the app can't do anything else"));
     }
     // The same action starts a trip and ends it.
-    let go = matches!(sends, Some(GameOutput::Action(a)) if a.name == actions::QUANTUM_GO.name);
+    let go = matches!(output, Some(GameOutput::Action(a)) if a.name == actions::QUANTUM_GO.name);
     let rests = b.get::<Option<bool>>("rests")?.unwrap_or(false) || go;
-    Ok(Button { sends, closes_app, rests, wish })
+    Ok(Button { sends: output, closes_app, rests, wish })
 }
 
-fn turn(b: &Table) -> mlua::Result<Option<(i32, usize)>> {
-    let lines = b.get::<Option<usize>>("lines")?;
-    match (b.get::<Option<i32>>("turn")?, lines) {
-        (None, _) => Ok(None),
-        (Some(pages @ -100..=100), Some(lines @ 1..=100)) => Ok(Some((pages, lines))),
-        _ => Err(wrong("to `turn` a page, say how many `lines` it has")),
+fn choose(b: &Table) -> mlua::Result<Option<(Listed, Option<String>)>> {
+    let Some(choose) = b.get::<Option<Table>>("choose")? else { return Ok(None) };
+    let list: String = choose.get("list")?;
+    let list = match list.as_str() {
+        "goods" => Listed::Goods,
+        "ores" => Listed::Ores,
+        "sell_at" => Listed::SellAt,
+        "refine_at" => Listed::RefineAt,
+        _ => return Err(wrong(format!("there is no list {list}"))),
+    };
+    Ok(Some((list, choose.get("id")?)))
+}
+
+fn prices(b: &Table, planets: &[&str]) -> mlua::Result<Option<TradeKey>> {
+    let key = b.get::<Option<String>>("prices")?.as_deref().map(prices_key).transpose()?;
+    let Some(name) = b.get::<Option<String>>("planet")? else { return Ok(key) };
+    if key.is_some() {
+        return Err(wrong("only one of `prices` and `planet` can be set"));
     }
+    if !SYSTEMS.iter().any(|(_, planets)| planets.contains(&name.as_str())) {
+        return Err(wrong(format!("there is no planet {name}")));
+    }
+    let place = planets.iter().position(|planet| **planet == *name);
+    let place = place.ok_or_else(|| wrong(format!("{name} is in another star system")))?;
+    Ok(Some(TradeKey::Place(place)))
 }
 
 fn remember(b: &Table) -> mlua::Result<Vec<(String, Kept)>> {
@@ -169,9 +191,15 @@ fn prices_key(name: &str) -> mlua::Result<TradeKey> {
         "system" => TradeKey::System,
         "price" => TradeKey::Price,
         "reset" => TradeKey::Reset,
-        "up" => TradeKey::Up(Panel::Goods),
-        "down" => TradeKey::Down(Panel::Goods),
+        "mineral" => TradeKey::Mineral,
+        "refined" => TradeKey::Refined,
+        "raw" => TradeKey::Raw,
+        "harvested" => TradeKey::Harvest,
+        "illegal" => TradeKey::Illegal,
+        "in_shops" => TradeKey::Buyable,
+        "box_size" => TradeKey::Size,
         "expand" => TradeKey::Expand,
+        "ores" => TradeKey::Ores,
         _ => return Err(wrong(format!("the prices have no {name}"))),
     })
 }

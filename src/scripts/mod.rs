@@ -1,6 +1,7 @@
 //! Designs as scripts in Luau.
 //!
 //! A design is a folder with a file for each page, and perhaps more files that they share.
+//! What all designs share is in the folder `common`: `require("common/lists")`.
 //! A page gives back a table:
 //!
 //! - `buttons(seen)`: what each button is, by its name: `L1` to `L5` and `R1` to `R5` down
@@ -31,13 +32,13 @@ use crate::canvas::Shape;
 use crate::classic::settings::MfdSettings;
 use crate::design::Design;
 use crate::f16::formats::FormatKey;
-use crate::f16::{CurrentPage, PageId};
+use crate::f16::{CurrentPage, PageId, star_citizen as sc};
 use crate::futuristic::{self, Deed};
 use crate::modern::Light;
 use crate::seen::{Ask, Mine};
 #[cfg(not(feature = "lua"))]
 use crate::seen::Seen;
-use crate::trade::{Panel, TradeKey};
+use crate::trade::{Listed, TradeKey};
 
 #[cfg(feature = "lua")]
 mod buttons;
@@ -123,12 +124,10 @@ impl Button {
 /// What a script asks for when a button is let go. It happens in this order.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Wish {
-    /// Puts the line on the goods with this name.
-    pub choose: Option<String>,
+    /// Puts the line of this list on what has this id, or on the best.
+    pub choose: Option<(Listed, Option<String>)>,
     /// Does what this key for the prices does.
     pub prices: Option<TradeKey>,
-    /// Turns so many pages of so many lines of the goods.
-    pub turn: Option<(i32, usize)>,
     pub remember: Vec<(String, Kept)>,
     pub page: Option<PageId>,
     /// The bottom row of Classic, which is still up to the app.
@@ -139,14 +138,11 @@ pub struct Wish {
 impl Wish {
     /// Does it.
     pub fn grant(self, design: Design, mfd: &mut Mine) -> Ask {
-        if let Some(name) = self.choose {
-            mfd.trade.choose(&name);
+        if let Some((list, id)) = self.choose {
+            mfd.trade.choose(list, id.as_deref());
         }
         if let Some(key) = self.prices {
             mfd.trade.press(key);
-        }
-        if let Some((pages, lines)) = self.turn {
-            mfd.trade.turn(Panel::Goods, pages, lines);
         }
         mfd.memory.of(design).keep(self.remember);
         let page = self.page.or_else(|| mfd.formats.press(self.row?, *mfd.page));
@@ -154,6 +150,10 @@ impl Wish {
             Design::Classic | Design::Modern => {
                 // The start screen is left only by claiming a panel.
                 if let Some(page) = page.filter(|_| !mfd.page.is_init()) {
+                    // Its lists begin at their best.
+                    if page == sc::PG_UTIL_ORE {
+                        mfd.trade.press(TradeKey::OneOre { open: false });
+                    }
                     *mfd.page = CurrentPage::Registered(page);
                 }
                 self.app.unwrap_or(Ask::Nothing)

@@ -2,6 +2,7 @@
 -- To try it, put this file in the place of `futuristic/trade.luau`.
 
 local F = require("futuristic")
+local Lists = require("common/lists")
 local words = F.words
 
 -- Where the list begins and ends, and where its amounts end. Lines of it on a page.
@@ -85,8 +86,8 @@ end
 
 local function keys(seen)
   local trade, by = sorted(seen)
-  -- Picks the goods that many lines on, but none past an end.
-  local function choose(line) return trade.goods[math.clamp(line, 1, #trade.goods)].name end
+  local function step(count) return Lists.step("goods", trade.goods, trade.line, count) end
+  local function turn(count) return Lists.turn("goods", trade.goods, trade.line, count, LINES) end
   local system = table.find(trade.systems, trade.system)
   local set = #filter_words(trade)
   local at = {
@@ -100,24 +101,19 @@ local function keys(seen)
     T4 = { page = "filters", kind = "page", name = "Filters", value = if set == 0 then "None" else `{set} set` },
     T5 = { prices = "reset", kind = "once", name = "Clear\nall" },
     -- Another order begins at its top.
-    L4 = { remember = { sort = SORTS[by % #SORTS + 1][1] }, choose = "", kind = "choice", n = #SORTS, lit = by,
+    L4 = { remember = { sort = SORTS[by % #SORTS + 1][1] }, choose = { list = "goods" }, kind = "choice", n = #SORTS, lit = by,
       name = "Sort", value = SORTS[by][2] },
   }
   if #trade.goods > 0 then
-    at.L1 = { choose = choose(trade.line - 1), kind = "step", up = true, name = "Up" }
-    at.L2 = { choose = choose(trade.line + 1), kind = "step", name = "Down" }
+    at.L1 = { choose = step(-1), kind = "step", up = true, name = "Up" }
+    at.L2 = { choose = step(1), kind = "step", name = "Down" }
     -- In the details to the next one, and in the list to the top of a page.
-    local page, by_one = (trade.line - 1) // LINES, trade.expanded
-    if by_one or page > 0 then
-      at.gain_up = { choose = choose(if by_one then trade.line - 1 else (page - 1) * LINES + 1) }
-    end
-    if by_one or (page + 1) * LINES < #trade.goods then
-      at.gain_down = { choose = choose(if by_one then trade.line + 1 else (page + 1) * LINES + 1) }
-    end
+    local move = if trade.expanded then step else turn
+    at.gain_up, at.gain_down = { choose = move(-1) }, { choose = move(1) }
   end
   if #trade.goods > 0 or trade.expanded then
     -- The app opens the one that is picked. If none is, it doesn't know which we show.
-    local pick = if #trade.goods > 0 and not trade.chosen then choose(1) else nil
+    local pick = if trade.chosen then nil else Lists.at("goods", trade.goods, 1)
     at.L3 = { choose = pick, prices = "expand", kind = "page", open = trade.expanded, name = "Details" }
   end
   return F.tabs(seen, at)

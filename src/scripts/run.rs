@@ -25,8 +25,8 @@ impl Scripts {
     pub fn in_folder(folder: &Path) -> Self {
         let designs = [Design::Classic, Design::Modern, Design::Futuristic];
         let hosts = designs.map(|design| {
-            let folder = folder.join(design.name().to_lowercase());
-            folder.is_dir().then(|| Mutex::new(Host::new(folder, design)))
+            let its = folder.join(design.name().to_lowercase());
+            its.is_dir().then(|| Mutex::new(Host::new(folder.to_path_buf(), design)))
         });
         Self { hosts }
     }
@@ -62,7 +62,7 @@ impl Scripts {
         self.with(seen, own, |_, page, table| {
             let mut slots = Slots { rest_after: page.rest_after, ..Slots::default() };
             for (slot, b) in page.buttons(table)?.map_or(Ok(Vec::new()), |b| all(&b))? {
-                let button = of_slot(slot, &b, own.design(), &seen.ship.controls)?;
+                let button = of_slot(slot, &b, own.design(), seen)?;
                 slots.outputs.extend(button.sends.map(|output| (slot, output)));
                 slots.rests.extend(button.rests.then_some(slot));
             }
@@ -75,14 +75,14 @@ impl Scripts {
         self.with(seen, own, |_, page, table| {
             let Some(buttons) = page.buttons(table)? else { return Ok(None) };
             let b: Option<Table> = buttons.get(NAMES[usize::from(slot)])?;
-            b.map(|b| of_slot(slot, &b, own.design(), &seen.ship.controls)).transpose()
+            b.map(|b| of_slot(slot, &b, own.design(), seen)).transpose()
         })
     }
 
     /// What GAIN does. The outer `None` is for a page without a script.
     pub fn gain(&self, seen: &Seen, own: &Own, up: bool) -> Option<Option<Wish>> {
         self.with(seen, own, |_, page, table| {
-            page.buttons(table)?.map_or(Ok(None), |b| of_gain(up, &b, own.design()))
+            page.buttons(table)?.map_or(Ok(None), |b| of_gain(up, &b, own.design(), seen))
         })
     }
 
@@ -93,7 +93,7 @@ impl Scripts {
                 // Its own table stays as it is. It could be the same one each time.
                 let shown = script.lua.create_table()?;
                 b.for_each::<mlua::Value, mlua::Value>(|name, value| shown.raw_set(name, value))?;
-                let button = of_slot(slot, &b, own.design(), &seen.ship.controls)?;
+                let button = of_slot(slot, &b, own.design(), seen)?;
                 shown.raw_set("down", seen.held.is_held(slot, seen.page))?;
                 shown.raw_set("hold", is_hold(&button))?;
                 shown.raw_set("run", holds::run(seen, slot, button.sends, button.closes_app))?;

@@ -21,7 +21,7 @@ export type Seen = {
   trip: Trip?, -- The quantum drive and its destination
   trip_done: number?, -- How much of the trip is over, from 0 to 1
   fuel_limits: {Limit}, -- From which percentage on fuel is low or critical
-  trade: Trade?, -- The prices, on the page called trade
+  trade: Trade?, -- The prices, on the pages about them
 
   -- What has a button too: `control` with the same name. Each can also be unknown, or
   -- none if the ship hasn't got it.
@@ -103,9 +103,15 @@ export type Trade = {
   planets: {Planet}, -- Those of the chosen system
   goods: {Offer}, -- The best offer for each
   line: number, -- The place of the chosen one in goods, from 1
-  chosen: string?, -- Its name, once the pilot has moved the line. It can be gone from the list
+  chosen: string?, -- Its id, once the pilot has moved the line. It can be gone from the list
   expanded: boolean, -- Whether the details are open
   market: Market?, -- The details
+  ores: {Offer}, -- The best place to sell each refined ore, whatever is chosen above
+  ore_line: number, -- The place of the chosen one in ores, from 1
+  ores_hidden: boolean, -- Whether the pilot has put the ores away
+  refining: Refining, -- The best refinery for the chosen ore
+  ore: Ore, -- More about the chosen ore
+  salvaged: {Salvaged}, -- What the beams of a salvage ship bring in
 }
 
 export type Filters = {
@@ -123,7 +129,37 @@ export type Planet = {
   set: boolean?, -- true for only this one, false for all but this one
 }
 
+export type Ore = {
+  name: string, -- What it is refined into. Empty if there is none
+  sell: {Offer}, -- Everywhere to sell it, the best first
+  sell_line: number, -- The place of the chosen one, from 1
+  refine: {Refinery}, -- Everywhere to refine it: the best first, and last those that nothing is known about
+  refine_line: number, -- The place of the chosen one, from 1
+  refining: Refining, -- The chosen refinery
+}
+
+export type Refinery = {
+  id: string, -- For `choose`
+  place: string, -- Its name
+  system: string, -- Its star system
+  bonus: number?, -- How much more than usual comes out, or less if negative. nil if it isn't known
+}
+
+export type Refining = {
+  state: string, -- known, or not_known for this ore, or not_loaded for all
+  place: string?, -- The name of the refinery
+  system: string?, -- Its star system
+  bonus: number?, -- As in Refinery
+  equal: number?, -- How many are as good, with this one, if it is one of the best. Else 1
+}
+
+export type Salvaged = {
+  name: string, -- What it is
+  sell: {Offer}, -- Everywhere to sell it, the best first
+}
+
 export type Offer = {
+  id: string, -- For `choose`, in a list that has a line
   name: string, -- The goods
   terminal: string, -- The place
   system: string, -- Its star system
