@@ -49,7 +49,7 @@ After you match an MFD, you see the first page. It has three choices.
 
 - **GAMES** opens the list of games. For now, Star Citizen is the only one.
 - **SYS** opens the system page.
-- **EXIT** closes the app on every screen.
+- **EXIT** closes the app on every screen. It needs a [long press](#long-presses).
 
 When you press **STAR CITIZEN** again later, you go back to the page you had open in the bottom row.
 
@@ -61,6 +61,8 @@ When you press **STAR CITIZEN** again later, you go back to the page you had ope
 - **ROOT** goes back to the first page.
 
 The brightness knob on the MFD is also a home button. Press the knob in, and you go to the first page. It works from any page after the start screen. It is the only way to leave **BLK** and **TEST**.
+
+Hold the knob in for two seconds, and you get to a page of the app itself. It is there for designs that you have made yourself. You can read about it in [make it your own](make-it-your-own.md#the-way-out). From that page, **BACK** takes you back.
 
 ## The bottom row
 
@@ -101,7 +103,7 @@ Buttons that control your ship act when you press them. Buttons that change the 
 
 On most buttons, a thin box shows around the label while you press.
 
-The four power buttons on the **SHIP** page are a little different. A quick press acts when you let go, because a hold does something else.
+The four power buttons on the **SHIP** page are a little different. If the system is on, a quick press acts when you let go, because a hold does something else.
 
 ### The same place on every page
 
@@ -123,12 +125,13 @@ These buttons need a hold of a second and a half:
 - **EJECT** on the **SHIP** page and the **WPN** page
 - **SHIP SEAT** on the **NAV** page
 - **S-J** on the **UTIL** page
+- **EXIT** on the first page
 
-The hold is there for your safety. The game acts at once when it gets one of these commands. It does not ask you again.
+The hold is there for your safety. The game acts at once when it gets one of the commands. It does not ask you again.
 
-The four power buttons on the **SHIP** page need a hold of one second to turn something off. Let go sooner, and they turn it on.
+The four power buttons on the **SHIP** page need a hold of one second to turn something off. When a system is off already, one press turns it on.
 
-You can only do one long press at a time on each MFD. If you start a second one, the first one ends, just as if you let go. If the MFD is unplugged during a hold, nothing is sent.
+Hold these buttons by themselves. If you press any other button on the same MFD, the hold ends, and nothing is sent. The same goes if the MFD is unplugged during a hold.
 
 When the hold is over, the screen shows what happened.
 
@@ -481,6 +484,8 @@ A quick press turns the power on. A hold of one second turns it off.
 There is a reason for the hold. On the **WPN** page, these places have the **MAX** buttons. If you press the wrong page in a fight, you do not turn anything off. But a hold of a full second does turn it off here, so watch for the bar.
 
 A label is highlighted while that system has power. **ALL PWR** is only highlighted when every power group is on. Some ships do not have all the groups, so it may never light up on them. The button still works.
+
+If your ship does not have one of these systems, its place is empty.
 
 ### The button at the bottom right
 

@@ -28,12 +28,24 @@ fn lock(host: &Mutex<Host>) -> MutexGuard<'_, Host> {
 }
 
 impl Scripts {
-    /// The designs of the app are scripts only if `GAME_MFD_LUA` names a folder with them.
+    /// The designs of the app are the files in the program. `GAME_MFD_LUA` can name another
+    /// folder with them, for whoever works on them, or be `off` for the pages in Rust.
     /// Those of a person are in the first of these folders that is there.
     pub fn from_env(own: &[PathBuf]) -> Self {
-        let app = std::env::var_os("GAME_MFD_LUA");
-        let scripts = app.map(|folder| Self::in_folder(folder.as_ref())).unwrap_or_default();
+        let scripts = match std::env::var_os("GAME_MFD_LUA") {
+            Some(off) if off == "off" => Self::default(),
+            Some(folder) => Self::in_folder(folder.as_ref()),
+            // The tests of the pages in Rust are about those. `tests` has the scripts.
+            None if cfg!(test) => Self::default(),
+            None => Self::within(),
+        };
         scripts.with_own(own)
+    }
+
+    /// Those in the program.
+    pub fn within() -> Self {
+        let designs = [Design::Classic, Design::Modern, Design::Futuristic];
+        Self { hosts: designs.map(|design| Some(Mutex::new(Host::of_app(None, design)))), ..Self::default() }
     }
 
     /// Those in the folders `classic`, `modern` and `futuristic` of this one.

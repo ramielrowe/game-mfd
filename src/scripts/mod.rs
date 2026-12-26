@@ -34,7 +34,9 @@
 //! A page without a script, or with a broken one, is the one that is built in. If there is
 //! none, the page of the app itself takes its place, which says what is wrong.
 //!
-//! The pages of the app aren't scripts yet, unless `GAME_MFD_LUA` names the folder with them.
+//! The files of the app are part of the program. Whoever works on them can have the app read
+//! them from the folder, with `GAME_MFD_LUA=scripts`. A page that is saved then changes at
+//! once. With `GAME_MFD_LUA=off` the pages are those in Rust, until those go.
 
 use std::collections::BTreeMap;
 use std::process::ExitCode;
@@ -410,7 +412,7 @@ impl Scripts {
     }
 }
 
-/// Those that `GAME_MFD_LUA` names, for whoever has no program.
+/// Those of the app, for whoever has no program.
 pub fn shared() -> &'static Scripts {
     static SHARED: std::sync::OnceLock<Scripts> = std::sync::OnceLock::new();
     SHARED.get_or_init(|| Scripts::from_env(&[]))

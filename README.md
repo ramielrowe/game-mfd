@@ -68,6 +68,8 @@ The app can look three ways. All three can do the same things in the game.
 
 The app starts in Classic. To change the design in Classic or Modern, press the **brightness knob**, then **SYS**, then **DESIGN**. In Futuristic, press the knob, then **Design**. Each press goes on to the next design. All your MFDs change together, and the app remembers your choice.
 
+You can also change a design, or write one of your own. The guide [Make it your own](docs/make-it-your-own.md) shows you how. You don't have to build the app again for that.
+
 ## What you need
 
 - One or more WinWing MFDs with screens
@@ -82,7 +84,7 @@ Two more things are useful, but you can skip them.
 - [vJoy](https://github.com/jshafer817/vJoy) adds a virtual joystick. Twelve of the buttons need it.
 - [UEX](https://uexcorp.space) is a trading site run by players. You need a key from them to see prices.
 
-The app also builds on Linux. But vJoy only works on Windows, so those twelve buttons will do nothing.
+The app also builds on Linux. You need a C++ compiler there. But vJoy only works on Windows, so those twelve buttons will do nothing.
 
 ## Setting it up
 
@@ -178,7 +180,7 @@ Some buttons are too risky for a quick press. They are self destruct, eject, lea
 
 The power buttons on the **SHIP** page are similar. Press one quickly to turn a system on. Hold it for one second to turn the system off.
 
-Futuristic is stricter with the risky buttons. If you press another button on the same MFD, the hold stops, and nothing is sent.
+Hold these buttons by themselves. If you press another button on the same MFD, the hold stops, and nothing is sent.
 
 <p align="center">
   <img src="docs/images/hold.png" width="49%" alt="A bar filling up while the self destruct button is held">
@@ -194,7 +196,7 @@ There are two programs that do the same. They have the same pages and buttons, a
 To build and start the newer one, run this command in the project folder:
 
 ```sh
-cargo run --release --no-default-features --features winit --bin game-mfd-next
+cargo run --release --no-default-features --features winit,lua --bin game-mfd-next
 ```
 
 Only one of them can run at a time. With both, each press would count twice. If you start a second one, it tells you so and ends. Versions from before this was added do not notice each other, so please close those yourself.
@@ -230,7 +232,7 @@ Run the tests with these commands. The second one is for the newer program.
 
 ```sh
 cargo test --lib
-cargo test --lib --no-default-features --features winit
+cargo test --lib --no-default-features --features winit,lua
 ```
 
 There is also a small tool that shows the raw button data from an MFD:
@@ -257,15 +259,18 @@ On Linux, a script can take either program through a whole session. It has prete
 
 ### Designs
 
-The app has room for three designs: Classic, Modern, and Futuristic. Only the finished ones can be chosen.
+The app has three designs: Classic, Modern, and Futuristic. They are scripts in the folder `scripts`, and they are built into the program. People can add their own.
 
-- `src/design.rs` holds the list of finished designs, called `READY`. With only one in it, there is nothing to choose. With more, a key for the design shows up, and the app keeps the choice in a file called `design.txt`.
-- `src/classic`, `src/modern`, and `src/futuristic` each turn what they see into a list of shapes and texts, and `src/canvas` paints it.
+- A script says what each button does, and gives back a list of shapes and texts. `src/canvas` paints it.
+- `src/scripts` runs the scripts. If one breaks, it can't take the app with it.
+- To work on the scripts, start the app with `GAME_MFD_LUA=scripts`. Then it reads the files from the folder, and a page changes as soon as you save it.
+- `src/classic`, `src/modern`, and `src/futuristic` have the same pages in Rust. They are from before the scripts, and they step in if a script breaks. `GAME_MFD_LUA=off` shows them all the time. They will go at some point.
+- `src/design.rs` holds the list of designs. The app keeps your choice in a file called `design.txt`.
 - `src/bevy_shell` and `src/shell` open the windows of the two programs and show each finished picture. They draw no part of a page themselves, and they don't read the buttons. `src/winwing.rs` does that.
 - `src/seen.rs` holds what a design gets to see. `src/actions.rs` holds what can be sent to the game. All three designs share both.
-- Modern uses the pages and buttons of Classic, from `src/f16`. Futuristic has its own.
+- Modern uses the pages and buttons of Classic. Futuristic has its own.
 
-To see what the other two draw, finished or not, put `modern` or `futuristic` in place of `classic` in the command above.
+To see what the other two draw, put `modern` or `futuristic` in place of `classic` in the command above.
 
 ## License
 

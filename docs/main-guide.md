@@ -103,7 +103,7 @@ Press **DAY** or **NIGHT** on the MFD to change the colors. There are six sets. 
 
 A few buttons do things you cannot undo. You need to hold these for a second and a half. A bar fills up while you hold.
 
-Let go before the bar is full, and nothing happens.
+Let go before the bar is full, and nothing happens. The same goes if you press another button on that MFD.
 
 The power buttons on the **SHIP** page are a little different. You can read about them in [turning systems on and off](#turning-systems-on-and-off).
 
@@ -260,6 +260,8 @@ They all work the same way.
 - Press one quickly to turn it on.
 - Hold it for one second to turn it off.
 
+If your ship does not have one of these, its place is empty.
+
 A bar fills up while you hold. A quick press never turns anything off.
 
 <p align="center">
@@ -409,7 +411,9 @@ Players report these prices, and the figures for the refineries too. A price can
 You can close the app from an MFD.
 
 1. Press the brightness knob in. This takes you to the first page.
-2. Press **EXIT**.
+2. Hold **EXIT** for a second and a half, until the bar is full.
+
+On the start screen, a quick press on **EXIT** is enough.
 
 The app does not save your page choices or your colors. Next time, it starts fresh.
 

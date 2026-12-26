@@ -81,11 +81,11 @@ jobs:
           timeout 30 target/release/game-mfd-next.exe 2>&1 | tee windows.log
           grep -q 'Opened MFD2' windows.log
           if grep ERROR windows.log; then exit 1; fi
-      - name: The same with scripts, and with a design of one's own
+      - name: Each design, and one of a person's own
         run: |
           # Futuristic wants the finger to stay on EXIT.
           printf '3 0 down 27\n6 0 up 27\n' > exit.txt
-          export GAME_MFD_PANELS=exit.txt GAME_MFD_SCREENS=2 GAME_MFD_LUA=scripts
+          export GAME_MFD_PANELS=exit.txt GAME_MFD_SCREENS=2
           target/release/game-mfd-next.exe --copy-design futuristic mine
           for design in classic modern futuristic mine; do
             echo $design > design.txt
@@ -100,19 +100,11 @@ jobs:
           cd target/release
           # Not in target, as the cache brings back the folders from there, and it has to be new.
           timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../../try
-      - name: The same with scripts
-        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
-        run: |
-          export GAME_MFD_LUA="$(cygpath -m "$PWD/scripts")"
-          cd target/release
-          timeout 180 examples/try_windows.exe game-mfd-next.exe examples/mock_game.exe ../../try-scripts
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         with:
           name: try
-          path: |
-            try
-            try-scripts
+          path: try
           if-no-files-found: warn
           retention-days: 30
       # Also if something was wrong before, so that one run tells everything.

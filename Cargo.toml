@@ -7,10 +7,11 @@ license = "MIT"
 publish = false
 
 [features]
-default = ["bevy"]
+default = ["bevy", "lua"]
 # The program on Bevy, which has the windows, the clock and the graphics card.
 bevy = ["dep:bevy"]
-# The program without Bevy. Build it with `--no-default-features`.
+# The program without Bevy. Build it with
+# `--no-default-features --features winit,lua`.
 winit = ["dep:winit", "dep:softbuffer", "dep:tracing-subscriber", "dep:ctrlc"]
 # Panels, screens and a game that aren't there, to try the app without any of them. Nothing
 # changes until the environment asks for it. See `tools/session.sh`.

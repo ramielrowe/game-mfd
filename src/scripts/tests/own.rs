@@ -6,16 +6,20 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::buttons::AppKey;
+use crate::classic::settings::MfdSettings;
 use crate::design::Design::{self, Classic, Futuristic, Modern};
 use crate::design::{Choice, Designs};
 use crate::f16::{CurrentPage, PageId, star_citizen as sc};
-use crate::futuristic::pages;
+use crate::futuristic::{self, pages};
+use crate::modern::Light;
 use crate::program::Go;
 use crate::seen::Seen;
+use crate::ship::SeatMode;
+use crate::stand::Stand;
 
 use super::super::copy::copy_to;
 use super::super::files::{self, WITHIN};
-use super::super::{Kept, Scripts, Which};
+use super::super::{Kept, Own, Scripts, Which};
 use super::Folder;
 use super::app::App;
 
@@ -93,6 +97,25 @@ fn all_scripts_are_in_the_program() {
     assert_eq!(within, there);
 }
 
+/// The program runs these unless it is told otherwise.
+#[test]
+fn the_scripts_in_the_program_draw_the_app() {
+    let scripts = Scripts::within();
+    let (settings, my) = (MfdSettings::default(), futuristic::State::default());
+    for (page, own) in [
+        (sc::PG_NAV_OPS, Own::Classic(&settings)),
+        (sc::PG_NAV_OPS, Own::Modern(Light::Night)),
+        (pages::FLY, Own::Futuristic(&my)),
+    ] {
+        let design = own.design();
+        assert_eq!(scripts.wrongs(design), [""; 0]);
+        assert!(scripts.load(design, CurrentPage::Registered(page)) > 0);
+        let stand = Stand::new(page, SeatMode::Flight);
+        let seen = Seen { design, scripts: &scripts, ..stand.seen() };
+        assert!(scripts.slots(&seen, &own).is_some(), "{}", design.name());
+    }
+}
+
 /// One file is enough, and all other pages are those of the app.
 #[test]
 fn a_design_can_change_one_page() {
@@ -168,7 +191,7 @@ fn a_shared_file_counts_for_the_pages_below() {
         .own("mine", "design", ON_FUTURISTIC)
         .own("mine", "colors", "local below = require('futuristic/colors') return { below[1] + 1 }");
     let mut scripts = folder.scripts().with_own(&[folder.0.join("designs")]);
-    let stand = crate::stand::Stand::new(pages::FLY, crate::ship::SeatMode::Flight);
+    let stand = Stand::new(pages::FLY, SeatMode::Flight);
     let x = |scripts: &Scripts| {
         let seen = Seen { scripts, ..stand.seen() };
         let state = crate::futuristic::State::default();

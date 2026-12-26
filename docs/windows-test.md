@@ -32,7 +32,7 @@ An old copy may not notice that another program is running. With two of them, **
 Now build the new one. Run this in the project folder:
 
 ```sh
-cargo build --release --no-default-features --features winit --bin game-mfd-next
+cargo build --release --no-default-features --features winit,lua --bin game-mfd-next
 ```
 
 You can also use the `game-mfd-next.exe` that GitHub has built. Put it in the project folder, and use its name in the commands below. It also has the parts for the pretend MFDs, but they do nothing in normal use.
@@ -120,8 +120,8 @@ Open the vJoy monitor. Then open the **BINDS** page on an MFD.
 
 Start the program again after each step. The log must say `vJoy: acquired device 1` each time.
 
-- [ ] Press **EXIT** in Classic or Modern, or hold **Close app** in Futuristic.
-- [ ] Hold a vJoy button on one MFD, and press **EXIT** on the other. The light in the vJoy monitor goes out.
+- [ ] Hold **EXIT** on the first page in Classic or Modern, or **Close app** in Futuristic.
+- [ ] Hold a vJoy button on one MFD, and hold **EXIT** on the other. The light in the vJoy monitor goes out.
 - [ ] Click on an MFD and press **Alt+F4**. Only that window closes. Do the same with the last one, and the program ends.
 - [ ] Press **Ctrl+C** in the terminal.
 - [ ] Hold a vJoy button, and close the terminal with the **X** in its corner. The light in the vJoy monitor goes out.

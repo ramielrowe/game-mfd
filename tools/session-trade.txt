@@ -144,7 +144,7 @@
 50.1 1 up 32
 # shot 51 futuristic-hold-done
 
-# Modern. There only letting go ends a hold.
+# Modern.
 51.8 0 down 55
 51.9 0 up 55
 52.1 0 down 38
@@ -205,11 +205,11 @@
 73.7 1 down 12
 73.8 1 up 12
 76 1 up 16
-# shot 76.4 modern-hold-goes-on
+# shot 76.4 modern-hold-disturbed
 77.2 1 down 16
 79.3 1 up 16
 # shot 80.2 modern-hold-done
 81 1 down 55
 81.1 1 up 55
 81.3 1 down 30
-81.4 1 up 30
+83.4 1 up 30

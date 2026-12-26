@@ -4,7 +4,7 @@
 # to the real game or to UEX, and reads none of your key files.
 #
 #   cargo build --release --features rehearsal --bin game-mfd --example mock_game
-#   cargo build --release --no-default-features --features winit,rehearsal --bin game-mfd-next
+#   cargo build --release --no-default-features --features winit,lua,rehearsal --bin game-mfd-next
 #   tools/session.sh <session> <new folder> <program> [<folder to compare with>]
 #
 # For example, to compare the program without Bevy with the other one, in folders outside the
@@ -23,6 +23,9 @@
 #   # screens <number of MFDs>
 #   # prices, for a session with the made-up prices of the mock game
 #   # shot <seconds> <name>
+#
+# The designs are those in the program. With `GAME_MFD_LUA=$PWD/scripts` they are the
+# files in that folder, and with `GAME_MFD_LUA=off` the pages in Rust.
 #
 # The new folder gets the pictures, what the game was told (game.txt), how the app ended and
 # which design it keeps (end.txt), and the logs. With a folder to compare with, the script
