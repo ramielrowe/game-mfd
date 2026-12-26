@@ -187,6 +187,83 @@ fn compare(count: u64) {
     println!("a text is off by {apart} of a pixel at most");
 }
 
+fn fly(d: &mut Dice) -> (stand::Stand, futuristic::State) {
+    let mut stand = stand::Stand::new(futuristic::pages::FLY, SeatMode::Flight);
+    stand.ship = ship(d);
+    stand.ship.trip_metres = d.maybe(|d| d.roll(1_000_000_000_000) as f64);
+    stand.mfd = 1 + d.roll(2) as u32;
+    stand.in_use = 1 + d.roll(2) as usize;
+    stand.now = Duration::from_millis(60_000 + d.roll(10_000));
+    for _ in 0..d.roll(3) {
+        stand = stand.down(d.roll(20) as u8);
+    }
+    // One from another page: only what came of it is still said here.
+    if d.roll(5) == 0 {
+        stand = stand.hold(10, actions::LEAVE_SEAT, Duration::from_millis(1700));
+    }
+    let fifth = [None, Some(futuristic::pages::ON_FOOT), Some(futuristic::pages::SET_UP)];
+    let look = d.of(&[futuristic::Look::Night, futuristic::Look::Day]);
+    (stand, futuristic::State { fifth: d.of(&fifth), look, ..Default::default() })
+}
+
+fn compare_futuristic(count: u64) {
+    let (mut lists, mut pixels, mut worst) = (0, 0, 0);
+    let mut d = Dice(0x9E37_79B9_7F4A_7C15);
+    for n in 0..count {
+        let (stand, my) = fly(&mut d);
+        let seen = stand.seen();
+        let built_in = futuristic::keys::keys(&seen, &my);
+        let keys = lua::keys(&seen, &my, &built_in).expect("the script has to be there");
+        assert!(lua::draw_futuristic(&seen, &my, &built_in).is_some(), "state {n}");
+        // `rests`, `sends` and what a release does, with and without a press that was sent.
+        for slot in 0..20 {
+            let does = |keys: &futuristic::keys::Keys| {
+                keys.get(slot).map(|k| (k.sends, k.rests, k.closes_app, k.deed))
+            };
+            assert_eq!(does(&keys), does(&built_in), "state {n}, slot {slot}");
+        }
+        let (theirs, ours) = (futuristic::draw(&seen, &my), futuristic::built_in(&seen, &my));
+        if theirs != ours {
+            if lists == 0 {
+                let i = theirs.shapes.iter().zip(&ours.shapes).position(|(a, b)| a != b);
+                let both = i.map(|i| (&theirs.shapes[i], &ours.shapes[i]));
+                println!("state {n}, {} and {} shapes: {both:?}", theirs.shapes.len(), ours.shapes.len());
+                println!("{:?} {:?}", seen.ship.readouts.flight, seen.ship.readouts.quantum);
+            }
+            lists += 1;
+        }
+        let (a, b) = (paint(&theirs, 1.0), paint(&ours, 1.0));
+        let differ = a.data().chunks_exact(4).zip(b.data().chunks_exact(4)).filter(|(a, b)| a != b);
+        let differ = differ.count();
+        pixels += u64::from(differ > 0);
+        worst = worst.max(differ);
+    }
+    println!("{count} states of Fly: what the keys do is the same in all");
+    println!("lists of shapes that differ at all: {lists}");
+    println!("pictures that differ: {pixels}, by {worst} pixels at most");
+}
+
+fn time_futuristic() {
+    let stand = stand::Stand::new(futuristic::pages::FLY, SeatMode::Quantum);
+    let (seen, my) = (stand.seen(), futuristic::State::default());
+    let report = |what: &str, work: &dyn Fn()| {
+        let mut times: Vec<_> = (0..5000).map(|_| {
+            let start = Instant::now();
+            work();
+            start.elapsed()
+        }).collect();
+        times.sort();
+        println!("{what:28} median {:?}, 99% {:?}, worst {:?}", times[2500], times[4950], times[4999]);
+    };
+    println!("Fly:");
+    report("keys, script", &|| drop(futuristic::slots(&seen, &my)));
+    report("list of shapes, script", &|| drop(futuristic::draw(&seen, &my)));
+    report("list of shapes, built in", &|| drop(futuristic::built_in(&seen, &my)));
+    let picture = futuristic::draw(&seen, &my);
+    println!("{} shapes", picture.shapes.len());
+    report("painting them", &|| drop(paint(&picture, 1.0)));
+}
+
 fn time() {
     let stand = stand::Stand::new(sc::PG_NAV_OPS, SeatMode::Quantum);
     let (seen, settings) = (stand.seen(), MfdSettings::default());
@@ -215,6 +292,10 @@ fn main() {
     let args: Vec<_> = std::env::args().collect();
     match args.get(1).map(String::as_str) {
         Some("compare") => compare(args[2].parse().unwrap()),
-        _ => time(),
+        Some("compare-futuristic") => compare_futuristic(args[2].parse().unwrap()),
+        _ => {
+            time();
+            time_futuristic();
+        }
     }
 }

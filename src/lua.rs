@@ -1,7 +1,7 @@
-//! A trial, not meant to stay: Classic's NAV page from a script in Luau.
+//! A trial, not meant to stay: Classic's NAV page and Futuristic's Fly from scripts in Luau.
 //!
-//! `GAME_MFD_LUA` names a folder with `nav.luau` in it. The file gives back a table with
-//! three functions:
+//! `GAME_MFD_LUA` names a folder with `classic/nav.luau` and `futuristic/fly.luau` in it.
+//! Each file gives back a table with three functions:
 //!
 //! - `buttons(seen)`: what is on each slot. What a button sends is a name from
 //!   [`crate::actions`], or a control such as `gear`, for which the app picks the action
@@ -21,12 +21,13 @@ use tracing::{info, warn};
 
 use crate::actions::{self, ACTIONS, SWITCHES, Switch, VBUTTONS};
 use crate::buttons::{ButtonKind, GameAction, Slots};
-use crate::canvas::{Align, Font, Rgb, Run, Seg, Shape, width};
+use crate::canvas::{self, Align, Cap, Font, Join, Rgb, Run, Seg, Shape, width};
 use crate::classic::settings::{ColorClass, MfdSettings};
 use crate::design::Design;
 use crate::f16::formats::{FORMAT_COUNT, FormatKey};
 use crate::f16::star_citizen::PG_NAV_OPS;
 use crate::f16::{self, CurrentPage, Page, PageId};
+use crate::futuristic::{self, Look, keys::{Deed, Key, Keys, Kind}, pages};
 use crate::limits::{self, Level};
 use crate::seen::Seen;
 use crate::ship::{Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode};
@@ -50,6 +51,8 @@ struct Script {
 
 pub struct Host {
     folder: PathBuf,
+    /// The file of the page, without its ending.
+    file: &'static str,
     /// `None` while the files are no use.
     script: Option<Script>,
     changed: Vec<SystemTime>,
@@ -58,17 +61,23 @@ pub struct Host {
 
 /// The script's page, if one is asked for and this is the page it is for.
 fn with<T>(seen: &Seen, work: impl FnOnce(&Script) -> mlua::Result<T>) -> Option<T> {
-    static HOST: OnceLock<Option<Mutex<Host>>> = OnceLock::new();
-    if seen.page != CurrentPage::Registered(PG_NAV_OPS) {
-        return None;
-    }
-    let host = HOST.get_or_init(|| Some(Mutex::new(Host::new(std::env::var_os("GAME_MFD_LUA")?.into()))));
-    host.as_ref()?.lock().unwrap_or_else(PoisonError::into_inner).with(work)
+    static HOSTS: OnceLock<Option<[Mutex<Host>; 2]>> = OnceLock::new();
+    let which = match seen.page {
+        CurrentPage::Registered(PG_NAV_OPS) => 0,
+        CurrentPage::Registered(pages::FLY) => 1,
+        _ => return None,
+    };
+    let hosts = HOSTS.get_or_init(|| {
+        let folder = PathBuf::from(std::env::var_os("GAME_MFD_LUA")?);
+        let host = |design: &str, file| Mutex::new(Host::new(folder.join(design), file));
+        Some([host("classic", "nav"), host("futuristic", "fly")])
+    });
+    hosts.as_ref()?[which].lock().unwrap_or_else(PoisonError::into_inner).with(work)
 }
 
 impl Host {
-    pub fn new(folder: PathBuf) -> Self {
-        let mut host = Self { folder, script: None, changed: Vec::new(), looked: Instant::now() };
+    pub fn new(folder: PathBuf, file: &'static str) -> Self {
+        let mut host = Self { folder, file, script: None, changed: Vec::new(), looked: Instant::now() };
         host.load();
         host
     }
@@ -82,13 +91,13 @@ impl Host {
 
     fn load(&mut self) {
         self.changed = self.times();
-        self.script = match Script::new(&self.folder) {
+        self.script = match Script::new(&self.folder, self.file) {
             Ok(script) => {
-                info!("NAV is the script in {}", self.folder.display());
+                info!("{} is the script in {}", self.file, self.folder.display());
                 Some(script)
             }
             Err(e) => {
-                warn!("NAV is the one that is built in: {e}");
+                warn!("{} is the one that is built in: {e}", self.file);
                 None
             }
         };
@@ -108,7 +117,7 @@ impl Host {
         match done {
             Ok(done) => Some(done),
             Err(e) => {
-                warn!("NAV is the one that is built in: {e}");
+                warn!("{} is the one that is built in: {e}", self.file);
                 self.script = None;
                 None
             }
@@ -121,7 +130,7 @@ fn wrong(what: impl Into<String>) -> mlua::Error {
 }
 
 impl Script {
-    fn new(folder: &Path) -> mlua::Result<Self> {
+    fn new(folder: &Path, file: &str) -> mlua::Result<Self> {
         let lua = Lua::new();
         lua.set_memory_limit(MEMORY)?;
         let until: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(Some(Instant::now() + TIME)));
@@ -141,7 +150,7 @@ impl Script {
         lua.globals().set("require", require)?;
         let (pen, shapes) = pen(&lua)?;
         lua.sandbox(true)?;
-        let page = read(&lua, folder, "nav")?;
+        let page = read(&lua, folder, file)?;
         Ok(Self { lua, page, pen, shapes, until })
     }
 
@@ -172,6 +181,7 @@ struct Button {
     vjoy: Option<u32>,
     goes_to: Option<String>,
     row: Option<Value>,
+    rests: bool,
 }
 
 enum Send {
@@ -188,7 +198,30 @@ impl Button {
             vjoy: b.get("vjoy")?,
             goes_to: b.get("goes_to")?,
             row: b.get("row")?,
+            rests: b.get::<Option<bool>>("rests")?.unwrap_or(false),
         })
+    }
+
+    /// The same as a key of Futuristic. `tabs` are the built-in ones, which know where
+    /// each leads.
+    fn key(&self, controls: &Controls, tabs: &Keys) -> mlua::Result<Option<Key>> {
+        if let Some(Value::Integer(i)) = self.row {
+            return Ok(tabs.get(4 + i as u8).cloned());
+        }
+        let key = Key::new(Kind::Once, "");
+        let page = |name: &str| match name {
+            "flight_settings" => Some(pages::FLIGHT_SETTINGS),
+            "seat_mode" => Some(pages::FLY_SEAT),
+            _ => None,
+        };
+        let key = match self.kind(controls, &page)? {
+            None => return Ok(None),
+            Some(ButtonKind::GameAction { action, .. }) => key.sends(action),
+            Some(ButtonKind::VJoy { vbutton, .. }) => key.vjoy(vbutton),
+            Some(ButtonKind::PageSelect { destination, .. }) => key.does(Deed::Open(destination)),
+            Some(other) => return Err(wrong(format!("Futuristic has no {other:?}"))),
+        };
+        Ok(Some(if self.rests { key.rests() } else { key }))
     }
 
     /// The same as a button of a page. The label is only for the script itself.
@@ -248,13 +281,43 @@ fn control(name: &str, c: &Controls) -> mlua::Result<Option<GameAction>> {
     })
 }
 
+/// One step of a shape.
+fn step(s: &Table) -> mlua::Result<Seg> {
+    let n = |i: i32| s.raw_get::<f32>(i);
+    Ok(match s.raw_get::<String>(1)?.as_str() {
+        "move" => Seg::Move(n(2)?, n(3)?),
+        "line" => Seg::Line(n(2)?, n(3)?),
+        "arc" => Seg::Arc { x: n(2)?, y: n(3)?, r: n(4)?, large: false, sweep: s.raw_get(5)? },
+        "close" => Seg::Close,
+        other => return Err(wrong(format!("a shape has no {other}"))),
+    })
+}
+
+fn font(name: Option<&str>) -> mlua::Result<Font> {
+    Ok(match name {
+        None => Font::CascadiaMono,
+        Some("geist light") => Font::GeistLight,
+        Some("geist regular") => Font::GeistRegular,
+        Some("geist medium") => Font::GeistMedium,
+        Some("geist semibold") => Font::GeistSemiBold,
+        Some(other) => return Err(wrong(format!("there is no font {other}"))),
+    })
+}
+
 fn pen(lua: &Lua) -> mlua::Result<(Table, Shapes)> {
     let shapes = Shapes::default();
     let pen = lua.create_table()?;
     let to = shapes.clone();
-    pen.set("rect", lua.create_function(move |_, (x, y, w, h, fill, line, color): (f32, f32, f32, f32, Option<u32>, Option<f32>, Option<u32>)| {
+    pen.set("rect", lua.create_function(move |_, (x, y, w, h, fill, line, color, radii): (f32, f32, f32, f32, Option<u32>, Option<f32>, Option<u32>, Option<Value>)| {
         let line = line.zip(color.map(Rgb::hex));
-        to.lock().unwrap().push(Shape::Rect { x, y, w, h, radii: [0.0; 4], fill: fill.map(Rgb::hex), line });
+        let radii = match radii {
+            None => [0.0; 4],
+            Some(Value::Table(t)) => [t.raw_get(1)?, t.raw_get(2)?, t.raw_get(3)?, t.raw_get(4)?],
+            Some(Value::Integer(r)) => [r as f32; 4],
+            Some(Value::Number(r)) => [r as f32; 4],
+            Some(other) => return Err(wrong(format!("{other:?} is no radius"))),
+        };
+        to.lock().unwrap().push(Shape::Rect { x, y, w, h, radii, fill: fill.map(Rgb::hex), line });
         Ok(())
     })?)?;
     let to = shapes.clone();
@@ -265,21 +328,48 @@ fn pen(lua: &Lua) -> mlua::Result<(Table, Shapes)> {
     })?)?;
     let to = shapes.clone();
     pen.set("shape", lua.create_function(move |_, (steps, color): (Vec<Table>, u32)| {
-        let step = |s: &Table| -> mlua::Result<Seg> {
-            let n = |i: i32| s.raw_get::<f32>(i);
-            Ok(match s.raw_get::<String>(1)?.as_str() {
-                "move" => Seg::Move(n(2)?, n(3)?),
-                "line" => Seg::Line(n(2)?, n(3)?),
-                "arc" => Seg::Arc { x: n(2)?, y: n(3)?, r: n(4)?, large: false, sweep: s.raw_get(5)? },
-                "close" => Seg::Close,
-                other => return Err(wrong(format!("a shape has no {other}"))),
-            })
-        };
         let d = steps.iter().map(step).collect::<mlua::Result<_>>()?;
         to.lock().unwrap().push(Shape::Symbol { d, fill: Rgb::hex(color) });
         Ok(())
     })?)?;
-    pen.set("width", lua.create_function(|_, (text, size): (String, f32)| Ok(width(&text, Font::CascadiaMono, size)))?)?;
+    // `line` is the width of a round line on the edge, or nil. Nothing is painted outside
+    // `clip`.
+    let to = shapes.clone();
+    pen.set("path", lua.create_function(move |_, (steps, fill, line, color, clip): (Vec<Table>, Option<u32>, Option<f32>, Option<u32>, Option<[f32; 4]>)| {
+        let d = steps.iter().map(step).collect::<mlua::Result<_>>()?;
+        let line = line.zip(color.map(Rgb::hex)).map(|(width, color)| {
+            canvas::Line { width, color, cap: Cap::Round, join: Join::Round }
+        });
+        to.lock().unwrap().push(Shape::Path { d, fill: fill.map(Rgb::hex), line, clip });
+        Ok(())
+    })?)?;
+    // One line of pieces, each with its own type and colour.
+    let to = shapes.clone();
+    pen.set("runs", lua.create_function(move |_, (x, base, align, runs): (f32, f32, String, Vec<Table>)| {
+        let align = match align.as_str() {
+            "left" => Align::Left,
+            "center" => Align::Center,
+            "right" => Align::Right,
+            other => return Err(wrong(format!("a text can't be {other}"))),
+        };
+        let run = |run: &Table| Ok(Run {
+            text: run.get("text")?,
+            font: font(run.get::<Option<String>>("font")?.as_deref())?,
+            size: run.get("size")?,
+            color: Rgb::hex(run.get("color")?),
+            spacing: run.get::<Option<f32>>("spacing")?.unwrap_or(0.0),
+            equal_digits: run.get::<Option<bool>>("steady")?.unwrap_or(false),
+        });
+        let runs = runs.iter().map(run).collect::<mlua::Result<_>>()?;
+        to.lock().unwrap().push(Shape::Text { x, base, align, runs });
+        Ok(())
+    })?)?;
+    pen.set("baseline", lua.create_function(|_, (name, size, top, height): (String, f32, f32, f32)| {
+        Ok(canvas::baseline(font(Some(&name))?, size, top, height))
+    })?)?;
+    pen.set("width", lua.create_function(|_, (text, size, name): (String, f32, Option<String>)| {
+        Ok(width(&text, font(name.as_deref())?, size))
+    })?)?;
     pen.set("upper", lua.create_function(|_, text: String| Ok(text.to_uppercase()))?)?;
     Ok((pen, shapes))
 }
@@ -288,11 +378,9 @@ fn rgb(Rgb(r, g, b): Rgb) -> u32 {
     u32::from_be_bytes([0, r, g, b])
 }
 
-/// All that the script gets to see. This is what it takes for NAV alone.
+/// What Classic's page gets to see.
 fn seen_by(lua: &Lua, seen: &Seen, settings: &MfdSettings) -> mlua::Result<Table> {
-    let t = lua.create_table()?;
-    let c = &seen.ship.controls;
-
+    let t = seen_by_all(lua, seen)?;
     let colors = lua.create_table()?;
     for (name, class) in [
         ("primary", ColorClass::Primary),
@@ -303,6 +391,45 @@ fn seen_by(lua: &Lua, seen: &Seen, settings: &MfdSettings) -> mlua::Result<Table
         colors.set(name, rgb(settings.color(class)))?;
     }
     t.set("colors", colors)?;
+    let row = lua.create_table()?;
+    for i in 0..FORMAT_COUNT {
+        let Some((name, on)) = seen.formats.face(FormatKey::Slot(i), false) else { continue };
+        let entry = lua.create_table()?;
+        entry.set("name", name)?;
+        entry.set("on", on)?;
+        row.push(entry)?;
+    }
+    t.set("row", row)?;
+    Ok(t)
+}
+
+/// What Futuristic's page gets to see. `keys` are the built-in ones, for the row at the
+/// bottom.
+fn seen_by_futuristic(lua: &Lua, seen: &Seen, my: &futuristic::State, keys: &Keys) -> mlua::Result<Table> {
+    let t = seen_by_all(lua, seen)?;
+    t.set("look", match my.look {
+        Look::Night => "night",
+        Look::Day => "day",
+    })?;
+    t.set("trip_done", seen.ship.trip_done())?;
+    let row = lua.create_table()?;
+    for (_, key) in keys.iter() {
+        let Kind::Tab { open } = key.kind else { continue };
+        let entry = lua.create_table()?;
+        entry.set("name", key.name.as_ref())?;
+        entry.set("on", open)?;
+        row.push(entry)?;
+    }
+    t.set("row", row)?;
+    Ok(t)
+}
+
+/// What every design gets to see. This is what it takes for one page of each.
+fn seen_by_all(lua: &Lua, seen: &Seen) -> mlua::Result<Table> {
+    let t = lua.create_table()?;
+    let c = &seen.ship.controls;
+    // The clock, for what moves.
+    t.set("seconds", seen.now.as_secs_f64())?;
 
     // "unknown", "none" if it isn't fitted, or its state.
     fn word<T>(r: Reading<T>, of: impl Fn(T) -> &'static str) -> &'static str {
@@ -383,15 +510,6 @@ fn seen_by(lua: &Lua, seen: &Seen, settings: &MfdSettings) -> mlua::Result<Table
     }
     t.set("fuel_limits", fuel)?;
 
-    let row = lua.create_table()?;
-    for i in 0..FORMAT_COUNT {
-        let Some((name, on)) = seen.formats.face(FormatKey::Slot(i), false) else { continue };
-        let entry = lua.create_table()?;
-        entry.set("name", name)?;
-        entry.set("on", on)?;
-        row.push(entry)?;
-    }
-    t.set("row", row)?;
     t.set("can_swap", seen.can_swap())?;
 
     let held = lua.create_table()?;
@@ -448,6 +566,27 @@ pub fn button(design: Design, seen: &Seen, slot: u8) -> Option<Option<ButtonKind
 pub fn draw(seen: &Seen, settings: &MfdSettings) -> Option<[Vec<Shape>; 2]> {
     with(seen, |script| {
         let table = seen_by(&script.lua, seen, settings)?;
+        Ok([script.drawn("draw", &table)?, script.drawn("middle", &table)?])
+    })
+}
+
+/// The keys of Futuristic's page. Only what they do is in them: how they look is up to
+/// the script.
+pub fn keys(seen: &Seen, my: &futuristic::State, built_in: &Keys) -> Option<Keys> {
+    with(seen, |script| {
+        let table = seen_by_futuristic(&script.lua, seen, my, built_in)?;
+        let mut keys = Keys::default();
+        for (slot, button) in script.buttons(&table)? {
+            keys.maybe(slot, button.key(&seen.ship.controls, built_in)?);
+        }
+        Ok(keys)
+    })
+}
+
+/// The keys of Futuristic's page, and its middle.
+pub fn draw_futuristic(seen: &Seen, my: &futuristic::State, built_in: &Keys) -> Option<[Vec<Shape>; 2]> {
+    with(seen, |script| {
+        let table = seen_by_futuristic(&script.lua, seen, my, built_in)?;
         Ok([script.drawn("draw", &table)?, script.drawn("middle", &table)?])
     })
 }

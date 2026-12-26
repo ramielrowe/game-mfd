@@ -14,6 +14,25 @@ use super::solids::{self, InDisc};
 use super::{State, alerts, fight, fly, foot, holds, ore, seat, settings, setup, ship, trade, work};
 
 pub fn draw(seen: &Seen, my: &State) -> Picture {
+    #[cfg(feature = "lua")]
+    if let Some([page, center]) = crate::lua::draw_futuristic(seen, my, &keys(seen, my)) {
+        let l = my.look.colors();
+        let mut pen = Pen::new(l, l.ground, seen.now);
+        let [left, right] = sides(seen);
+        // What a hold does and the alerts are never left to the script.
+        match holds::busy(seen) {
+            Some(busy) => busy.draw(&mut pen, SIZE - left - right),
+            None => pen.picture.shapes.extend(center),
+        }
+        pen.picture.shapes.extend(page);
+        alerts::alerts(&mut pen, seen);
+        return pen.picture;
+    }
+    built_in(seen, my)
+}
+
+/// The same without any script.
+pub fn built_in(seen: &Seen, my: &State) -> Picture {
     // The blank screen is as dark as it gets, by day too.
     let blank = seen.page == CurrentPage::Registered(BLANK);
     let l = if blank { &DARK } else { my.look.colors() };

@@ -41,6 +41,8 @@ mod trade;
 mod work;
 
 pub use draw::draw;
+#[cfg(feature = "lua")]
+pub use draw::built_in;
 pub use keys::Deed;
 pub use look::Look;
 pub use pages::{ALL_PAGES, enter, leave};
@@ -102,10 +104,20 @@ impl State {
     }
 }
 
+/// The keys, or those of a script if there is one for the page.
+fn keys_now(seen: &Seen, my: &State) -> keys::Keys {
+    let built_in = keys::keys(seen, my);
+    #[cfg(feature = "lua")]
+    if let Some(keys) = crate::lua::keys(seen, my, &built_in) {
+        return keys;
+    }
+    built_in
+}
+
 /// What each slot does the moment it is pressed.
 pub fn slots(seen: &Seen, my: &State) -> Slots {
     let mut slots = Slots::default();
-    for (slot, key) in keys::keys(seen, my).iter() {
+    for (slot, key) in keys_now(seen, my).iter() {
         slots.outputs.extend(key.sends.map(|output| (slot, output)));
         slots.rests.extend(key.rests.then_some(slot));
     }
@@ -116,13 +128,13 @@ pub fn slots(seen: &Seen, my: &State) -> Slots {
 
 /// Whether holding `slot` closes the app.
 pub fn closes(seen: &Seen, my: &State, slot: u8) -> bool {
-    keys::keys(seen, my).get(slot).is_some_and(|key| key.closes_app)
+    keys_now(seen, my).get(slot).is_some_and(|key| key.closes_app)
 }
 
 /// What letting go of `slot` does in the app. `sent` is whether the press has
 /// started a game action.
 pub fn deed(seen: &Seen, my: &State, slot: u8, sent: bool) -> Option<Deed> {
-    keys::keys(seen, my).take(slot)?.deed_after(sent)
+    keys_now(seen, my).take(slot)?.deed_after(sent)
 }
 
 /// Does it.
