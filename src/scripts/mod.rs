@@ -23,6 +23,8 @@
 //! screen says. A button says what to `remember`, and the app hands it back in
 //! `seen.memory`.
 //!
+//! The app asks a page only when something is new that it can see. See `kept.rs`.
+//!
 //! A person can make a design in a folder of its own in `designs`, with a file `design.luau`
 //! that says what it is: see `about.rs`. It can stand on one of the app. Then it has all pages
 //! of that one, but for those that it has a file for. `require("futuristic/trade")` is always
@@ -66,6 +68,8 @@ mod copy;
 mod files;
 #[cfg(feature = "lua")]
 mod host;
+#[cfg(feature = "lua")]
+mod kept;
 #[cfg(feature = "lua")]
 mod pages;
 #[cfg(feature = "lua")]
@@ -203,6 +207,7 @@ impl Own<'_> {
 }
 
 /// What a script draws.
+#[derive(Debug, Clone, PartialEq)]
 pub struct Drawing {
     pub page: Vec<Shape>,
     /// Gives way while a button is held.

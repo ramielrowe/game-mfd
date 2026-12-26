@@ -1,6 +1,7 @@
 //! What scripts can do, and what they can't.
 
 mod app;
+mod kept;
 mod own;
 mod rules;
 mod same;

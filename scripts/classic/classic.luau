@@ -286,7 +286,7 @@ end
 local LIGHT, LIGHT_HEIGHT, LIGHT_GAP = 120, ROW + 2, 10
 
 local function light(g, x, y, name, state, seen)
-  local colors, lit = seen.colors, seen.lit
+  local colors = seen.colors
   local fill, line, color = nil, nil, colors.primary
   if state == "nominal" then
     line = colors.primary
@@ -294,10 +294,10 @@ local function light(g, x, y, name, state, seen)
     name ..= " OFF"
   elseif state == "minor" or state == "minor_flashing" then
     color = colors.caution
-    if state == "minor" or lit then line = color end
+    if state == "minor" or seen.lit then line = color end
   else
     line = colors.warning
-    if state == "major" or lit then fill, color = line, BLACK else color = line end
+    if state == "major" or seen.lit then fill, color = line, BLACK else color = line end
   end
   framed(g, x, y, LIGHT, LIGHT_HEIGHT, fill, line)
   write(g, x + 1 + math.round((LIGHT - 2 - width(g, name)) / 2), y + 1, name, color)

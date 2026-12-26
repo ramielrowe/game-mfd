@@ -108,7 +108,7 @@ end
 -- What a page is drawn with. `keep_off` are boxes in the middle that the frame of a button
 -- that is down stays clear of.
 function M.pen(g, seen, keep_off)
-  return { g = g, ink = INKS[seen.look], lit = seen.lit, keep_off = keep_off or {} }
+  return { g = g, ink = INKS[seen.look], seen = seen, keep_off = keep_off or {} }
 end
 
 -- To a tenth of a pixel, as the drawings of this design have it.

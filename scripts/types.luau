@@ -8,7 +8,7 @@ export type Step = { any }
 
 export type Seen = {
   page: string, -- The page that is open
-  seconds: number, -- The clock, for what moves
+  seconds: number, -- The clock, for what moves. A page that reads it is asked about 30 times a second
   mfd: number, -- The number of this MFD, from 1
   mfds: number, -- How many MFDs are in use
   can_swap: boolean, -- Whether there is another MFD to swap with
@@ -32,7 +32,7 @@ export type Seen = {
   shield_faces: {number}, -- Percent. None, one, two or four: front, back, left and right
   warnings: Warnings?, -- The warning lights. nil if the ship has no panel for them
   alerts: Alerts, -- What needs an answer at once, whatever page is open
-  lit: boolean, -- Whether what flashes is bright now, in step with the alerts
+  lit: boolean, -- Whether what flashes is bright now, in step with the alerts. Read it only for what flashes
   stores: Stores?, -- The weapons
   tool: string?, -- mining, salvage or scan: whose controls are of use now
   scan: Scan?, -- The scan that the app has started, while it runs

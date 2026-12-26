@@ -301,7 +301,7 @@ function I.lamp(p, x, y, name, state)
     return
   end
   local major = state == "major" or state == "major_flashing"
-  local dark = not p.lit and (state == "minor_flashing" or state == "major_flashing")
+  local dark = (state == "minor_flashing" or state == "major_flashing") and not p.seen.lit
   local ink = "caution"
   if major then
     M.panel(p, x, y, LAMP_W, LAMP_H, if dark then "black" else "warning", 3, "warning")

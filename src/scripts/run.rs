@@ -20,6 +20,7 @@ use super::about::{About, LETTERS, short};
 use super::buttons::{NAMES, all, of_gain, of_slot};
 use super::files;
 use super::host::{Host, Script, ScriptPage, next_load};
+use super::kept::{Answer, Clock, Given, Hands, View};
 use super::{Button, Drawing, Own, OwnDesign, Scripts, Wish, index};
 
 /// How many designs of a person there can be. The page of the app has a button for each.
@@ -255,6 +256,20 @@ impl Scripts {
         self.host(design)?.trouble(page)
     }
 
+    /// Keeps what pages give as in the app itself, without asking them each time.
+    #[cfg(test)]
+    pub fn not_strict(&self) {
+        for host in self.hosts.iter().flatten().chain(&self.own) {
+            lock(host).kept.strict = false;
+        }
+    }
+
+    /// How often the pages of this design were asked.
+    #[cfg(test)]
+    pub fn runs(&self, design: Design) -> u32 {
+        self.host(design).map_or(0, |host| host.kept.runs)
+    }
+
     /// The picture of this page took so long to paint. Too slow a page is dropped, as if the
     /// script itself was slow.
     pub fn painted(&self, design: Design, page: CurrentPage, took: Duration) {
@@ -279,77 +294,86 @@ impl Scripts {
         changed
     }
 
-    /// `None` for a page without a script, or if it fails.
-    fn with<T>(
-        &self,
-        seen: &Seen,
-        own: &Own,
-        work: impl FnOnce(&Script, &ScriptPage, &Table, &About) -> mlua::Result<T>,
-    ) -> Option<T> {
+    /// What `pick` takes of all that the page gives. `None` for a page without a script, or if
+    /// it fails.
+    fn answer<T>(&self, seen: &Seen, own: &Own, drawing: bool, pick: impl FnOnce(&Answer) -> T) -> Option<T> {
         let CurrentPage::Registered(page) = seen.page else { return None };
-        let (names, on) = self.names(own.design());
-        let mut host = self.host(own.design())?;
-        host.with(page, |script, page, about| {
-            work(script, page, &script.seen(seen, own, about, (&names, on))?, about)
-        })
+        let (designs, on) = self.names(own.design());
+        let view = View { seen, own, designs: &designs, on };
+        self.host(own.design())?.answer(page, &view, drawing).map(pick)
     }
 
     /// What the slots send.
     pub fn slots(&self, seen: &Seen, own: &Own) -> Option<Slots> {
-        self.with(seen, own, |_, page, table, about| {
-            let mut slots = Slots { rest_after: page.rest_after, ..Slots::default() };
-            for (slot, b) in page.buttons(table)?.map_or(Ok(Vec::new()), |b| all(&b))? {
-                let button = of_slot(slot, &b, about, seen)?;
-                slots.outputs.extend(button.sends.map(|output| (slot, output)));
-                slots.rests.extend(button.rests.then_some(slot));
-            }
-            Ok(slots)
-        })
+        self.answer(seen, own, false, |answer| answer.slots.clone())
     }
 
     /// The button at this slot. The outer `None` is for a page without a script.
     pub fn button(&self, seen: &Seen, own: &Own, slot: u8) -> Option<Option<Button>> {
-        self.with(seen, own, |_, page, table, about| {
-            let Some(buttons) = page.buttons(table)? else { return Ok(None) };
-            let b: Option<Table> = buttons.raw_get(NAMES[usize::from(slot)])?;
-            b.map(|b| of_slot(slot, &b, about, seen)).transpose()
-        })
+        self.answer(seen, own, false, |answer| answer.buttons[usize::from(slot)].clone())
     }
 
     /// What GAIN does. The outer `None` is for a page without a script.
     pub fn gain(&self, seen: &Seen, own: &Own, up: bool) -> Option<Option<Wish>> {
-        self.with(seen, own, |_, page, table, about| {
-            page.buttons(table)?.map_or(Ok(None), |b| of_gain(up, &b, about, seen))
-        })
+        self.answer(seen, own, false, |answer| answer.gain[usize::from(!up)].clone())
     }
 
     pub fn draw(&self, seen: &Seen, own: &Own) -> Option<Drawing> {
-        self.with(seen, own, |script, page, table, about| {
-            let buttons = script.lua.create_table()?;
-            for (slot, b) in page.buttons(table)?.map_or(Ok(Vec::new()), |b| all(&b))? {
-                // Its own table stays as it is. It could be the same one each time.
-                let shown = script.lua.create_table()?;
-                b.for_each::<mlua::Value, mlua::Value>(|name, value| shown.raw_set(name, value))?;
-                let button = of_slot(slot, &b, about, seen)?;
-                shown.raw_set("down", seen.held.is_held(slot, seen.page))?;
-                shown.raw_set("hold", is_hold(&button))?;
-                let run = match own {
-                    Own::Modern(_) => modern::run(seen, slot),
-                    _ => holds::run(seen, slot, button.sends, button.closes_app),
-                };
-                shown.raw_set("run", run)?;
-                buttons.raw_set(NAMES[usize::from(slot)], shown)?;
-            }
-            Ok(Drawing {
-                page: script.drawn(|g| page.draw.call((g, table, &buttons)))?,
-                center: match &page.center {
-                    Some(center) => script.drawn(|g| center.call((g, table, &buttons)))?,
-                    None => Vec::new(),
-                },
-                keys: page.keys(table, &script.lua)?,
-                ground: page.ground,
-            })
-        })
+        self.answer(seen, own, true, |answer| answer.drawing.clone())
+    }
+}
+
+/// How far the hold of the button at this slot is.
+pub(super) fn run(seen: &Seen, own: &Own, slot: u8, button: &Button) -> Option<f64> {
+    match own {
+        Own::Modern(_) => modern::run(seen, slot),
+        _ => holds::run(seen, slot, button.sends, button.closes_app),
+    }
+}
+
+impl Script {
+    /// Asks the page for all that it gives. So what the buttons say and what they do is always
+    /// from the same call.
+    pub fn ask(&self, page: &ScriptPage, view: &View, about: &About) -> mlua::Result<Given> {
+        let View { seen, own, .. } = *view;
+        *self.clock.lock().unwrap() = Clock::new(own.design(), seen.now);
+        let table = &self.seen(view, about)?;
+        let given = page.buttons(table)?;
+        let mut slots = Slots { rest_after: page.rest_after, ..Slots::default() };
+        let mut buttons = vec![None; NAMES.len()];
+        let all = given.as_ref().map_or(Ok(Vec::new()), all)?;
+        for (slot, b) in &all {
+            let button = of_slot(*slot, b, about, seen)?;
+            slots.outputs.extend(button.sends.map(|output| (*slot, output)));
+            slots.rests.extend(button.rests.then_some(*slot));
+            buttons[usize::from(*slot)] = Some(button);
+        }
+        let gain = |up| given.as_ref().map_or(Ok(None), |b| of_gain(up, b, about, seen));
+        let gain = [gain(true)?, gain(false)?];
+
+        let hands = Hands::new(seen, own, &buttons);
+        let shown = &self.lua.create_table()?;
+        for (slot, b) in all {
+            let place = usize::from(slot);
+            // Its own table stays as it is. It could be the same one each time.
+            let one = self.lua.create_table()?;
+            b.for_each::<mlua::Value, mlua::Value>(|name, value| one.raw_set(name, value))?;
+            one.raw_set("down", hands.down[place])?;
+            one.raw_set("hold", buttons[place].as_ref().is_some_and(is_hold))?;
+            one.raw_set("run", hands.runs[place])?;
+            shown.raw_set(NAMES[place], one)?;
+        }
+        let drawing = Drawing {
+            page: self.drawn(|g| page.draw.call((g, table, shown)))?,
+            center: match &page.center {
+                Some(center) => self.drawn(|g| center.call((g, table, shown)))?,
+                None => Vec::new(),
+            },
+            keys: page.keys(table, &self.lua)?,
+            ground: page.ground,
+        };
+        let clock = std::mem::take(&mut *self.clock.lock().unwrap());
+        Ok(Given { answer: Answer { slots, buttons, gain, drawing }, clock, hands })
     }
 }
 

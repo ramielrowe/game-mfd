@@ -3,16 +3,14 @@
 //! in writing doesn't look like a ship that has no such thing.
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use mlua::{IntoLua, Lua, Table, Value};
 
 use crate::actions::{self, Switch, may_be_on, power_press};
 use crate::buttons::GameAction;
-use crate::canvas::{self, Rgb};
-use crate::classic;
+use crate::canvas::Rgb;
 use crate::classic::settings::ColorClass;
-use crate::design::Design;
 use crate::f16::CurrentPage;
 use crate::futuristic::Look;
 use crate::limits::{self, Level};
@@ -24,6 +22,7 @@ use crate::uex::{AggMode, Failure, Refinery, UexStatus};
 
 use super::about::About;
 use super::host::{Script, wrong};
+use super::kept::{Clock, View};
 use super::{Kept, Memory, Own};
 
 /// A name, its type as Luau has it, and what it is.
@@ -42,7 +41,7 @@ const LIGHT: &str = "string?";
 pub const KINDS: &[Kind] = &[
     Kind { name: "seen", fields: &[
         ("page", "string", "The page that is open"),
-        ("seconds", "number", "The clock, for what moves"),
+        ("seconds", "number", "The clock, for what moves. A page that reads it is asked about 30 times a second"),
         ("mfd", "number", "The number of this MFD, from 1"),
         ("mfds", "number", "How many MFDs are in use"),
         ("can_swap", "boolean", "Whether there is another MFD to swap with"),
@@ -66,7 +65,7 @@ pub const KINDS: &[Kind] = &[
         ("shield_faces", "{number}", "Percent. None, one, two or four: front, back, left and right"),
         ("warnings", "Warnings?", "The warning lights. nil if the ship has no panel for them"),
         ("alerts", "Alerts", "What needs an answer at once, whatever page is open"),
-        ("lit", "boolean", "Whether what flashes is bright now, in step with the alerts"),
+        ("lit", "boolean", "Whether what flashes is bright now, in step with the alerts. Read it only for what flashes"),
         ("stores", "Stores?", "The weapons"),
         ("tool", "string?", "mining, salvage or scan: whose controls are of use now"),
         ("scan", "Scan?", "The scan that the app has started, while it runs"),
@@ -384,11 +383,20 @@ pub const CONTROLS: &[Control] = &[
 pub struct Names(HashMap<&'static str, (&'static Kind, Table)>);
 
 impl Names {
-    pub fn new(lua: &Lua) -> mlua::Result<Self> {
+    /// `clock` has the time of the run.
+    pub fn new(lua: &Lua, clock: &Arc<Mutex<Clock>>) -> mlua::Result<Self> {
         let mut all = HashMap::new();
         for kind in KINDS {
+            let clock = clock.clone();
             let index = lua.create_function(move |_, (_, name): (Value, Value)| {
                 match name.as_string().map(|name| name.to_string_lossy()) {
+                    // These are in no table, so that the app knows who looks at them.
+                    Some(name) if kind.name == "seen" && name == "seconds" => {
+                        Ok(Value::Number(clock.lock().unwrap().seconds()))
+                    }
+                    Some(name) if kind.name == "seen" && name == "lit" => {
+                        Ok(Value::Boolean(clock.lock().unwrap().lit()))
+                    }
                     Some(name) if knows(kind, &name) => Ok(Value::Nil),
                     _ => Err(wrong(format!("`{}` has no {}", kind.name, name.to_string()?))),
                 }
@@ -483,17 +491,12 @@ impl Script {
         Ok(list)
     }
 
-    /// All that a script gets to see.
-    pub fn seen(
-        &self,
-        seen: &Seen,
-        own: &Own,
-        about: &About,
-        (designs, on): (&[&str], usize),
-    ) -> mlua::Result<Table> {
+    /// All that a script gets to see. What is new in here has to be compared in
+    /// [`kept`](super::kept) too, if it doesn't come from `view`.
+    pub fn seen(&self, view: &View, about: &About) -> mlua::Result<Table> {
+        let View { seen, own, designs, on } = *view;
         let t = self.fields("seen")?;
         t.set("page", about.name_now(seen.page))?;
-        t.set("seconds", seen.now.as_secs_f64())?;
         t.set("mfd", seen.mfd)?;
         t.set("mfds", seen.in_use)?;
         t.set("can_swap", seen.can_swap())?;
@@ -530,12 +533,6 @@ impl Script {
     }
 
     fn of_design(&self, t: &Fields, seen: &Seen, own: &Own, about: &About) -> mlua::Result<()> {
-        let design = own.design();
-        // Each design flashes in its own time.
-        t.set("lit", match design {
-            Design::Classic => classic::flash_lit(seen.now),
-            Design::Modern | Design::Futuristic => canvas::flash_lit(seen.now),
-        })?;
         t.set("look", match own {
             Own::Classic(_) => "standard",
             Own::Modern(Light::Night) => "night",

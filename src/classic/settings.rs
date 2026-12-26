@@ -52,7 +52,7 @@ pub const PALETTES: &[ColorPalette] = &[
 ];
 
 /// What each MFD keeps for itself.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct MfdSettings {
     pub palette_idx: usize,
 }

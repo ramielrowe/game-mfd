@@ -131,7 +131,7 @@ fn yes() -> i64 {
 }
 
 /// A tradeable commodity (ore, gas, manufactured good, …).
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Deserialize)]
 #[serde(default)]
 pub struct Commodity {
     pub id: i64,
@@ -348,7 +348,7 @@ impl Refinery {
 }
 
 /// What the refineries make of the ores, as far as UEX knows.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Refineries {
     /// The place and star system of each, whatever is known about it.
     places: BTreeSet<(String, String)>,

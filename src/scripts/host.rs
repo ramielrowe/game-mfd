@@ -16,6 +16,7 @@ use crate::f16::{CurrentPage, PageId};
 
 use super::about::About;
 use super::files::{Files, Stamp, folder};
+use super::kept::{Answer, Clock, Need, Pages, View};
 use super::pen::{self, Paper};
 use super::seen::{Lists, Names};
 
@@ -23,9 +24,9 @@ use super::seen::{Lists, Names};
 /// system can stop the whole app for a moment too.
 const CALL: Duration = Duration::from_millis(200);
 const LOADING: Duration = Duration::from_millis(500);
-/// How long the calls of one page may take on average, over [`WINDOW`]. Slower ones would
+/// How long the runs of one page may take on average, over [`WINDOW`]. Slower ones would
 /// hold up the hold that closes the app.
-const AVERAGE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 25 } else { 5 });
+const AVERAGE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 50 } else { 10 });
 const WINDOW: Duration = Duration::from_secs(1);
 /// The same for painting its pictures, of which there can be one in each frame.
 const PAINTING: Duration = Duration::from_millis(if cfg!(debug_assertions) { 100 } else { 20 });
@@ -80,6 +81,8 @@ pub struct Host {
     load: u64,
     /// The pages that have failed since then.
     troubles: HashMap<PageId, Trouble>,
+    /// What they have given.
+    pub kept: Pages,
 }
 
 /// What is wrong with a page.
@@ -102,6 +105,7 @@ pub struct Script {
     pub paper: Arc<Mutex<Paper>>,
     pub lists: Lists,
     pub names: Names,
+    pub clock: Arc<Mutex<Clock>>,
     /// When the call that is running has to be over.
     until: Until,
 }
@@ -201,6 +205,7 @@ impl Host {
             looked: Instant::now(),
             load: 0,
             troubles: HashMap::new(),
+            kept: Pages::new(),
         };
         host.read();
         host
@@ -244,9 +249,8 @@ impl Host {
 
     /// Whether neither the script nor the app can show this page.
     pub fn is_lost(&self, page: PageId) -> bool {
-        let out = self.troubles.get(&page).is_some_and(|trouble| trouble.out);
         let has = self.script.as_ref().is_some_and(|script| script.pages.contains_key(&page));
-        (out || !has) && !self.about.is_built_in(page)
+        (self.is_out(page) || !has) && !self.about.is_built_in(page)
     }
 
     /// All that is wrong now, each thing once.
@@ -262,6 +266,7 @@ impl Host {
         (self.stamps, self.read_at) = (self.files.stamps(), Instant::now());
         self.load = next_load();
         self.troubles.clear();
+        self.kept.clear();
         (self.script, self.wrong) = (None, None);
         if let Err(e) = self.try_to_read() {
             let why = said(&e);
@@ -321,6 +326,25 @@ impl Host {
         changed || again
     }
 
+    /// What the page gives for this view, `None` if there is no script for it or it fails.
+    /// The script is only asked if something is new. See [`Pages::need`] for `drawing`.
+    pub fn answer(&mut self, page: PageId, view: &View, drawing: bool) -> Option<&Answer> {
+        if self.is_out(page) {
+            return None;
+        }
+        let before = match self.kept.need(page, view, drawing) {
+            // Not returned from here, as it borrows `kept` for as long as that.
+            Need::No => return self.kept.last(view),
+            Need::Yes(before) => before,
+        };
+        let given = self.with(page, |script, page, about| script.ask(page, view, about))?;
+        Some(self.kept.keep((page, &self.about.name), view, given, before))
+    }
+
+    fn is_out(&self, page: PageId) -> bool {
+        self.troubles.get(&page).is_some_and(|trouble| trouble.out)
+    }
+
     /// Does `work` with the script of `page`, if there is one that hasn't failed. If it fails
     /// now, the page is no longer up to the script, until the files change or it gets another
     /// chance.
@@ -329,7 +353,7 @@ impl Host {
         page: PageId,
         work: impl FnOnce(&Script, &ScriptPage, &About) -> mlua::Result<T>,
     ) -> Option<T> {
-        if self.troubles.get(&page).is_some_and(|trouble| trouble.out) {
+        if self.is_out(page) {
             return None;
         }
         let script = self.script.as_ref()?;
@@ -352,7 +376,7 @@ impl Host {
 
     /// The picture that the script of `page` has made took so long to paint.
     pub fn painted(&mut self, page: PageId, took: Duration) {
-        if self.troubles.get(&page).is_some_and(|trouble| trouble.out) {
+        if self.is_out(page) {
             return;
         }
         let Some(its) = self.script.as_ref().and_then(|script| script.pages.get(&page)) else { return };
@@ -363,6 +387,7 @@ impl Host {
 
     /// From now on, this page is no longer up to the script.
     fn drop_page(&mut self, page: PageId, why: String, slow: bool) {
+        self.kept.forget();
         let name = self.about.page_name(page).unwrap_or(page.0);
         // Most errors say in which file they are.
         let why = if why.contains(".luau") { why } else { format!("{name}: {why}") };
@@ -500,7 +525,8 @@ impl Script {
         })?;
         lua.globals().set("require", &require)?;
         let (pen, paper) = pen::pen(&lua)?;
-        let names = Names::new(&lua)?;
+        let clock = Arc::default();
+        let names = Names::new(&lua, &clock)?;
         lua.sandbox(true)?;
 
         let (mut pages, mut wrongs) = (HashMap::new(), Vec::new());
@@ -521,7 +547,7 @@ impl Script {
         if until.lock().unwrap().take().is_some_and(|until| Instant::now() > until) {
             return Err(too_long());
         }
-        Ok((Self { lua, pages, pen, paper, lists: Lists::default(), names, until }, wrongs))
+        Ok((Self { lua, pages, pen, paper, lists: Lists::default(), names, clock, until }, wrongs))
     }
 
     /// What `draw` puts on the paper.
@@ -578,7 +604,7 @@ pub fn only_what_is_safe(lua: &Lua, name: &str) -> mlua::Result<()> {
             true => its.call::<MultiValue>(all),
         }
     })?)?;
-    // For whoever writes a script. Each frame would print the same again.
+    // For whoever writes a script. It could print the same again many times a second.
     let printed = AtomicU64::new(0);
     let whose = name.to_string();
     let print = lua.create_function(move |_, values: MultiValue| {

@@ -120,6 +120,14 @@ pub struct List<T = Offer> {
     id: fn(&T) -> String,
 }
 
+impl<T: PartialEq> PartialEq for List<T> {
+    fn eq(&self, other: &Self) -> bool {
+        // `id` follows from what the list is for.
+        let Self { entries, line, chosen, id: _ } = self;
+        (line, chosen) == (&other.line, &other.chosen) && *entries == other.entries
+    }
+}
+
 /// One offer for each commodity.
 impl Default for List {
     fn default() -> Self {
@@ -253,7 +261,7 @@ impl<T> List<T> {
 /// The filters and lists of one MFD. A design reads what it shows from here.
 /// Only [`press`](Self::press), [`turn`](Self::turn) and `Program::fill_lists` change it.
 /// Its words belong to the design, so they aren't methods here.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Trade {
     /// Keeps the planets chosen in every star system; [`effective`] goes by the
     /// current one.
@@ -293,7 +301,7 @@ pub enum Age {
 }
 
 /// Everything about one commodity, for the expanded view.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Market {
     /// As UEX names it.
     pub name: String,
@@ -305,7 +313,7 @@ pub struct Market {
 
 /// Everywhere to sell and to refine one ore, whatever the filters. Each list has a line of
 /// its own.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct OneOre {
     /// As UEX names what it is refined into. Empty without any ore.
     pub name: String,

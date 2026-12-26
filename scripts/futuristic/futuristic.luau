@@ -166,7 +166,7 @@ local function between(a, b, turns)
 end
 
 -- What a key is shows in the gutter between the edge and the words.
-local function mark(g, l, side, c, key, ink, seconds)
+local function mark(g, seen, l, side, c, key, ink)
   local upright = side == "left" or side == "right"
   local x = if side == "left" then MARK_IN elseif side == "right" then SIZE - MARK_IN else c
   local y = if upright then c else MARK_IN
@@ -181,7 +181,7 @@ local function mark(g, l, side, c, key, ink, seconds)
       return g.rect(bx, by, w, h, nil, 2, l.mid, 4)
     end
     local color = if key.state == "on" then l.on_tab
-      elseif key.state == "moving" then between(l.ink, l.dim, seconds / 2) else l.dim
+      elseif key.state == "moving" then between(l.ink, l.dim, seen.seconds / 2) else l.dim
     local bx, by, w, h = bar(0, full, 5)
     block(g, bx, by, w, h, 2.5, color)
   elseif key.kind == "choice" then
@@ -251,7 +251,7 @@ local function track(g, l, side, c, key, body, fill, lit)
   piece(from, to, stop, select(5, area(side, c, from, to)))
 end
 
-local function draw_key(g, l, button, key, seconds, deep)
+local function draw_key(g, seen, l, button, key, deep)
   local side, c = place(button)
   local room = deep
   if key.hold then
@@ -278,7 +278,7 @@ local function draw_key(g, l, button, key, seconds, deep)
     x, y, w, h, radii = area(side, c, -6, deep)
     g.rect(x, y, w, h, nil, 2, if key.kind == "stop" then l.mid else l.ink, radii)
   end
-  if side ~= "bottom" then mark(g, l, side, c, key, ink, seconds) end
+  if side ~= "bottom" then mark(g, seen, l, side, c, key, ink) end
 
   local lines, high = key_lines(g, side, key, room), 0
   for _, line in lines do high += line.high end
@@ -320,7 +320,7 @@ function F.keys(g, seen, keys, left, right, l)
   for _, side in { "L", "B", "R", "T" } do
     for i = 1, 5 do
       local key = keys[side .. i]
-      if key and key.kind ~= "tab" then draw_key(g, l, side .. i, key, seen.seconds, deep[side]) end
+      if key and key.kind ~= "tab" then draw_key(g, seen, l, side .. i, key, deep[side]) end
     end
   end
   for i = 1, 5 do
