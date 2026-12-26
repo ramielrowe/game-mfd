@@ -44,9 +44,9 @@ const fn confirm(hold: Duration, tap: Option<&'static str>) -> Press {
 /// How long a button that can't be undone must be held.
 pub const CONFIRM_HOLD: Duration = Duration::from_millis(1500);
 
-/// The action `name`, sent only after a long press.
+/// The action `name`, sent only after a long press. Any other button ends it.
 pub const fn confirmed(name: &'static str) -> GameAction {
-    GameAction { name, press: confirm(CONFIRM_HOLD, None) }
+    GameAction { name, press: confirm(CONFIRM_HOLD, None) }.alone()
 }
 
 pub const EJECT: GameAction = confirmed("v_eject");
@@ -91,6 +91,11 @@ pub fn power_press(state: Reading<bool>, may_be: bool, group: GameAction) -> Opt
 /// Whether there may be something to turn off: it is on, or nobody can tell.
 pub fn may_be_on(state: Reading<bool>) -> bool {
     matches!(state, Reading::Is(true) | Reading::Unknown)
+}
+
+/// Whether [`ALL_POWER`] may have something to turn off.
+pub fn any_power(c: &Controls) -> bool {
+    [c.engines, c.shields, c.weapons].into_iter().any(may_be_on)
 }
 
 // What can be set one way or the other.
@@ -459,15 +464,16 @@ pub const ACTIONS: &[GameAction] = &[
 /// Whether `action` is one of those here, held the way it should be or more
 /// strictly.
 pub fn is_known(action: &GameAction) -> bool {
-    let press = match action.press {
-        Press::Confirm { hold, tap, .. } => confirm(hold, tap),
-        other => other,
+    let fits = |known: &GameAction| match (known.press, action.press) {
+        (Press::Confirm { hold, tap, alone, .. }, Press::Confirm { hold: long, tap: on, alone: strict, .. }) => {
+            (known.name, hold, tap) == (action.name, long, on) && (strict || !alone)
+        }
+        _ => known == action,
     };
-    let action = &GameAction { press, ..*action };
     let of_a_switch = |switch: &Switch| {
         [switch.on, switch.off, switch.toggle].into_iter().any(|name| *action == tap(name))
     };
-    ACTIONS.contains(action) || SWITCHES.iter().any(of_a_switch)
+    ACTIONS.iter().any(fits) || SWITCHES.iter().any(of_a_switch)
 }
 
 #[cfg(test)]
@@ -552,6 +558,7 @@ mod tests {
         let listed: BTreeSet<_> = ACTIONS.iter().map(|a| a.name).chain(of_switches).collect();
         assert_eq!(names, listed);
         assert!(!is_known(&tap("v_eject")), "not without a hold");
-        assert!(is_known(&EJECT.alone()) && is_known(&ALL_POWER.tap_within(POWER_TAP)));
+        assert!(!is_known(&GameAction { press: confirm(CONFIRM_HOLD, None), ..EJECT }), "not beside others");
+        assert!(is_known(&EJECT) && is_known(&ALL_POWER.tap_within(POWER_TAP)));
     }
 }

@@ -25,7 +25,7 @@ pub fn start(g: &mut Pen, seen: &Seen) {
 pub fn root(g: &mut Pen, seen: &Seen) {
     g.legend(5, Legend::page("GAMES", false));
     g.legend(9, Legend::page("SYS", false));
-    g.legend(10, Legend::push("EXIT"));
+    g.legend(10, Legend::hold("EXIT"));
     let word = format!("MFD{}", seen.mfd);
     headline(g, Headline { name: "FIRST PAGE", word: &word, size: 104.0, y: 330.0, help: &[] });
 }

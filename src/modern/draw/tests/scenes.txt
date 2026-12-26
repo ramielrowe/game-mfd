@@ -41,7 +41,7 @@ a13634db806bfc0a a-Cntl
 7e5c8f4ab8374129 a-Mode
 82c6783eee325636 a-ModeWpn
 5ef21dfeb2d1a836 a-Start
-8527384f294ad838 a-Root
+af4f0bc05ad461bf a-Root
 452da48720bafc5f a-Games
 2ffe60bbbe0a4a09 a-Menu
 b6f02d3664e14683 a-Binds
@@ -59,7 +59,7 @@ bbb0ed438baab8c3 a-WpnNoData
 da3bf3b83a6ee532 a-ShipNoData
 0182c0a3d2101084 a-PlyrNoData
 2849f76ad74cf4e6 alerts-start
-b775022462a28ac8 alerts-root
+de90c675006eaa4d alerts-root
 61dba0ec8a259dad alerts-games
 5333464c99c47a25 alerts-sys
 e741e8acbfcb9a2c alerts-test
@@ -121,7 +121,7 @@ d01172c6f64ecde7 wpn-long-many
 f617abfa0608b70a wpn-not-fitted
 b4196acd02bf10ac wpn-switches
 78782e3069f845c4 ship-unknown
-2736feb495ede53a ship-not-fitted
+db39bf095eae7368 ship-not-fitted
 3ba9392f31d9494c ship-lamps
 cfa48686999e0467 ship-odd
 9a9a7da117e4014f ship-gone
@@ -206,7 +206,7 @@ c820442166be9363 down-trde
 e9f2b6bcc885ed52 down-filters
 c1c5a747e69f9d68 down-planets
 126268bd75a561d7 down-sys
-c9aecf7834e817ad down-root
+956c0333dac94778 down-root
 d175396fbc362045 down-games
 fa30e1401795c806 night-trde
 b1a9bae47f7ca2cc day-trde

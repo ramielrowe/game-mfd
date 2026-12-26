@@ -20,10 +20,6 @@ fn page_select(label: &str, dest: PageId) -> ButtonKind {
     ButtonKind::PageSelect { label: label.into(), destination: dest }
 }
 
-fn exit_button(label: &str) -> ButtonKind {
-    ButtonKind::Exit { label: label.into() }
-}
-
 fn toggle(label: &str) -> ButtonKind {
     ButtonKind::Toggle { label: label.into(), selected: false }
 }
@@ -36,7 +32,7 @@ fn root_page() -> Page {
     Page::new()
         .with(5, page_select("GAMES", PageId::GAMES))
         .with(9, page_select("SYS", PageId::SYS))
-        .with(10, exit_button("EXIT"))
+        .with(10, ButtonKind::App(AppKey::Close))
 }
 
 fn sys_page() -> Page {

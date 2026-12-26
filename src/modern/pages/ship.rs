@@ -3,7 +3,7 @@
 
 use crate::limits::{self, Level, Limits};
 use crate::seen::Seen;
-use crate::ship::SYSTEMS;
+use crate::ship::{Reading, SYSTEMS};
 
 use super::super::alerts::no_data;
 use super::super::instruments::{LAMP_W, ink_of, lamp, shield_ring, shield_sides};
@@ -53,10 +53,11 @@ pub fn draw(g: &mut Pen, seen: &Seen) {
     setting(g, 1, "LOCKS", c.doors_locked, ["UNLOCKED", "LOCKED"]);
     g.rail(0, 1);
     g.legend(4, Legend::hold("SELF\nDEST"));
-    // In the order of the MAX buttons on WPN, each where the other page has its own. A
-    // switch for something that the ship doesn't have still works, so it is there too.
+    // In the order of the MAX buttons on WPN, each where the other page has its own.
     let mut power = |slot, name, on| {
-        g.legend(slot, Legend::power(name, state(on).flatten()));
+        if on != Reading::NotFitted {
+            g.legend(slot, Legend::power(name, state(on).flatten()));
+        }
     };
     power(14, "WPN\nPWR", c.weapons);
     power(13, "ENG\nPWR", c.engines);

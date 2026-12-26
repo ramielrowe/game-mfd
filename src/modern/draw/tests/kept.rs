@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use super::cases::{PAGES, switches};
 use super::*;
+use crate::buttons::AppKey;
 use crate::f16::formats::FormatKey;
 use crate::modern::draw;
 use crate::ship::{Deploy, MasterMode, QuantumPhase, Reading, Tool};
@@ -97,6 +98,7 @@ fn does(stand: &Stand, slot: u8) -> String {
             does.push(format!("prices: {key:?}"));
         }
         ButtonKind::Exit { .. } => does.push("close the app".into()),
+        ButtonKind::App(AppKey::Close) => does.push("close the app, after a hold".into()),
         ButtonKind::Design => does.push("next design".into()),
         ButtonKind::MfdConfig { .. } => does.push("claim".into()),
         ButtonKind::Toggle { .. } | ButtonKind::Momentary { .. } => does.push("try".into()),

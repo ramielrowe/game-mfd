@@ -7,7 +7,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
-use crate::buttons::{GameAction, GameOutput, Press, Slots};
+use crate::buttons::{GameAction, GameOutput, Slots};
 use crate::canvas::{Picture, paint};
 use crate::design::Design;
 use crate::f16::{CurrentPage, PageId};
@@ -397,16 +397,6 @@ pub(super) fn apart(a: &Picture, b: &Picture) -> (usize, u8) {
     let pixels = a.data().chunks_exact(4).zip(b.data().chunks_exact(4)).filter(|(a, b)| a != b);
     let by = pixels.map(|(a, b)| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap());
     by.fold((0, 0), |(count, most), by| (count + 1, most.max(by)))
-}
-
-/// A hold in a script is as strict as it can be, also where the page of the app isn't.
-pub(super) fn strict(mut slots: Slots) -> Slots {
-    for output in slots.outputs.values_mut() {
-        if let GameOutput::Action(action @ GameAction { press: Press::Confirm { .. }, .. }) = output {
-            *action = action.alone();
-        }
-    }
-    slots
 }
 
 type Make = fn(PageId, &mut Dice) -> (stand::Stand, futuristic::State);

@@ -380,17 +380,16 @@ pub(super) fn ship_page() -> Page {
         .with(9, eject())
         // 10 is blank, as on WPN. Each power switch from 12 on is where WPN has
         // the MAX button of the same system.
-        .with(11, ButtonKind::Live(|c| power("ALL", c.all_power, ALL_POWER)))
-        .with(12, ButtonKind::Live(|c| power("SHLD", c.shields, SHIELD_POWER)))
-        .with(13, ButtonKind::Live(|c| power("ENG", c.engines, ENGINE_POWER)))
-        .with(14, ButtonKind::Live(|c| power("WPN", c.weapons, WEAPON_POWER)))
+        .with(11, ButtonKind::Live(|c| power("ALL", c.all_power, any_power(c), ALL_POWER)))
+        .with(12, ButtonKind::Live(|c| power("SHLD", c.shields, may_be_on(c.shields), SHIELD_POWER)))
+        .with(13, ButtonKind::Live(|c| power("ENG", c.engines, may_be_on(c.engines), ENGINE_POWER)))
+        .with(14, ButtonKind::Live(|c| power("WPN", c.weapons, may_be_on(c.weapons), WEAPON_POWER)))
         .with_readout(ship_readout)
 }
 
-/// A power switch, which shows also on a ship that lacks one of the power groups
-/// (see [`power_off`]).
-fn power(label: &str, state: Reading<bool>, action: GameAction) -> Option<Face> {
-    face(format!("{label}\nPWR"), state == Reading::Is(true), action)
+/// A power switch, blank if the ship lacks the group. See [`power_press`].
+fn power(label: &str, state: Reading<bool>, may_be: bool, group: GameAction) -> Option<Face> {
+    face(format!("{label}\nPWR"), state == Reading::Is(true), power_press(state, may_be, group)?)
 }
 
 /// The hull with the shields around it, each on its own side, and the lights of
@@ -871,13 +870,21 @@ mod tests {
         for (slot, label, title, name, with) in table {
             for state in states {
                 let Some(ButtonKind::Live(face)) = page.get(slot) else { panic!("slot {slot}") };
-                let face = face(&with(base, state)).unwrap();
+                let face = face(&with(base, state));
+                assert_eq!(face.is_none(), state == Reading::NotFitted);
+                let Some(face) = face else { continue };
                 assert_eq!((&*face.label, face.highlighted), (label, state == Reading::Is(true)));
-                let action = face.action.unwrap();
+                let (action, on) = (face.action.unwrap(), format!("{name}_on"));
+                // The three groups can be on, whatever is said of them all.
+                if state == Reading::Is(false) && slot != 11 {
+                    assert_eq!((action.name, action.press), (&*on, Press::Tap));
+                    continue;
+                }
                 assert_eq!(action.name, format!("{name}_off"));
-                let Press::Confirm { hold, tap, .. } = action.press else { panic!("no hold") };
+                let Press::Confirm { hold, tap, tap_within, .. } = action.press else { panic!("no hold") };
                 assert_eq!(prompt(action.name).title, title);
-                assert_eq!((hold, tap.unwrap()), (Duration::from_secs(1), &*format!("{name}_on")));
+                assert_eq!((hold, tap.unwrap()), (Duration::from_secs(1), &*on));
+                assert_eq!(tap_within, Some(POWER_TAP));
             }
         }
     }

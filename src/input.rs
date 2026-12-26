@@ -178,7 +178,13 @@ const HOLD_STEP: Duration = Duration::from_millis(25);
 /// How long the knob is held for the page of the app.
 const KNOB_HOLD: Duration = Duration::from_secs(2);
 
-/// How long the names of the designs do nothing on a page of the app that has come by itself.
+/// The most that one frame adds to that, so that a stall is no hold.
+const KNOB_STEP: Duration = Duration::from_millis(250);
+
+const APP_PAGE: CurrentPage = CurrentPage::Registered(PageId::APP);
+
+/// How long a press on a design or on FORGET does nothing on a page of the app that has come
+/// by itself.
 const JUST_LOST: Duration = Duration::from_millis(500);
 
 /// Give up waiting for the outcome after this. Longer than the SDK's own call
@@ -309,7 +315,8 @@ impl Program {
     pub(crate) fn move_prompts(&mut self, now: Duration, answers: &[ConfirmResult]) -> Go {
         let mut go = Go::On;
         let PromptClock { recent, last } = &mut self.prompts;
-        let stall = now.saturating_sub(std::mem::replace(last, now)).saturating_sub(HOLD_STEP);
+        let since_last = now.saturating_sub(std::mem::replace(last, now));
+        let stall = since_last.saturating_sub(HOLD_STEP);
         recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
         recent.extend(answers.iter().map(|result| (now, *result)));
         let other_mode = self.ship.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
@@ -319,7 +326,7 @@ impl Program {
                 && cfg!(feature = "lua")
             {
                 // It can be up again already, and that waits after a stall.
-                let since = (since + stall).min(now);
+                let since = (since + since_last.saturating_sub(KNOB_STEP)).min(now);
                 mfd.knob = Knob::Down(since);
                 if now.saturating_sub(since) >= KNOB_HOLD {
                     mfd.knob = Knob::Held;
@@ -448,6 +455,15 @@ impl Program {
                             None => (mfd.page, scripts.load(*design, mfd.page)),
                         };
                         mfd.held.stop_closing(now);
+                        // The page of the app has just come by itself, and this press was for the
+                        // one before it.
+                        let choice = registry.get(PageId::APP).and_then(|page| page.get(slot));
+                        let is_choice =
+                            matches!(choice, Some(ButtonKind::App(AppKey::Design(_) | AppKey::Forget)));
+                        if is_choice && page == APP_PAGE && mfd.has_just_lost(now) {
+                            mfd.held.press_nothing(panel, slot);
+                            continue;
+                        }
                         mfd.held.press_in(Some(panel), load, slot, page, sent.is_some());
                         if alone
                             && (page, load) == (mfd.page, scripts.load(*design, mfd.page))
@@ -556,9 +572,6 @@ impl Program {
                             Ask::App(AppKey::Close) => {}
                             Ask::App(AppKey::Back) => mfd.back(scripts, *design),
                             Ask::App(AppKey::Forget) => mfd.memory.forget(scripts.which(*design)),
-                            // The page has just come by itself, and this press was for the one
-                            // before it.
-                            Ask::App(AppKey::Design(_)) if mfd.has_just_lost(now) => {}
                             Ask::App(AppKey::Design(place)) => {
                                 let (all, (_, on)) = (designs.all(scripts), scripts.names(*design));
                                 match all.into_iter().nth(place) {
@@ -655,13 +668,17 @@ impl Program {
 
 /// Whether holding `slot` closes the app.
 fn closes(seen: &Seen, mfd: &Mfd, design: Design, slot: u8) -> bool {
-    if seen.page == CurrentPage::Registered(PageId::APP) {
+    let built_in = || {
         let button = seen.buttons.and_then(|page| page.get(slot));
-        return matches!(button, Some(ButtonKind::App(AppKey::Close)));
+        matches!(button, Some(ButtonKind::App(AppKey::Close)))
+    };
+    if seen.page == APP_PAGE {
+        return built_in();
     }
     match seen.scripts.button(seen, &mfd.own(design), slot) {
         Some(button) => button.is_some_and(|button| button.closes_app),
-        None => design == Design::Futuristic && futuristic::closes(seen, &mfd.futuristic, slot),
+        None if design == Design::Futuristic => futuristic::closes(seen, &mfd.futuristic, slot),
+        None => built_in(),
     }
 }
 
@@ -1671,16 +1688,15 @@ mod tests {
     }
 
     #[test]
-    fn only_the_third_design_holds_to_close() {
+    fn only_a_start_screen_closes_the_app_with_a_short_press() {
         let mut bench = Bench::new();
-        let exit = ButtonKind::Exit { label: "EXIT".into() };
-        bench.app.registry().get_mut(PAGE).unwrap().insert(4, exit);
-        bench.press(4).frames(100, 5000);
-        assert!(!bench.closed() && bench.stage().is_none());
-        bench.release(4).at(5010);
+        bench.app.registry().get_mut(PAGE).unwrap().insert(4, ButtonKind::App(AppKey::Close));
+        bench.press(4).frames(100, 1000).release(4).frames(1010, 3000);
+        assert!(!bench.closed());
+        bench.press(4).frames(3010, 5000);
         assert!(bench.closed());
 
-        // On the start screen, where the third design has that hold as well.
+        // The third design has a hold there as well.
         for (design, holds) in [(Design::Classic, false), (Design::Modern, false), (Design::Futuristic, true)] {
             let mut bench = Bench::new();
             let mfd = bench.mfd;

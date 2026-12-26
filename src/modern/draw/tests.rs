@@ -319,12 +319,14 @@ fn every_hold_says_what_it_is_and_what_letting_go_does() {
     let holds = holds();
     assert_eq!(holds.len(), 9, "{holds:?}");
     for (page, slot, action) in holds {
-        let mut stand = Stand::new(page, SeatMode::Mining).hold(slot, action, ms(600));
+        let Press::Confirm { tap, .. } = action.press else { unreachable!() };
+        // Only a short press turns something on.
+        let held = if tap.is_some() { ms(200) } else { ms(600) };
+        let mut stand = Stand::new(page, SeatMode::Mining).hold(slot, action, held);
         let words = said(&stand);
         // The name of the action is for the game, not for the player.
         assert!(words.iter().all(|it| !it.text.contains(action.name)), "{action:?}");
         assert!(says(&stand, "KEEP HOLDING"), "{action:?}");
-        let Press::Confirm { tap, .. } = action.press else { unreachable!() };
         assert_eq!(says(&stand, "LET GO TO CANCEL"), tap.is_none(), "{action:?}");
         let on = says(&stand, "LET GO TO TURN ON") || says(&stand, "LET GO TO TURN ALL ON");
         assert_eq!(on, tap.is_some(), "{action:?}");

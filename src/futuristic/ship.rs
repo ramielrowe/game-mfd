@@ -16,12 +16,10 @@ pub const KEY: f64 = 174.0;
 
 pub fn keys(keys: &mut Keys, seen: &Seen) {
     let c = &seen.ship.controls;
-    let groups = [c.engines, c.shields, c.weapons];
     keys.maybe(0, power("Engines", c.engines, may_be_on(c.engines), actions::ENGINE_POWER));
     keys.maybe(1, power("Shields", c.shields, may_be_on(c.shields), actions::SHIELD_POWER));
     keys.maybe(2, power("Weapons", c.weapons, may_be_on(c.weapons), actions::WEAPON_POWER));
-    let any = groups.into_iter().any(may_be_on);
-    keys.maybe(3, power("All power", c.all_power, any, actions::ALL_POWER));
+    keys.maybe(3, power("All power", c.all_power, actions::any_power(c), actions::ALL_POWER));
 
     let two = |name, state, words: [&'static str; 2], switch: actions::Switch| {
         let key = Key::toggle(name, Bar::of(state)?).sends(switch.press(state)?);

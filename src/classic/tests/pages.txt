@@ -401,7 +401,7 @@ hold e05345bcd79530c3
   SELF
   DEST
   SWAP | NAV | [SHIP] | PLYR | EJECT
-power-off 5f20079d3c9fe09b
+power-off 43e6fa26fd231c4b
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -411,7 +411,7 @@ power-off 5f20079d3c9fe09b
   [SHLD]
   [PWR]
   LET GO TO
-  TURN ON
+  CANCEL
   [ALL]
   [PWR]
   SELF
@@ -1787,7 +1787,7 @@ x-hold-cargo 339ce5581a3fc7f1
   MOD
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
   SWAP | WPN | [UTIL] | TRDE | S-J
-x-hold-all 6530bd3daa32b1bb
+x-hold-all 17dd1d441f34f60d
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1797,13 +1797,13 @@ x-hold-all 6530bd3daa32b1bb
   [SHLD]
   [PWR]
   LET GO TO
-  TURN ALL ON
+  CANCEL
   [ALL]
   [PWR]
   SELF
   DEST
   SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-engines 3b47e96b5466b1f3
+x-hold-engines 3982f81617f31123
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1813,7 +1813,7 @@ x-hold-engines 3b47e96b5466b1f3
   [SHLD]
   [PWR]
   LET GO TO
-  TURN ON
+  CANCEL
   [ALL]
   [PWR]
   SELF
