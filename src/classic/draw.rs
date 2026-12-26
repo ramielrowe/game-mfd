@@ -45,7 +45,9 @@ fn scripted(g: &mut Pen, seen: &Seen, drawing: Drawing) {
         }
         None => g.add(drawing.center),
     }
-    centre::alerts(g, &seen.ship.readouts.alerts(), centre::flash_lit(seen.now));
+    let alerts = seen.ship.readouts.alerts();
+    centre::blank_alerts(g, &alerts);
+    centre::alerts(g, &alerts, centre::flash_lit(seen.now));
 }
 
 fn page(g: &mut Pen, seen: &Seen) {

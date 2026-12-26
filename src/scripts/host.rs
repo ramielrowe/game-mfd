@@ -12,7 +12,7 @@ use tracing::{info, warn};
 
 use crate::canvas::Rgb;
 use crate::design::Design;
-use crate::f16::PageId;
+use crate::f16::{CurrentPage, PageId};
 
 use super::pages;
 use super::pen::{self, Paper};
@@ -26,8 +26,17 @@ const LOADING: Duration = Duration::from_millis(500);
 /// hold up the hold that closes the app.
 const AVERAGE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 25 } else { 5 });
 const WINDOW: Duration = Duration::from_secs(1);
-/// Fewer calls than these say nothing about the average.
-const ENOUGH: u32 = 10;
+/// Fewer calls than these say nothing about the average, so that the window is longer then.
+const ENOUGH: u32 = 50;
+/// A page that was too slow gets another chance after a pause, as the computer may have been
+/// busy. After so many times it stays out, unless the last one is long ago.
+const PAUSE: Duration = Duration::from_secs(2);
+const CHANCES: u32 = 3;
+const LONG_AGO: Duration = Duration::from_secs(60);
+/// What some functions of Luau may get at most, as nothing can stop them in between: letters
+/// to search, and places to move.
+const SEARCHED: usize = 100_000;
+const MOVED: f64 = 100_000.0;
 /// How much memory the scripts of a design may use, and how long one file may be.
 const MEMORY: usize = 16 << 20;
 const FILE: u64 = 256 << 10;
@@ -50,8 +59,23 @@ pub struct Host {
     /// The files as they were when they were loaded.
     files: Vec<Stamp>,
     looked: Instant,
-    /// Another number for each time the files were loaded, or a page has failed. A press
-    /// belongs to the one it was made with.
+    /// Another number for each time the files were loaded. A press belongs to the one it was
+    /// made with.
+    load: u64,
+    /// The pages that have failed since then.
+    troubles: HashMap<PageId, Trouble>,
+}
+
+/// What is wrong with a page.
+struct Trouble {
+    why: String,
+    since: Instant,
+    /// Whether the page is out now, and not only was.
+    out: bool,
+    /// How often it was too slow, one time soon after the other. 0 is for a mistake in the
+    /// script, which gets no other chance.
+    slow: u32,
+    /// Takes the place of [`Host::load`], also once the page is back.
     load: u64,
 }
 
@@ -116,13 +140,30 @@ fn next_load() -> u64 {
 impl Host {
     pub fn new(folder: PathBuf, design: Design) -> Self {
         let looked = Instant::now();
-        let mut host = Self { design, folder, script: None, files: Vec::new(), looked, load: 0 };
+        let mut host = Self {
+            design,
+            folder,
+            script: None,
+            files: Vec::new(),
+            looked,
+            load: 0,
+            troubles: HashMap::new(),
+        };
         host.read();
         host
     }
 
-    pub fn load(&self) -> u64 {
-        self.load
+    pub fn load(&self, page: CurrentPage) -> u64 {
+        let trouble = match page {
+            CurrentPage::Registered(page) => self.troubles.get(&page),
+            CurrentPage::Init => None,
+        };
+        trouble.map_or(self.load, |trouble| trouble.load)
+    }
+
+    #[cfg(test)]
+    pub fn trouble(&self, page: PageId) -> Option<String> {
+        self.troubles.get(&page).filter(|trouble| trouble.out).map(|trouble| trouble.why.clone())
     }
 
     /// Of all designs, as one can use the files of another.
@@ -130,6 +171,10 @@ impl Host {
         let files = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten();
         let files = files(&self.folder).flat_map(|folder| files(&folder.path()));
         let stamp = |file: std::fs::DirEntry| {
+            // An editor can have files of its own there.
+            if file.path().extension()? != "luau" {
+                return None;
+            }
             let about = file.metadata().ok()?;
             Some(Stamp(file.path(), about.len(), about.modified().ok()))
         };
@@ -141,6 +186,7 @@ impl Host {
     fn read(&mut self) {
         self.files = self.stamps();
         self.load = next_load();
+        self.troubles.clear();
         self.script = match Script::new(&self.folder, self.design) {
             Ok(script) => {
                 info!("{:?} has {} page(s) from {}", self.design, script.pages.len(), self.folder.display());
@@ -156,6 +202,13 @@ impl Host {
     /// Reads the files again if they have changed. Only while no button is down, or a finger
     /// would let go of another button than it has pressed.
     pub fn refresh(&mut self) {
+        for (page, trouble) in &mut self.troubles {
+            let again = trouble.out && (1..CHANCES).contains(&trouble.slow);
+            if again && trouble.since.elapsed() > PAUSE {
+                info!("{:?}: another try for the page {}", self.design, page.0);
+                (trouble.out, trouble.load) = (false, next_load());
+            }
+        }
         if self.looked.elapsed() < LOOK {
             return;
         }
@@ -166,13 +219,17 @@ impl Host {
     }
 
     /// Does `work` with the script of `page`, if there is one that hasn't failed. If it fails
-    /// now, the page is the one that is built in until the files change.
+    /// now, the page is the one that is built in, until the files change or it gets another
+    /// chance.
     pub fn with<T>(
         &mut self,
         page: PageId,
         work: impl FnOnce(&Script, &ScriptPage) -> mlua::Result<T>,
     ) -> Option<T> {
-        let script = self.script.as_mut()?;
+        if self.troubles.get(&page).is_some_and(|trouble| trouble.out) {
+            return None;
+        }
+        let script = self.script.as_ref()?;
         let its = script.pages.get(&page)?;
         let start = Instant::now();
         *script.until.lock().unwrap() = Some(start + CALL);
@@ -180,20 +237,18 @@ impl Host {
         *script.until.lock().unwrap() = None;
         let took = start.elapsed();
         // A script can catch the error that stops it.
-        let done = done.and_then(|done| match took > CALL {
-            true => Err(too_long()),
-            false => its.spend(start, took).map(|()| done),
-        });
-        match done {
-            Ok(done) => Some(done),
-            Err(e) => {
-                let name = pages::name(self.design, page).unwrap_or(page.0);
-                warn!("{:?}: the page {name} is the one that is built in: {e}", self.design);
-                script.pages.remove(&page);
-                self.load = next_load();
-                None
-            }
-        }
+        let slow = took > CALL || its.spend(start, took);
+        let why = match done {
+            _ if slow => too_long().to_string(),
+            Ok(done) => return Some(done),
+            Err(e) => e.to_string(),
+        };
+        let name = pages::name(self.design, page).unwrap_or(page.0);
+        warn!("{:?}: the page {name} is the one that is built in: {why}", self.design);
+        let before = self.troubles.get(&page).filter(|trouble| trouble.since.elapsed() < LONG_AGO);
+        let slow = if slow { 1 + before.map_or(0, |trouble| trouble.slow) } else { 0 };
+        self.troubles.insert(page, Trouble { why, since: start, out: true, slow, load: next_load() });
+        None
     }
 }
 
@@ -228,18 +283,18 @@ impl ScriptPage {
         }
     }
 
-    /// Notes that a call has taken `took`. An error if they take too long on average.
-    fn spend(&self, now: Instant, took: Duration) -> mlua::Result<()> {
+    /// Notes that a call has taken `took`. Whether they take too long on average.
+    fn spend(&self, now: Instant, took: Duration) -> bool {
         let mut spent = self.spent.get();
         spent.calls += 1;
         spent.time += took;
-        let over = now.saturating_duration_since(spent.since) >= WINDOW;
-        let slow = over && spent.calls >= ENOUGH && spent.time / spent.calls > AVERAGE;
+        let over = now.saturating_duration_since(spent.since) >= WINDOW && spent.calls >= ENOUGH;
+        let slow = over && spent.time / spent.calls > AVERAGE;
         if over {
             spent = Spent { since: now, calls: 0, time: Duration::ZERO };
         }
         self.spent.set(spent);
-        if slow { Err(too_long()) } else { Ok(()) }
+        slow
     }
 }
 
@@ -295,8 +350,8 @@ impl Script {
     }
 }
 
-/// Takes away what a script could keep something in, or read another picture from each time.
-/// The same page in the same state has to look the same.
+/// Takes away what reaches out of the script or gives something else each time, and what
+/// nothing could stop once it runs.
 fn only_what_is_safe(lua: &Lua, design: Design) -> mlua::Result<()> {
     let globals = lua.globals();
     for name in ["os", "loadstring", "collectgarbage", "gcinfo", "getfenv", "setfenv", "newproxy"] {
@@ -305,6 +360,34 @@ fn only_what_is_safe(lua: &Lua, design: Design) -> mlua::Result<()> {
     let math: Table = globals.get("math")?;
     math.set("random", Value::Nil)?;
     math.set("randomseed", Value::Nil)?;
+    // To go through a text, or to look for a part that is nearly there everywhere.
+    let string: Table = globals.get("string")?;
+    for name in ["find", "split"] {
+        let its: Function = string.get(name)?;
+        string.set(name, lua.create_function(move |_, all: MultiValue| {
+            let long = |value: &Value| value.as_string().is_some_and(|text| text.as_bytes().len() > SEARCHED);
+            match all.iter().any(long) {
+                true => Err(wrong(format!("a text to search can have {SEARCHED} letters"))),
+                false => its.call::<MultiValue>(all),
+            }
+        })?)?;
+    }
+    let table: Table = globals.get("table")?;
+    let its: Function = table.get("move")?;
+    table.set("move", lua.create_function(move |_, all: MultiValue| {
+        // Luau takes texts and impossible numbers for a place too.
+        let place = |i: usize| match all.get(i) {
+            Some(Value::Integer(place)) => Some(*place as f64),
+            Some(Value::Number(place)) => Some(*place),
+            _ => None,
+        };
+        let fits = |place: &f64| place.abs() < 1e9;
+        let (from, to) = (place(1).filter(fits), place(2).filter(fits));
+        match from.zip(to).is_some_and(|(from, to)| to - from <= MOVED) {
+            false => Err(wrong(format!("only {MOVED} can be moved at once"))),
+            true => its.call::<MultiValue>(all),
+        }
+    })?)?;
     // For whoever writes a script. Each frame would print the same again.
     let printed = AtomicU64::new(0);
     let print = lua.create_function(move |_, values: MultiValue| {

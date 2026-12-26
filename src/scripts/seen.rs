@@ -423,6 +423,9 @@ impl Names {
             })?;
             let meta = lua.create_table()?;
             meta.raw_set("__index", index)?;
+            // No script can get at it, or it could change what others see.
+            meta.raw_set("__metatable", false)?;
+            meta.set_readonly(true);
             all.insert(kind.name, (kind, meta));
         }
         Ok(Self(all))

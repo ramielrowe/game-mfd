@@ -249,14 +249,24 @@ fn light(g: &mut Pen, x: f32, y: f32, width: f32, name: &str, warning: Warning, 
     g.text(x + left, y + 1.0, &text, color);
 }
 
+/// Where a warning on every page is, if it is one of those.
+fn alert_place(name: &str) -> Option<f32> {
+    let i = ALERTS.into_iter().position(|place| place == name)?;
+    Some(ALERTS_LEFT + i as f32 * (ALERT_WIDTH + ALERTS_GAP))
+}
+
+/// Clears the places of these warnings, whatever a script has drawn there.
+pub fn blank_alerts(g: &mut Pen, alerts: &[(&'static str, Warning)]) {
+    for x in alerts.iter().filter_map(|(name, _)| alert_place(name)) {
+        g.framed([x, ALERTS_TOP, ALERT_WIDTH, LIGHT_HEIGHT], Some(BLACK), None);
+    }
+}
+
 /// The warnings shown on every page, each in a place of its own, so that none
 /// moves when another comes or goes.
 pub fn alerts(g: &mut Pen, alerts: &[(&'static str, Warning)], lit: bool) {
-    for (i, place) in ALERTS.into_iter().enumerate() {
-        let Some((name, warning)) = alerts.iter().find(|(name, _)| *name == place) else {
-            continue;
-        };
-        let x = ALERTS_LEFT + i as f32 * (ALERT_WIDTH + ALERTS_GAP);
+    for (name, warning) in alerts {
+        let Some(x) = alert_place(name) else { continue };
         light(g, x, ALERTS_TOP, ALERT_WIDTH, name, *warning, lit);
     }
 }

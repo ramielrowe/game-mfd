@@ -2,18 +2,22 @@
 
 use std::sync::{Arc, Mutex};
 
-use mlua::{Lua, Table, Value};
+use mlua::{FromLuaMulti, Lua, Table, Value};
 
 use crate::canvas::{self, Align, Cap, Font, Join, Rgb, Run, Seg, Shape, width};
 
 use super::host::wrong;
 
-/// How much there may be in one picture: shapes, steps of paths, letters in all texts, and
-/// how often the whole screen may be painted over. Far more than any page needs.
+/// How much there may be in one picture: shapes, steps of paths, and letters in all texts.
+/// Far more than any page needs.
 const SHAPES: usize = 2000;
 const STEPS: usize = 20_000;
 const LETTERS: usize = 20_000;
-const SCREENS: f32 = 30.0;
+/// How long it may take to paint, in microseconds. The buttons are a frame ahead of the
+/// screen, and it must not be more.
+const PAINTING: f32 = 100_000.0;
+/// Pieces of one text.
+const RUNS: usize = 200;
 /// Letters in one text.
 const TEXT: usize = 1000;
 /// The furthest place, and the largest type.
@@ -27,7 +31,10 @@ pub struct Paper {
     shapes: Vec<Shape>,
     steps: usize,
     letters: usize,
-    painted: f32,
+    /// About how many microseconds it takes to paint.
+    painting: f32,
+    /// The last clip. Another one costs time.
+    clip: Option<[f32; 4]>,
 }
 
 impl Paper {
@@ -40,21 +47,7 @@ impl Paper {
     }
 
     fn add(&mut self, shape: Shape) -> mlua::Result<()> {
-        let box_of = |[x0, y0, x1, y1]: [f32; 4]| {
-            (x1.min(SIZE) - x0.max(0.0)).max(0.0) * (y1.min(SIZE) - y0.max(0.0)).max(0.0)
-        };
-        self.painted += match &shape {
-            Shape::Rect { x, y, w, h, .. } => box_of([*x, *y, x + w, y + h]),
-            Shape::Path { d, line, clip, .. } => {
-                let (wide, all) = (line.map_or(0.0, |line| line.width), edges(d));
-                let clip = clip.map_or([0.0, 0.0, SIZE, SIZE], |[x, y, w, h]| [x, y, x + w, y + h]);
-                let out = [all[0] - wide, all[1] - wide, all[2] + wide, all[3] + wide];
-                box_of([out[0].max(clip[0]), out[1].max(clip[1]), out[2].min(clip[2]), out[3].min(clip[3])])
-            }
-            Shape::Symbol { d, .. } => box_of(edges(d)),
-            // The letters are counted.
-            Shape::Text { .. } => 0.0,
-        };
+        self.painting += self.cost(&shape);
         self.steps += match &shape {
             Shape::Path { d, .. } | Shape::Symbol { d, .. } => d.len(),
             _ => 0,
@@ -68,13 +61,18 @@ impl Paper {
             (self.shapes.len() > SHAPES, "shapes"),
             (self.steps > STEPS, "steps of paths"),
             (self.letters > LETTERS, "letters"),
-            (self.painted > SCREENS * SIZE * SIZE, "large shapes on top of each other"),
+            (self.painting > PAINTING, "large or complicated shapes"),
         ];
         match too_many.into_iter().find(|(is, _)| *is) {
             Some((_, what)) => Err(wrong(format!("there are too many {what} in the picture"))),
             None => Ok(()),
         }
     }
+}
+
+/// How much of the screen lies between two places across it, or down.
+fn within(a: f32, b: f32) -> f32 {
+    (a.max(b).min(SIZE) - a.min(b).max(0.0)).max(0.0)
 }
 
 /// Left, top, right and bottom. An arc can go further out than its ends, by its width.
@@ -89,6 +87,48 @@ fn edges(d: &[Seg]) -> [f32; 4] {
         all = [all[0].min(x - out), all[1].min(y - out), all[2].max(x + out), all[3].max(y + out)];
     }
     all
+}
+
+/// The pixels that all steps go up and down together, on the screen. That is what costs time.
+fn climbs(d: &[Seg]) -> f32 {
+    let (mut from, mut first, mut sum) = (0.0, 0.0, 0.0);
+    for step in d {
+        let (to, out) = match *step {
+            Seg::Move(_, y) => {
+                (from, first) = (y, y);
+                continue;
+            }
+            Seg::Line(_, y) => (y, 0.0),
+            Seg::Arc { y, r, .. } => (y, 2.0 * r),
+            Seg::Close => (first, 0.0),
+        };
+        sum += 20.0 + within(from, to).max(out.min(SIZE));
+        from = to;
+    }
+    sum
+}
+
+impl Paper {
+    /// Measured on a computer that is a few years old, and rounded up.
+    fn cost(&mut self, shape: &Shape) -> f32 {
+        match shape {
+            Shape::Rect { .. } => 60.0,
+            Shape::Path { d, fill, line, clip } => {
+                let clips = clip.is_some() && *clip != self.clip;
+                self.clip = clip.or(self.clip);
+                let each = if fill.is_some() { 0.03 } else { 0.0 } + if line.is_some() { 0.09 } else { 0.0 };
+                each * climbs(d) + if clips { 200.0 } else { 0.0 }
+            }
+            Shape::Symbol { d, .. } => {
+                let [x0, y0, x1, y1] = edges(d);
+                0.08 * climbs(d) + 0.07 * within(x0, x1) * within(y0, y1)
+            }
+            Shape::Text { runs, .. } => {
+                let of = |run: &Run| run.text.chars().count() as f32 * (2.0 + 0.15 * run.size);
+                runs.iter().map(of).sum()
+            }
+        }
+    }
 }
 
 /// A place or a size that is a number, and not beyond all measure.
@@ -161,12 +201,12 @@ fn font(name: Option<&str>) -> mlua::Result<Font> {
 
 fn run(run: &Table) -> mlua::Result<Run> {
     Ok(Run {
-        text: short(run.get("text")?)?,
-        font: font(run.get::<Option<String>>("font")?.as_deref())?,
-        size: type_size(run.get("size")?)?,
-        color: color(run.get("color")?)?,
-        spacing: some(run.get("spacing")?)?.unwrap_or(0.0),
-        equal_digits: run.get::<Option<bool>>("steady")?.unwrap_or(false),
+        text: short(run.raw_get("text")?)?,
+        font: font(run.raw_get::<Option<String>>("font")?.as_deref())?,
+        size: type_size(run.raw_get("size")?)?,
+        color: color(run.raw_get("color")?)?,
+        spacing: some(run.raw_get("spacing")?)?.unwrap_or(0.0),
+        equal_digits: run.raw_get::<Option<bool>>("steady")?.unwrap_or(false),
     })
 }
 
@@ -216,14 +256,18 @@ fn path((d, fill, wide, line, clip, ends): Path) -> mlua::Result<Shape> {
     Ok(Shape::Path { d: steps(&d)?, fill: fill.map(color).transpose()?, line, clip })
 }
 
-fn text((x, base, align, runs): (f32, f32, String, Vec<Table>)) -> mlua::Result<Shape> {
+fn text((x, base, align, runs): (f32, f32, String, Table)) -> mlua::Result<Shape> {
+    let count = runs.raw_len();
+    if count > RUNS {
+        return Err(wrong(format!("a text can have {RUNS} pieces")));
+    }
     let align = match align.as_str() {
         "left" => Align::Left,
         "center" => Align::Center,
         "right" => Align::Right,
         other => return Err(wrong(format!("a text can't be {other}"))),
     };
-    let runs = runs.iter().map(run).collect::<mlua::Result<_>>()?;
+    let runs = (1..=count).map(|i| run(&runs.raw_get(i)?)).collect::<mlua::Result<_>>()?;
     Ok(Shape::Text { x: sane(x)?, base: sane(base)?, align, runs })
 }
 
@@ -231,18 +275,24 @@ fn text((x, base, align, runs): (f32, f32, String, Vec<Table>)) -> mlua::Result<
 pub fn pen(lua: &Lua) -> mlua::Result<(Table, Arc<Mutex<Paper>>)> {
     let paper = Arc::new(Mutex::new(Paper::default()));
     let pen = lua.create_table()?;
-    let to = paper.clone();
-    pen.set("rect", lua.create_function(move |_, all: Rect| to.lock().unwrap().add(rect(all)?))?)?;
-    let to = paper.clone();
-    pen.set("path", lua.create_function(move |_, all: Path| to.lock().unwrap().add(path(all)?))?)?;
+    // The shape is made before the paper is taken: reading a table can run a script, which
+    // may draw too.
+    let on = |shape: fn(Lua, mlua::MultiValue) -> mlua::Result<Shape>| {
+        let paper = paper.clone();
+        lua.create_function(move |lua, all| {
+            let shape = shape(lua.clone(), all)?;
+            paper.lock().unwrap().add(shape)
+        })
+    };
+    pen.set("rect", on(|lua, all| rect(FromLuaMulti::from_lua_multi(all, &lua)?))?)?;
+    pen.set("path", on(|lua, all| path(FromLuaMulti::from_lua_multi(all, &lua)?))?)?;
     // A filled shape beside letters of Cascadia Mono, with an edge like theirs.
-    let to = paper.clone();
-    pen.set("symbol", lua.create_function(move |_, (d, fill): (Table, u32)| {
-        to.lock().unwrap().add(Shape::Symbol { d: steps(&d)?, fill: color(fill)? })
+    pen.set("symbol", on(|lua, all| {
+        let (d, fill): (Table, u32) = FromLuaMulti::from_lua_multi(all, &lua)?;
+        Ok(Shape::Symbol { d: steps(&d)?, fill: color(fill)? })
     })?)?;
     // One line of pieces, each with its own type and colour.
-    let to = paper.clone();
-    pen.set("text", lua.create_function(move |_, all| to.lock().unwrap().add(text(all)?))?)?;
+    pen.set("text", on(|lua, all| text(FromLuaMulti::from_lua_multi(all, &lua)?))?)?;
 
     pen.set("baseline", lua.create_function(|_, (name, size, top, height): (String, f32, f32, f32)| {
         Ok(canvas::baseline(font(Some(&name))?, type_size(size)?, sane(top)?, sane(height)?))

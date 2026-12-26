@@ -223,12 +223,15 @@ pub(super) struct Stamp {
 /// that small letters are sharp. None if it is too large to need that.
 pub(super) fn stamp(id: u16, size: f32, quarters: u8) -> Option<Arc<Stamp>> {
     type Stamps = HashMap<(u16, u32, u8), Arc<Stamp>>;
-    static STAMPS: LazyLock<Mutex<(ScaleContext, Stamps)>> = LazyLock::new(Mutex::default);
+    /// The stamps, and how many bytes they have together.
+    static STAMPS: LazyLock<Mutex<(ScaleContext, Stamps, usize)>> = LazyLock::new(Mutex::default);
+    // The pages of the app need a tenth of this. A script can have any size.
+    const MOST: usize = 32 << 20;
     if !(1.0..=LARGEST_STAMP).contains(&size) {
         return None;
     }
     let mut made = STAMPS.lock().unwrap_or_else(PoisonError::into_inner);
-    let (context, stamps) = &mut *made;
+    let (context, stamps, bytes) = &mut *made;
     if let Some(stamp) = stamps.get(&(id, size.to_bits(), quarters)) {
         return Some(stamp.clone());
     }
@@ -238,6 +241,12 @@ pub(super) fn stamp(id: u16, size: f32, quarters: u8) -> Option<Arc<Stamp>> {
         .render(&mut scaler, id)?;
     let Placement { left, top, width, .. } = image.placement;
     let stamp = Arc::new(Stamp { left, top, width, cover: image.data });
+    // An empty one takes room too.
+    *bytes += stamp.cover.len() + 100;
+    if *bytes > MOST {
+        stamps.clear();
+        *bytes = stamp.cover.len() + 100;
+    }
     stamps.insert((id, size.to_bits(), quarters), stamp.clone());
     Some(stamp)
 }

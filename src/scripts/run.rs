@@ -26,15 +26,23 @@ impl Scripts {
         let designs = [Design::Classic, Design::Modern, Design::Futuristic];
         let hosts = designs.map(|design| {
             let its = folder.join(design.name().to_lowercase());
-            its.is_dir().then(|| Mutex::new(Host::new(folder.to_path_buf(), design)))
+            // Modern doesn't draw with scripts yet, so they must not say what its buttons do.
+            (design != Design::Modern && its.is_dir()).then(|| Mutex::new(Host::new(folder.to_path_buf(), design)))
         });
         Self { hosts }
     }
 
-    /// A number that is another one after the scripts of `design` have changed or failed.
-    pub fn load(&self, design: Design) -> u64 {
+    /// A number that is another one after the scripts of `design` have changed, or the one of
+    /// this page has failed.
+    pub fn load(&self, design: Design, page: CurrentPage) -> u64 {
         let host = self.hosts[index(design)].as_ref();
-        host.map_or(0, |host| host.lock().unwrap_or_else(PoisonError::into_inner).load())
+        host.map_or(0, |host| host.lock().unwrap_or_else(PoisonError::into_inner).load(page))
+    }
+
+    /// Why this page is the one that is built in.
+    #[cfg(test)]
+    pub fn trouble(&self, design: Design, page: crate::f16::PageId) -> Option<String> {
+        self.hosts[index(design)].as_ref()?.lock().unwrap().trouble(page)
     }
 
     /// Reads those files again that have changed. Only for when no button is down.
@@ -74,7 +82,7 @@ impl Scripts {
     pub fn button(&self, seen: &Seen, own: &Own, slot: u8) -> Option<Option<Button>> {
         self.with(seen, own, |_, page, table| {
             let Some(buttons) = page.buttons(table)? else { return Ok(None) };
-            let b: Option<Table> = buttons.get(NAMES[usize::from(slot)])?;
+            let b: Option<Table> = buttons.raw_get(NAMES[usize::from(slot)])?;
             b.map(|b| of_slot(slot, &b, own.design(), seen)).transpose()
         })
     }

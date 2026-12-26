@@ -70,10 +70,12 @@ pub fn of_slot(slot: u8, b: &Table, design: Design, seen: &Seen) -> mlua::Result
 /// The rocker is none of the slots that can send something.
 pub fn of_gain(up: bool, table: &Table, design: Design, seen: &Seen) -> mlua::Result<Option<Wish>> {
     let name = GAIN[usize::from(!up)];
-    let Some(b) = table.get::<Option<Table>>(name)? else { return Ok(None) };
+    let Some(b) = table.raw_get::<Option<Table>>(name)? else { return Ok(None) };
     named(name, read(&b, design, seen).and_then(|button| match button {
-        Button { sends: None, closes_app: false, rests: false, wish } if !sends(&b) => Ok(Some(wish)),
-        _ => Err(wrong("the rocker can only do what a release does")),
+        Button { sends: None, closes_app: false, rests: false, wish } if !sends(&b) && wish.app.is_none() => {
+            Ok(Some(wish))
+        }
+        _ => Err(wrong("the rocker can only choose, remember, or open a page")),
     }))
 }
 

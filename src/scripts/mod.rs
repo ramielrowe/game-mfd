@@ -18,9 +18,10 @@
 //! What a script can't decide stays in the app: how long something dangerous has to be held,
 //! what is on the screen meanwhile, and the alerts.
 //!
-//! A script keeps nothing itself. That would be lost when the file changes, and stay behind
-//! when two MFDs swap their pages. A button says what to `remember`, and the app hands it
-//! back in `seen.memory`.
+//! A script must keep nothing itself, though nothing stops it. All MFDs would share it, it
+//! would be lost when the file changes, and the buttons could do something else than the
+//! screen says. A button says what to `remember`, and the app hands it back in
+//! `seen.memory`.
 //!
 //! Until all pages are scripts, `GAME_MFD_LUA` names the folder with the designs in it. A
 //! page without a script, or with a broken one, is the one that is built in.
@@ -224,7 +225,7 @@ impl Scripts {
         Self::default()
     }
 
-    pub fn load(&self, _: Design) -> u64 {
+    pub fn load(&self, _: Design, _: CurrentPage) -> u64 {
         0
     }
 

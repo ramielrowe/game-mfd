@@ -4,17 +4,24 @@ use std::time::{Duration, Instant};
 
 use crate::actions;
 use crate::buttons::{GameAction, GameOutput};
-use crate::canvas::paint;
-use crate::design::Design::Futuristic;
+use crate::canvas::{Rgb, paint};
+use tiny_skia::Pixmap;
+use crate::classic::{self, settings::{ColorClass, MfdSettings}};
+use crate::design::Design::{Classic, Futuristic, Modern};
+use crate::f16::{CurrentPage, star_citizen as sc};
 use crate::futuristic::{self, pages};
 use crate::seen::{Ask, Seen};
-use crate::ship::{Reading, SeatMode};
+use crate::modern::Light;
+use crate::ship::{Reading, SeatMode, ShipState, Warning};
+use crate::samples;
 use crate::stand::Stand;
 use crate::trade::{Listed, TradeKey};
 
 use super::super::host::Host;
 use super::super::{Button, Drawing, Kept, Own, Scripts, Wish};
 use super::Folder;
+
+const FLY: CurrentPage = CurrentPage::Registered(pages::FLY);
 
 fn stand() -> Stand {
     Stand::new(pages::FLY, SeatMode::Flight)
@@ -51,51 +58,130 @@ fn drawing(work: &str) -> Option<Drawing> {
 
 #[test]
 fn a_script_that_goes_wrong_gives_way() {
-    let bad = [
-        // Too long.
-        "while true do end",
-        "while true do pcall(function() while true do end end) end",
-        "local function f() return 1 + f() end f()",
-        r#"string.find(string.rep("a", 40), string.rep("a-", 25) .. "b")"#,
-        "local t = {} for i = 1, 1e6 do t[i] = i end table.sort(t, function(a, b) return a > b end)",
-        // Too large.
-        r#"local s = string.rep("x", 1e9)"#,
-        "local t = {} while true do table.insert(t, {}) end",
-        "for i = 1, 100000 do g.rect(1, 1, 7, 7, 0x101010) end",
-        "for i = 1, 100 do g.rect(0, 0, 768, 768, 0x101010) end",
-        r#"g.text(10, 100, "left", { { text = string.rep("W", 1001), size = 20, color = 0 } })"#,
-        r#"for i = 1, 100 do g.text(1, 1, "left", { { text = string.rep("W", 1000), size = 20, color = 0 } }) end"#,
-        r#"for i = 1, 1900 do g.path({ { "move", 0, 0 }, { "line", 768, 768 }, { "close" } }, 0) end"#,
-        r#"g.path(table.create(30000, { "close" }), 0)"#,
-        // No numbers.
-        "g.rect(0/0, 10, 100, 100, 0xff0000)",
-        "g.rect(1/0, 10, 1/0, 100, 0xff0000, nil, nil, 1/0)",
-        "g.rect(1, 1, -5, 5, 0xff0000)",
-        "g.rect(1, 1, 5, 5, 0x1000000)",
-        r#"g.path({ { "move", -1e30, 0 }, { "line", 1e30, 1e30 }, { "close" } }, 0)"#,
-        r#"g.text(10, 100, "left", { { text = "x", size = 1e9, color = 0 } })"#,
-        r#"g.text(10, 100, "left", { { text = "x", size = -5, color = 0 } })"#,
-        r#"g.text(10, 100, "left", { { text = "x", size = 0/0, color = 0 } })"#,
-        // Not there, or not to be changed.
-        "seen.flight.speed = 5",
-        "seen.page = nil",
-        "local x = seen.hydrogen",
-        "local x = seen.flight.sped",
-        "g.rect = nil",
-        "string.rep = nil",
-        "local x = os.clock()",
-        "local x = math.random()",
-        r#"loadstring("return 1")()"#,
-        "if seen.seconds > 0 then error('no') end",
-        // No text.
-        r#"error({})"#,
-        r#"g.text(10, 100, "left", { { text = "\xff\xfe", size = 20, color = 0 } })"#,
+    // What the log says, and the scripts that get to hear it.
+    let bad: [(&str, &[&str]); 22] = [
+        ("takes too long", &[
+            "while true do end",
+            "while true do pcall(function() while true do end end) end",
+            r#"string.find(string.rep("a", 40), string.rep("a-", 25) .. "b")"#,
+            "local t = {} for i = 1, 3e5 do t[i] = i end while true do table.sort(t, function(a, b) return a > b end) end",
+        ]),
+        ("stack overflow", &["local function f() return 1 + f() end f()"]),
+        ("memory", &[
+            r#"local s = string.rep("x", 1e9)"#,
+            "local t = {} while true do table.insert(t, {}) end",
+        ]),
+        ("a text to search can have", &[
+            r#"string.find(string.rep("a", 1e6), string.rep("a", 5e5) .. "b", 1, true)"#,
+            r#"string.rep("a", 1e6):split(string.rep("a", 5e5) .. "b")"#,
+        ]),
+        ("can be moved at once", &[
+            "table.move({}, 1, 2^30, 2^30)",
+            "table.move({}, -2^30, 2^30, 5, {})",
+            r#"table.move({}, "1", "1000000000", 5, {})"#,
+            "table.move({}, 0/0, 5, 5, {})",
+        ]),
+        ("too many shapes", &["for i = 1, 100000 do g.path({}, 0) end"]),
+        ("too many letters", &[
+            r#"for i = 1, 100 do g.text(1, 1, "left", { { text = string.rep("W", 1000), size = 2, color = 0 } }) end"#,
+        ]),
+        ("too many large or complicated shapes", &[
+            // Lines that cross each other.
+            r#"local d = {} for i = 1, 19990 do d[i] = { "line", i * 7919 % 768, i % 2 * 768 } end g.path(d, nil, 5, 0)"#,
+            r#"local d = {} for i = 1, 19990 do d[i] = { "line", i * 7919 % 768, i % 2 * 768 } end g.path(d, 0)"#,
+            r#"for i = 1, 29 do g.symbol({ { "move", 0, 0 }, { "line", 768, 0 }, { "line", 768, 768 }, { "line", 0, 768 } }, 0) end"#,
+            r#"for i = 1, 19 do g.text(1, 400, "left", { { text = string.rep("@", 1000), size = 199, color = 0 } }) end"#,
+            r#"for i = 1, 1990 do g.path({ { "line", 9, 9 } }, 0, nil, nil, { i % 100, i % 90, 1, 1 }) end"#,
+        ]),
+        ("a text can have 1000 letters", &[
+            r#"g.text(10, 100, "left", { { text = string.rep("W", 1001), size = 20, color = 0 } })"#,
+        ]),
+        ("a text can have 200 pieces", &[
+            r#"g.text(1, 1, "left", table.create(5e5, { text = "", size = 20, color = 0 }))"#,
+        ]),
+        ("too many steps in the path", &[r#"g.path(table.create(30000, { "close" }), 0)"#]),
+        ("is no place on the screen", &[
+            "g.rect(0/0, 10, 100, 100, 0xff0000)",
+            r#"g.path({ { "move", -1e30, 0 }, { "line", 1e30, 1e30 }, { "close" } }, 0)"#,
+        ]),
+        ("is no size", &[
+            "g.rect(1, 1, -5, 5, 0xff0000)",
+            "g.rect(1/0, 10, 1/0, 100, 0xff0000, nil, nil, 1/0)",
+            r#"g.text(10, 100, "left", { { text = "x", size = 1e9, color = 0 } })"#,
+            r#"g.text(10, 100, "left", { { text = "x", size = -5, color = 0 } })"#,
+            r#"g.text(10, 100, "left", { { text = "x", size = 0/0, color = 0 } })"#,
+        ]),
+        ("is no colour", &["g.rect(1, 1, 5, 5, 0x1000000)"]),
+        ("a line can't end square", &["g.path({}, 0, 1, 0, nil, 'square')"]),
+        ("attempt to modify a readonly table", &[
+            "seen.flight.speed = 5", "seen.page = nil", "g.rect = nil", "string.rep = nil",
+        ]),
+        ("`seen` has no hydrogen", &["local x = seen.hydrogen"]),
+        ("`flight` has no sped", &["local x = seen.flight.sped"]),
+        ("attempt to", &[
+            "local x = os.clock()", "local x = math.random()", r#"loadstring("return 1")()"#,
+            // Nor can one change what the others see.
+            "getmetatable(seen).__index = function() return 5 end",
+            "getmetatable(seen.flight).__index = nil",
+        ]),
+        ("no", &["if seen.seconds > 0 then error('no') end"]),
+        ("table", &["error({})"]),
+        ("UTF-8", &[r#"g.text(10, 100, "left", { { text = "\xff\xfe", size = 20, color = 0 } })"#]),
     ];
-    for work in bad {
-        let start = Instant::now();
-        assert!(drawing(work).is_none(), "{work}");
-        assert!(start.elapsed() < Duration::from_secs(5), "{work} took {:?}", start.elapsed());
+    let mut others = Vec::new();
+    for (reason, scripts) in bad {
+        for work in scripts {
+            let start = Instant::now();
+            let scripts = fly(&format!("return {{ draw = function(g, seen, buttons)\n{work}\nend }}"));
+            assert!(drawn(&scripts).is_none(), "{work}");
+            assert!(start.elapsed() < Duration::from_secs(3), "{work} took {:?}", start.elapsed());
+            let why = scripts.trouble(Futuristic, pages::FLY).unwrap();
+            if !why.to_lowercase().contains(&reason.to_lowercase()) {
+                others.push(format!("{work}: {why}"));
+            }
+        }
     }
+    assert!(others.is_empty(), "{}", others.join("\n"));
+}
+
+/// Reading a table can run a script, and that can draw.
+#[test]
+fn a_shape_can_be_drawn_while_another_one_is_read() {
+    let drawing = drawing(r#"
+      local function draws(value) g.rect(1, 1, 1, 1, 0) return value end
+      g.text(1, 100, draws("left"), setmetatable({ { text = "x", size = 9, color = 0 } }, { __index = draws }))
+      g.path(setmetatable({ { "close" } }, { __index = draws, __len = function() return draws(1) end }), 0)
+      g.text(1, 1, "left", { setmetatable({ text = "x", size = 9 }, { __index = function() return draws(0) end, }) })"#);
+    // The last one has no colour of its own, and is refused.
+    assert!(drawing.is_none());
+    let drawing = self::drawing(r#"g.text(1, 1, (function() g.rect(1, 1, 1, 1, 0) return "left" end)(), {})"#);
+    assert_eq!(drawing.unwrap().page.len(), 2);
+}
+
+/// The computer can have been busy with something else.
+#[test]
+fn a_hiccup_is_no_reason_to_drop_a_page_for_good() {
+    let folder = Folder::new();
+    folder.write(Futuristic, "fly", "return { draw = print }");
+    let mut host = Host::new(folder.0.clone(), Futuristic);
+    let wait = |host: &mut Host, ms| {
+        std::thread::sleep(Duration::from_millis(ms));
+        host.with(pages::FLY, |_, _| Ok(())).is_some()
+    };
+    for time in 1..=3 {
+        assert!(wait(&mut host, 0), "{time}");
+        let load = host.load(FLY);
+        let slow = host.with(pages::FLY, |_, _| Ok(std::thread::sleep(Duration::from_millis(250))));
+        assert_eq!(slow, None);
+        assert_ne!(host.load(FLY), load);
+        host.refresh();
+        assert!(!wait(&mut host, 0), "not at once");
+        assert!(!wait(&mut host, 2100), "only when no button is down");
+        let load = host.load(FLY);
+        host.refresh();
+        assert_eq!(host.load(FLY) != load, time < 3, "the third time it stays out");
+    }
+    assert!(!wait(&mut host, 0));
 }
 
 #[test]
@@ -259,6 +345,82 @@ fn a_page_has_only_the_buttons_that_there_are() {
     assert_eq!(buttons("gain_up = { page = 'ship' }"), Some(vec![]));
 }
 
+/// One that is only there when it is asked for would do something without a label.
+#[test]
+fn a_button_that_is_not_in_the_table_is_none() {
+    let scripts = fly(r#"local all = setmetatable({}, { __index = function(_, name) return { page = "ship" } end })
+      return { buttons = function() return all end, draw = print }"#);
+    let (stand, my) = (stand(), futuristic::State::default());
+    let seen = Seen { scripts: &scripts, ..stand.seen() };
+    assert_eq!(scripts.button(&seen, &Own::Futuristic(&my), 0), Some(None));
+    assert_eq!(scripts.gain(&seen, &Own::Futuristic(&my), true), Some(None));
+}
+
+/// It doesn't ask the scripts for its pictures yet.
+#[test]
+fn modern_has_no_scripts() {
+    let scripts = Folder::new().write(Modern, "nav", "return { draw = print }").scripts();
+    let stand = Stand::new(sc::PG_NAV_OPS, SeatMode::Flight);
+    let seen = Seen { scripts: &scripts, ..stand.seen() };
+    assert_eq!(scripts.slots(&seen, &Own::Modern(Light::Night)), None);
+}
+
+/// Whatever a script paints: what the app has to say stands on a ground of its own.
+#[test]
+fn a_script_hides_neither_the_alerts_nor_a_hold() {
+    let all = |ship: &mut ShipState, warning| {
+        for name in ["PROX", "MISL", "HIT", "SHLD"] {
+            samples::light(ship, name, warning);
+        }
+        ship.readouts.flight.as_mut().unwrap().hydrogen_fuel = Some(if warning.is_lit() { 25 } else { 90 });
+    };
+    let settings = MfdSettings::default();
+    let my = futuristic::State::default();
+    let folder = Folder::new();
+    let picture = |stand: &Stand, design, color: Rgb| {
+        let Rgb(r, g, b) = color;
+        let color = u32::from_be_bytes([0, r, g, b]);
+        let page = format!("return {{ draw = function(g) g.rect(0, 0, 768, 768, {color}) end }}");
+        folder.write(Classic, "nav", &page).write(Futuristic, "fly", &page);
+        let scripts = folder.scripts();
+        let seen = Seen { scripts: &scripts, ..stand.seen() };
+        paint(&if design == Classic { classic::draw(&seen, &settings) } else { futuristic::draw(&seen, &my) }, 1.0)
+    };
+    let differ = |a: &Pixmap, b: &Pixmap| a.pixels().iter().zip(b.pixels()).filter(|(a, b)| a != b).count();
+    for (design, page) in [(Classic, sc::PG_NAV_OPS), (Futuristic, pages::FLY)] {
+        // The colour of everything that could be written there, and the one of the ground.
+        let colors: Vec<_> = match design {
+            Classic => [ColorClass::Highlight, ColorClass::Negative, ColorClass::Primary].map(|c| settings.color(c)).to_vec(),
+            _ => vec![Rgb::hex(0xffb020), Rgb::hex(0xe0302a), Rgb::hex(0xffffff)],
+        };
+        for color in colors.into_iter().chain([Rgb(0, 0, 0)]) {
+            let mut stand = Stand::new(page, SeatMode::Flight);
+            let mut quiet = Stand::new(page, SeatMode::Flight);
+            all(&mut quiet.ship, Warning::Nominal);
+            let quiet = picture(&quiet, design, color);
+            for warning in [Warning::Minor, Warning::Major] {
+                all(&mut stand.ship, warning);
+                let count = differ(&quiet, &picture(&stand, design, color));
+                assert!(count > 1000, "{design:?} {color:?} {warning:?}: only {count} pixels");
+            }
+            // On either ground a hold says the same in the same colours, but for the places
+            // around it.
+            let hold = |color| {
+                let mut stand = Stand::new(page, SeatMode::Flight);
+                all(&mut stand.ship, Warning::Nominal);
+                let stand = stand.hold(10, actions::EJECT, Duration::from_millis(700));
+                picture(&stand, design, color)
+            };
+            let (here, plain) = (hold(color), hold(Rgb(1, 2, 3)));
+            for y in 250..450 {
+                for x in 250..518 {
+                    assert_eq!(here.pixel(x, y), plain.pixel(x, y), "{design:?} {color:?} at {x}, {y}");
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn the_rocker_sends_nothing() {
     let gain = |text: &str| {
@@ -269,7 +431,7 @@ fn the_rocker_sends_nothing() {
         (scripts.gain(&seen, &own, false), scripts.gain(&seen, &own, true)).1
     };
     assert!(gain(r#"page = "ship""#).unwrap().is_some());
-    for wrong in [r#"action = "v_starmap""#, "vjoy = 96", r#"control = "gear""#, r#"control = "aim_marks""#, r#"app = "close""#] {
+    for wrong in [r#"action = "v_starmap""#, "vjoy = 96", r#"control = "gear""#, r#"control = "aim_marks""#, r#"app = "close""#, r#"app = "swap""#, r#"app = "next_design""#] {
         assert_eq!(gain(wrong), None, "{wrong}");
     }
 }
@@ -278,13 +440,16 @@ fn the_rocker_sends_nothing() {
 #[test]
 fn a_failure_is_another_load() {
     let scripts = fly("return { draw = function() error('no') end }");
-    let load = scripts.load(Futuristic);
-    assert_eq!(scripts.load(Futuristic), load);
+    let load = scripts.load(Futuristic, FLY);
+    assert_eq!(scripts.load(Futuristic, FLY), load);
     assert!(drawn(&scripts).is_none());
-    let failed = scripts.load(Futuristic);
+    let failed = scripts.load(Futuristic, FLY);
     assert_ne!(failed, load);
     assert!(drawn(&scripts).is_none());
-    assert_eq!(scripts.load(Futuristic), failed, "it is not asked again");
+    assert_eq!(scripts.load(Futuristic, FLY), failed, "it is not asked again");
+    // The other pages work as before, and so does an MFD that shows one of them.
+    let other = CurrentPage::Registered(pages::SHIP);
+    assert_eq!(scripts.load(Futuristic, other), load);
 }
 
 #[test]
@@ -292,18 +457,22 @@ fn a_changed_file_is_read_again() {
     let folder = Folder::new();
     folder.write(Futuristic, "fly", "return {");
     let mut host = Host::new(folder.0.clone(), Futuristic);
-    let load = host.load();
+    let load = host.load(FLY);
     let works = |host: &mut Host| host.with(pages::FLY, |_, _| Ok(())).is_some();
     assert!(!works(&mut host));
     std::thread::sleep(Duration::from_millis(600));
     host.refresh();
-    assert_eq!(host.load(), load, "nothing has changed");
-    folder.write(Futuristic, "fly", "return { draw = print }");
-    host.refresh();
-    assert_eq!(host.load(), load, "not looked at so soon");
+    assert_eq!(host.load(FLY), load, "nothing has changed");
+    std::fs::write(folder.0.join("futuristic/.fly.luau.swp"), "an editor").unwrap();
     std::thread::sleep(Duration::from_millis(600));
     host.refresh();
-    assert_ne!(host.load(), load);
+    assert_eq!(host.load(FLY), load, "that is no script");
+    folder.write(Futuristic, "fly", "return { draw = print }");
+    host.refresh();
+    assert_eq!(host.load(FLY), load, "not looked at so soon");
+    std::thread::sleep(Duration::from_millis(600));
+    host.refresh();
+    assert_ne!(host.load(FLY), load);
     assert!(works(&mut host));
 }
 

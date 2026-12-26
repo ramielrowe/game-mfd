@@ -52,7 +52,7 @@ impl App {
             CurrentPage::Init => None,
             CurrentPage::Registered(page) => Some(page),
         };
-        let load = page.map_or(0, |_| self.program.scripts.load(Futuristic));
+        let load = self.program.scripts.load(Futuristic, self.program.mfds[mfd].page);
         let panel = self.panels[mfd];
         let _ = self.input(MfdInput::SlotPressed { panel, slot, alone: true, page, load, sent: None });
     }
@@ -174,11 +174,47 @@ fn a_script_can_have_the_button_that_closes_the_app() {
 fn presses_in_one_frame_count_one_after_the_other() {
     let mut app = App::new(&folder());
     let panel = app.panels[0];
-    let load = app.program.scripts.load(Futuristic);
+    let load = app.program.scripts.load(Futuristic, app.page(0));
     let press = MfdInput::SlotPressed {
         panel, slot: 1, alone: true, page: Some(pages::ALL_PAGES), load, sent: None,
     };
     let release = MfdInput::SlotReleased { panel, slot: 1 };
     let _ = app.program.handle(Duration::from_millis(app.now), &[press, release, press, release]);
     assert_eq!(app.kept(0), [("count".to_string(), Kept::Number(2.0))]);
+}
+
+/// The app only ever closes with a button that says so.
+#[test]
+fn nothing_begins_when_a_script_fails_at_the_press() {
+    let folder = Folder::new();
+    // L5 of the page that is built in closes the app. The script has nothing there.
+    folder.write(Futuristic, "all_pages", r#"return {
+      draw = print,
+      buttons = function(seen)
+        if seen.seconds > 1.2 then error("no") end
+        return {}
+      end,
+    }"#);
+    let mut app = App::new(&folder);
+    app.now = 1500;
+    app.press(0, 4);
+    assert_eq!(app.program.mfds[0].held.prompt, None);
+}
+
+/// Two panels are tied to their screens at the same time. Each lets go of its button only
+/// once the other screen no longer hears it.
+#[test]
+fn no_button_stays_down_on_a_start_screen() {
+    let mut program = Program::new(Designs::default());
+    program.design = Futuristic;
+    program.add_mfds(2);
+    let panels = ["a", "b"].map(|name| program.panels.add(device(name))).to_vec();
+    let mut app = App { program, panels, now: 1000 };
+    app.press(0, claim_slot(1));
+    app.press(1, claim_slot(2));
+    app.release(0, claim_slot(1));
+    app.release(1, claim_slot(2));
+    for mfd in &app.program.mfds {
+        assert!(mfd.bound.is_some() && !mfd.held.any_down());
+    }
 }

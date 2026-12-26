@@ -652,7 +652,7 @@ impl Program {
             let seen = Seen::new(mfd, common);
             let scripted = scripts.slots(&seen, &mfd.own(*design));
             // After the scripts have been asked: one of them can have failed just now.
-            let load = scripts.load(*design);
+            let load = scripts.load(*design, mfd.page);
             let mut slots = match *design {
                 _ if scripted.is_some() => scripted.unwrap_or_default(),
                 Design::Classic | Design::Modern => {
@@ -728,7 +728,7 @@ pub(crate) mod tests {
         let left = |app: &bench::Bench| {
             let map = app.program().snapshots.map.read().unwrap();
             let device = &map[&device];
-            assert_eq!(device.load, app.program().scripts.load(Design::Futuristic));
+            assert_eq!(device.load, app.program().scripts.load(Design::Futuristic, CurrentPage::Registered(futuristic::pages::ALL_PAGES)));
             (device.slots.outputs.contains_key(&0), device.left)
         };
         app.program_mut().scripts = folder.scripts();
@@ -741,6 +741,23 @@ pub(crate) mod tests {
         app.update();
         let (sends, then) = left(&app);
         assert!(sends && then.is_some() && then != first);
+    }
+
+    /// What a script says of a button can depend on a list, so the list comes first.
+    #[cfg(feature = "lua")]
+    #[test]
+    fn the_lists_are_filled_before_the_scripts_are_asked() {
+        use crate::scripts::tests::Folder;
+        let (mut app, device, _) = one_mfd(PageRegistry::default(), futuristic::pages::TRADE);
+        let folder = Folder::new();
+        folder.write(Design::Futuristic, "trade", r#"return { draw = print, buttons = function(seen)
+            return { L1 = { vjoy = if #seen.trade.goods > 0 then 96 else 95 } } end }"#);
+        let program = app.program_mut();
+        (program.design, program.scripts) = (Design::Futuristic, folder.scripts());
+        (program.uex, program.uex_is_new) = (crate::samples::prices(), true);
+        let _ = program.frame(Duration::from_secs(1));
+        let map = program.snapshots.map.read().unwrap();
+        assert_eq!(map[&device].slots.outputs[&0], GameOutput::VJoy(96));
     }
 
     const fn confirm(name: &'static str) -> GameAction {

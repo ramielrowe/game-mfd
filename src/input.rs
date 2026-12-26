@@ -283,7 +283,6 @@ impl Program {
     /// of [`Holding::CloseApp`] it closes the app.
     pub(crate) fn move_prompts(&mut self, now: Duration, answers: &[ConfirmResult]) -> Go {
         let mut go = Go::On;
-        let load = self.scripts.load(self.design);
         let PromptClock { recent, last } = &mut self.prompts;
         let stall = now.saturating_sub(std::mem::replace(last, now)).saturating_sub(HOLD_STEP);
         recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
@@ -301,7 +300,7 @@ impl Program {
             let Some(mut prompt) = held.prompt else { continue };
             if held.is_closing() {
                 // Another page has come under the finger, or another script.
-                if !held.is_held(prompt.slot, *page) || !held.is_of(prompt.slot, load) {
+                if !held.is_held(prompt.slot, *page) || !held.is_of(prompt.slot, self.scripts.load(self.design, *page)) {
                     held.cancel(now);
                     continue;
                 }
@@ -407,13 +406,16 @@ impl Program {
                         // Before the MFD is in use, the panel knows nothing of either.
                         let (page, load) = match page {
                             Some(page) => (CurrentPage::Registered(page), load),
-                            None => (mfd.page, scripts.load(*design)),
+                            None => (mfd.page, scripts.load(*design, mfd.page)),
                         };
                         mfd.held.stop_closing(now);
                         mfd.held.press_in(load, slot, page, sent.is_some());
                         if alone
-                            && (page, load) == (mfd.page, scripts.load(*design))
+                            && (page, load) == (mfd.page, scripts.load(*design, mfd.page))
                             && closes(&Seen::new(mfd, common), mfd, *design, slot)
+                            // The script can have failed just now. Then it was no button of
+                            // the app's own.
+                            && load == scripts.load(*design, mfd.page)
                         {
                             mfd.held.start_closing(slot, now);
                         }
@@ -456,7 +458,7 @@ impl Program {
                         }
                         let page = mfd.page;
                         let sent = mfd.held.has_sent(slot);
-                        let load = scripts.load(*design);
+                        let load = scripts.load(*design, page);
                         if !mfd.held.release(slot, page, load, now) {
                             continue;
                         }
@@ -471,7 +473,7 @@ impl Program {
                         let button =
                             scripts.button(&Seen::new(mfd, common), &mfd.own(*design), slot);
                         // The script has just failed, so it was no button of the app's own.
-                        if scripts.load(*design) != load {
+                        if scripts.load(*design, page) != load {
                             continue;
                         }
                         let ask = match *design {
@@ -569,6 +571,9 @@ impl Program {
         }
         for (mfd, panel) in bindings {
             mfds[mfd].bound = panel;
+            // From now on it hears nothing of the other panels, so what is down there would
+            // stay down.
+            mfds[mfd].held.slots.clear();
         }
         go
     }
@@ -665,9 +670,9 @@ fn turn_page(
         mfd.held.stop_closing(now);
     }
     let CurrentPage::Registered(id) = mfd.page else { return };
-    let load = scripts.load(design);
+    let load = scripts.load(design, mfd.page);
     let wish = scripts.gain(&Seen::new(mfd, common), &mfd.own(design), pages < 0);
-    if scripts.load(design) != load {
+    if scripts.load(design, mfd.page) != load {
         return;
     }
     if let Some(wish) = wish {
