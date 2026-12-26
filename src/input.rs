@@ -60,6 +60,8 @@ pub enum MfdInput {
 #[derive(Debug, Clone, Copy)]
 struct HeldSlot {
     slot: u8,
+    /// The panel it is on. `None` is only for tests.
+    panel: Option<PanelId>,
     /// The page it was pressed on, or `None` if that press no longer belongs to
     /// any button.
     page: Option<CurrentPage>,
@@ -189,13 +191,13 @@ impl Held {
     /// Notes that `slot` is down, on `page`. `sent` is whether that has sent a game
     /// action.
     pub fn press(&mut self, slot: u8, page: CurrentPage, sent: bool) {
-        self.press_in(0, slot, page, sent);
+        self.press_in(None, 0, slot, page, sent);
     }
 
-    /// The same, in this [`Scripts::load`].
-    fn press_in(&mut self, load: u64, slot: u8, page: CurrentPage, sent: bool) {
+    /// The same, on this panel and in this [`Scripts::load`].
+    fn press_in(&mut self, panel: Option<PanelId>, load: u64, slot: u8, page: CurrentPage, sent: bool) {
         self.slots.retain(|held| held.slot != slot);
-        self.slots.push(HeldSlot { slot, page: Some(page), load, sent });
+        self.slots.push(HeldSlot { slot, panel, page: Some(page), load, sent });
     }
 
     /// Whether any button is down.
@@ -204,9 +206,14 @@ impl Held {
     }
 
     /// Notes that `slot` is down, but does nothing when it is let go.
-    fn press_nothing(&mut self, slot: u8) {
+    fn press_nothing(&mut self, panel: PanelId, slot: u8) {
         self.slots.retain(|held| held.slot != slot);
-        self.slots.push(HeldSlot { slot, page: None, load: 0, sent: false });
+        self.slots.push(HeldSlot { slot, panel: Some(panel), page: None, load: 0, sent: false });
+    }
+
+    /// Nothing more comes from `panel`, not even what is let go there.
+    fn forget(&mut self, panel: PanelId) {
+        self.slots.retain(|held| held.panel != Some(panel));
     }
 
     /// Starts the hold that closes the app.
@@ -409,7 +416,7 @@ impl Program {
                             None => (mfd.page, scripts.load(*design, mfd.page)),
                         };
                         mfd.held.stop_closing(now);
-                        mfd.held.press_in(load, slot, page, sent.is_some());
+                        mfd.held.press_in(Some(panel), load, slot, page, sent.is_some());
                         if alone
                             && (page, load) == (mfd.page, scripts.load(*design, mfd.page))
                             && closes(&Seen::new(mfd, common), mfd, *design, slot)
@@ -442,7 +449,7 @@ impl Program {
                 MfdInput::SlotRested { panel, slot } => {
                     if let Some(mfd) = bound_to(mfds, panel) {
                         mfd.held.stop_closing(now);
-                        mfd.held.press_nothing(slot);
+                        mfd.held.press_nothing(panel, slot);
                     }
                 }
                 MfdInput::ControlPressed { panel } => {
@@ -557,6 +564,8 @@ impl Program {
                 }
                 MfdInput::Unplugged { panel } => {
                     stay_open(mfds, panel, panels.is_claimed(panel), now);
+                    // The start screens have heard it too.
+                    mfds.iter_mut().for_each(|mfd| mfd.held.forget(panel));
                     // It can have claimed its MFD in this same frame.
                     let claimed = bindings.iter().find(|(_, to)| *to == Some(panel));
                     let mfd = mfds.iter().position(|mfd| mfd.bound == Some(panel));
@@ -571,9 +580,19 @@ impl Program {
         }
         for (mfd, panel) in bindings {
             mfds[mfd].bound = panel;
-            // From now on it hears nothing of the other panels, so what is down there would
-            // stay down.
-            mfds[mfd].held.slots.clear();
+            let Some(panel) = panel else {
+                mfds[mfd].held.slots.clear();
+                continue;
+            };
+            // From now on it hears only this panel, and the others hear nothing of it. So what
+            // is down there would stay down. What is still down on this one was pressed on the
+            // start screen, and must not become a press on the page that has just appeared.
+            for (i, other) in mfds.iter_mut().enumerate() {
+                match i == mfd {
+                    true => other.held.slots.retain(|held| held.panel == Some(panel)),
+                    false => other.held.forget(panel),
+                }
+            }
         }
         go
     }
@@ -1450,6 +1469,44 @@ mod tests {
             bench.frames(20_216, 22_000);
             assert!(bench.closed(), "first: {first}");
         }
+    }
+
+    /// The page that has just appeared has a button in the same place.
+    #[test]
+    fn what_was_pressed_before_the_claim_does_nothing_after_it() {
+        for design in ALL_READY {
+            for slot in (0..20).filter(|slot| ![18, 19].contains(slot)) {
+                let (mut bench, ..) = start_screens();
+                bench.app.set_design(*design);
+                bench.press(slot).press(19).release(19).at(20_100);
+                let home = bench.page();
+                assert_ne!(home, CurrentPage::Init);
+                bench.release(slot).at(20_200);
+                assert_eq!((bench.page(), bench.design(), bench.closed()), (home, *design, false), "{slot}");
+                assert!(bench.app.mfds().into_iter().all(|mfd| !bench.app.held(mfd).any_down()), "{slot}");
+            }
+        }
+    }
+
+    #[test]
+    fn an_mfd_forgets_the_other_panels_when_it_is_claimed() {
+        let (mut bench, other, second) = start_screens();
+        bench.send(MfdInput::SlotPressed { panel: second, slot: 7, alone: true, page: None, load: 0, sent: None });
+        bench.press(19).release(19).at(20_100);
+        let down = |bench: &Bench| [bench.mfd, other].map(|mfd| bench.app.held(mfd).any_down());
+        assert_eq!(down(&bench), [false, true]);
+        bench.send(MfdInput::SlotReleased { panel: second, slot: 7 }).at(20_200);
+        assert_eq!(down(&bench), [false, false]);
+    }
+
+    #[test]
+    fn a_panel_that_is_gone_leaves_no_button_down_on_a_start_screen() {
+        let (mut bench, ..) = start_screens();
+        let panel = bench.panel;
+        bench.press(7).at(20_100);
+        assert!(bench.app.mfds().into_iter().all(|mfd| bench.app.held(mfd).any_down()));
+        bench.send(MfdInput::Unplugged { panel }).at(20_200);
+        assert!(bench.app.mfds().into_iter().all(|mfd| !bench.app.held(mfd).any_down()));
     }
 
     #[test]

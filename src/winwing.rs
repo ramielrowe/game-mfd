@@ -665,9 +665,10 @@ impl Program {
                 slots.outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
             }
             let last = before.get(device);
-            // Another design has the same page under another name.
+            // Another design has the same page under another name. A page can also become another
+            // one under the finger, as its script has changed or failed.
             let leaves = last.is_some_and(|last| {
-                last.slots.rest_after && !slots.rest_after || last.load != load
+                last.slots.rest_after && !slots.rest_after || last.page == id && last.load != load
             });
             let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
             map.insert(device.clone(), DeviceFastPathMap { page: id, load, slots, left });
@@ -741,6 +742,40 @@ pub(crate) mod tests {
         app.update();
         let (sends, then) = left(&app);
         assert!(sends && then.is_some() && then != first);
+    }
+
+    /// A script that has just failed or changed puts other buttons under the finger. Going to
+    /// another page doesn't.
+    #[cfg(feature = "lua")]
+    #[test]
+    fn the_buttons_rest_when_the_script_of_the_same_page_changes() {
+        use crate::scripts::tests::Folder;
+        use futuristic::pages::{ALL_PAGES, SHIP};
+        let (mut app, device, _) = one_mfd(PageRegistry::default(), ALL_PAGES);
+        let folder = Folder::new();
+        folder.write(Design::Futuristic, "ship", r#"return { draw = print, buttons = function(seen)
+          if seen.seconds > 5 then error("no") end
+          return {}
+        end }"#);
+        let program = app.program_mut();
+        (program.design, program.scripts) = (Design::Futuristic, folder.scripts());
+        for (second, page, rests) in [
+            (1, ALL_PAGES, false), (2, SHIP, false), (3, ALL_PAGES, false), (4, SHIP, false),
+            (6, SHIP, true),
+        ] {
+            app.program_mut().mfds[0].page = CurrentPage::Registered(page);
+            let _ = app.program_mut().frame(Duration::from_secs(second));
+            let map = app.program().snapshots.map.read().unwrap();
+            assert_eq!(map[&device].left.is_some(), rests, "after {second} s");
+        }
+        // Nor does going to a page that has failed before, and away from there.
+        let left = |app: &bench::Bench| app.program().snapshots.map.read().unwrap()[&device].left;
+        let before = left(&app);
+        for (second, page) in [(7, ALL_PAGES), (8, SHIP), (9, ALL_PAGES)] {
+            app.program_mut().mfds[0].page = CurrentPage::Registered(page);
+            let _ = app.program_mut().frame(Duration::from_secs(second));
+            assert_eq!(left(&app), before, "after {second} s");
+        }
     }
 
     /// What a script says of a button can depend on a list, so the list comes first.
