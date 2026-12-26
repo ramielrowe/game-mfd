@@ -70,8 +70,11 @@ impl Dice {
     }
 }
 
-/// Texts from the game, of any length.
-const TEXTS: [&str; 6] = [
+/// Texts from the game, of any length. None has a line break: there the built-in pages of
+/// Classic would write over their next line, and the scripts don't.
+const TEXTS: [&str; 13] = [
+    "Two  spaces ", " tab\tand\u{a0}no break", "a\u{301}e\u{308} 語語 ▒", "ß ŉ ǆ", "50% %d %1 (x) [y]",
+    "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM", ".................................................",
     "Hurston", "Übergroße Raumstation mit Straße 12", "", "L1", "Everus Harbor above Hurston A",
     "Recover the lost cargo of the freighter Kern and bring it to the station above microTech",
 ];

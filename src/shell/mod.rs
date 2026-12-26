@@ -207,8 +207,10 @@ impl<P: Pane> Desk<P> {
     fn frame(&mut self, now: Instant) -> Go {
         let go = self.program.frame(now - self.start);
         for screen in &mut self.screens {
-            if let Some(mfd) = self.program.mfds.iter().find(|mfd| mfd.index == screen.index) {
-                screen.show(&mfd.picture);
+            if let Some(mfd) = self.program.mfds.iter().find(|mfd| mfd.index == screen.index)
+                && let Some(took) = screen.show(&mfd.picture)
+            {
+                self.program.scripts.painted(self.program.design, mfd.page, took);
             }
         }
         go

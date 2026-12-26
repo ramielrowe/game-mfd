@@ -26,16 +26,20 @@ const LOADING: Duration = Duration::from_millis(500);
 /// hold up the hold that closes the app.
 const AVERAGE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 25 } else { 5 });
 const WINDOW: Duration = Duration::from_secs(1);
-/// Fewer calls than these say nothing about the average, so that the window is longer then.
+/// The same for painting its pictures, of which there can be one in each frame.
+const PAINTING: Duration = Duration::from_millis(if cfg!(debug_assertions) { 100 } else { 20 });
+/// Fewer calls than these say nothing about the average, so that the window is longer then,
+/// unless they have already taken all of it.
 const ENOUGH: u32 = 50;
 /// A page that was too slow gets another chance after a pause, as the computer may have been
 /// busy. After so many times it stays out, unless the last one is long ago.
 const PAUSE: Duration = Duration::from_secs(2);
 const CHANCES: u32 = 3;
-const LONG_AGO: Duration = Duration::from_secs(60);
+const LONG_AGO: Duration = Duration::from_secs(600);
 /// What some functions of Luau may get at most, as nothing can stop them in between: letters
-/// to search, and places to move.
+/// to search and to look for, and places to move.
 const SEARCHED: usize = 100_000;
+const PATTERN: usize = 200;
 const MOVED: f64 = 100_000.0;
 /// How much memory the scripts of a design may use, and how long one file may be.
 const MEMORY: usize = 16 << 20;
@@ -102,6 +106,7 @@ pub struct ScriptPage {
     pub ground: Option<Rgb>,
     pub rest_after: bool,
     spent: Cell<Spent>,
+    painting: Cell<Spent>,
 }
 
 /// How far the labels come in from the left and the right.
@@ -128,6 +133,30 @@ struct Spent {
     since: Instant,
     calls: u32,
     time: Duration,
+}
+
+impl Spent {
+    fn new(since: Instant) -> Self {
+        Self { since, calls: 0, time: Duration::ZERO }
+    }
+
+    /// Notes that something has taken `took`. Whether it takes longer than `average`.
+    fn is_too_much(mut self, now: Instant, took: Duration, average: Duration) -> (Self, bool) {
+        self.calls += 1;
+        self.time += took;
+        let known = self.calls >= ENOUGH || self.time >= WINDOW;
+        if !known || now.saturating_duration_since(self.since) < WINDOW {
+            return (self, false);
+        }
+        (Self::new(now), self.time / self.calls > average)
+    }
+}
+
+/// Notes in `spent` what [`Spent::is_too_much`] says.
+fn spend(spent: &Cell<Spent>, now: Instant, took: Duration, average: Duration) -> bool {
+    let (next, slow) = spent.get().is_too_much(now, took, average);
+    spent.set(next);
+    slow
 }
 
 type Until = Arc<Mutex<Option<Instant>>>;
@@ -237,18 +266,35 @@ impl Host {
         *script.until.lock().unwrap() = None;
         let took = start.elapsed();
         // A script can catch the error that stops it.
-        let slow = took > CALL || its.spend(start, took);
+        let slow = took > CALL || spend(&its.spent, start, took, AVERAGE);
         let why = match done {
             _ if slow => too_long().to_string(),
             Ok(done) => return Some(done),
             Err(e) => e.to_string(),
         };
+        self.drop_page(page, why, slow);
+        None
+    }
+
+    /// The picture that the script of `page` has made took so long to paint.
+    pub fn painted(&mut self, page: PageId, took: Duration) {
+        if self.troubles.get(&page).is_some_and(|trouble| trouble.out) {
+            return;
+        }
+        let Some(its) = self.script.as_ref().and_then(|script| script.pages.get(&page)) else { return };
+        if took > CALL || spend(&its.painting, Instant::now(), took, PAINTING) {
+            self.drop_page(page, "the picture takes too long to paint".into(), true);
+        }
+    }
+
+    /// From now on, this page is the one that is built in.
+    fn drop_page(&mut self, page: PageId, why: String, slow: bool) {
         let name = pages::name(self.design, page).unwrap_or(page.0);
         warn!("{:?}: the page {name} is the one that is built in: {why}", self.design);
         let before = self.troubles.get(&page).filter(|trouble| trouble.since.elapsed() < LONG_AGO);
         let slow = if slow { 1 + before.map_or(0, |trouble| trouble.slow) } else { 0 };
-        self.troubles.insert(page, Trouble { why, since: start, out: true, slow, load: next_load() });
-        None
+        let trouble = Trouble { why, since: Instant::now(), out: true, slow, load: next_load() };
+        self.troubles.insert(page, trouble);
     }
 }
 
@@ -262,7 +308,7 @@ impl ScriptPage {
             Value::Function(ask) => Deep::Ask(ask),
             value => deep(value, lua)?.map_or(Deep::Usual, Deep::Fixed),
         };
-        let spent = Spent { since: Instant::now(), calls: 0, time: Duration::ZERO };
+        let spent = Spent::new(Instant::now());
         Ok(Self {
             buttons: table.get("buttons")?,
             draw: table.get::<Option<Function>>("draw")?.ok_or_else(|| wrong("a page needs `draw`"))?,
@@ -271,6 +317,7 @@ impl ScriptPage {
             ground: table.get::<Option<u32>>("ground")?.map(pen::color).transpose()?,
             rest_after: table.get::<Option<bool>>("rest_after")?.unwrap_or(false),
             spent: Cell::new(spent),
+            painting: Cell::new(spent),
         })
     }
 
@@ -281,20 +328,6 @@ impl ScriptPage {
             Deep::Fixed(keys) => Ok(Some(*keys)),
             Deep::Ask(ask) => deep(ask.call(seen)?, lua),
         }
-    }
-
-    /// Notes that a call has taken `took`. Whether they take too long on average.
-    fn spend(&self, now: Instant, took: Duration) -> bool {
-        let mut spent = self.spent.get();
-        spent.calls += 1;
-        spent.time += took;
-        let over = now.saturating_duration_since(spent.since) >= WINDOW && spent.calls >= ENOUGH;
-        let slow = over && spent.time / spent.calls > AVERAGE;
-        if over {
-            spent = Spent { since: now, calls: 0, time: Duration::ZERO };
-        }
-        self.spent.set(spent);
-        slow
     }
 }
 
@@ -362,14 +395,22 @@ fn only_what_is_safe(lua: &Lua, design: Design) -> mlua::Result<()> {
     math.set("randomseed", Value::Nil)?;
     // To go through a text, or to look for a part that is nearly there everywhere.
     let string: Table = globals.get("string")?;
-    for name in ["find", "split"] {
+    for name in ["find", "match", "gmatch", "gsub", "split"] {
         let its: Function = string.get(name)?;
         string.set(name, lua.create_function(move |_, all: MultiValue| {
-            let long = |value: &Value| value.as_string().is_some_and(|text| text.as_bytes().len() > SEARCHED);
-            match all.iter().any(long) {
-                true => Err(wrong(format!("a text to search can have {SEARCHED} letters"))),
-                false => its.call::<MultiValue>(all),
+            let long = |i: usize, most: usize| {
+                let text = all.get(i).and_then(Value::as_string);
+                text.is_some_and(|text| text.as_bytes().len() > most)
+            };
+            if long(0, SEARCHED) {
+                return Err(wrong(format!("a text to search can have {SEARCHED} letters")));
             }
+            // `split` looks for a plain text, which is quick.
+            let most = if name == "split" { SEARCHED } else { PATTERN };
+            if long(1, most) {
+                return Err(wrong(format!("what to look for can have {most} letters")));
+            }
+            its.call::<MultiValue>(all)
         })?)?;
     }
     let table: Table = globals.get("table")?;

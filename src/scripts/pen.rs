@@ -75,57 +75,97 @@ fn within(a: f32, b: f32) -> f32 {
     (a.max(b).min(SIZE) - a.min(b).max(0.0)).max(0.0)
 }
 
-/// Left, top, right and bottom. An arc can go further out than its ends, by its width.
-fn edges(d: &[Seg]) -> [f32; 4] {
-    let mut all = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+/// Goes along a path: where each step begins and ends, and its radius, which is 0 for a line.
+/// The canvas makes a circle larger that is too small to reach.
+fn walk(d: &[Seg], mut each: impl FnMut([f32; 2], [f32; 2], f32)) {
+    let (mut from, mut first) = ([0.0; 2], [0.0; 2]);
     for step in d {
-        let (x, y, out) = match *step {
-            Seg::Move(x, y) | Seg::Line(x, y) => (x, y, 0.0),
-            Seg::Arc { x, y, r, .. } => (x, y, 2.0 * r),
-            Seg::Close => continue,
+        let (to, r) = match *step {
+            Seg::Move(x, y) => {
+                (from, first) = ([x, y], [x, y]);
+                continue;
+            }
+            Seg::Line(x, y) => ([x, y], 0.0),
+            Seg::Arc { x, y, r, .. } => ([x, y], r.max((x - from[0]).hypot(y - from[1]) / 2.0)),
+            Seg::Close => (first, 0.0),
         };
-        all = [all[0].min(x - out), all[1].min(y - out), all[2].max(x + out), all[3].max(y + out)];
+        each(from, to, r);
+        from = to;
     }
+}
+
+/// Left, top, right and bottom of a path, whose line reaches out this far.
+fn edges(d: &[Seg], line: f32) -> [f32; 4] {
+    let mut all = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    walk(d, |from, to, r| {
+        for [x, y] in [from, to] {
+            // An arc can go further out than its ends, by its width.
+            let out = line + 2.0 * r;
+            all = [all[0].min(x - out), all[1].min(y - out), all[2].max(x + out), all[3].max(y + out)];
+        }
+    });
     all
 }
 
-/// The pixels that all steps go up and down together, on the screen. That is what costs time.
+/// The pixels that all steps go up and down together, on the screen, and some more for each.
+/// That is what costs time.
 fn climbs(d: &[Seg]) -> f32 {
-    let (mut from, mut first, mut sum) = (0.0, 0.0, 0.0);
-    for step in d {
-        let (to, out) = match *step {
-            Seg::Move(_, y) => {
-                (from, first) = (y, y);
-                continue;
-            }
-            Seg::Line(_, y) => (y, 0.0),
-            Seg::Arc { y, r, .. } => (y, 2.0 * r),
-            Seg::Close => (first, 0.0),
-        };
-        sum += 20.0 + within(from, to).max(out.min(SIZE));
-        from = to;
-    }
+    let mut sum = 0.0;
+    walk(d, |from, to, r| sum += 20.0 + within(from[1], to[1]).max((2.0 * r).min(SIZE)));
+    sum
+}
+
+/// How long the line is, without what is far off the screen.
+fn length(d: &[Seg]) -> f32 {
+    let mut sum = 0.0;
+    walk(d, |from, to, r| {
+        let long = if r > 0.0 { 7.0 * r } else { (to[0] - from[0]).hypot(to[1] - from[1]) };
+        sum += long.min(4.0 * SIZE);
+    });
     sum
 }
 
 impl Paper {
-    /// Measured on a computer that is a few years old, and rounded up.
+    /// Measured on a computer that is a few years old, and rounded up. Only roughly, as much
+    /// depends on the shape. That is why the real time counts too, see `Host::painted`.
     fn cost(&mut self, shape: &Shape) -> f32 {
         match shape {
-            Shape::Rect { .. } => 60.0,
+            Shape::Rect { x, y, w, h, radii, .. } => {
+                let area = within(*x, x + w) * within(*y, y + h);
+                60.0 + area * if radii.iter().any(|r| *r > 0.0) { 0.002 } else { 0.0005 }
+            }
             Shape::Path { d, fill, line, clip } => {
                 let clips = clip.is_some() && *clip != self.clip;
                 self.clip = clip.or(self.clip);
-                let each = if fill.is_some() { 0.03 } else { 0.0 } + if line.is_some() { 0.09 } else { 0.0 };
-                each * climbs(d) + if clips { 200.0 } else { 0.0 }
+                let area = |out| {
+                    let [mut x0, mut y0, mut x1, mut y1] = edges(d, out);
+                    if let Some([x, y, w, h]) = *clip {
+                        (x0, y0, x1, y1) = (x0.max(x), y0.max(y), x1.min(x + w), y1.min(y + h));
+                    }
+                    if x0 < x1 && y0 < y1 { within(x0, x1) * within(y0, y1) } else { 0.0 }
+                };
+                // A clip is looked up for each pixel.
+                let pixel = if clip.is_some() { 0.012 } else { 0.001 };
+                let mut sum = if clips { 200.0 } else { 0.0 };
+                if fill.is_some() {
+                    sum += 0.03 * climbs(d) + pixel * area(0.0);
+                }
+                if let Some(line) = line {
+                    // Each step has two sides, and a corner as wide as the line.
+                    let corners = d.len() as f32 * 2.0 * line.width.min(SIZE);
+                    sum += 0.09 * (climbs(d) + corners);
+                    sum += pixel * area(line.width).min(length(d) * line.width);
+                }
+                sum
             }
             Shape::Symbol { d, .. } => {
-                let [x0, y0, x1, y1] = edges(d);
+                let [x0, y0, x1, y1] = edges(d, 0.0);
                 0.08 * climbs(d) + 0.07 * within(x0, x1) * within(y0, y1)
             }
             Shape::Text { runs, .. } => {
-                let of = |run: &Run| run.text.chars().count() as f32 * (2.0 + 0.15 * run.size);
-                runs.iter().map(of).sum()
+                // Large letters are drawn anew each time.
+                let letter = |size: f32| 2.0 + 0.5 * size + 4.0 * (size - 40.0).max(0.0);
+                runs.iter().map(|run| run.text.chars().count() as f32 * letter(run.size)).sum()
             }
         }
     }

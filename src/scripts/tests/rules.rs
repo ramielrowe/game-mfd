@@ -59,7 +59,7 @@ fn drawing(work: &str) -> Option<Drawing> {
 #[test]
 fn a_script_that_goes_wrong_gives_way() {
     // What the log says, and the scripts that get to hear it.
-    let bad: [(&str, &[&str]); 22] = [
+    let bad: [(&str, &[&str]); 23] = [
         ("takes too long", &[
             "while true do end",
             "while true do pcall(function() while true do end end) end",
@@ -74,6 +74,14 @@ fn a_script_that_goes_wrong_gives_way() {
         ("a text to search can have", &[
             r#"string.find(string.rep("a", 1e6), string.rep("a", 5e5) .. "b", 1, true)"#,
             r#"string.rep("a", 1e6):split(string.rep("a", 5e5) .. "b")"#,
+            r#"string.match(string.rep("b", 1e6), "[" .. string.rep("a", 1e6) .. "b]*")"#,
+        ]),
+        // Each letter is compared with all of the set, and nothing can stop that.
+        ("what to look for can have", &[
+            r#"string.match(string.rep("b", 1e5), "[" .. string.rep("a", 1e6) .. "b]*")"#,
+            r#"string.find(string.rep("b", 1e5), "[" .. string.rep("a", 1e5) .. "b]*")"#,
+            r#"string.gsub(string.rep("b", 1e5), "[" .. string.rep("a", 1e6) .. "b]*", "")"#,
+            r#"for all in string.rep("b", 1e5):gmatch("[" .. string.rep("a", 1e6) .. "b]*") do end"#,
         ]),
         ("can be moved at once", &[
             "table.move({}, 1, 2^30, 2^30)",
@@ -92,6 +100,13 @@ fn a_script_that_goes_wrong_gives_way() {
             r#"for i = 1, 29 do g.symbol({ { "move", 0, 0 }, { "line", 768, 0 }, { "line", 768, 768 }, { "line", 0, 768 } }, 0) end"#,
             r#"for i = 1, 19 do g.text(1, 400, "left", { { text = string.rep("@", 1000), size = 199, color = 0 } }) end"#,
             r#"for i = 1, 1990 do g.path({ { "line", 9, 9 } }, 0, nil, nil, { i % 100, i % 90, 1, 1 }) end"#,
+            // Large ones that look simple. Each of these would take from half a second to 13.
+            r#"for i = 1, 300 do g.path({ { "move", 0, 400 }, { "line", 768, 400 } }, nil, 760, 0, { 0, 0, 768, 768 }) end"#,
+            r#"for i = 1, 300 do g.path({ { "move", 0, 0 }, { "line", 768, 50 }, { "line", 700, 768 }, { "line", 50, 700 } }, 0, nil, nil, { 0, 0, 768, 768 }) end"#,
+            r#"local d = {} for i = 1, 19990 do d[i] = { "line", 384 + 9 * math.sin(i), 384 + 9 * math.cos(i) } end g.path(d, nil, 700, 0)"#,
+            r#"local d = {} for i = 1, 19990 do d[i] = { "arc", i % 2 * 768, 384, 0.001, true, true } end g.symbol(d, 0)"#,
+            r#"for i = 1, 126 do g.text(10, 500, "left", { { text = "▒▒▒▒▒▒▒▒▒▒", size = 500, color = 0, font = "geist light" } }) end"#,
+            r#"for i = 1, 500 do g.rect(2, 2, 764, 764, 0, 3, 0, 380) end"#,
         ]),
         ("a text can have 1000 letters", &[
             r#"g.text(10, 100, "left", { { text = string.rep("W", 1001), size = 20, color = 0 } })"#,
@@ -182,6 +197,37 @@ fn a_hiccup_is_no_reason_to_drop_a_page_for_good() {
         assert_eq!(host.load(FLY) != load, time < 3, "the third time it stays out");
     }
     assert!(!wait(&mut host, 0));
+}
+
+/// Slow calls end soon, also if there are only a few of them.
+#[test]
+fn a_page_that_is_always_slow_is_dropped() {
+    let folder = Folder::new();
+    folder.write(Futuristic, "fly", "return { draw = print }");
+    let mut host = Host::new(folder.0.clone(), Futuristic);
+    let start = Instant::now();
+    while host.with(pages::FLY, |_, _| Ok(std::thread::sleep(Duration::from_millis(150)))).is_some() {
+        assert!(start.elapsed() < Duration::from_secs(2));
+    }
+    assert!(host.trouble(pages::FLY).unwrap().contains("too long"));
+}
+
+#[test]
+fn a_page_that_is_slow_to_paint_is_dropped() {
+    let folder = Folder::new();
+    folder.write(Futuristic, "fly", "return { draw = print }");
+    let after = |each: u64, count: u32| {
+        let scripts = folder.scripts();
+        for _ in 0..count {
+            std::thread::sleep(Duration::from_millis(12));
+            scripts.painted(Futuristic, FLY, Duration::from_millis(each));
+        }
+        scripts.trouble(Futuristic, pages::FLY)
+    };
+    assert!(after(250, 1).unwrap().contains("paint"), "one alone that is far too slow");
+    assert!(after(150, 100).unwrap().contains("paint"), "many that are slow");
+    assert_eq!(after(150, 5), None, "a few");
+    assert_eq!(after(4, 100), None, "as fast as usual");
 }
 
 #[test]

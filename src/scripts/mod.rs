@@ -231,6 +231,8 @@ impl Scripts {
 
     pub fn refresh(&self) {}
 
+    pub fn painted(&self, _: Design, _: CurrentPage, _: std::time::Duration) {}
+
     pub fn slots(&self, _: &Seen, _: &Own) -> Option<Slots> {
         None
     }

@@ -4,6 +4,7 @@ use std::error::Error;
 use std::fmt::Display;
 use std::num::NonZeroU32;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use tracing::{error, info};
 use winit::dpi::{PhysicalPosition, PhysicalSize};
@@ -148,17 +149,19 @@ impl<P: Pane> Screen<P> {
         self.pane.id()
     }
 
-    /// Paints the picture, unless it is there already.
-    pub fn show(&mut self, picture: &Picture) {
+    /// Paints the picture, unless it is there already. Returns how long that took.
+    pub fn show(&mut self, picture: &Picture) -> Option<Duration> {
+        let start = Instant::now();
+        let took = self.pixels.set(picture).then(|| start.elapsed())?;
         // It stays up to date while its monitor is gone.
-        if !self.pixels.set(picture) || self.away {
-            return;
+        if !self.away {
+            if self.visible {
+                self.pane.redraw();
+            } else {
+                self.appear();
+            }
         }
-        if self.visible {
-            self.pane.redraw();
-        } else {
-            self.appear();
-        }
+        Some(took)
     }
 
     /// Shows the window with the pixels it has.
@@ -300,7 +303,6 @@ mod tests {
     use crate::canvas::Rgb;
     use crate::design::{Designs, tests::ALL_READY};
     use crate::program::Program;
-    use std::time::Duration;
 
     #[test]
     fn a_window_is_as_large_as_its_screen_and_leaves_the_focus_alone() {

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use mlua::Table;
 
@@ -43,6 +44,15 @@ impl Scripts {
     #[cfg(test)]
     pub fn trouble(&self, design: Design, page: crate::f16::PageId) -> Option<String> {
         self.hosts[index(design)].as_ref()?.lock().unwrap().trouble(page)
+    }
+
+    /// The picture of this page took so long to paint. Too slow a page is dropped, as if the
+    /// script itself was slow.
+    pub fn painted(&self, design: Design, page: CurrentPage, took: Duration) {
+        let CurrentPage::Registered(page) = page else { return };
+        if let Some(host) = &self.hosts[index(design)] {
+            host.lock().unwrap_or_else(PoisonError::into_inner).painted(page, took);
+        }
     }
 
     /// Reads those files again that have changed. Only for when no button is down.
