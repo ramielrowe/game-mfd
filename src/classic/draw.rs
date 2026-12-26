@@ -16,8 +16,35 @@ use super::trade_text::{self, Shown, TradeFace};
 
 pub fn draw(seen: &Seen, settings: &MfdSettings) -> Picture {
     let mut g = Pen::new(settings);
+    #[cfg(feature = "lua")]
+    if scripted(&mut g, seen, settings).is_some() {
+        return g.finish();
+    }
     page(&mut g, seen);
     g.finish()
+}
+
+/// The same without any script, to compare with.
+#[cfg(feature = "lua")]
+pub fn built_in(seen: &Seen, settings: &MfdSettings) -> Picture {
+    let mut g = Pen::new(settings);
+    page(&mut g, seen);
+    g.finish()
+}
+
+/// The page as a script has it, if there is one for it. The warnings and what is said
+/// during a hold are never left to the script.
+#[cfg(feature = "lua")]
+fn scripted(g: &mut Pen, seen: &Seen, settings: &MfdSettings) -> Option<()> {
+    let [page, middle] = crate::lua::draw(seen, settings)?;
+    let lit = centre::flash_lit(seen.now);
+    g.add(page);
+    centre::alerts(g, &seen.ship.readouts.alerts(), lit);
+    match &seen.held.prompt {
+        Some(prompt) => centre::prompt(g, prompt, seen.now),
+        None => g.add(middle),
+    }
+    Some(())
 }
 
 fn page(g: &mut Pen, seen: &Seen) {

@@ -433,13 +433,28 @@ impl Program {
                         }
                         let ask = match *design {
                             Design::Classic | Design::Modern => {
+                                #[cfg(feature = "lua")]
+                                let mut scripted = {
+                                    let common = Common {
+                                        ship,
+                                        registry,
+                                        in_use,
+                                        design_key: designs.choice(),
+                                        now,
+                                    };
+                                    crate::lua::button(*design, &Seen::new(mfd, common), slot)
+                                };
+                                #[cfg(not(feature = "lua"))]
+                                let mut scripted: Option<Option<crate::buttons::ButtonKind>> = None;
                                 let (mut mine, init) = mfd.mine();
-                                let button = match page {
+                                let button = if let Some(button) = &mut scripted {
+                                    button.as_mut()
+                                } else { match page {
                                     CurrentPage::Init => init.get_mut(slot),
                                     CurrentPage::Registered(id) => {
                                         registry.get_mut(id).and_then(|p| p.get_mut(slot))
                                     }
-                                };
+                                } };
                                 let Some(button) = button else { continue };
                                 f16::release(button, sent, &ship.controls, &mut mine)
                             }

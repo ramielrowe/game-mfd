@@ -74,6 +74,11 @@ impl<'a> Pen<'a> {
         Self { picture: Picture::new(BLACK), settings }
     }
 
+    #[cfg(feature = "lua")]
+    pub fn add(&mut self, shapes: Vec<Shape>) {
+        self.picture.shapes.extend(shapes);
+    }
+
     pub fn finish(self) -> Picture {
         self.picture
     }

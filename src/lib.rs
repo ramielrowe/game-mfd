@@ -37,6 +37,8 @@ pub mod guard;
 pub mod input;
 pub mod limits;
 mod links;
+#[cfg(feature = "lua")]
+pub mod lua;
 pub mod mfd_window;
 pub mod modern;
 pub mod program;
