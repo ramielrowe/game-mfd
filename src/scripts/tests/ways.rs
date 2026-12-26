@@ -64,6 +64,22 @@ fn a_page_that_is_back_by_itself_rests() {
     assert_eq!(l1(&app), (true, false));
 }
 
+/// The files are the same then.
+#[test]
+fn a_slow_page_that_gets_another_chance_rests_too() {
+    let folder = Folder::new();
+    folder.own("alone", "design", ALONE).own("alone", "first", SENDS);
+    let mut app = app(&folder, "alone");
+    let _ = app.frame(16);
+    let first = app.page(0);
+    app.program.scripts.painted(Classic, first, Duration::from_secs(1));
+    let _ = app.frame(16);
+    assert_eq!(app.page(0), APP);
+    std::thread::sleep(Duration::from_millis(2100));
+    let _ = app.frame(16);
+    assert_eq!((app.page(0), l1(&app)), (first, (true, true)));
+}
+
 #[test]
 fn the_page_above_one_that_is_gone_rests() {
     let folder = Folder::new();
@@ -306,6 +322,7 @@ fn the_start_finds_the_design_of_last_time() {
     for name in ["b", "c", "d", "e", "f", "g", "z"] {
         folder.own(name, "design", named);
     }
+    folder.own("z", "design", "return { api = 1, name = 'The last one', based_on = 'modern' }");
     let designs = Designs::default().with_own([folder.0.join("designs")]).kept_in([folder.0.join("design.txt")]);
     let scripts = folder.own_scripts();
     designs.save(&own(&scripts, "z"));
