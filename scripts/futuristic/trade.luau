@@ -3,57 +3,13 @@
 
 local F = require("futuristic")
 local Lists = require("common/lists")
+local P = require("prices")
 local words = F.words
 
 -- Where the list begins and ends, and where its amounts end. Lines of it on a page.
 local X0, X1, AMOUNT, LINES = 156, 736, 466, 11
 local COLUMNS = { X0, X0 + 222, X0 + AMOUNT, X1 }
 local LEFT, RIGHT = { align = "left" }, { align = "right" }
-
--- What is set.
-
-local KINDS = {
-  { "mineral", "Only minerals", "No minerals", "Mineral" },
-  { "refined", "Only refined", "No refined", "Refined" },
-  { "raw", "Only raw", "No raw", "Raw" },
-  { "harvested", "Only harvested", "No harvested", "Harvested" },
-  { "illegal", "Only illegal", "No illegal", "Illegal" },
-}
-
-local function filter_words(trade)
-  local set, all = trade.filters, {}
-  local function add(is, only, hide)
-    if is ~= nil then table.insert(all, if is then only else hide) end
-  end
-  for _, kind in KINDS do add(set[kind[1]], kind[2], kind[3]) end
-  if trade.side == "sell" then add(set.in_shops, "Only what shops sell", "Not what shops sell") end
-  if set.box_size then table.insert(all, set.box_size .. " SCU boxes") end
-  return all
-end
-
--- The words with commas between them. Only the first begins with a capital.
-local function sentence(all)
-  local text = ""
-  for i, word in all do
-    text ..= if i == 1 then word else ", " .. string.lower(string.sub(word, 1, 1)) .. string.sub(word, 2)
-  end
-  return text
-end
-
-local function chosen_planets(trade)
-  local only, hidden, first = 0, 0, nil
-  for _, planet in trade.planets do
-    if planet.set == true then
-      only += 1
-      first = first or planet.name
-    elseif planet.set == false then
-      hidden += 1
-    end
-  end
-  if only == 1 then return first end
-  if only > 1 then return `{only} of {#trade.planets}` end
-  return if hidden > 0 then `All but {hidden}` else "All"
-end
 
 -- The keys.
 
@@ -66,22 +22,9 @@ local function turn(trade, by)
 end
 
 local function keys(seen)
-  local trade = seen.trade
-  local system = table.find(trade.systems, trade.system)
-  local set = #filter_words(trade)
-  local at = {
-    T1 = { prices = "system", kind = "choice", n = #trade.systems + 1, lit = (system or 0) + 1,
-      name = "System", value = trade.system or "All" },
-    T2 = { prices = "price", kind = "choice", n = 2, lit = if trade.side == "sell" then 1 else 2,
-      name = "Where to", value = if trade.side == "sell" then "Sell" else "Buy" },
-    -- Without a system there are none to choose.
-    T3 = if system then { page = "planets", kind = "page", name = "Planets", value = chosen_planets(trade) }
-      else nil,
-    T4 = { page = "filters", kind = "page", name = "Filters", value = if set == 0 then "None" else `{set} set` },
-    T5 = { prices = "reset", kind = "once", name = "Clear\nall" },
-    gain_up = { choose = turn(trade, -1) },
-    gain_down = { choose = turn(trade, 1) },
-  }
+  local trade, at = seen.trade, P.top(seen)
+  at.gain_up = { choose = turn(trade, -1) }
+  at.gain_down = { choose = turn(trade, 1) }
   if #trade.goods > 0 then
     at.L1 = { choose = step(trade, -1), kind = "step", up = true, name = "Up" }
     at.L2 = { choose = step(trade, 1), kind = "step", name = "Down" }
@@ -92,64 +35,7 @@ local function keys(seen)
   return F.tabs(seen, at)
 end
 
--- Words that the list and the details share.
-
-local BY_ITSELF = "The app tries again by itself"
-local TROUBLE = {
-  no_key = { "No UEX key", "Put your key in uexkeys.txt" },
-  no_connection = { "No connection to UEX", "Check your internet connection" },
-  key_rejected = { "Key rejected", "Check the key in uexkeys.txt" },
-  blocked = { "UEX blocked us", BY_ITSELF },
-  rate_limited = { "UEX asked us to wait", BY_ITSELF },
-  uex_error = { "UEX has a problem", BY_ITSELF },
-}
-
-local function nothing(g, l, trade)
-  local wrong = TROUBLE[trade.status]
-  if trade.age then return F.say(g, l, 296, "No matches", "Clear all brings everything back") end
-  if wrong then return F.say(g, l, 296, wrong[1], wrong[2]) end
-  F.say(g, l, 296, "Loading prices")
-end
-
--- At the bottom: what is wrong, or how old the prices are, and where you are.
-local function foot(g, l, trade, left, right)
-  local text, x, color = "Age not known", X0, l.quiet
-  if trade.age == "minutes" then text = trade.age_count .. " min old" end
-  if trade.age == "hours" then text = trade.age_count .. " h old" end
-  local wrong = TROUBLE[trade.status]
-  if wrong then
-    F.block(g, X0, 646, 10, 10, 5, l.warn)
-    text, x, color = wrong[1], X0 + 18, l.ink
-  end
-  if left ~= "" then text = `{text}. {left}` end
-  words(g, x, 638, text, F.SMALL, color, LEFT)
-  words(g, X1, 638, right, F.SMALL, l.quiet, RIGHT)
-end
-
-local function per_scu(g, x, y, price, color)
-  words(g, x - 3, y, F.price(price), F.BIG, color, { align = "left", more = { " per SCU", F.SAY, color } })
-end
-
 local function room_beside(g, price) return X1 - X0 - F.wide(g, F.price(price), F.BIG) - F.wide(g, " per SCU", F.SAY) end
-
--- The place, without the system that a gateway has in its name.
-local function place(offer)
-  local tail = ` ({offer.system})`
-  return table.concat(string.split(offer.terminal, tail))
-end
-
-local function amount(offer) return if offer.amount then F.amount(offer.amount) else "–" end
-
--- Almost nothing stands on amber. No word says so: the room is for the place.
-local function put_amount(g, l, y, offer, color)
-  local text = amount(offer)
-  if offer.scarce then
-    local w = F.wide(g, text, F.ROW)
-    F.block(g, COLUMNS[3] - w - 7, y - 1, w + 14, 28, 8, l.warn)
-    color = l.on_warn
-  end
-  words(g, COLUMNS[3], y, text, F.ROW, color, RIGHT)
-end
 
 -- The list.
 
@@ -159,9 +45,9 @@ local function list(g, l, trade)
 
   -- The one you are on. A long place takes two lines.
   words(g, X0, 104, F.fit(g, on.name, 576, F.TANK), F.TANK, l.ink, LEFT)
-  per_scu(g, X0, 143, on.price, l.ink)
+  P.per_scu(g, X0, 143, on.price, l.ink)
   local room = room_beside(g, on.price) - 16
-  local at = F.fit(g, if trade.system then place(on) else `{place(on)}, {on.system}`, 2 * room, F.SMALL)
+  local at = F.fit(g, if trade.system then P.place(on) else `{P.place(on)}, {on.system}`, 2 * room, F.SMALL)
   if F.wide(g, at, F.LABEL) * 24 / 22 <= room then
     words(g, X1, 160, at, F.LABEL, l.ink, RIGHT)
   else
@@ -201,16 +87,16 @@ local function list(g, l, trade)
       local letter = string.match(offer.system, "^" .. utf8.charpattern)
       if letter then system = ", " .. letter end
     end
-    local room = COLUMNS[3] - COLUMNS[2] - F.wide(g, amount(offer), F.ROW) - beside
-    words(g, COLUMNS[2], top, F.fit(g, place(offer), room, F.SMALL) .. system, F.SMALL, quiet, LEFT)
-    put_amount(g, l, top, offer, quiet)
+    local room = COLUMNS[3] - COLUMNS[2] - F.wide(g, P.amount(offer), F.ROW) - beside
+    words(g, COLUMNS[2], top, F.fit(g, P.place(offer), room, F.SMALL) .. system, F.SMALL, quiet, LEFT)
+    P.put_amount(g, l, COLUMNS[3], top, offer, quiet)
     words(g, X1, top, F.price(offer.price), F.strong(F.ROW), ink, RIGHT)
   end
 
-  local set = filter_words(trade)
-  local said = sentence(set)
+  local set = P.set(trade)
+  local said = P.sentence(set)
   if utf8.len(said) > 26 then said = `{#set} filters set` end
-  foot(g, l, trade, said, `Page {page + 1} of {math.ceil(#trade.goods / LINES)}`)
+  P.foot(g, l, trade, X0, X1, said, `Page {page + 1} of {math.ceil(#trade.goods / LINES)}`)
 end
 
 -- The details.
@@ -237,9 +123,9 @@ end
 
 -- If it can only be sold or only be bought: the best price for that, and where.
 local function only(g, l, trade, to, offer)
-  per_scu(g, X0 + 6, 146, offer.price, l.on_ink)
+  P.per_scu(g, X0 + 6, 146, offer.price, l.on_ink)
   local room = room_beside(g, offer.price) - 12 - 16
-  local at = `{to} {place(offer)}`
+  local at = `{to} {P.place(offer)}`
   local lines = wrapped(g, if trade.system then at else `{at}, {offer.system}`, room)
   if #lines > 3 then lines = wrapped(g, at, room) end
   -- One or two stand at the foot of the price. Three need all the room below the kinds.
@@ -262,22 +148,22 @@ local function offers(g, l, trade, y, at, much, none, all)
     local offer, y = all[i], y + 29 + (i - 1) * 32
     local kind = if i == 1 then F.strong(F.ROW) else F.ROW
     -- The system stands behind the place, or else the amount.
-    local max = if trade.system then AMOUNT - F.wide(g, amount(offer), F.ROW) - 18 else 215
-    words(g, X0, y, F.fit(g, place(offer), max, kind), kind, l.ink, LEFT)
+    local max = if trade.system then AMOUNT - F.wide(g, P.amount(offer), F.ROW) - 18 else 215
+    words(g, X0, y, F.fit(g, P.place(offer), max, kind), kind, l.ink, LEFT)
     if not trade.system then
       words(g, COLUMNS[2], y, F.fit(g, offer.system, 100, F.ROW), F.ROW, l.quiet, LEFT)
     end
-    put_amount(g, l, y, offer, l.quiet)
+    P.put_amount(g, l, COLUMNS[3], y, offer, l.quiet)
     words(g, X1, y, F.price(offer.price), F.strong(F.ROW), l.ink, RIGHT)
   end
 end
 
 local function details(g, l, trade)
   local market, kinds = trade.market, {}
-  for _, kind in KINDS do
+  for _, kind in P.KINDS do
     if market.kinds[kind[1]] then table.insert(kinds, kind[4]) end
   end
-  kinds = sentence(kinds)
+  kinds = P.sentence(kinds)
 
   -- The chosen line of the list, grown.
   F.block(g, X0 - 10, 104, X1 - X0 + 20, 118, F.CORNER, l.ink)
@@ -302,14 +188,14 @@ local function details(g, l, trade)
   offers(g, l, trade, 440, "Buy at", "Has", "Not for sale", market.buy)
   local on = trade.goods[trade.line]
   local listed = on and (not trade.chosen or trade.chosen == on.name)
-  foot(g, l, trade, "", if listed then `{trade.line} of {#trade.goods}` else "Not in the list")
+  P.foot(g, l, trade, X0, X1, "", if listed then `{trade.line} of {#trade.goods}` else "Not in the list")
 end
 
 local function center(g, seen)
   local l, trade = F.colors(seen), seen.trade
   if trade.age and trade.market then return details(g, l, trade) end
   if trade.goods[trade.line] then return list(g, l, trade) end
-  nothing(g, l, trade)
+  P.nothing(g, l, trade)
 end
 
 return {

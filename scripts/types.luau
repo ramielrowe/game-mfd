@@ -24,6 +24,15 @@ export type Seen = {
   trip_done: number?, -- How much of the trip is over, from 0 to 1
   player: Player?, -- The pilot
   contract: Contract?, -- The one that the pilot tracks
+  hull: number?, -- Percent
+  shield_level: number?, -- Percent, all shields together. nil if the ship has none
+  shield_faces: {number}, -- Percent. None, one, two or four: front, back, left and right
+  warnings: Warnings?, -- The warning lights. nil if the ship has no panel for them
+  alerts: Alerts, -- What needs an answer at once, whatever page is open
+  lit: boolean, -- Whether what flashes is bright now, in step with the alerts
+  stores: Stores?, -- The weapons
+  tool: string?, -- mining, salvage or scan: whose controls are of use now
+  scan: Scan?, -- The scan that the app has started, while it runs
   limits: Limits, -- From which percentage on something is low or critical
   trade: Trade?, -- The prices, on the pages about them
 
@@ -90,6 +99,46 @@ export type Flight = {
   peak_force: number?, -- The most so far
 }
 
+export type Warnings = {
+  power: string?, -- nil if the ship has no such light, as with all of them
+  thrusters: string?, -- 
+  weapons: string?, -- 
+  shields: string?, -- 
+  coolers: string?, -- 
+  drive: string?, -- The quantum drive
+  radar: string?, -- Who has this ship in their radar
+  proximity: string?, -- Something is in the way
+  missile: string?, -- 
+  hit: string?, -- 
+}
+
+export type Alerts = {
+  proximity: string?, -- nil if all is well, as with all of them. Else as in Warnings
+  missile: string?, -- 
+  hit: string?, -- 
+  shields: string?, -- 
+  fuel: string?, -- The lower of the two tanks. The game has no light for it
+}
+
+export type Stores = {
+  group: string, -- The name of the weapon group
+  guns: {Gun}, -- All of them
+  decoys: number?, -- How many are left. nil if the ship has no launcher for them
+  noise: number?, -- The same
+}
+
+export type Gun = {
+  name: string, -- Its name
+  selected: boolean, -- Whether it is in the weapon group
+  powered: boolean, -- Whether it has power
+  ready: boolean, -- Whether it can fire
+}
+
+export type Scan = {
+  done: number, -- How much of it, from 0 to 1
+  seconds: number, -- What is left of them
+}
+
 export type Limits = {
   fuel: {Limit}, -- Hydrogen and quantum fuel
   hull: {Limit}, -- The hull
@@ -134,6 +183,7 @@ export type Trade = {
   system: string?, -- The one that is chosen
   side: string, -- sell or buy
   filters: Filters, -- What else is chosen
+  box_sizes: {number}, -- The sizes of a box to choose from, in SCU
   planets: {Planet}, -- Those of the chosen system
   goods: {Offer}, -- The best offer for each
   line: number, -- The place of the chosen one in goods, from 1

@@ -34,7 +34,7 @@ local function strong(kind) return of(kind.size, "semibold") end
 local FIGURE, TANK = of(34, "regular"), of(28, "medium")
 local VALUE, LABEL, SMALL = of(24, "semibold"), of(22, "medium"), of(21, "medium")
 F.PLACE, F.SAY, F.LABEL, F.VALUE = of(32, "medium"), of(26, "medium"), LABEL, VALUE
-F.BIG, F.TITLE, F.TANK = of(64, "light"), of(42, "regular"), TANK
+F.BIG, F.HULL, F.TITLE, F.TANK = of(64, "light"), of(54, "regular"), of(42, "regular"), TANK
 F.ROW, F.SMALL, F.strong = of(22, "medium"), SMALL, strong
 
 -- The type that lets a figure of so many signs fit into the disc.
@@ -115,6 +115,7 @@ local function path(points, close)
   if close then table.insert(steps, { "close" }) end
   return steps
 end
+F.path = path
 
 -- 6 px round x, y. It points along dx, dy.
 local function chevron(g, x, y, dx, dy, color)
@@ -401,12 +402,13 @@ function F.in_disc(g, y, figure, name, on, kind, name_on)
   F.words(g, CX, y - 11 - half + math.round(56 + half), name, kind or LABEL, name_on or on)
 end
 
--- A circle that fills from the middle out. When it is full, the wait is over.
-function F.well(g, l, part)
+-- A circle that fills from the middle out. When it is full, the wait is over. `from` is the
+-- radius of what stands in it, and `rim` what is kept dark until the end, if not as usual.
+function F.well(g, l, part, from, rim)
   block(g, CX - WELL_R, CY - WELL_R, 2 * WELL_R, 2 * WELL_R, WELL_R, l.field)
   if not part or part <= 0 then return end
-  local start = DISC + 3
-  local r = if part >= 1 then WELL_R else start + (WELL_R - RIM - start) * part
+  local start = (from or DISC) + 3
+  local r = if part >= 1 then WELL_R else start + (WELL_R - (rim or RIM) - start) * part
   g.rect(CX - r, CY - r, 2 * r, 2 * r, l.tide, 3, l.live, r)
 end
 
@@ -425,14 +427,20 @@ function F.compass(g, l, color, heading)
   g.path(mark, l.ink, 3, l.ink, { CX - 18, CY - 128, 36, 26 })
 end
 
--- A figure with its unit, and its name below.
-function F.figure(g, l, x, y, value, unit, name)
+-- A figure with its unit, if it has one, and its name below.
+function F.figure(g, l, x, y, value, unit, name, kind)
+  kind = kind or FIGURE
+  local below = y + math.round(kind.size * 1.12)
+  if unit == "" then
+    F.words(g, x, y, value, kind, l.ink)
+    return F.words(g, x, below, name, SMALL, l.quiet)
+  end
   local widest = string.gsub(value, "%d", "0")
-  local long = wide(g, widest, FIGURE) + wide(g, unit, SMALL) > 128
+  local long = wide(g, widest, kind) + wide(g, unit, SMALL) > 128
   -- What is measured never stops changing.
-  F.words(g, x, y + (if long then 5 else 0), value, if long then of(28, "regular") else FIGURE, l.ink,
+  F.words(g, x, y + (if long then 5 else 0), value, if long then { size = 28, font = kind.font } else kind, l.ink,
     { steady = true, more = { " " .. unit, SMALL, l.quiet } })
-  F.words(g, x, y + math.round(FIGURE.size * 1.12), name, SMALL, l.quiet)
+  F.words(g, x, below, name, SMALL, l.quiet)
 end
 
 -- The percentage, a bar and the name. Low, the bar turns amber. Critical, it is all red.

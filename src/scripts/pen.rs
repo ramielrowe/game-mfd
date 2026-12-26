@@ -172,8 +172,9 @@ fn run(run: &Table) -> mlua::Result<Run> {
 
 /// `x, y, w, h, fill, width of the line, its colour, radii`.
 type Rect = (f32, f32, f32, f32, Option<u32>, Option<f32>, Option<u32>, Option<Value>);
-/// `steps, fill, width of the line, its colour, clip`.
-type Path = (Table, Option<u32>, Option<f32>, Option<u32>, Option<[f32; 4]>);
+/// `steps, fill, width of the line, its colour, clip, its ends`. The ends are `round` or
+/// `flat`.
+type Path = (Table, Option<u32>, Option<f32>, Option<u32>, Option<[f32; 4]>, Option<String>);
 
 fn rect((x, y, w, h, fill, wide, line, radii): Rect) -> mlua::Result<Shape> {
     let line = match wide.zip(line) {
@@ -194,12 +195,17 @@ fn rect((x, y, w, h, fill, wide, line, radii): Rect) -> mlua::Result<Shape> {
     Ok(Shape::Rect { x: sane(x)?, y: sane(y)?, w: long(w)?, h: long(h)?, radii, fill, line })
 }
 
-fn path((d, fill, wide, line, clip): Path) -> mlua::Result<Shape> {
+fn path((d, fill, wide, line, clip, ends): Path) -> mlua::Result<Shape> {
+    let cap = match ends.as_deref() {
+        None | Some("round") => Cap::Round,
+        Some("flat") => Cap::Butt,
+        Some(other) => return Err(wrong(format!("a line can't end {other}"))),
+    };
     let line = match wide.zip(line) {
         Some((wide, line)) => Some(canvas::Line {
             width: long(wide)?,
             color: color(line)?,
-            cap: Cap::Round,
+            cap,
             join: Join::Round,
         }),
         None => None,

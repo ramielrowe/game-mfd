@@ -3,7 +3,8 @@
 //!
 //! `STATES` is how many states there are for each page, if not a few hundred.
 
-use std::sync::OnceLock;
+use std::collections::HashSet;
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use crate::buttons::{GameAction, GameOutput, Press, Slots};
@@ -12,22 +13,26 @@ use crate::classic::settings::{MfdSettings, PALETTES};
 use crate::design::Design;
 use crate::f16::{self, CurrentPage, PageId, star_citizen as sc};
 use crate::futuristic::pages;
-use crate::input::{Held, HoldStage};
+use crate::input::{Held, HoldStage, Scan};
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::*;
 use crate::telemetry::Outcome;
 use crate::trade::{Panel, Trade, TradeKey};
-use crate::uex::{Failure, UexData, UexStatus};
+use crate::uex::{Failure, Refineries, UexData, UexStatus};
 use crate::{actions, classic, futuristic, samples, stand};
 
 use super::super::buttons::NAMES;
 use super::super::{Kept, Memories, Own, Scripts};
 
-/// The scripts of the app.
+/// The scripts of the app. Each thread has its own, so that none waits for another.
 pub fn ours() -> &'static Scripts {
-    static OURS: OnceLock<Scripts> = OnceLock::new();
-    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts");
-    OURS.get_or_init(|| Scripts::in_folder(folder.as_ref()))
+    thread_local! {
+        static OURS: &'static Scripts = {
+            let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts");
+            Box::leak(Box::new(Scripts::in_folder(folder.as_ref())))
+        };
+    }
+    OURS.with(|ours| *ours)
 }
 
 fn states() -> u64 {
@@ -86,6 +91,7 @@ fn ship(d: &mut Dice) -> ShipState {
         Q::Off, Q::Standby, Q::Spooling, Q::Spooled, Q::Calibrating, Q::Ready, Q::Aligning,
         Q::Traveling, Q::Cooldown,
     ]);
+    (c.last_tool, c.was_scanning) = (d.of(&[Tool::Mining, Tool::Salvage]), d.roll(4) == 0);
     c.seat_mode = d.maybe(|d| d.of(&[
         S::Inactive, S::Flight, S::Guns, S::Turret, S::Missile, S::Scan, S::Mining, S::Quantum,
         S::Refuel, S::Salvage,
@@ -141,10 +147,34 @@ fn ship(d: &mut Dice) -> ShipState {
             d.roll(10u64.pow(size)) as f64 * 1.37
         }),
     });
-    for name in ["PROX", "MISL", "HIT", "SHLD"] {
-        let state = d.of(&[Warning::Nominal, Warning::Minor, Warning::Major, Warning::MajorFlashing]);
-        samples::light(&mut ship, name, state);
+    // Often most of them are well, and sometimes the ship has no panel or lacks a light.
+    let (panel, well) = (d.roll(10) > 0, d.of(&[2, 8, 40, 1000]));
+    ship.readouts.warnings.retain(|_| panel && d.roll(12) > 0);
+    for (_, warning) in &mut ship.readouts.warnings {
+        use Warning::*;
+        let wrong = d.of(&[Off, Minor, MinorFlashing, Major, MajorFlashing]);
+        *warning = if d.roll(well) > 1 { Nominal } else { wrong };
     }
+    let whole = d.roll(3) == 0;
+    let percent = |d: &mut Dice| match d.roll(4) {
+        _ if whole => 100,
+        0 => d.of(&[0, 100]),
+        _ => d.percent(),
+    };
+    ship.readouts.hull = d.maybe(percent);
+    let faces = d.of(&[0, 1, 1, 2, 3, 4, 4, 4]);
+    ship.readouts.shield_faces = (0..faces).map(|_| percent(d)).collect();
+    ship.readouts.shield_level = (faces > 0).then(|| percent(d));
+    let guns = d.of(&[0, 1, 2, 3, 6, 8, 9, 10, 11, 14]);
+    ship.readouts.stores = d.maybe(|d| Stores {
+        group: d.of(&TEXTS).into(),
+        guns: (0..guns).map(|_| {
+            let [powered, ready, selected] = [(); 3].map(|()| d.roll(3) > 0);
+            Gun { name: d.of(&TEXTS).into(), powered, ready, selected }
+        }).collect(),
+        decoys: d.maybe(|d| d.roll(200) as u32),
+        noise: d.maybe(|d| d.roll(200) as u32),
+    });
     ship
 }
 
@@ -181,6 +211,10 @@ fn on(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     if page == pages::SET_UP && stand.held.prompt.is_some_and(|prompt| prompt.stage == HoldStage::Holding) {
         stand.held = Held::default();
     }
+    if d.roll(3) == 0 {
+        let since = stand.now - Duration::from_millis(d.roll(5000));
+        stand.held.scan = Some(Scan { since, until: since + actions::SCAN_HOLD });
+    }
     let fifth = [None, Some(pages::TRADE), Some(pages::ON_FOOT), Some(pages::SET_UP)];
     let look = d.of(&[futuristic::Look::Night, futuristic::Look::Day]);
     let last = [None, Some(pages::FIGHT), Some(pages::ON_FOOT)];
@@ -191,7 +225,7 @@ fn on(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
 
 /// Prices as they could be, and what a pilot may have looked up in them.
 fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
-    use Panel::Goods;
+    use Panel::{Goods, Ore};
     use TradeKey::*;
     let (mut stand, my) = on(page, d);
     let mut uex = samples::prices();
@@ -235,10 +269,28 @@ fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
             }
         }
     }
+    // A place has only one price for something.
+    let mut known = HashSet::new();
+    uex.terminal_commodities.retain(|tc| {
+        let system = tc.terminal.as_ref().map(|terminal| terminal.star_system_name.clone());
+        known.insert((tc.commodity.name.clone(), tc.prices.terminal_name.clone(), system))
+    });
     // Names that hardly fit, or don't.
     let longer = d.of(&["", " (Ore)", " Composite", " of the Second Quality, Unsorted"]);
     for tc in &mut uex.terminal_commodities {
         tc.commodity.name += longer;
+    }
+    if let 1.. = d.roll(8) {
+        let mut refineries = Refineries::default();
+        let (few, longer_place) = (d.of(&[1, 1, 3, 12]), d.of(&["", " Refinement Centre of the Belt"]));
+        for (ore, place, system, bonus) in samples::yields() {
+            if d.roll(few) > 0 {
+                continue;
+            }
+            let bonus = if d.roll(4) == 0 { d.roll(20) as i64 - 10 } else { bonus };
+            refineries.add(&format!("{ore}{longer}"), &format!("{place}{longer_place}"), system, bonus);
+        }
+        uex.refineries = Some(Arc::new(refineries));
     }
     let ago = d.of(&[0, 50, 59 * 60, 3 * 3600, 5000 * 3600]);
     uex.fetched = Some(SystemTime::now() - Duration::from_secs(ago));
@@ -253,16 +305,25 @@ fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     }
     stand.trade = Trade::default();
     stand.trade.catch_up(&uex);
+    let of_goods = [
+        System, System, Price, Mineral, Refined, Raw, Harvest, Illegal, Buyable, Size, Expand, Expand,
+        Up(Goods), Down(Goods), Down(Goods), Down(Goods), Place(0), Place(1), Place(2),
+    ];
+    let sell = [true, false, false].map(|up| SellAt { up });
+    let refine = [true, false, false, false].map(|up| RefineAt { up });
+    let of_ores = [&sell[..], &refine, &[Up(Ore), Down(Ore), Down(Ore), OneOre { open: false }]].concat();
+    let ores = [pages::WORK, pages::ORE].contains(&page);
     for _ in 0..d.roll(14) {
-        let key = d.of(&[
-            System, System, Price, Mineral, Refined, Raw, Harvest, Illegal, Buyable, Size, Expand,
-            Expand, Up(Goods), Down(Goods), Down(Goods), Down(Goods), Place(0), Place(1), Place(2),
-        ]);
+        let key = if ores { d.of(&of_ores) } else { d.of(&of_goods) };
         match d.roll(8) {
+            0 if ores => stand.trade.turn(Ore, d.of(&[-1, 1, 1]), 9),
             0 => stand.trade.turn(Goods, d.of(&[-1, 1, 1]), 11),
             _ => stand.trade.press(key),
         }
         stand.trade.catch_up(&uex);
+    }
+    if ores && d.roll(8) == 0 {
+        stand.trade.press(Ores);
     }
     // Fewer than before, with the line on one that may be gone.
     if d.roll(5) == 0 {
@@ -323,9 +384,25 @@ fn strict(mut slots: Slots) -> Slots {
     slots
 }
 
-fn same_as_futuristic(page: PageId, make: fn(PageId, &mut Dice) -> (stand::Stand, futuristic::State)) {
-    let mut d = Dice(0x9E37_79B9_7F4A_7C15);
-    for n in 0..states() {
+type Make = fn(PageId, &mut Dice) -> (stand::Stand, futuristic::State);
+
+/// In parts at once, each with its own states.
+fn same_as_futuristic(page: PageId, make: Make) {
+    const PARTS: u64 = 4;
+    std::thread::scope(|scope| {
+        for part in 0..PARTS {
+            scope.spawn(move || some_are_the_same(page, make, part, states().div_ceil(PARTS)));
+        }
+    });
+}
+
+fn some_are_the_same(page: PageId, make: Make, part: u64, count: u64) {
+    let mut d = Dice(0x9E37_79B9_7F4A_7C15 + part);
+    // The first rolls of dice that are nearly the same are too.
+    for _ in 0..20 {
+        d.roll(2);
+    }
+    for n in (0..count).map(|n| format!("{part}/{n}")) {
         let (stand, my) = make(page, &mut d);
         let seen = Seen { scripts: ours(), ..stand.seen() };
         let own = Own::Futuristic(&my);
@@ -361,13 +438,14 @@ fn same_as_futuristic(page: PageId, make: fn(PageId, &mut Dice) -> (stand::Stand
         }
         assert!(ours().draw(&seen, &own).is_some(), "state {n}: the script works");
         let (script, app) = (futuristic::draw(&seen, &my), futuristic::built_in(&seen, &my));
-        let other = script.shapes.iter().zip(&app.shapes).find(|(a, b)| a != b);
+        // The two draw in another order.
+        let other: Vec<_> = script.shapes.iter().filter(|shape| !app.shapes.contains(shape)).collect();
         assert_eq!(apart(&script, &app), (0, 0), "state {n}: {other:?}, {:?}", seen.held);
     }
 }
 
 /// The drive always rests, whatever the script says.
-fn with_go(slots: &Slots) -> std::collections::HashSet<u8> {
+fn with_go(slots: &Slots) -> HashSet<u8> {
     let go = |output: &GameOutput| *output == GameOutput::Action(actions::QUANTUM_GO);
     let go = slots.outputs.iter().filter(|(_, output)| go(output)).map(|(slot, _)| *slot);
     slots.rests.iter().copied().chain(go).collect()
@@ -394,7 +472,13 @@ same! {
     seat_modes_below_work_are_the_same: WORK_SEAT with on,
     on_foot_is_the_same: ON_FOOT with on,
     set_up_is_the_same: SET_UP with on,
+    fight_is_the_same: FIGHT with on,
+    ship_is_the_same: SHIP with on,
     trade_is_the_same: TRADE with prices,
+    filters_are_the_same: FILTERS with prices,
+    planets_are_the_same: PLANETS with prices,
+    work_is_the_same: WORK with prices,
+    the_page_of_one_ore_is_the_same: ORE with prices,
 }
 
 #[test]

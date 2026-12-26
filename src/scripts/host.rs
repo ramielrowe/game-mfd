@@ -18,8 +18,9 @@ use super::pages;
 use super::pen::{self, Paper};
 use super::seen::{Lists, Names};
 
-/// How long one call may take, and loading all files.
-const CALL: Duration = Duration::from_millis(50);
+/// How long one call may take, and loading all files. Far more than any page needs, as the
+/// system can stop the whole app for a moment too.
+const CALL: Duration = Duration::from_millis(200);
 const LOADING: Duration = Duration::from_millis(500);
 /// How long the calls of one page may take on average, over [`WINDOW`]. Slower ones would
 /// hold up the hold that closes the app.

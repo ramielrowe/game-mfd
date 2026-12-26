@@ -9,7 +9,7 @@ use mlua::{IntoLua, Lua, Table, Value};
 
 use crate::actions::{self, Switch, may_be_on, power_press};
 use crate::buttons::GameAction;
-use crate::canvas::Rgb;
+use crate::canvas::{Rgb, flash_lit};
 use crate::classic::settings::ColorClass;
 use crate::design::Design;
 use crate::f16::formats::{FORMAT_COUNT, FormatKey};
@@ -17,8 +17,8 @@ use crate::futuristic::Look;
 use crate::limits::{self, Level};
 use crate::modern::Light;
 use crate::seen::Seen;
-use crate::ship::{Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode};
-use crate::trade::{Age, Offer, Refining, SALVAGED, SYSTEMS, Trade};
+use crate::ship::{Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode, Tool, Warning};
+use crate::trade::{Age, Offer, Refining, SALVAGED, SIZES, SYSTEMS, Trade};
 use crate::uex::{AggMode, Failure, Refinery, UexStatus};
 
 use super::host::{Script, wrong};
@@ -32,6 +32,9 @@ pub struct Kind {
     pub name: &'static str,
     pub fields: &'static [Field],
 }
+
+/// What a warning light can be.
+const LIGHT: &str = "string?";
 
 /// Without the [`CONTROLS`], which are in `seen` too.
 pub const KINDS: &[Kind] = &[
@@ -56,6 +59,15 @@ pub const KINDS: &[Kind] = &[
         ("trip_done", "number?", "How much of the trip is over, from 0 to 1"),
         ("player", "Player?", "The pilot"),
         ("contract", "Contract?", "The one that the pilot tracks"),
+        ("hull", "number?", "Percent"),
+        ("shield_level", "number?", "Percent, all shields together. nil if the ship has none"),
+        ("shield_faces", "{number}", "Percent. None, one, two or four: front, back, left and right"),
+        ("warnings", "Warnings?", "The warning lights. nil if the ship has no panel for them"),
+        ("alerts", "Alerts", "What needs an answer at once, whatever page is open"),
+        ("lit", "boolean", "Whether what flashes is bright now, in step with the alerts"),
+        ("stores", "Stores?", "The weapons"),
+        ("tool", "string?", "mining, salvage or scan: whose controls are of use now"),
+        ("scan", "Scan?", "The scan that the app has started, while it runs"),
         ("limits", "Limits", "From which percentage on something is low or critical"),
         ("trade", "Trade?", "The prices, on the pages about them"),
     ] },
@@ -85,6 +97,42 @@ pub const KINDS: &[Kind] = &[
         ("boost_low", "boolean", "Whether the game says that the boost is low"),
         ("force", "number?", "The one that the pilot feels, in g"),
         ("peak_force", "number?", "The most so far"),
+    ] },
+    // Each of the lights is nominal, off, minor, minor_flashing, major or major_flashing.
+    Kind { name: "warnings", fields: &[
+        ("power", LIGHT, "nil if the ship has no such light, as with all of them"),
+        ("thrusters", LIGHT, ""),
+        ("weapons", LIGHT, ""),
+        ("shields", LIGHT, ""),
+        ("coolers", LIGHT, ""),
+        ("drive", LIGHT, "The quantum drive"),
+        ("radar", LIGHT, "Who has this ship in their radar"),
+        ("proximity", LIGHT, "Something is in the way"),
+        ("missile", LIGHT, ""),
+        ("hit", LIGHT, ""),
+    ] },
+    Kind { name: "alerts", fields: &[
+        ("proximity", LIGHT, "nil if all is well, as with all of them. Else as in Warnings"),
+        ("missile", LIGHT, ""),
+        ("hit", LIGHT, ""),
+        ("shields", LIGHT, ""),
+        ("fuel", LIGHT, "The lower of the two tanks. The game has no light for it"),
+    ] },
+    Kind { name: "stores", fields: &[
+        ("group", "string", "The name of the weapon group"),
+        ("guns", "{Gun}", "All of them"),
+        ("decoys", "number?", "How many are left. nil if the ship has no launcher for them"),
+        ("noise", "number?", "The same"),
+    ] },
+    Kind { name: "gun", fields: &[
+        ("name", "string", "Its name"),
+        ("selected", "boolean", "Whether it is in the weapon group"),
+        ("powered", "boolean", "Whether it has power"),
+        ("ready", "boolean", "Whether it can fire"),
+    ] },
+    Kind { name: "scan", fields: &[
+        ("done", "number", "How much of it, from 0 to 1"),
+        ("seconds", "number", "What is left of them"),
     ] },
     Kind { name: "limits", fields: &[
         ("fuel", "{Limit}", "Hydrogen and quantum fuel"),
@@ -125,6 +173,7 @@ pub const KINDS: &[Kind] = &[
         ("system", "string?", "The one that is chosen"),
         ("side", "string", "sell or buy"),
         ("filters", "Filters", "What else is chosen"),
+        ("box_sizes", "{number}", "The sizes of a box to choose from, in SCU"),
         ("planets", "{Planet}", "Those of the chosen system"),
         ("goods", "{Offer}", "The best offer for each"),
         ("line", "number", "The place of the chosen one in goods, from 1"),
@@ -599,7 +648,79 @@ impl Script {
             contract.set("seconds", c.seconds_left)?;
             t.set("contract", contract.done()?)?;
         }
+        self.of_combat(t, seen)?;
+        t.set("tool", c.tool().map(|tool| match tool {
+            Tool::Mining => "mining",
+            Tool::Salvage => "salvage",
+            Tool::Scan => "scan",
+        }))?;
+        if let Some(it) = seen.held.scan {
+            let whole = it.until.saturating_sub(it.since).as_secs_f64();
+            let done = (seen.now.saturating_sub(it.since).as_secs_f64() / whole).min(1.0);
+            let scan = self.fields("scan")?;
+            scan.set("done", done)?;
+            scan.set("seconds", whole * (1.0 - done))?;
+            t.set("scan", scan.done()?)?;
+        }
         t.set("limits", self.limits()?)
+    }
+
+    /// Whether she is whole, and what she can fight with.
+    fn of_combat(&self, t: &Fields, seen: &Seen) -> mlua::Result<()> {
+        let readouts = &seen.ship.readouts;
+        t.set("hull", readouts.hull)?;
+        t.set("shield_level", readouts.shield_level)?;
+        let faces = self.lua.create_sequence_from(readouts.shield_faces.iter().copied())?;
+        faces.set_readonly(true);
+        t.set("shield_faces", faces)?;
+        if !readouts.warnings.is_empty() {
+            t.set("warnings", self.lights("warnings", &readouts.warnings)?)?;
+        }
+        t.set("alerts", self.lights("alerts", &readouts.alerts())?)?;
+        t.set("lit", flash_lit(seen.now))?;
+        let Some(on_board) = &readouts.stores else { return Ok(()) };
+        let stores = self.fields("stores")?;
+        stores.set("group", on_board.group.as_str())?;
+        stores.set("guns", self.list(on_board.guns.iter().map(|gun| {
+            let one = self.fields("gun")?;
+            one.set("name", gun.name.as_str())?;
+            one.set("selected", gun.selected)?;
+            one.set("powered", gun.powered)?;
+            one.set("ready", gun.ready)?;
+            one.done()
+        }))?)?;
+        stores.set("decoys", on_board.decoys)?;
+        stores.set("noise", on_board.noise)?;
+        t.set("stores", stores.done()?)
+    }
+
+    fn lights(&self, kind: &str, lights: &[(&'static str, Warning)]) -> mlua::Result<Table> {
+        let t = self.fields(kind)?;
+        for (light, warning) in lights {
+            let name = match *light {
+                "PWR" => "power",
+                "THR" => "thrusters",
+                "WPN" => "weapons",
+                "SHLD" => "shields",
+                "COOL" => "coolers",
+                "QDRV" => "drive",
+                "RADR" => "radar",
+                "PROX" => "proximity",
+                "MISL" => "missile",
+                "HIT" => "hit",
+                "FUEL" => "fuel",
+                other => return Err(wrong(format!("the light {other} has no name for scripts"))),
+            };
+            t.set(name, match warning {
+                Warning::Nominal => "nominal",
+                Warning::Off => "off",
+                Warning::Minor => "minor",
+                Warning::MinorFlashing => "minor_flashing",
+                Warning::Major => "major",
+                Warning::MajorFlashing => "major_flashing",
+            })?;
+        }
+        t.done()
     }
 
     fn limits(&self) -> mlua::Result<Table> {
@@ -721,6 +842,7 @@ impl Script {
         ] {
             filters.set(name, set)?;
         }
+        t.set("box_sizes", SIZES)?;
         filters.set("box_size", f.container_size)?;
         t.set("filters", filters.done()?)?;
         t.set("planets", self.list(trade.planets().iter().map(|name| {
