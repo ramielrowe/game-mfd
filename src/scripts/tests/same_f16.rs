@@ -24,7 +24,7 @@ use crate::trade::Panel;
 
 use super::super::buttons::NAMES;
 use super::super::{Kept, Memories, Own};
-use super::same::{Dice, after, apart, hands, in_parts, let_go, ours, ship, trade, with_go};
+use super::same::{Dice, after, apart, hands, in_parts, let_go, ours, ship, trade};
 
 /// What both designs have to say about a page.
 struct Look<'a> {
@@ -127,8 +127,7 @@ fn the_same(stand: &Stand, seen: &Seen, look: &Look, my: &futuristic::State, n: 
     let page = seen.buttons.unwrap();
 
     let slots = ours().slots(seen, own).expect("the script works");
-    let mut built_in = f16::slots(page, controls);
-    built_in.rests = with_go(&built_in);
+    let built_in = f16::slots(page, controls);
     let sorted = |slots: &Slots| BTreeMap::from_iter(slots.outputs.clone());
     assert_eq!(sorted(&slots), sorted(&built_in), "state {n}");
     assert_eq!(slots, built_in, "state {n}");

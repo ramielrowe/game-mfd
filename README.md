@@ -178,9 +178,9 @@ These are the starting colors. Most of the other sets use the same two for warni
 
 Some buttons are too risky for a quick press. They are self destruct, eject, leaving your seat, and dropping volatile cargo. Hold the button for a second and a half. A bar fills up while you hold it. If you let go early, nothing happens.
 
-The power buttons on the **SHIP** page are similar. Press one quickly to turn a system on. Hold it for one second to turn the system off.
-
 Hold these buttons by themselves. If you press another button on the same MFD, the hold stops, and nothing is sent.
+
+The power buttons on the **SHIP** page are similar. Press one quickly to turn a system on. Hold it for one second to turn the system off.
 
 <p align="center">
   <img src="docs/images/hold.png" width="49%" alt="A bar filling up while the self destruct button is held">

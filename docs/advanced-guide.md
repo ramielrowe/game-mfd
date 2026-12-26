@@ -129,9 +129,9 @@ These buttons need a hold of a second and a half:
 
 The hold is there for your safety. The game acts at once when it gets one of the commands. It does not ask you again.
 
-The four power buttons on the **SHIP** page need a hold of one second to turn something off. When a system is off already, one press turns it on.
-
 Hold these buttons by themselves. If you press any other button on the same MFD, the hold ends, and nothing is sent. The same goes if the MFD is unplugged during a hold.
+
+The four power buttons on the **SHIP** page need a hold of one second to turn something off. When a system is off already, one press turns it on. Other buttons do not end this hold. To stop it, let go.
 
 When the hold is over, the screen shows what happened.
 

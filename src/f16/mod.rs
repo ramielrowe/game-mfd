@@ -7,7 +7,8 @@
 
 use std::collections::HashMap;
 
-use crate::buttons::{ButtonKind, Slots};
+use crate::actions::QUANTUM_GO;
+use crate::buttons::{ButtonKind, GameOutput, Slots};
 use crate::classic::readout::Line;
 use crate::seen::{Ask, Mine};
 use crate::ship::{Controls, ShipState};
@@ -121,12 +122,14 @@ impl Page {
     }
 }
 
-/// What each slot of `page` sends to the game, with the ship as it is now.
-/// None of them rest.
+/// What each slot of `page` sends to the game, with the ship as it is now. Only what starts a
+/// trip rests, as the same action ends it.
 pub fn slots(page: &Page, controls: &Controls) -> Slots {
     let output = |(slot, button): (&u8, &ButtonKind)| Some((*slot, button.output(controls)?));
-    let outputs = page.buttons.iter().filter_map(output).collect();
-    Slots { outputs, rest_after: page.rest_after, ..Slots::default() }
+    let outputs: HashMap<_, _> = page.buttons.iter().filter_map(output).collect();
+    let go = GameOutput::Action(QUANTUM_GO);
+    let rests = outputs.iter().filter(|(_, output)| **output == go).map(|(slot, _)| *slot).collect();
+    Slots { outputs, rests, rest_after: page.rest_after }
 }
 
 /// Release-edge behaviour. Nothing here goes to the game: both edges of that are

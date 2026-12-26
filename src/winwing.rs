@@ -1167,7 +1167,7 @@ pub(crate) mod tests {
         assert_eq!(bench.sent(), [Command::Release { id: press, tap: true }]);
     }
 
-    /// Classic and Modern: other buttons do nothing to a hold.
+    /// Such as the one that turns the power off: other buttons do nothing to it.
     #[test]
     fn an_ordinary_hold_starts_and_goes_on_beside_other_buttons() {
         let destruct = confirm("v_self_destruct");

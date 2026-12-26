@@ -321,6 +321,11 @@ impl Program {
         recent.extend(answers.iter().map(|result| (now, *result)));
         let other_mode = self.ship.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
         for mfd in &mut self.mfds {
+            if let Some(away) = &mut mfd.away
+                && std::mem::take(&mut away.fresh)
+            {
+                away.lost = Some(now);
+            }
             // Without scripts there is no need for this page.
             if let Knob::Down(since) = mfd.knob
                 && cfg!(feature = "lua")
@@ -775,7 +780,7 @@ impl Mfd {
         if let CurrentPage::Registered(page) = self.page
             && page != PageId::APP
         {
-            self.away = Some(Away { page, lost });
+            self.away = Some(Away { page, lost, fresh: lost.is_some() });
             self.page = CurrentPage::Registered(PageId::APP);
         }
     }
@@ -821,7 +826,7 @@ impl Program {
     /// Shows the pages again that were lost, if something can show them now.
     pub(crate) fn bring_back(&mut self) {
         for mfd in &mut self.mfds {
-            if let Some(Away { page, lost: Some(_) }) = mfd.away
+            if let Some(Away { page, lost: Some(_), .. }) = mfd.away
                 && mfd.page == CurrentPage::Registered(PageId::APP)
                 && !self.scripts.is_lost(CurrentPage::Registered(page))
             {

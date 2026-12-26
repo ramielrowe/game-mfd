@@ -238,11 +238,11 @@ Mistakes are part of this. Nothing bad happens to the app.
 
 If your design is based on another one, a broken page can look quite normal. You see the page of the design below, and only your change is missing. So look at the app's own page whenever a change does not show up.
 
-The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too.
+The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too. Only the first 50 lines show up. They start again when you save a file.
 
 There are a few limits, so that one page can't hold up the whole app:
 
-- Each question to a page can take up to 200 milliseconds. A good page needs far less than one.
+- A page can take up to 200 milliseconds once, but no more than 5 on average. A good page needs less than one.
 - A page can draw up to 2000 shapes.
 - A file can be up to 256 KB long.
 

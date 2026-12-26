@@ -97,6 +97,9 @@ pub struct Away {
     pub page: PageId,
     /// Nothing could show that page since then. It comes back once something can.
     pub lost: Option<Duration>,
+    /// Whether that was in the last frame. It can have taken long, and nobody has seen its
+    /// picture before its end, so the next one sets `lost` anew.
+    pub fresh: bool,
 }
 
 /// All MFDs, and what they share.

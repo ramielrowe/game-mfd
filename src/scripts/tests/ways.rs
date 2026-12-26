@@ -610,3 +610,22 @@ fn designs_that_come_back_do_not_make_too_many() {
     assert!(scripts.refresh());
     assert_eq!(folders(&scripts), "abcdefz");
 }
+
+/// Nobody has seen the page before the end of the frame in which the other one was lost.
+#[test]
+fn a_slow_frame_takes_nothing_from_that_time() {
+    let folder = Folder::new();
+    let broken = "return { draw = function(g, seen) if seen.seconds > 1.2 then error('no') end end }";
+    folder.own("alone", "design", ALONE).own("alone", "first", broken);
+    let mut app = app(&folder, "alone");
+    app.now = 1500;
+    let _ = app.frame(16);
+    assert_eq!(app.page(0), APP);
+    // That one took so long.
+    let _ = app.frame(600);
+    app.tap(0, 2);
+    assert_eq!((app.page(0), app.program.design), (APP, Classic));
+    let _ = app.frame(500);
+    app.tap(0, 2);
+    assert_eq!(app.program.design, Futuristic);
+}

@@ -488,7 +488,7 @@ fn some_are_the_same(page: PageId, make: Make, part: u64, count: u64) {
 }
 
 /// The drive always rests, whatever the script says.
-pub(super) fn with_go(slots: &Slots) -> HashSet<u8> {
+fn with_go(slots: &Slots) -> HashSet<u8> {
     let go = |output: &GameOutput| *output == GameOutput::Action(actions::QUANTUM_GO);
     let go = slots.outputs.iter().filter(|(_, output)| go(output)).map(|(slot, _)| *slot);
     slots.rests.iter().copied().chain(go).collect()
