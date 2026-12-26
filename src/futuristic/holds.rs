@@ -75,13 +75,13 @@ fn command_of(what: Holding) -> Command {
     known.map_or(command(action, action, false), |(_, command)| command)
 }
 
-/// Whether the hold is that of this key.
-fn is_of(prompt: &HoldPrompt, slot: u8, key: &Key) -> bool {
+/// Whether the hold is that of the key at `slot`, which sends this or closes the app.
+fn is_of(prompt: &HoldPrompt, slot: u8, sends: Option<GameOutput>, closes_app: bool) -> bool {
     prompt.slot == slot
         && match prompt.what {
-            Holding::CloseApp => key.closes_app,
+            Holding::CloseApp => closes_app,
             Holding::Game { action, .. } => {
-                matches!(key.sends, Some(GameOutput::Action(sent)) if sent.name == action)
+                matches!(sends, Some(GameOutput::Action(sent)) if sent.name == action)
             }
         }
 }
@@ -103,10 +103,16 @@ fn is_complete(prompt: &HoldPrompt) -> bool {
 
 /// What to show of the finger on `key`.
 pub fn finger(seen: &Seen, slot: u8, key: &Key) -> Finger {
+    let run = if key.is_held() { run(seen, slot, key.sends, key.closes_app) } else { None };
+    Finger { down: seen.held.is_held(slot, seen.page), run }
+}
+
+/// How far the hold of the key at `slot` is, from 0 to 1. It runs back when it is let go.
+pub fn run(seen: &Seen, slot: u8, sends: Option<GameOutput>, closes_app: bool) -> Option<f64> {
     let down = seen.held.is_held(slot, seen.page);
     let prompt = seen.held.prompt.or(seen.held.cancelled);
-    let prompt = prompt.filter(|prompt| key.is_held() && is_of(prompt, slot, key));
-    let run = prompt.and_then(|prompt| match prompt.stage {
+    let prompt = prompt.filter(|prompt| is_of(prompt, slot, sends, closes_app))?;
+    match prompt.stage {
         HoldStage::Holding => Some(part(&prompt, seen.now)),
         // At the end until the finger goes.
         _ if is_complete(&prompt) => down.then_some(1.0),
@@ -114,8 +120,7 @@ pub fn finger(seen: &Seen, slot: u8, key: &Key) -> Finger {
             let back = seen.now.saturating_sub(at).as_secs_f64() / RUNS_BACK.as_secs_f64();
             Some(part(&prompt, at) - back).filter(|part| *part > 0.0)
         }
-    });
-    Finger { down, run }
+    }
 }
 
 /// What to show instead of the page.

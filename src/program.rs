@@ -12,6 +12,7 @@ use crate::f16::{self, CurrentPage, Page, PageRegistry};
 use crate::input::{Held, MfdInput, PromptClock};
 use crate::links::Links;
 use crate::mfd_window::init_page_for;
+use crate::scripts::{Memories, Own, Scripts};
 use crate::ship::ShipState;
 use crate::telemetry::{ConfirmResult, ReadoutClock};
 use crate::trade::Trade;
@@ -38,6 +39,8 @@ pub struct Mfd {
     pub light: modern::Light,
     /// What Futuristic keeps.
     pub futuristic: futuristic::State,
+    /// What the scripts keep.
+    pub memory: Memories,
     /// What its screen has to show since the last frame. Black before the first.
     pub picture: Picture,
 }
@@ -56,7 +59,17 @@ impl Mfd {
             settings: MfdSettings::default(),
             light: modern::Light::default(),
             futuristic: futuristic::State::default(),
+            memory: Memories::default(),
             picture: Picture::new(Rgb(0, 0, 0)),
+        }
+    }
+
+    /// What it keeps for `design`.
+    pub fn own(&self, design: Design) -> Own<'_> {
+        match design {
+            Design::Classic => Own::Classic(&self.settings),
+            Design::Modern => Own::Modern(self.light),
+            Design::Futuristic => Own::Futuristic(&self.futuristic),
         }
     }
 }
@@ -68,6 +81,7 @@ pub struct Program {
     pub registry: PageRegistry,
     pub design: Design,
     pub designs: Designs,
+    pub scripts: Scripts,
     /// The ship as the pages show it.
     pub ship: ShipState,
     pub uex: UexData,
@@ -101,6 +115,7 @@ impl Program {
             registry,
             design: designs.load(),
             designs,
+            scripts: Scripts::from_env(),
             ship: ShipState::default(),
             uex: UexData::default(),
             uex_is_new: true,
@@ -150,8 +165,13 @@ impl Program {
         let answers = self.take_answers();
         let prompts = self.move_prompts(now, &answers);
         let buttons = self.handle(now, &inputs);
-        self.update_snapshots(now);
+        // A script that is read again must not change a button that is down.
+        if !self.mfds.iter().any(|mfd| mfd.held.any_down()) {
+            self.scripts.refresh();
+        }
+        // What a button does can depend on the list that it is about.
         self.fill_lists();
+        self.update_snapshots(now);
         self.draw(now);
         if [prompts, buttons].contains(&Go::Close) { Go::Close } else { Go::On }
     }

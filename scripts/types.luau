@@ -1,0 +1,150 @@
+-- What a script gets to see. The app writes this file: see `src/scripts/seen.rs`.
+
+export type Limit = { number | string }
+export type Memory = { [string]: boolean | number | string }
+
+export type Seen = {
+  page: string, -- The page that is open
+  seconds: number, -- The clock, for what moves
+  mfd: number, -- The number of this MFD, from 1
+  mfds: number, -- How many MFDs are in use
+  can_swap: boolean, -- Whether there is another MFD to swap with
+  can_change_design: boolean, -- Whether there is more than one design
+  connected: boolean, -- Whether the game is connected
+  look: string, -- What the DAY and NIGHT buttons have set: night, day or standard
+  colors: Colors?, -- The colours that are chosen, in Classic
+  row: {Row}?, -- The pages at the bottom, in Classic and Modern
+  last: Last?, -- The pages that were open last, in Futuristic
+  memory: Memory, -- What the buttons have asked to remember
+  seat_mode: string?, -- inactive, flight, guns, turret, missile, scan, mining, quantum, refuel or salvage. nil outside a seat
+  flight: Flight?, -- How the ship flies. nil while the game sends nothing
+  trip: Trip?, -- The quantum drive and its destination
+  trip_done: number?, -- How much of the trip is over, from 0 to 1
+  fuel_limits: {Limit}, -- From which percentage on fuel is low or critical
+  trade: Trade?, -- The prices, on the page called trade
+
+  -- What has a button too: `control` with the same name. Each can also be unknown, or
+  -- none if the ship hasn't got it.
+  gear: string, -- retracted, moving or deployed
+  wings: string, -- retracted, moving or deployed
+  vtol: string, -- retracted, moving or deployed
+  lights: string, -- on or off
+  doors: string, -- open or closed
+  locks: string, -- locked or unlocked
+  engines: string, -- on or off. A press turns it on, and a hold turns it off
+  shields: string, -- on or off. A press turns it on, and a hold turns it off
+  weapons: string, -- on or off. A press turns it on, and a hold turns it off
+  all_power: string, -- on or off. A press turns it on, and a hold turns it off
+  master_mode: string, -- nav, scm, stealth or smp
+  quantum: string, -- off, standby, spooling, spooled, calibrating, ready, aligning, traveling or cooldown
+  coupled: string, -- on or off
+  esp: string, -- on or off
+  gravity_compensation: string, -- on or off
+  g_safe: string, -- on or off
+  cruise: string, -- on or off
+  speed_limiter: string, -- on or off
+  proximity_assist: string, -- on or off
+  stability: string, -- on or off
+  wind_compensation: string, -- on or off
+  command_behavior: string, -- on or off
+  light_amplification: string, -- on or off
+  gimbals: string, -- fixed or free
+  aim_mark: string, -- lag or lead
+  precision_lines: string, -- on or off
+  staggered_fire: string, -- on or off
+  aim_marks: string, -- group or each_gun
+}
+
+export type Colors = {
+  primary: number, -- For nearly everything
+  secondary: number, -- For what is less important
+  caution: number, -- For a caution
+  warning: number, -- For a warning
+}
+
+export type Row = {
+  name: string, -- The name of the page
+  on: boolean, -- Whether it is the one that is open
+}
+
+export type Last = {
+  game: string, -- The page of the game
+  fifth: string?, -- The one of trade, on_foot and set_up, if the pilot has picked one
+}
+
+export type Flight = {
+  speed: number, -- Metres in a second
+  heading: number, -- Degrees
+  altitude: number?, -- Metres. nil far from a planet
+  radar_altitude: number?, -- Metres above the ground
+  climb: number?, -- Metres in a second
+  hydrogen: number?, -- Percent
+  quantum_fuel: number?, -- Percent
+  boost: number?, -- Percent
+  boost_low: boolean, -- Whether the game says that the boost is low
+}
+
+export type Trip = {
+  destination: string?, -- Its name
+  seconds: number?, -- To the destination
+  metres: number?, -- To the destination
+  spool: number, -- Percent
+  calibration: number, -- Percent
+}
+
+export type Trade = {
+  age: string?, -- minutes, hours or unknown. nil while there are no prices
+  age_count: number?, -- How many of them
+  status: string, -- loading, ready, no_key, no_connection, key_rejected, blocked, rate_limited or uex_error
+  systems: {string}, -- The star systems to choose from
+  system: string?, -- The one that is chosen
+  side: string, -- sell or buy
+  filters: Filters, -- What else is chosen
+  planets: {Planet}, -- Those of the chosen system
+  goods: {Offer}, -- The best offer for each
+  line: number, -- The place of the chosen one in goods, from 1
+  chosen: string?, -- Its name, once the pilot has moved the line. It can be gone from the list
+  expanded: boolean, -- Whether the details are open
+  market: Market?, -- The details
+}
+
+export type Filters = {
+  mineral: boolean?, -- true for only these, false for all but these, nil for any
+  refined: boolean?, -- The same
+  raw: boolean?, -- The same
+  harvested: boolean?, -- The same
+  illegal: boolean?, -- The same
+  in_shops: boolean?, -- The same
+  box_size: number?, -- SCU
+}
+
+export type Planet = {
+  name: string, -- Its name
+  set: boolean?, -- true for only this one, false for all but this one
+}
+
+export type Offer = {
+  name: string, -- The goods
+  terminal: string, -- The place
+  system: string, -- Its star system
+  amount: number?, -- SCU in stock, or wanted
+  scarce: boolean, -- Whether that is nearly nothing
+  price: number, -- For one SCU
+}
+
+export type Market = {
+  name: string, -- The goods
+  kinds: Kinds, -- What they are
+  sell: {Offer}, -- Where to sell them, the best first
+  buy: {Offer}, -- Where to buy them, the best first
+}
+
+export type Kinds = {
+  mineral: boolean?, -- nil if it isn't known
+  refined: boolean?, -- The same
+  raw: boolean?, -- The same
+  harvested: boolean?, -- The same
+  illegal: boolean?, -- The same
+}
+
+return nil

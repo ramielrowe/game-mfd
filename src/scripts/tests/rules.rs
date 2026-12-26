@@ -1,0 +1,318 @@
+//! Broken scripts, and what the app makes of the buttons.
+
+use std::time::{Duration, Instant};
+
+use crate::actions;
+use crate::buttons::{GameAction, GameOutput};
+use crate::canvas::paint;
+use crate::design::Design::Futuristic;
+use crate::futuristic::{self, pages};
+use crate::seen::{Ask, Seen};
+use crate::ship::{Reading, SeatMode};
+use crate::stand::Stand;
+
+use super::super::host::Host;
+use super::super::{Button, Drawing, Kept, Own, Scripts, Wish};
+use super::Folder;
+
+fn stand() -> Stand {
+    Stand::new(pages::FLY, SeatMode::Flight)
+}
+
+/// The scripts with this one for Fly.
+fn fly(text: &str) -> Scripts {
+    Folder::new().write(Futuristic, "fly", text).scripts()
+}
+
+fn drawn(scripts: &Scripts) -> Option<Drawing> {
+    let stand = stand();
+    let seen = Seen { scripts, ..stand.seen() };
+    scripts.draw(&seen, &Own::Futuristic(&futuristic::State::default()))
+}
+
+/// The button L1 of a page where it is `{ <text> }`. `None` if the page fails.
+fn l1_in(stand: &Stand, text: &str) -> Option<Button> {
+    let page = format!("return {{ buttons = function() return {{ L1 = {{ {text} }} }} end, draw = print }}");
+    let scripts = fly(&page);
+    let seen = Seen { scripts: &scripts, ..stand.seen() };
+    let button = scripts.button(&seen, &Own::Futuristic(&futuristic::State::default()), 0)?;
+    Some(button.expect("it is there"))
+}
+
+fn l1(text: &str) -> Option<Button> {
+    l1_in(&stand(), text)
+}
+
+/// A page that does this when it is drawn.
+fn drawing(work: &str) -> Option<Drawing> {
+    drawn(&fly(&format!("return {{ draw = function(g, seen, buttons)\n{work}\nend }}")))
+}
+
+#[test]
+fn a_script_that_goes_wrong_gives_way() {
+    let bad = [
+        // Too long.
+        "while true do end",
+        "while true do pcall(function() while true do end end) end",
+        "local function f() return 1 + f() end f()",
+        r#"string.find(string.rep("a", 40), string.rep("a-", 25) .. "b")"#,
+        "local t = {} for i = 1, 1e6 do t[i] = i end table.sort(t, function(a, b) return a > b end)",
+        // Too large.
+        r#"local s = string.rep("x", 1e9)"#,
+        "local t = {} while true do table.insert(t, {}) end",
+        "for i = 1, 100000 do g.rect(1, 1, 7, 7, 0x101010) end",
+        "for i = 1, 100 do g.rect(0, 0, 768, 768, 0x101010) end",
+        r#"g.text(10, 100, "left", { { text = string.rep("W", 1001), size = 20, color = 0 } })"#,
+        r#"for i = 1, 100 do g.text(1, 1, "left", { { text = string.rep("W", 1000), size = 20, color = 0 } }) end"#,
+        r#"for i = 1, 1900 do g.path({ { "move", 0, 0 }, { "line", 768, 768 }, { "close" } }, 0) end"#,
+        r#"g.path(table.create(30000, { "close" }), 0)"#,
+        // No numbers.
+        "g.rect(0/0, 10, 100, 100, 0xff0000)",
+        "g.rect(1/0, 10, 1/0, 100, 0xff0000, nil, nil, 1/0)",
+        "g.rect(1, 1, -5, 5, 0xff0000)",
+        "g.rect(1, 1, 5, 5, 0x1000000)",
+        r#"g.path({ { "move", -1e30, 0 }, { "line", 1e30, 1e30 }, { "close" } }, 0)"#,
+        r#"g.text(10, 100, "left", { { text = "x", size = 1e9, color = 0 } })"#,
+        r#"g.text(10, 100, "left", { { text = "x", size = -5, color = 0 } })"#,
+        r#"g.text(10, 100, "left", { { text = "x", size = 0/0, color = 0 } })"#,
+        // Not there, or not to be changed.
+        "seen.flight.speed = 5",
+        "seen.page = nil",
+        "local x = seen.hydrogen",
+        "local x = seen.flight.sped",
+        "g.rect = nil",
+        "string.rep = nil",
+        "local x = os.clock()",
+        "local x = math.random()",
+        r#"loadstring("return 1")()"#,
+        "if seen.seconds > 0 then error('no') end",
+        // No text.
+        r#"error({})"#,
+        r#"g.text(10, 100, "left", { { text = "\xff\xfe", size = 20, color = 0 } })"#,
+    ];
+    for work in bad {
+        let start = Instant::now();
+        assert!(drawing(work).is_none(), "{work}");
+        assert!(start.elapsed() < Duration::from_secs(5), "{work} took {:?}", start.elapsed());
+    }
+}
+
+#[test]
+fn what_is_odd_but_harmless_is_drawn() {
+    let odd = [
+        "",
+        r#"g.path({ { "line", 5, 5 }, { "close" } }, 0x101010, 2, 0xff)"#,
+        r#"g.path({}, 0x101010, 2, 0xff)"#,
+        "g.rect(-5000, -5000, 9999, 9999, 0x101010, 9999, 0xffffff, 9999)",
+        r#"g.path({ { "move", 5, 5 }, { "arc", 5, 5, 0 }, { "arc", 700, 9, 1, true, true } }, 1, 9, 2, { 9, 9, 0, 0 })"#,
+        r#"g.text(10, 100, "left", {})"#,
+        r#"g.text(10, 100, "right", { { text = "Übergröße \0 \u{1F600}\n", size = 500, color = 1 } })"#,
+        "print(seen, nil, 5)",
+    ];
+    for work in odd {
+        let drawing = drawing(work).unwrap_or_else(|| panic!("{work} fails"));
+        let mut picture = crate::canvas::Picture::new(crate::canvas::Rgb(0, 0, 0));
+        picture.shapes = drawing.page;
+        paint(&picture, 1.0);
+    }
+}
+
+#[test]
+fn a_file_that_is_no_page_is_left_out() {
+    for text in [
+        "", "return 5", "return {}", "return { draw = 5 }", "return {", "error('no')", "while true do end",
+        "return require('fly')", "return require('../fly')", "return require('nothing')",
+        "return { draw = print, keys = { 1 } }", "return { draw = print, keys = { 0/0, 5 } }",
+    ] {
+        assert!(drawn(&fly(text)).is_none(), "{text}");
+    }
+    let long = format!("-- {}\nreturn {{ draw = print }}", "x".repeat(300_000));
+    assert!(drawn(&fly(&long)).is_none(), "too long");
+    // Luau doesn't check bytecode. This is the program `return { draw = print }`, more or less.
+    let scripts = Folder::new().write(Futuristic, "fly", [6, 3, 0, 0, 0, 0]).scripts();
+    assert!(drawn(&scripts).is_none(), "bytecode");
+    assert!(drawn(&fly("return { draw = print }")).is_some());
+}
+
+/// Each file runs once, and a broken one doesn't take the others along.
+#[test]
+fn files_share_what_they_need() {
+    let folder = Folder::new();
+    folder
+        .write(Futuristic, "shared", "return { count = 0 }")
+        .write(Futuristic, "fly", "local s = require('shared') s.count += 1 return { draw = function(g) g.rect(s.count, 0, 1, 1, 0) end }")
+        .write(Futuristic, "ship", "local s = require('shared') s.count += 1 return { draw = print }")
+        .write(Futuristic, "work", "return {");
+    let shapes = drawn(&folder.scripts()).unwrap().page;
+    assert!(format!("{shapes:?}").contains("x: 2.0"), "{shapes:?}");
+}
+
+#[test]
+fn a_button_sends_and_does_what_it_says() {
+    let action = |name| Some(GameOutput::Action(GameAction::tap(name)));
+    let sends = |text| l1(text).unwrap().sends;
+    assert_eq!(sends(r#"action = "v_starmap""#), action("v_starmap"));
+    assert_eq!(sends("vjoy = 96"), Some(GameOutput::VJoy(96)));
+    let both = l1(r#"action = "v_set_flight_mode", page = "ship", label = "Flight""#).unwrap();
+    assert_eq!(both.wish.page, Some(pages::SHIP));
+    assert_eq!(both.clone().wish_after(false), None, "the press was for another button");
+    assert_eq!(both.clone().wish_after(true), Some(both.wish));
+    let all = l1(r#"choose = "Gold", prices = "price", turn = -1, lines = 5, remember = { b = 1, a = "x", c = true }, app = "swap""#);
+    let wish = Wish {
+        choose: Some("Gold".into()),
+        prices: Some(crate::trade::TradeKey::Price),
+        turn: Some((-1, 5)),
+        remember: vec![
+            ("a".into(), Kept::Text("x".into())),
+            ("b".into(), Kept::Number(1.0)),
+            ("c".into(), Kept::Yes(true)),
+        ],
+        app: Some(Ask::Swap),
+        ..Wish::default()
+    };
+    assert_eq!(all.unwrap(), Button { wish, ..Button::default() });
+    assert!(l1(r#"app = "close""#).unwrap().closes_app);
+    for wrong in [
+        r#"action = "v_nothing""#, "vjoy = 1", r#"control = "nothing""#, r#"page = "nothing""#,
+        r#"prices = "nothing""#, r#"app = "nothing""#, "turn = 1", "turn = 1, lines = 0", "row = 1",
+        r#"action = "v_starmap", vjoy = 96"#, r#"action = "v_starmap", control = "gear""#,
+        r#"app = "close", page = "ship""#, r#"app = "close", action = "v_starmap""#,
+        "remember = { a = {} }", "remember = { 5 }", "remember = { a = 0/0 }",
+        "remember = { a = string.rep('x', 1001) }", "action = 5",
+    ] {
+        assert_eq!(l1(wrong), None, "{wrong}");
+    }
+}
+
+/// How long a hold takes, and what ends it, is never up to a script.
+#[test]
+fn what_is_dangerous_has_to_be_held_by_itself() {
+    let sends = |text: &str| l1(text).unwrap().sends;
+    for action in [actions::EJECT, actions::SELF_DESTRUCT, actions::LEAVE_SEAT, actions::JETTISON_VOLATILE] {
+        let button = format!("action = {:?}", action.name);
+        assert_eq!(sends(&button), Some(GameOutput::Action(action.alone())));
+    }
+    for group in [actions::ENGINE_POWER, actions::SHIELD_POWER, actions::WEAPON_POWER, actions::ALL_POWER] {
+        assert_eq!(l1(&format!("action = {:?}", group.name)), None, "it needs to know what is on");
+    }
+    // The same action starts a trip and ends it.
+    let go = l1(&format!("action = {:?}, rests = false", actions::QUANTUM_GO.name));
+    assert!(go.unwrap().rests);
+}
+
+#[test]
+fn power_goes_off_only_when_it_is_held() {
+    for (name, group) in [
+        ("engines", actions::ENGINE_POWER),
+        ("shields", actions::SHIELD_POWER),
+        ("weapons", actions::WEAPON_POWER),
+        ("all_power", actions::ALL_POWER),
+    ] {
+        for (state, hold) in [
+            (Reading::Is(true), Some(true)),
+            (Reading::Unknown, Some(true)),
+            (Reading::Is(false), Some(false)),
+            (Reading::NotFitted, None),
+        ] {
+            let stand = stand().ship(|ship| {
+                let c = &mut ship.controls;
+                (c.engines, c.shields, c.weapons, c.all_power) = (state, state, state, state);
+            });
+            let button = l1_in(&stand, &format!("control = {name:?}")).unwrap();
+            let on = || match group.press {
+                crate::buttons::Press::Confirm { tap, .. } => GameAction::tap(tap.unwrap()),
+                _ => unreachable!(),
+            };
+            let wanted = hold.map(|hold| match hold {
+                true => group.tap_within(actions::POWER_TAP),
+                false => on(),
+            });
+            assert_eq!(button.sends, wanted.map(GameOutput::Action), "{name} {state:?}");
+        }
+    }
+}
+
+#[test]
+fn a_page_has_only_the_buttons_that_there_are() {
+    let buttons = |text: &str| {
+        let scripts = fly(&format!("return {{ buttons = function() return {{ {text} }} end, draw = print }}"));
+        let (stand, my) = (stand(), futuristic::State::default());
+        let seen = Seen { scripts: &scripts, ..stand.seen() };
+        scripts.slots(&seen, &Own::Futuristic(&my)).map(|slots| {
+            let mut slots: Vec<_> = slots.outputs.into_keys().collect();
+            slots.sort();
+            slots
+        })
+    };
+    let sends = r#"{ action = "v_starmap" }"#;
+    let all = [("L1", 0), ("L5", 4), ("B1", 5), ("B5", 9), ("R5", 10), ("R1", 14), ("T5", 15), ("T1", 19)];
+    for (name, slot) in all {
+        assert_eq!(buttons(&format!("{name} = {sends}")), Some(vec![slot]), "{name}");
+    }
+    for wrong in ["L6", "L0", "A1", "l1", "[1]", "[0]"] {
+        assert_eq!(buttons(&format!("{wrong} = {sends}")), None, "{wrong}");
+    }
+    assert_eq!(buttons("L1 = 5"), None);
+    assert_eq!(buttons("gain_up = { turn = 1, lines = 5 }"), Some(vec![]));
+}
+
+#[test]
+fn the_rocker_sends_nothing() {
+    let gain = |text: &str| {
+        let scripts = fly(&format!("return {{ buttons = function() return {{ gain_up = {{ {text} }} }} end, draw = print }}"));
+        let (stand, my) = (stand(), futuristic::State::default());
+        let seen = Seen { scripts: &scripts, ..stand.seen() };
+        let own = Own::Futuristic(&my);
+        (scripts.gain(&seen, &own, false), scripts.gain(&seen, &own, true)).1
+    };
+    assert!(gain("turn = 1, lines = 5").unwrap().is_some());
+    for wrong in [r#"action = "v_starmap""#, "vjoy = 96", r#"control = "gear""#, r#"app = "close""#] {
+        assert_eq!(gain(wrong), None, "{wrong}");
+    }
+}
+
+/// The app never does what the built-in button there would, in the frame a script fails.
+#[test]
+fn a_failure_is_another_load() {
+    let scripts = fly("return { draw = function() error('no') end }");
+    let load = scripts.load(Futuristic);
+    assert_eq!(scripts.load(Futuristic), load);
+    assert!(drawn(&scripts).is_none());
+    let failed = scripts.load(Futuristic);
+    assert_ne!(failed, load);
+    assert!(drawn(&scripts).is_none());
+    assert_eq!(scripts.load(Futuristic), failed, "it is not asked again");
+}
+
+#[test]
+fn a_changed_file_is_read_again() {
+    let folder = Folder::new();
+    folder.write(Futuristic, "fly", "return {");
+    let mut host = Host::new(folder.0.join("futuristic"), Futuristic);
+    let load = host.load();
+    let works = |host: &mut Host| host.with(pages::FLY, |_, _| Ok(())).is_some();
+    assert!(!works(&mut host));
+    std::thread::sleep(Duration::from_millis(600));
+    host.refresh();
+    assert_eq!(host.load(), load, "nothing has changed");
+    folder.write(Futuristic, "fly", "return { draw = print }");
+    host.refresh();
+    assert_eq!(host.load(), load, "not looked at so soon");
+    std::thread::sleep(Duration::from_millis(600));
+    host.refresh();
+    assert_ne!(host.load(), load);
+    assert!(works(&mut host));
+}
+
+/// `WRITE_TYPES=1 cargo test` writes the file anew.
+#[test]
+fn the_file_with_the_types_is_up_to_date() {
+    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/types.luau");
+    let types = super::super::seen::types();
+    if std::env::var_os("WRITE_TYPES").is_some() {
+        std::fs::write(file, &types).unwrap();
+    }
+    // Git on Windows may end the lines in another way.
+    let written = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
+    assert_eq!(written, types);
+}

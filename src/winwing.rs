@@ -77,6 +77,8 @@ pub struct WinwingButtonEvent {
     /// The page this MFD's buttons worked from, which can be a frame behind the
     /// one on screen. `None` before the MFD is in use.
     pub page: Option<PageId>,
+    /// The [`Scripts::load`](crate::scripts::Scripts::load) of the page.
+    pub load: u64,
     /// The game action this press started, if any.
     pub sent: Option<SentAction>,
     /// The button was resting (see [`Slots::rests`]), so neither the press nor its
@@ -151,11 +153,11 @@ impl Panels {
             }
         };
         let panel = self.id(&event.device)?;
-        let WinwingButtonEvent { raw_button_id: raw, pressed, alone, page, sent, .. } = event;
+        let WinwingButtonEvent { raw_button_id: raw, pressed, alone, page, load, sent, .. } = event;
         if let Some(slot) = slot_for_hid(raw) {
             return Some(match pressed {
                 _ if event.resting => MfdInput::SlotRested { panel, slot },
-                true => MfdInput::SlotPressed { panel, slot, alone, page, sent },
+                true => MfdInput::SlotPressed { panel, slot, alone, page, load, sent },
                 false => MfdInput::SlotReleased { panel, slot },
             });
         }
@@ -357,6 +359,7 @@ impl Panel {
                     pressed,
                     alone: !another_button_down(report, raw_button_id),
                     page: None,
+                    load: 0,
                     sent: None,
                     resting: false,
                 };
@@ -369,6 +372,7 @@ impl Panel {
                     let map = snapshots.map.read().ok();
                     let device = map.as_ref().and_then(|map| map.get(id));
                     event.page = device.map(|device| device.page);
+                    event.load = device.map_or(0, |device| device.load);
                     let mut output =
                         device.and_then(|device| device.slots.outputs.get(&slot).copied());
                     let rests = device.is_some_and(|device| device.slots.rests.contains(&slot));
@@ -410,9 +414,11 @@ impl Panel {
 #[derive(PartialEq)]
 struct DeviceFastPathMap {
     page: PageId,
+    /// The scripts that say what its slots do.
+    load: u64,
     slots: Slots,
-    /// When it last left a page with [`Slots::rest_after`]. What sends something rests
-    /// from then on.
+    /// When it last left a page with [`Slots::rest_after`], or got other scripts. What
+    /// sends something rests from then on.
     left: Option<Instant>,
 }
 
@@ -627,7 +633,7 @@ impl Program {
     /// depend on. Only MFDs that have a panel and are on a `Registered` page
     /// contribute: the start screen has no game controls.
     pub(crate) fn update_snapshots(&mut self, now: Duration) {
-        let Program { mfds, registry, design, designs, ship, panels, snapshots, .. } = self;
+        let Program { mfds, registry, design, designs, scripts, ship, panels, snapshots, .. } = self;
         // Built before taking the lock, so a press never waits for more than a swap.
         let mut map = HashMap::new();
         let before = snapshots.map.read().unwrap_or_else(PoisonError::into_inner);
@@ -636,30 +642,35 @@ impl Program {
             registry,
             in_use: mfds.iter().filter(|mfd| mfd.bound.is_some()).count(),
             design_key: designs.choice(),
+            scripts,
             now,
         };
         for mfd in mfds.iter() {
             let Some(bound) = mfd.bound else { continue };
             let device = panels.device(bound);
             let CurrentPage::Registered(id) = mfd.page else { continue };
+            let seen = Seen::new(mfd, common);
+            let scripted = scripts.slots(&seen, &mfd.own(*design));
+            // After the scripts have been asked: one of them can have failed just now.
+            let load = scripts.load(*design);
             let mut slots = match *design {
+                _ if scripted.is_some() => scripted.unwrap_or_default(),
                 Design::Classic | Design::Modern => {
                     let Some(page) = registry.get(id) else { continue };
                     f16::slots(page, &ship.controls)
                 }
-                Design::Futuristic => {
-                    let seen = Seen::new(mfd, common);
-                    futuristic::slots(&seen, &mfd.futuristic)
-                }
+                Design::Futuristic => futuristic::slots(&seen, &mfd.futuristic),
             };
             if *design != Design::Classic && mfd.held.scan.is_some() {
                 slots.outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
             }
             let last = before.get(device);
             // Another design has the same page under another name.
-            let leaves = last.is_some_and(|last| last.slots.rest_after) && !slots.rest_after;
+            let leaves = last.is_some_and(|last| {
+                last.slots.rest_after && !slots.rest_after || last.load != load
+            });
             let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
-            map.insert(device.clone(), DeviceFastPathMap { page: id, slots, left });
+            map.insert(device.clone(), DeviceFastPathMap { page: id, load, slots, left });
         }
         let same = *before == map;
         drop(before);
@@ -703,6 +714,34 @@ pub(crate) mod tests {
     }
 
     const LIGHTS: GameAction = GameAction::tap("v_lights");
+
+    /// The finger may be on its way to a button of the scripts as they were.
+    #[cfg(feature = "lua")]
+    #[test]
+    fn the_buttons_rest_after_the_scripts_have_changed() {
+        use crate::scripts::tests::Folder;
+        let (mut app, device, _) = one_mfd(PageRegistry::default(), futuristic::ALL_PAGES);
+        let page = r#"return { draw = print, buttons = function() return { L1 = { vjoy = 96 } } end }"#;
+        let folder = Folder::new();
+        folder.write(Design::Futuristic, "all_pages", page);
+        app.program_mut().design = Design::Futuristic;
+        let left = |app: &bench::Bench| {
+            let map = app.program().snapshots.map.read().unwrap();
+            let device = &map[&device];
+            assert_eq!(device.load, app.program().scripts.load(Design::Futuristic));
+            (device.slots.outputs.contains_key(&0), device.left)
+        };
+        app.program_mut().scripts = folder.scripts();
+        app.update();
+        let (sends, first) = left(&app);
+        assert!(sends);
+        app.update().update();
+        assert_eq!(left(&app), (true, first), "nothing has changed");
+        app.program_mut().scripts = folder.scripts();
+        app.update();
+        let (sends, then) = left(&app);
+        assert!(sends && then.is_some() && then != first);
+    }
 
     const fn confirm(name: &'static str) -> GameAction {
         let hold = Duration::from_secs(1);
@@ -850,6 +889,7 @@ pub(crate) mod tests {
             let outputs = slots.iter().map(|(slot, action)| (*slot, GameOutput::Action(*action)));
             let map = DeviceFastPathMap {
                 page: PANEL,
+                load: 0,
                 slots: Slots {
                     outputs: outputs.collect(),
                     rests: rests.iter().copied().collect(),
@@ -1268,19 +1308,19 @@ pub(crate) mod tests {
             let raw_button_id = SIDE_BUTTONS[3];
             let (device, page, sent) = (device.clone(), None, None);
             let alone = true;
-            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, load: 0, sent, resting };
             app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
         for raw_button_id in CONTROLS {
             let (device, page, sent) = (device.clone(), None, None);
             let (pressed, alone, resting) = (true, true, false);
-            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, load: 0, sent, resting };
             app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
         for alone in [true, false] {
             let (device, page, sent) = (device.clone(), None, None);
             let (raw_button_id, pressed, resting) = (SIDE_BUTTONS[4], true, false);
-            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, sent, resting };
+            let event = WinwingButtonEvent { device, raw_button_id, pressed, alone, page, load: 0, sent, resting };
             app.presses.send(WinwingEvent::Button(event)).unwrap();
         }
         app.update();

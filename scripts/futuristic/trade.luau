@@ -61,27 +61,26 @@ local function keys(seen)
   local system = table.find(trade.systems, trade.system)
   local set = #filter_words(trade)
   local at = {
-    [19] = { trade = "system", kind = "choice", n = #trade.systems + 1, lit = (system or 0) + 1,
+    T1 = { prices = "system", kind = "choice", n = #trade.systems + 1, lit = (system or 0) + 1,
       name = "System", value = trade.system or "All" },
-    [18] = { trade = "price", kind = "choice", n = 2, lit = if trade.side == "sell" then 1 else 2,
+    T2 = { prices = "price", kind = "choice", n = 2, lit = if trade.side == "sell" then 1 else 2,
       name = "Where to", value = if trade.side == "sell" then "Sell" else "Buy" },
     -- Without a system there are none to choose.
-    [17] = if system then { goes_to = "planets", kind = "page", name = "Planets", value = chosen_planets(trade) }
+    T3 = if system then { page = "planets", kind = "page", name = "Planets", value = chosen_planets(trade) }
       else nil,
-    [16] = { goes_to = "filters", kind = "page", name = "Filters", value = if set == 0 then "None" else `{set} set` },
-    [15] = { trade = "reset", kind = "once", name = "Clear\nall" },
+    T4 = { page = "filters", kind = "page", name = "Filters", value = if set == 0 then "None" else `{set} set` },
+    T5 = { prices = "reset", kind = "once", name = "Clear\nall" },
     gain_up = { turn = -1, lines = LINES },
     gain_down = { turn = 1, lines = LINES },
   }
   if #trade.goods > 0 then
-    at[0] = { trade = "up", kind = "step", up = true, name = "Up" }
-    at[1] = { trade = "down", kind = "step", name = "Down" }
+    at.L1 = { prices = "up", kind = "step", up = true, name = "Up" }
+    at.L2 = { prices = "down", kind = "step", name = "Down" }
   end
   if #trade.goods > 0 or trade.expanded then
-    at[2] = { trade = "expand", kind = "page", open = trade.expanded, name = "Details" }
+    at.L3 = { prices = "expand", kind = "page", open = trade.expanded, name = "Details" }
   end
-  for i, page in seen.row do at[4 + i] = { row = i, kind = "tab", name = page.name, on = page.on } end
-  return at
+  return F.tabs(seen, at)
 end
 
 -- Words that the list and the details share.
@@ -297,7 +296,7 @@ local function details(g, l, trade)
   foot(g, l, trade, "", if listed then `{trade.line} of {#trade.goods}` else "Not in the list")
 end
 
-local function middle(g, seen)
+local function center(g, seen)
   local l, trade = F.colors(seen), seen.trade
   if trade.age and trade.market then return details(g, l, trade) end
   if trade.goods[trade.line] then return list(g, l, trade) end
@@ -306,6 +305,7 @@ end
 
 return {
   buttons = keys,
-  draw = function(g, seen) F.keys(g, seen, keys(seen), F.SHORT) end,
-  middle = middle,
+  keys = { F.SHORT, F.SIDE },
+  draw = function(g, seen, keys) F.keys(g, seen, keys, F.SHORT) end,
+  center = center,
 }

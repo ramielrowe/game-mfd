@@ -21,7 +21,7 @@ mod fight;
 mod fly;
 mod foot;
 mod format;
-mod holds;
+pub(crate) mod holds;
 pub mod keys;
 mod label;
 mod look;
@@ -40,7 +40,7 @@ mod tests;
 mod trade;
 mod work;
 
-pub use draw::draw;
+pub use draw::{built_in, draw};
 pub use keys::Deed;
 pub use look::Look;
 pub use pages::{ALL_PAGES, enter, leave};

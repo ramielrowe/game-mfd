@@ -46,33 +46,32 @@ local function keys(seen)
   local in_quantum = seen.seat_mode == "quantum"
   local at = {
     -- Along the top a trip, in order.
-    [19] = { action = "v_starmap", kind = "once", name = "Star map" },
-    [18] = fitted(seen.master_mode, {
+    T1 = { action = "v_starmap", kind = "once", name = "Star map" },
+    T2 = fitted(seen.master_mode, {
       control = "master_mode", kind = "choice", n = 2, lit = master[1], name = "Master", value = master[2],
     }),
-    [17] = {
+    T3 = {
       action = if in_quantum then "v_set_flight_mode" else "v_set_quantum_mode", rests = true,
       kind = "toggle", name = "Quantum\nmode",
       state = if not seen.seat_mode then "unknown" elseif in_quantum then "on" else "off",
     },
-    [16] = drive(seen),
-    [15] = { vjoy = 96, kind = "once", name = "Jump\npoint" },
+    T4 = drive(seen),
+    T5 = { vjoy = 96, kind = "once", name = "Jump\npoint" },
     -- What makes the ship ready.
-    [0] = { action = "v_flightready", kind = "once", name = "Flight\nready" },
-    [1] = fitted(seen.lights, { control = "lights", kind = "toggle", state = seen.lights, name = "Lights" }),
-    [2] = part("gear", "Gear", seen.gear, { "Down", "Up" }),
-    [3] = part("vtol", "VTOL", seen.vtol, { "On", "Off" }),
-    [4] = part("wings", "Wings", seen.wings, { "Out", "In" }),
+    L1 = { action = "v_flightready", kind = "once", name = "Flight\nready" },
+    L2 = fitted(seen.lights, { control = "lights", kind = "toggle", state = seen.lights, name = "Lights" }),
+    L3 = part("gear", "Gear", seen.gear, { "Down", "Up" }),
+    L4 = part("vtol", "VTOL", seen.vtol, { "On", "Off" }),
+    L5 = part("wings", "Wings", seen.wings, { "Out", "In" }),
     -- What you ask a station for.
-    [14] = { action = "v_atc_request", kind = "once", name = "Call\ntower" },
-    [13] = { action = "v_toggle_docking_request", kind = "once", name = "Ask to\ndock" },
-    [12] = { action = "v_atc_loading_area_request", kind = "once", name = "Loading\narea" },
-    [11] = { goes_to = "flight_settings", kind = "page", name = "Flight\nsettings" },
-    [10] = { goes_to = "seat_mode", kind = "page", name = if seen.seat_mode then "Seat mode" else "Seat\nmode",
+    R1 = { action = "v_atc_request", kind = "once", name = "Call\ntower" },
+    R2 = { action = "v_toggle_docking_request", kind = "once", name = "Ask to\ndock" },
+    R3 = { action = "v_atc_loading_area_request", kind = "once", name = "Loading\narea" },
+    R4 = { page = "flight_settings", kind = "page", name = "Flight\nsettings" },
+    R5 = { page = "fly_seat", kind = "page", name = if seen.seat_mode then "Seat mode" else "Seat\nmode",
       value = SEAT[seen.seat_mode or ""] },
   }
-  for i, page in seen.row do at[4 + i] = { row = i, kind = "tab", name = page.name, on = page.on } end
-  return at
+  return F.tabs(seen, at)
 end
 
 -- Figures, each with its unit.
@@ -141,7 +140,7 @@ end
 
 local COLUMNS = { 240, 384, 528 }
 
-local function middle(g, seen)
+local function center(g, seen)
   local l, flight, q = F.colors(seen), seen.flight, seen.quantum
   if not flight then return F.no_data(g, l) end
   local trip = seen.trip or { spool = 0, calibration = 0 }
@@ -207,6 +206,6 @@ end
 
 return {
   buttons = keys,
-  draw = function(g, seen) F.keys(g, seen, keys(seen)) end,
-  middle = middle,
+  draw = function(g, seen, keys) F.keys(g, seen, keys) end,
+  center = center,
 }

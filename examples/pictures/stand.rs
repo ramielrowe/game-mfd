@@ -9,6 +9,7 @@ use game_mfd::f16::formats::Formats;
 use game_mfd::f16::{self, CurrentPage, Page, PageId, PageRegistry};
 use game_mfd::input::{CANCELLED_SHOWN, Held, HoldPrompt, HoldStage, RESULT_SHOWN, Scan};
 use game_mfd::mfd_window::init_page_for;
+use game_mfd::scripts::{self, Memories};
 use game_mfd::seen::{self, Seen, in_steps};
 use game_mfd::ship::{SeatMode, ShipState};
 use game_mfd::telemetry::{Outcome, PressId};
@@ -30,6 +31,8 @@ pub struct Stand {
     pub trade: Trade,
     pub formats: Formats,
     pub design_key: bool,
+    /// What the scripts keep.
+    pub memory: Memories,
     /// Lights that flash are lit at first.
     pub now: Duration,
     /// The pages of Classic and Modern. The test page has its switches in here.
@@ -55,6 +58,7 @@ impl Stand {
             trade: Trade::default(),
             formats: Formats::default(),
             design_key: true,
+            memory: Memories::default(),
             now: Duration::from_secs(60),
             registry,
             start: init_page_for(1),
@@ -157,6 +161,8 @@ impl Stand {
             trade: &self.trade,
             formats: &self.formats,
             design_key: self.design_key,
+            scripts: scripts::shared(),
+            memory: &self.memory,
             now: in_steps(self.now),
         }
     }

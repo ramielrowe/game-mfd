@@ -520,7 +520,7 @@ fn panel_of(app: &Bench, mfd: MfdId) -> PanelId {
 fn press(app: &mut Bench, mfd: MfdId, slot: u8, sent: Option<SentAction>) {
     let CurrentPage::Registered(page) = app.page(mfd) else { panic!("no page") };
     let panel = panel_of(app, mfd);
-    let press = MfdInput::SlotPressed { panel, slot, alone: true, page: Some(page), sent };
+    let press = MfdInput::SlotPressed { panel, slot, alone: true, page: Some(page), load: 0, sent };
     app.send(press);
 }
 

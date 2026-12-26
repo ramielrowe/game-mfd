@@ -9,6 +9,7 @@ use crate::futuristic;
 use crate::input::Held;
 use crate::mfd_window::claim_slot;
 use crate::program::Mfd;
+use crate::scripts::{Memories, Scripts};
 use crate::ship::ShipState;
 use crate::trade::Trade;
 
@@ -35,6 +36,9 @@ pub struct Seen<'a> {
     pub formats: &'a Formats,
     /// Whether there is more than one design, and so a key for it.
     pub design_key: bool,
+    pub scripts: &'a Scripts,
+    /// What the scripts keep for this MFD.
+    pub memory: &'a Memories,
     /// The time on the real-time clock, as in [`Held`]. It goes on in steps, so
     /// that what moves isn't drawn more often than it has to be.
     pub now: Duration,
@@ -47,6 +51,7 @@ pub struct Common<'a> {
     pub registry: &'a PageRegistry,
     pub in_use: usize,
     pub design_key: bool,
+    pub scripts: &'a Scripts,
     pub now: Duration,
 }
 
@@ -62,6 +67,8 @@ impl<'a> Seen<'a> {
             trade: &mfd.trade,
             formats: &mfd.formats,
             design_key: common.design_key,
+            scripts: common.scripts,
+            memory: &mfd.memory,
             now: in_steps(common.now),
         }
     }
@@ -103,6 +110,7 @@ pub struct Mine<'a> {
     /// Of Classic and Modern.
     pub formats: &'a mut Formats,
     pub futuristic: &'a mut futuristic::State,
+    pub memory: &'a mut Memories,
 }
 
 /// What a release asks of the app, beyond its own MFD.
@@ -122,6 +130,7 @@ pub enum Ask {
 mod tests {
     use super::*;
     use crate::f16::PageId;
+    use crate::scripts;
 
     #[test]
     fn the_buttons_are_those_of_the_page() {
@@ -160,7 +169,14 @@ mod tests {
         let at = |millis| {
             let now = Duration::from_millis(millis);
             let common =
-                Common { ship: &ship, registry: &registry, in_use: 1, design_key: true, now };
+                Common {
+                ship: &ship,
+                registry: &registry,
+                in_use: 1,
+                design_key: true,
+                scripts: scripts::shared(),
+                now,
+            };
             Seen::new(&mfd, common).now
         };
         assert_eq!(at(1_010), at(1_020));

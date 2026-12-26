@@ -21,7 +21,6 @@ pub mod settings;
 pub mod trade_text;
 
 pub use draw::draw;
-#[cfg(feature = "lua")]
 pub use draw::built_in;
 
 #[cfg(test)]

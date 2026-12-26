@@ -97,7 +97,7 @@ function F.words(g, x, y, text, kind, color, with)
     local text, kind, color = table.unpack(with.more)
     runs[2] = { text = text, font = kind.font, size = kind.size, color = color, steady = with.steady }
   end
-  g.runs(x, g.baseline(kind.font, kind.size, y, line_of(kind)), with.align or "center", runs)
+  g.text(x, g.baseline(kind.font, kind.size, y, line_of(kind)), with.align or "center", runs)
 end
 
 local function block(g, x, y, w, h, radius, fill) g.rect(x, y, w, h, fill, nil, nil, radius) end
@@ -122,18 +122,17 @@ local function chevron(g, x, y, dx, dy, color)
   g.path(path(points), nil, 2.4, color, { x - 10, y - 10, 20, 20 })
 end
 
--- The keys. Each runs in from the edge. Slots go round from the top left: down the left
--- side, along the bottom, up the right side, and back along the top.
+-- The keys. Each runs in from the edge.
 
 local SIZE, DEEP_SIDE, DEEP_TOP, PAGES, CORNER = 768, 160, 96, 712, 10
-F.SHORT, F.CORNER = 136, CORNER
+F.SHORT, F.SIDE, F.CORNER = 136, DEEP_SIDE, CORNER
 local TOP_WIDE, WORDS_IN, MARK_IN = 117, 44, 28
 
-local function place(slot)
-  if slot < 5 then return "left", 141 + 121 * slot end
-  if slot < 10 then return "bottom", 141 + 121 * (slot - 5) end
-  if slot < 15 then return "right", 141 + 121 * (14 - slot) end
-  return "top", 141 + 121 * (19 - slot)
+local SIDES = { L = "left", B = "bottom", R = "right", T = "top" }
+
+-- The side that a button is on, and how far along it.
+local function place(button)
+  return SIDES[string.sub(button, 1, 1)], 20 + 121 * tonumber(string.sub(button, 2))
 end
 
 -- A box from `from` to `to` deep into the screen, with round corners there.
@@ -223,8 +222,8 @@ local function key_lines(g, side, key, deep)
   return lines
 end
 
-local function draw_key(g, l, slot, key, held, seconds, left)
-  local side, c = place(slot)
+local function draw_key(g, l, button, key, seconds, left)
+  local side, c = place(button)
   local deep = if side == "top" then DEEP_TOP elseif side == "left" then left else DEEP_SIDE
   local fill, ink, quiet = l.plate, l.ink, l.quiet
   if key.open or (key.kind == "toggle" and key.state == "on") then
@@ -235,7 +234,7 @@ local function draw_key(g, l, slot, key, held, seconds, left)
 
   local x, y, w, h, radii = area(side, c, 0, deep)
   g.rect(x, y, w, h, fill, nil, nil, radii)
-  if held then
+  if key.down then
     -- Its line at the edge of the screen lies outside.
     x, y, w, h, radii = area(side, c, -6, deep)
     g.rect(x, y, w, h, nil, 2, if key.kind == "stop" then l.mid else l.ink, radii)
@@ -257,12 +256,12 @@ end
 
 -- One of the pages in the row at the bottom. A chevron says that a press on the open one
 -- goes up.
-local function draw_tab(g, l, slot, key, held)
-  local side, c = place(slot)
+local function draw_tab(g, l, button, key)
+  local side, c = place(button)
   local deep = SIZE - PAGES
   local x, y, w, h, radii = area(side, c, 0, deep)
   g.rect(x, y, w, h, if key.on then l.tab else l.plate, nil, nil, radii)
-  if held then
+  if key.down then
     x, y, w, h, radii = area(side, c, -6, deep)
     g.rect(x, y, w, h, nil, 2, l.ink, radii)
   end
@@ -277,16 +276,55 @@ end
 -- as those on the right.
 function F.keys(g, seen, keys, left)
   local l = F.colors(seen)
-  for slot = 0, 19 do
-    local key = keys[slot]
-    if key and key.kind ~= "tab" then 
-      draw_key(g, l, slot, key, seen.held[slot], seen.seconds, left or DEEP_SIDE)
+  for _, side in { "L", "B", "R", "T" } do
+    for i = 1, 5 do
+      local key = keys[side .. i]
+      if key and key.kind ~= "tab" then draw_key(g, l, side .. i, key, seen.seconds, left or DEEP_SIDE) end
     end
   end
-  for slot = 5, 9 do
-    local key = keys[slot]
-    if key and key.kind == "tab" then draw_tab(g, l, slot, key, seen.held[slot]) end
+  for i = 1, 5 do
+    local key = keys["B" .. i]
+    if key and key.kind == "tab" then draw_tab(g, l, "B" .. i, key) end
   end
+end
+
+-- The pages, always on the same five buttons.
+
+local PAGE = {
+  fly = "Fly", fight = "Fight", ship = "Ship", work = "Work", trade = "Trade", on_foot = "On foot",
+  set_up = "Set up",
+}
+-- These share the last button.
+local FIFTHS = { trade = true, on_foot = true, set_up = true }
+local ABOVE = {
+  flight_settings = "fly", fly_seat = "fly", fight_seat = "fight", ore = "work", work_seat = "work",
+  filters = "trade", planets = "trade",
+}
+
+-- Until the pilot picks one, two MFDs share out the first two of them, but not under the
+-- finger while one is open.
+local function fifth(seen, main)
+  if seen.last.fifth then return seen.last.fifth end
+  if FIFTHS[main] then return main end
+  return if seen.mfd == 1 and seen.mfds == 2 then "on_foot" else "trade"
+end
+
+-- Adds them to the keys of a page. A press on the one that is open goes up.
+function F.tabs(seen, keys)
+  local main = ABOVE[seen.page] or seen.page
+  for i, page in { "fly", "fight", "ship", "work", fifth(seen, main) } do
+    local key = { kind = "tab", name = PAGE[page], on = page == main }
+    if page ~= seen.page then
+      key.page = page
+    elseif page == "trade" and seen.trade.expanded then
+      -- The details aren't a page of their own.
+      key.prices = "expand"
+    else
+      key.page = "all_pages"
+    end
+    keys["B" .. i] = key
+  end
+  return keys
 end
 
 -- What stands in the middle.

@@ -154,6 +154,7 @@ impl Program {
             registry: &self.registry,
             in_use: self.mfds.iter().filter(|mfd| mfd.bound.is_some()).count(),
             design_key: self.designs.choice(),
+            scripts: &self.scripts,
             now,
         };
         for mfd in &mut self.mfds {
@@ -327,7 +328,7 @@ pub(crate) mod tests {
         /// Presses the DESIGN key on the first MFD.
         fn switch(&mut self) -> Design {
             let (panel, slot) = (self.panels[0], Design::SLOT);
-            let press = MfdInput::SlotPressed { panel, slot, alone: true, page: None, sent: None };
+            let press = MfdInput::SlotPressed { panel, slot, alone: true, page: None, load: 0, sent: None };
             self.app.send(press).update();
             self.app.send(MfdInput::SlotReleased { panel, slot }).update();
             self.app.design()

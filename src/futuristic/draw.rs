@@ -3,6 +3,7 @@
 
 use crate::canvas::Picture;
 use crate::f16::CurrentPage;
+use crate::scripts::{Drawing, Own};
 use crate::seen::Seen;
 
 use super::keys::{Key, Kind, keys};
@@ -14,21 +15,34 @@ use super::solids::{self, InDisc};
 use super::{State, alerts, fight, fly, foot, holds, ore, seat, settings, setup, ship, trade, work};
 
 pub fn draw(seen: &Seen, my: &State) -> Picture {
-    #[cfg(feature = "lua")]
-    if let Some([page, center]) = crate::lua::draw_futuristic(seen, my, &keys(seen, my)) {
-        let l = my.look.colors();
-        let mut pen = Pen::new(l, l.ground, seen.now);
-        let [left, right] = sides(seen);
-        // What a hold does and the alerts are never left to the script.
-        match holds::busy(seen) {
-            Some(busy) => busy.draw(&mut pen, SIZE - left - right),
-            None => pen.picture.shapes.extend(center),
-        }
-        pen.picture.shapes.extend(page);
-        alerts::alerts(&mut pen, seen);
-        return pen.picture;
+    match seen.scripts.draw(seen, &Own::Futuristic(my)) {
+        Some(drawing) => scripted(seen, my, drawing),
+        None => built_in(seen, my),
     }
-    built_in(seen, my)
+}
+
+/// The furthest that the labels of a script can come in, so that there is always room to
+/// say what a hold does.
+const DEEPEST: f64 = 212.0;
+
+/// The page as a script has it. The alerts and what is said during a hold are not up to the
+/// script, and they are always on top.
+fn scripted(seen: &Seen, my: &State, drawing: Drawing) -> Picture {
+    let l = my.look.colors();
+    let mut pen = Pen::new(l, l.ground, seen.now);
+    pen.picture.shapes.extend(drawing.page);
+    match holds::busy(seen) {
+        Some(busy) => {
+            let [left, right] = drawing.keys.unwrap_or([SIDE; 2]).map(|deep| deep.min(DEEPEST));
+            let room = SIZE - left - right;
+            let high = WELL_R + 8.0;
+            pen.block([left, WELL.1 - high, room, 2.0 * high], 0.0, l.ground);
+            busy.draw(&mut pen, room);
+        }
+        None => pen.picture.shapes.extend(drawing.center),
+    }
+    alerts::alerts(&mut pen, seen);
+    pen.picture
 }
 
 /// The same without any script.

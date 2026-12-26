@@ -74,7 +74,7 @@ impl<'a> Pen<'a> {
         Self { picture: Picture::new(BLACK), settings }
     }
 
-    #[cfg(feature = "lua")]
+    /// What a script has drawn.
     pub fn add(&mut self, shapes: Vec<Shape>) {
         self.picture.shapes.extend(shapes);
     }

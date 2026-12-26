@@ -41,6 +41,7 @@ pub(crate) fn button(device: WinwingDeviceId, slot: u8, pressed: bool) -> Winwin
         pressed,
         alone: true,
         page: None,
+        load: 0,
         sent: None,
         resting: false,
     })
@@ -69,17 +70,17 @@ pub(crate) enum Part {
     Prompts,
     /// Does what was pressed.
     Input,
-    /// Tells the panels what their buttons send.
-    Snapshots,
     /// Fills the price lists.
     Lists,
+    /// Tells the panels what their buttons send.
+    Snapshots,
     Draw,
 }
 
 impl Part {
     pub(crate) const ALL: [Part; 8] = [
-        Part::Panels, Part::Prices, Part::Ship, Part::Prompts, Part::Input, Part::Snapshots,
-        Part::Lists, Part::Draw,
+        Part::Panels, Part::Prices, Part::Ship, Part::Prompts, Part::Input, Part::Lists,
+        Part::Snapshots, Part::Draw,
     ];
 }
 
@@ -126,6 +127,10 @@ impl Bench {
             pictures: Vec::new(),
             new_pictures: 0,
         }
+    }
+
+    pub(crate) fn program_mut(&mut self) -> &mut Program {
+        &mut self.program
     }
 
     pub(crate) fn add_panel(&mut self, device: WinwingDeviceId) -> PanelId {

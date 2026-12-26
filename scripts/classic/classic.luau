@@ -19,9 +19,11 @@ local C = { MAX_CHARS = MAX_CHARS, WIDTH = WIDTH }
 
 local function width(g, text) return math.ceil(g.width(text, SIZE)) end
 
-local function write(g, x, top, text, color)
-  g.text(x, top + math.round(BASE), text, SIZE, color)
+local function put(g, x, base, text, color)
+  g.text(x, base, "left", { { text = text, size = SIZE, color = color } })
 end
+
+local function write(g, x, top, text, color) put(g, x, top + math.round(BASE), text, color) end
 
 local function cut(text, max)
   local after = utf8.offset(text, max + 1)
@@ -78,23 +80,23 @@ local function triangle(x, y, w, h, up)
   return closed({}, { { x + w / 2, point }, { x + w, base }, { x, base } })
 end
 
--- The labels at the buttons. Slots go round from the top left: down the left side,
--- along the bottom, up the right side, and back along the top.
+-- The labels at the buttons.
 
-local function place(slot)
-  if slot < 5 then return "left", 10, 141 + 121 * slot end
-  if slot < 10 then return "bottom", 121 * (slot - 4), 718 end
-  if slot < 15 then return "right", 718, 625 - 121 * (slot - 10) end
-  return "top", 605 - 121 * (slot - 15), 10
+local function place(button)
+  local side, i = string.sub(button, 1, 1), tonumber(string.sub(button, 2))
+  if side == "L" then return "left", 10, 20 + 121 * i end
+  if side == "B" then return "bottom", 121 * i, 718 end
+  if side == "R" then return "right", 718, 20 + 121 * i end
+  return "top", 121 * i, 10
 end
 
-local function label(g, slot, button, held, colors)
+local function label(g, name, button, colors)
   local lines = string.split(button.label, "\n")
   local room = 0
   for _, line in lines do room = math.max(room, width(g, line)) end
   local w, h = room + 16, math.ceil(#lines * LINE) + 10
 
-  local side, x, y = place(slot)
+  local side, x, y = place(name)
   if side == "top" or side == "bottom" then x = x - 50 + math.round(50 - w / 2) end
   if side == "right" then x = x - w - 2 end
   if side ~= "top" then
@@ -104,7 +106,7 @@ local function label(g, slot, button, held, colors)
   x, y = x + INSIDE, y + INSIDE
 
   local color = if button.on then BLACK else colors.primary
-  if held and not button.plain then
+  if button.down and not button.plain then
     g.rect(x, y, w, h, if button.on then colors.primary else nil, 1,
       if button.on then colors.caution else colors.primary)
   elseif button.on then
@@ -113,15 +115,18 @@ local function label(g, slot, button, held, colors)
   for i, line in lines do
     local left = room - g.width(line, SIZE)
     if side == "left" then left = 0 elseif side ~= "right" then left = left / 2 end
-    g.text(x + 8 + left, y + 5 + math.round(BASE + LINE * (i - 1)), line, SIZE, color)
+    put(g, x + 8 + left, y + 5 + math.round(BASE + LINE * (i - 1)), line, color)
   end
 end
 
 -- The frame and all buttons.
 function C.page(g, seen, buttons)
   g.rect(FRAME, FRAME, 728, 728, nil, 1, seen.colors.primary)
-  for slot = 0, 19 do
-    if buttons[slot] then label(g, slot, buttons[slot], seen.held[slot], seen.colors) end
+  for _, side in { "L", "B", "R", "T" } do
+    for i = 1, 5 do
+      local button = buttons[side .. i]
+      if button then label(g, side .. i, button, seen.colors) end
+    end
   end
 end
 
@@ -166,11 +171,11 @@ local function gauge(g, x, y, it, colors)
   for i = if #limits == 0 then 1 else 2, 4 do
     spoke(dial, mx, my, turned(i * 25), RADIUS - THICK, RADIUS + MARK)
   end
-  g.shape(dial, color)
+  g.symbol(dial, color)
   for _, limit in limits do
-    g.shape(spoke({}, mx, my, turned(limit[1]), RADIUS - THICK - MARK, RADIUS + MARK), color_of(limit[2]))
+    g.symbol(spoke({}, mx, my, turned(limit[1]), RADIUS - THICK - MARK, RADIUS + MARK), color_of(limit[2]))
   end
-  g.shape(spoke({}, mx, my, turned(it.percent), -THICK / 2, RADIUS - THICK / 2), color)
+  g.symbol(spoke({}, mx, my, turned(it.percent), -THICK / 2, RADIUS - THICK / 2), color)
 
   local figure = tostring(it.percent)
   write(g, mx - 5 - width(g, figure), y, figure, color)
@@ -198,7 +203,7 @@ local DIAL, DIAL_RADIUS = 156, 78
 function C.compass(heading, corners)
   return { height = 210, least = 210, draw = function(g, y, colors)
     local color = colors.primary
-    g.shape(triangle(LEFT + math.round((WIDTH - 20) / 2), y + ROW - 20, 20, 17, false), color)
+    g.symbol(triangle(LEFT + math.round((WIDTH - 20) / 2), y + ROW - 20, 20, 17, false), color)
     local left, top = LEFT + math.round((WIDTH - DIAL) / 2), y + ROW
     local mx, my = left + DIAL_RADIUS, top + DIAL_RADIUS
     local dial = ring(mx, my, DIAL_RADIUS, 360)
@@ -207,7 +212,7 @@ function C.compass(heading, corners)
         spoke(dial, mx, my, i * 30 - heading, DIAL_RADIUS - THICK - 8, DIAL_RADIUS - THICK)
       end
     end
-    g.shape(dial, color)
+    g.symbol(dial, color)
 
     local function put(text, dx, dy)
       local x = left + math.round((DIAL - #text * CHAR) / 2 + dx)

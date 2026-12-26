@@ -261,6 +261,11 @@ pub fn alerts(g: &mut Pen, alerts: &[(&'static str, Warning)], lit: bool) {
     }
 }
 
+/// Clears the middle, whatever a script has drawn there.
+pub fn blank(g: &mut Pen) {
+    g.framed([LEFT, TOP, WIDTH, HEIGHT], Some(BLACK), None);
+}
+
 /// What takes over the middle while a button is held.
 pub fn prompt(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
     let words = prompts::words(prompt.what);

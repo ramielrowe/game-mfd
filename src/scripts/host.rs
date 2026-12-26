@@ -1,0 +1,325 @@
+//! The files of one design, what they may use, and what happens when they are no good.
+
+use std::cell::Cell;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+use mlua::{ChunkMode, Function, Lua, MultiValue, Table, Value, VmState};
+use tracing::{info, warn};
+
+use crate::design::Design;
+use crate::f16::PageId;
+
+use super::pages;
+use super::pen::{self, Paper};
+use super::seen::{Lists, Names};
+
+/// How long one call may take, and loading all files.
+const CALL: Duration = Duration::from_millis(50);
+const LOADING: Duration = Duration::from_millis(500);
+/// How long the calls of one page may take on average, over [`WINDOW`]. Slower ones would
+/// hold up the hold that closes the app.
+const AVERAGE: Duration = Duration::from_millis(if cfg!(debug_assertions) { 25 } else { 5 });
+const WINDOW: Duration = Duration::from_secs(1);
+/// Fewer calls than these say nothing about the average.
+const ENOUGH: u32 = 10;
+/// How much memory the scripts of a design may use, and how long one file may be.
+const MEMORY: usize = 16 << 20;
+const FILE: u64 = 256 << 10;
+/// How often the files are looked at for a change.
+const LOOK: Duration = Duration::from_millis(500);
+/// So many lines that a script prints go to the log.
+const PRINTED: u64 = 50;
+
+pub fn wrong(what: impl Into<String>) -> mlua::Error {
+    mlua::Error::runtime(what.into())
+}
+
+/// The scripts of one design.
+pub struct Host {
+    pub design: Design,
+    folder: PathBuf,
+    /// `None` while the folder has no page, or can't be used at all.
+    script: Option<Script>,
+    /// The files as they were when they were loaded.
+    files: Vec<Stamp>,
+    looked: Instant,
+    /// Another number for each time the files were loaded, or a page has failed. A press
+    /// belongs to the one it was made with.
+    load: u64,
+}
+
+#[derive(PartialEq, PartialOrd, Eq, Ord)]
+struct Stamp(PathBuf, u64, Option<SystemTime>);
+
+pub struct Script {
+    pub lua: Lua,
+    pub pages: HashMap<PageId, ScriptPage>,
+    pub pen: Table,
+    pub paper: Arc<Mutex<Paper>>,
+    pub lists: Lists,
+    pub names: Names,
+    /// When the call that is running has to be over.
+    until: Until,
+}
+
+/// What a file of a page gives back.
+pub struct ScriptPage {
+    pub buttons: Option<Function>,
+    pub draw: Function,
+    pub center: Option<Function>,
+    pub keys: Option<[f64; 2]>,
+    pub rest_after: bool,
+    spent: Cell<Spent>,
+}
+
+/// The time that a page has taken since `since`.
+#[derive(Clone, Copy)]
+struct Spent {
+    since: Instant,
+    calls: u32,
+    time: Duration,
+}
+
+type Until = Arc<Mutex<Option<Instant>>>;
+
+fn next_load() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+impl Host {
+    pub fn new(folder: PathBuf, design: Design) -> Self {
+        let looked = Instant::now();
+        let mut host = Self { design, folder, script: None, files: Vec::new(), looked, load: 0 };
+        host.read();
+        host
+    }
+
+    pub fn load(&self) -> u64 {
+        self.load
+    }
+
+    fn stamps(&self) -> Vec<Stamp> {
+        let files = std::fs::read_dir(&self.folder).into_iter().flatten().flatten();
+        let stamp = |file: std::fs::DirEntry| {
+            let about = file.metadata().ok()?;
+            Some(Stamp(file.path(), about.len(), about.modified().ok()))
+        };
+        let mut stamps: Vec<_> = files.filter_map(stamp).collect();
+        stamps.sort();
+        stamps
+    }
+
+    fn read(&mut self) {
+        self.files = self.stamps();
+        self.load = next_load();
+        self.script = match Script::new(&self.folder, self.design) {
+            Ok(script) => {
+                info!("{:?} has {} page(s) from {}", self.design, script.pages.len(), self.folder.display());
+                Some(script)
+            }
+            Err(e) => {
+                warn!("{:?} is the one that is built in: {e}", self.design);
+                None
+            }
+        };
+    }
+
+    /// Reads the files again if they have changed. Only while no button is down, or a finger
+    /// would let go of another button than it has pressed.
+    pub fn refresh(&mut self) {
+        if self.looked.elapsed() < LOOK {
+            return;
+        }
+        self.looked = Instant::now();
+        if self.stamps() != self.files {
+            self.read();
+        }
+    }
+
+    /// Does `work` with the script of `page`, if there is one that hasn't failed. If it fails
+    /// now, the page is the one that is built in until the files change.
+    pub fn with<T>(
+        &mut self,
+        page: PageId,
+        work: impl FnOnce(&Script, &ScriptPage) -> mlua::Result<T>,
+    ) -> Option<T> {
+        let script = self.script.as_mut()?;
+        let its = script.pages.get(&page)?;
+        let start = Instant::now();
+        *script.until.lock().unwrap() = Some(start + CALL);
+        let done = work(script, its);
+        *script.until.lock().unwrap() = None;
+        let took = start.elapsed();
+        // A script can catch the error that stops it.
+        let done = done.and_then(|done| match took > CALL {
+            true => Err(too_long()),
+            false => its.spend(start, took).map(|()| done),
+        });
+        match done {
+            Ok(done) => Some(done),
+            Err(e) => {
+                let name = pages::name(self.design, page).unwrap_or(page.0);
+                warn!("{:?}: the page {name} is the one that is built in: {e}", self.design);
+                script.pages.remove(&page);
+                self.load = next_load();
+                None
+            }
+        }
+    }
+}
+
+fn too_long() -> mlua::Error {
+    wrong("the script takes too long")
+}
+
+impl ScriptPage {
+    fn read(table: &Table) -> mlua::Result<Self> {
+        let keys = match table.get::<Option<Vec<f64>>>("keys")?.as_deref() {
+            None => None,
+            Some(&[left, right]) if [left, right].iter().all(|deep| (0.0..=768.0).contains(deep)) => {
+                Some([left, right])
+            }
+            Some(_) => return Err(wrong("`keys` are two numbers, for the left and the right")),
+        };
+        let spent = Spent { since: Instant::now(), calls: 0, time: Duration::ZERO };
+        Ok(Self {
+            buttons: table.get("buttons")?,
+            draw: table.get::<Option<Function>>("draw")?.ok_or_else(|| wrong("a page needs `draw`"))?,
+            center: table.get("center")?,
+            keys,
+            rest_after: table.get::<Option<bool>>("rest_after")?.unwrap_or(false),
+            spent: Cell::new(spent),
+        })
+    }
+
+    /// Notes that a call has taken `took`. An error if they take too long on average.
+    fn spend(&self, now: Instant, took: Duration) -> mlua::Result<()> {
+        let mut spent = self.spent.get();
+        spent.calls += 1;
+        spent.time += took;
+        let over = now.saturating_duration_since(spent.since) >= WINDOW;
+        let slow = over && spent.calls >= ENOUGH && spent.time / spent.calls > AVERAGE;
+        if over {
+            spent = Spent { since: now, calls: 0, time: Duration::ZERO };
+        }
+        self.spent.set(spent);
+        if slow { Err(too_long()) } else { Ok(()) }
+    }
+}
+
+impl Script {
+    fn new(folder: &Path, design: Design) -> mlua::Result<Self> {
+        let lua = Lua::new();
+        lua.set_memory_limit(MEMORY)?;
+        let start = Instant::now();
+        let until: Until = Arc::new(Mutex::new(Some(start + LOADING)));
+        let clock = until.clone();
+        lua.set_interrupt(move |_| match *clock.lock().unwrap() {
+            Some(until) if Instant::now() > until => Err(too_long()),
+            _ => Ok(VmState::Continue),
+        });
+        only_what_is_safe(&lua, design)?;
+        let from = folder.to_path_buf();
+        // What each file has given back. `false` while it runs.
+        let read = lua.create_table()?;
+        let require = lua.create_function(move |lua, name: String| require(lua, &from, &read, &name))?;
+        lua.globals().set("require", &require)?;
+        let (pen, paper) = pen::pen(&lua)?;
+        let names = Names::new(&lua)?;
+        lua.sandbox(true)?;
+
+        let mut its = HashMap::new();
+        for (name, page) in pages::all(design) {
+            if !file(folder, name).exists() {
+                continue;
+            }
+            let table = require.call::<Value>(*name).and_then(|value| match value {
+                Value::Table(table) => ScriptPage::read(&table),
+                _ => Err(wrong("a page gives back a table")),
+            });
+            match table {
+                Ok(table) => drop(its.insert(*page, table)),
+                Err(e) => warn!("{design:?}: the page {name} is the one that is built in: {e}"),
+            }
+        }
+        if start.elapsed() > LOADING {
+            return Err(too_long());
+        }
+        *until.lock().unwrap() = None;
+        Ok(Self { lua, pages: its, pen, paper, lists: Lists::default(), names, until })
+    }
+
+    /// What `draw` puts on the paper.
+    pub fn drawn(&self, draw: impl FnOnce(&Table) -> mlua::Result<()>) -> mlua::Result<Vec<crate::canvas::Shape>> {
+        self.paper.lock().unwrap().clear();
+        draw(&self.pen)?;
+        Ok(self.paper.lock().unwrap().take())
+    }
+}
+
+/// Takes away what a script could keep something in, or read another picture from each time.
+/// The same page in the same state has to look the same.
+fn only_what_is_safe(lua: &Lua, design: Design) -> mlua::Result<()> {
+    let globals = lua.globals();
+    for name in ["os", "loadstring", "collectgarbage", "gcinfo", "getfenv", "setfenv", "newproxy"] {
+        globals.set(name, Value::Nil)?;
+    }
+    let math: Table = globals.get("math")?;
+    math.set("random", Value::Nil)?;
+    math.set("randomseed", Value::Nil)?;
+    // For whoever writes a script. Each frame would print the same again.
+    let printed = AtomicU64::new(0);
+    let print = lua.create_function(move |_, values: MultiValue| {
+        if printed.fetch_add(1, Ordering::Relaxed) < PRINTED {
+            let words: Vec<_> = values.iter().map(Value::to_string).collect::<mlua::Result<_>>()?;
+            info!("{design:?} prints: {}", words.join(" ").chars().take(1000).collect::<String>());
+        }
+        Ok(())
+    })?;
+    globals.set("print", print)
+}
+
+fn file(folder: &Path, name: &str) -> PathBuf {
+    folder.join(name).with_extension("luau")
+}
+
+/// Runs the file once, and hands out what it gave back from then on. Only files of this
+/// folder.
+fn require(lua: &Lua, folder: &Path, read: &Table, name: &str) -> mlua::Result<Value> {
+    let is_plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
+    if name.is_empty() || !name.chars().all(is_plain) {
+        return Err(wrong(format!("{name:?} is no name of a file: only a-z, 0-9 and _")));
+    }
+    match read.raw_get(name)? {
+        Value::Nil => {}
+        Value::Boolean(false) => return Err(wrong(format!("{name} needs itself, in a circle"))),
+        value => return Ok(value),
+    }
+    let file = file(folder, name);
+    let trouble = |e: std::io::Error| wrong(format!("{}: {e}", file.display()));
+    if std::fs::metadata(&file).map_err(trouble)?.len() > FILE {
+        return Err(wrong(format!("{} is longer than {} KB", file.display(), FILE >> 10)));
+    }
+    let text = std::fs::read_to_string(&file).map_err(trouble)?;
+    read.raw_set(name, false)?;
+    let chunk = lua.load(text).set_name(format!("@{name}.luau")).set_mode(ChunkMode::Text);
+    match chunk.eval::<Value>() {
+        Ok(Value::Nil | Value::Boolean(false)) => {
+            read.raw_set(name, Value::Nil)?;
+            Err(wrong(format!("{name} gives nothing back")))
+        }
+        Ok(value) => {
+            read.raw_set(name, &value)?;
+            Ok(value)
+        }
+        Err(e) => {
+            read.raw_set(name, Value::Nil)?;
+            Err(e)
+        }
+    }
+}

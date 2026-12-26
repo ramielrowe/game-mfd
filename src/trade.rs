@@ -458,7 +458,6 @@ impl Trade {
 
     /// Puts the line on the goods with this name, if they are in the list. Without a name
     /// nothing is chosen any more.
-    #[cfg(feature = "lua")]
     pub(crate) fn choose(&mut self, name: &str) {
         if name.is_empty() && !self.expanded {
             self.goods.rewind();

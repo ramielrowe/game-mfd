@@ -3,6 +3,7 @@
 use crate::buttons::ButtonKind;
 use crate::canvas::{Align, Picture};
 use crate::design::Design;
+use crate::scripts::{Drawing, Own};
 use crate::seen::Seen;
 use crate::ship::Controls;
 use crate::trade::TradeKey;
@@ -16,35 +17,32 @@ use super::trade_text::{self, Shown, TradeFace};
 
 pub fn draw(seen: &Seen, settings: &MfdSettings) -> Picture {
     let mut g = Pen::new(settings);
-    #[cfg(feature = "lua")]
-    if scripted(&mut g, seen, settings).is_some() {
-        return g.finish();
+    match seen.scripts.draw(seen, &Own::Classic(settings)) {
+        Some(drawing) => scripted(&mut g, seen, drawing),
+        None => page(&mut g, seen),
     }
-    page(&mut g, seen);
     g.finish()
 }
 
 /// The same without any script, to compare with.
-#[cfg(feature = "lua")]
 pub fn built_in(seen: &Seen, settings: &MfdSettings) -> Picture {
     let mut g = Pen::new(settings);
     page(&mut g, seen);
     g.finish()
 }
 
-/// The page as a script has it, if there is one for it. The warnings and what is said
-/// during a hold are never left to the script.
-#[cfg(feature = "lua")]
-fn scripted(g: &mut Pen, seen: &Seen, settings: &MfdSettings) -> Option<()> {
-    let [page, middle] = crate::lua::draw(seen, settings)?;
-    let lit = centre::flash_lit(seen.now);
-    g.add(page);
-    centre::alerts(g, &seen.ship.readouts.alerts(), lit);
+/// The page as a script has it. The warnings and what is said during a hold are not up to
+/// the script, and they are always on top.
+fn scripted(g: &mut Pen, seen: &Seen, drawing: Drawing) {
+    g.add(drawing.page);
     match &seen.held.prompt {
-        Some(prompt) => centre::prompt(g, prompt, seen.now),
-        None => g.add(middle),
+        Some(prompt) => {
+            centre::blank(g);
+            centre::prompt(g, prompt, seen.now);
+        }
+        None => g.add(drawing.center),
     }
-    Some(())
+    centre::alerts(g, &seen.ship.readouts.alerts(), centre::flash_lit(seen.now));
 }
 
 fn page(g: &mut Pen, seen: &Seen) {

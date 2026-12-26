@@ -31,32 +31,32 @@ end
 local function buttons(seen)
   local at = {
     -- Left: the parts of the ship that move.
-    [0] = part("gear", "GEAR", seen.gear, { "DN", "UP" }),
-    [1] = part("wings", "WING", seen.wings, { "OUT", "IN" }),
-    [2] = part("vtol", "VTOL", seen.vtol, { "ON", "OFF" }),
-    [3] = { vjoy = 96, label = "JUMP" },
-    [4] = fitted(seen.lights, { control = "lights", label = "LIGHTS", on = seen.lights == "on" }),
+    L1 = part("gear", "GEAR", seen.gear, { "DN", "UP" }),
+    L2 = part("wings", "WING", seen.wings, { "OUT", "IN" }),
+    L3 = part("vtol", "VTOL", seen.vtol, { "ON", "OFF" }),
+    L4 = { vjoy = 96, label = "JUMP" },
+    L5 = fitted(seen.lights, { control = "lights", label = "LIGHTS", on = seen.lights == "on" }),
     -- Right: what is asked of the station.
-    [10] = { action = "v_emergency_exit", label = "SHIP\nSEAT" },
-    [11] = { action = "v_atc_loading_area_request", label = "LOAD\nAREA" },
-    [12] = { action = "v_toggle_docking_request", label = "DOCK\nREQ" },
-    [13] = { action = "v_atc_request", label = "ATC" },
-    [14] = { action = "v_flightready", label = "RDY" },
+    R5 = { action = "v_emergency_exit", label = "SHIP\nSEAT" },
+    R4 = { action = "v_atc_loading_area_request", label = "LOAD\nAREA" },
+    R3 = { action = "v_toggle_docking_request", label = "DOCK\nREQ" },
+    R2 = { action = "v_atc_request", label = "ATC" },
+    R1 = { action = "v_flightready", label = "RDY" },
     -- Top.
     -- `plain` has no outline while it is held, as today.
-    [15] = { goes_to = "flight_controls", label = "CNTL", plain = true },
-    [16] = fitted(seen.master_mode, {
+    T5 = { page = "flight_controls", label = "CNTL", plain = true },
+    T4 = fitted(seen.master_mode, {
       control = "master_mode", label = two_lines("MSTR", MASTER[seen.master_mode]),
     }),
-    [17] = { goes_to = "seat_mode", label = two_lines("MODE", SEAT[seen.seat_mode or ""]) },
-    [18] = fitted(seen.quantum, {
+    T3 = { page = "seat_mode", label = two_lines("MODE", SEAT[seen.seat_mode or ""]) },
+    T2 = fitted(seen.quantum, {
       control = "quantum", label = two_lines("QD", QUANTUM[seen.quantum]),
     }),
-    [19] = { action = "v_starmap", label = "MAP" },
+    T1 = { action = "v_starmap", label = "MAP" },
   }
   -- Bottom: SWAP and the row of three.
-  at[5] = if seen.can_swap then { row = "swap", label = "SWAP" } else nil
-  for i, page in seen.row do at[5 + i] = { row = i, label = page.name, on = page.on } end
+  at.B1 = if seen.can_swap then { app = "swap", label = "SWAP" } else nil
+  for i, page in seen.row do at["B" .. i + 1] = { row = i, label = page.name, on = page.on } end
   return at
 end
 
@@ -93,7 +93,7 @@ local function filling(name, percent)
   return { name = name, percent = percent, level = if percent < 100 then "low" else nil, quiet = true }
 end
 
-local function middle(g, seen)
+local function center(g, seen)
   local parts = {}
   local function add(it) table.insert(parts, it) end
 
@@ -143,6 +143,6 @@ end
 
 return {
   buttons = buttons,
-  draw = function(g, seen) C.page(g, seen, buttons(seen)) end,
-  middle = middle,
+  draw = C.page,
+  center = center,
 }

@@ -87,10 +87,6 @@ windows-sys = { version = "0.61", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 
-[[example]]
-name = "lua_trial"
-required-features = ["lua"]
-
 [dev-dependencies]
 glam = "0.29"
 png = "0.17"
