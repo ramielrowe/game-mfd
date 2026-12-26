@@ -51,7 +51,7 @@ pub const KINDS: &[Kind] = &[
         ("designs", "{string}", "The names of all of them, in the order of the button"),
         ("connected", "boolean", "Whether the game is connected"),
         ("look", "string", "What the DAY and NIGHT buttons have set: night, day or standard"),
-        ("colors", "Colors?", "The colours that are chosen, in Classic"),
+        ("colors", "Colors?", "The colors that are chosen, in Classic"),
         ("row", "{Row}?", "The pages at the bottom, in Classic and Modern"),
         ("last", "Last?", "The pages that were open last, in Futuristic"),
         ("memory", "Memory", "What the buttons have asked to remember"),
@@ -100,24 +100,23 @@ pub const KINDS: &[Kind] = &[
         ("force", "number?", "The one that the pilot feels, in g"),
         ("peak_force", "number?", "The most so far"),
     ] },
-    // Each of the lights is nominal, off, minor, minor_flashing, major or major_flashing.
     Kind { name: "warnings", fields: &[
-        ("power", LIGHT, "nil if the ship has no such light, as with all of them"),
-        ("thrusters", LIGHT, ""),
-        ("weapons", LIGHT, ""),
-        ("shields", LIGHT, ""),
-        ("coolers", LIGHT, ""),
+        ("power", LIGHT, "nominal, off, minor, minor_flashing, major or major_flashing. nil if the ship has no such light. All the others are the same"),
+        ("thrusters", LIGHT, "The engines"),
+        ("weapons", LIGHT, "The guns"),
+        ("shields", LIGHT, "The shield generators"),
+        ("coolers", LIGHT, "The coolers"),
         ("drive", LIGHT, "The quantum drive"),
         ("radar", LIGHT, "Who has this ship in their radar"),
         ("proximity", LIGHT, "Something is in the way"),
-        ("missile", LIGHT, ""),
-        ("hit", LIGHT, ""),
+        ("missile", LIGHT, "One is on its way"),
+        ("hit", LIGHT, "Something has hit the ship"),
     ] },
     Kind { name: "alerts", fields: &[
-        ("proximity", LIGHT, "nil if all is well, as with all of them. Else as in Warnings"),
-        ("missile", LIGHT, ""),
-        ("hit", LIGHT, ""),
-        ("shields", LIGHT, ""),
+        ("proximity", LIGHT, "Something is in the way. The words are those of Warnings, and nil if all is well"),
+        ("missile", LIGHT, "One is on its way"),
+        ("hit", LIGHT, "Something has hit the ship"),
+        ("shields", LIGHT, "They are down"),
         ("fuel", LIGHT, "The lower of the two tanks. The game has no light for it"),
     ] },
     Kind { name: "stores", fields: &[
@@ -137,17 +136,17 @@ pub const KINDS: &[Kind] = &[
         ("seconds", "number", "What is left of them"),
     ] },
     Kind { name: "limits", fields: &[
-        ("fuel", "{Limit}", "Hydrogen and quantum fuel"),
+        ("fuel", "{Limit}", "Hydrogen and quantum fuel. Each limit is a figure and a word: { 15, \"critical\" }, and then { 30, \"low\" }"),
         ("hull", "{Limit}", "The hull"),
         ("shield", "{Limit}", "One shield"),
         ("vital", "{Limit}", "Health and oxygen"),
         ("supply", "{Limit}", "Food and water"),
     ] },
     Kind { name: "player", fields: &[
-        ("health", "number?", "Percent, as the next three"),
-        ("oxygen", "number?", ""),
-        ("food", "number?", ""),
-        ("water", "number?", ""),
+        ("health", "number?", "Percent"),
+        ("oxygen", "number?", "Percent, in the blood"),
+        ("food", "number?", "Percent"),
+        ("water", "number?", "Percent"),
         ("breathable", "boolean?", "Whether the air is safe"),
         ("crime_stat", "number?", "The level of the crime stat"),
         ("place", "Place?", "nil while the game doesn't know where the pilot is"),
@@ -383,32 +382,6 @@ pub const CONTROLS: &[Control] = &[
         },
     },
 ];
-
-/// Every name with its type and what it is, for an editor that knows Luau.
-#[cfg(test)]
-pub fn types() -> String {
-    let mut text = String::from(
-        "-- What a script gets to see. The app writes this file: see `src/scripts/seen.rs`.\n\n\
-         export type Limit = { number | string }\n\
-         export type Memory = { [string]: boolean | number | string }\n",
-    );
-    for kind in KINDS {
-        let name = kind.name[..1].to_uppercase() + &kind.name[1..];
-        text += &format!("\nexport type {name} = {{\n");
-        for (name, luau, what) in kind.fields {
-            text += &format!("  {name}: {luau}, -- {what}\n");
-        }
-        if kind.name == "seen" {
-            text += "\n  -- What has a button too: `control` with the same name. Each can also be unknown, or\n\
-                     \x20 -- none if the ship hasn't got it.\n";
-            for Control { name, states, .. } in CONTROLS {
-                text += &format!("  {name}: string, -- {states}\n");
-            }
-        }
-        text += "}\n";
-    }
-    text + "\nreturn nil\n"
-}
 
 /// The metatables that know the names, by kind.
 pub struct Names(HashMap<&'static str, (&'static Kind, Table)>);

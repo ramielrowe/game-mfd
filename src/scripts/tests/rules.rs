@@ -18,6 +18,7 @@ use crate::stand::Stand;
 use crate::trade::{Listed, TradeKey};
 
 use super::super::host::Host;
+use super::super::reference;
 use super::super::{Button, Drawing, Kept, Own, Scripts, Wish};
 use super::Folder;
 
@@ -126,7 +127,7 @@ fn a_script_that_goes_wrong_gives_way() {
             r#"g.text(10, 100, "left", { { text = "x", size = -5, color = 0 } })"#,
             r#"g.text(10, 100, "left", { { text = "x", size = 0/0, color = 0 } })"#,
         ]),
-        ("is no colour", &["g.rect(1, 1, 5, 5, 0x1000000)"]),
+        ("is no color", &["g.rect(1, 1, 5, 5, 0x1000000)"]),
         ("a line can't end square", &["g.path({}, 0, 1, 0, nil, 'square')"]),
         ("attempt to modify a readonly table", &[
             "seen.flight.speed = 5", "seen.page = nil", "g.rect = nil", "string.rep = nil",
@@ -528,15 +529,30 @@ fn a_changed_file_is_read_again() {
 
 /// `WRITE_TYPES=1 cargo test` writes the file anew.
 #[test]
-fn the_file_with_the_types_is_up_to_date() {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/types.luau");
-    let types = super::super::seen::types();
-    if std::env::var_os("WRITE_TYPES").is_some() {
-        std::fs::write(file, &types).unwrap();
+fn what_is_written_down_is_up_to_date() {
+    for (file, text) in [
+        (concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/types.luau"), reference::types()),
+        (concat!(env!("CARGO_MANIFEST_DIR"), "/docs/script-reference.md"), reference::reference()),
+    ] {
+        if std::env::var_os("WRITE_TYPES").is_some() {
+            std::fs::write(file, &text).unwrap();
+        }
+        // Git on Windows may end the lines in another way.
+        let written = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
+        assert_eq!(written, text);
     }
-    // Git on Windows may end the lines in another way.
-    let written = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
-    assert_eq!(written, types);
+}
+
+/// The pen can do what is written down, and nothing else.
+#[test]
+fn all_that_the_pen_can_do_is_written_down() {
+    let lua = mlua::Lua::new();
+    let (pen, _) = super::super::pen::pen(&lua).unwrap();
+    let mut can: Vec<_> = pen.pairs::<String, mlua::Value>().map(|pair| pair.unwrap().0).collect();
+    can.sort();
+    let mut written: Vec<_> = reference::PEN.iter().map(|(name, ..)| name.to_string()).collect();
+    written.sort();
+    assert_eq!(can, written);
 }
 
 /// The button L1 of NAV in Classic, where it is `{ <text> }`.

@@ -1,7 +1,10 @@
--- What a script gets to see. The app writes this file: see `src/scripts/seen.rs`.
+-- What a script can see and do, for an editor that knows Luau. The app writes this file:
+-- see `src/scripts/reference.rs`. No design needs it.
 
 export type Limit = { number | string }
 export type Memory = { [string]: boolean | number | string }
+-- { "move", x, y }, { "line", x, y }, { "arc", x, y, radius, clockwise, the long way }, or { "close" }
+export type Step = { any }
 
 export type Seen = {
   page: string, -- The page that is open
@@ -14,7 +17,7 @@ export type Seen = {
   designs: {string}, -- The names of all of them, in the order of the button
   connected: boolean, -- Whether the game is connected
   look: string, -- What the DAY and NIGHT buttons have set: night, day or standard
-  colors: Colors?, -- The colours that are chosen, in Classic
+  colors: Colors?, -- The colors that are chosen, in Classic
   row: {Row}?, -- The pages at the bottom, in Classic and Modern
   last: Last?, -- The pages that were open last, in Futuristic
   memory: Memory, -- What the buttons have asked to remember
@@ -100,23 +103,23 @@ export type Flight = {
 }
 
 export type Warnings = {
-  power: string?, -- nil if the ship has no such light, as with all of them
-  thrusters: string?, -- 
-  weapons: string?, -- 
-  shields: string?, -- 
-  coolers: string?, -- 
+  power: string?, -- nominal, off, minor, minor_flashing, major or major_flashing. nil if the ship has no such light. All the others are the same
+  thrusters: string?, -- The engines
+  weapons: string?, -- The guns
+  shields: string?, -- The shield generators
+  coolers: string?, -- The coolers
   drive: string?, -- The quantum drive
   radar: string?, -- Who has this ship in their radar
   proximity: string?, -- Something is in the way
-  missile: string?, -- 
-  hit: string?, -- 
+  missile: string?, -- One is on its way
+  hit: string?, -- Something has hit the ship
 }
 
 export type Alerts = {
-  proximity: string?, -- nil if all is well, as with all of them. Else as in Warnings
-  missile: string?, -- 
-  hit: string?, -- 
-  shields: string?, -- 
+  proximity: string?, -- Something is in the way. The words are those of Warnings, and nil if all is well
+  missile: string?, -- One is on its way
+  hit: string?, -- Something has hit the ship
+  shields: string?, -- They are down
   fuel: string?, -- The lower of the two tanks. The game has no light for it
 }
 
@@ -140,7 +143,7 @@ export type Scan = {
 }
 
 export type Limits = {
-  fuel: {Limit}, -- Hydrogen and quantum fuel
+  fuel: {Limit}, -- Hydrogen and quantum fuel. Each limit is a figure and a word: { 15, "critical" }, and then { 30, "low" }
   hull: {Limit}, -- The hull
   shield: {Limit}, -- One shield
   vital: {Limit}, -- Health and oxygen
@@ -148,10 +151,10 @@ export type Limits = {
 }
 
 export type Player = {
-  health: number?, -- Percent, as the next three
-  oxygen: number?, -- 
-  food: number?, -- 
-  water: number?, -- 
+  health: number?, -- Percent
+  oxygen: number?, -- Percent, in the blood
+  food: number?, -- Percent
+  water: number?, -- Percent
   breathable: boolean?, -- Whether the air is safe
   crime_stat: number?, -- The level of the crime stat
   place: Place?, -- nil while the game doesn't know where the pilot is
@@ -267,4 +270,56 @@ export type Kinds = {
   illegal: boolean?, -- The same
 }
 
-return nil
+export type Piece = {
+  text: string, -- The words
+  size: number, -- In pixels
+  color: number, -- Such as 0xffb020
+  font: string?, -- `cascadia mono` if it isn't there. The reference has the others
+  spacing: number?, -- More room between the letters, or less if negative
+  steady: boolean?, -- All digits are as wide as each other, for a number that keeps changing
+}
+
+export type Pen = {
+  rect: (x: number, y: number, w: number, h: number, fill: number?, line: number?, line_color: number?, round: (number | {number})?) -> (), -- A box, filled, with a line, or both. `line` is how wide that is. `round` is the radius of the corners, or four of them from the top left on
+  path: (steps: {Step}, fill: number?, line: number?, line_color: number?, clip: {number}?, ends: string?) -> (), -- Any other shape. Only what is inside of `clip` shows, which is x, y, w and h. `ends` of the line are `round`, `flat`, or `sharp` with sharp corners
+  text: (x: number, y: number, align: string, pieces: {Piece}) -> (), -- One line of text. `x` is its left end, its center or its right end, as `align` says: `left`, `center` or `right`. `y` is where the letters stand
+  symbol: (steps: {Step}, fill: number) -> (), -- A small filled shape beside letters of Cascadia Mono, with an edge as soft as theirs
+  width: (text: string, size: number, font: string?) -> number, -- How wide a text is
+  baseline: (font: string, size: number, top: number, height: number) -> number, -- Where letters stand in a line of this height, for `text`
+  upper: (text: string) -> string, -- The text in capitals, in any language
+  lower: (text: string) -> string, -- The text in small letters, in any language
+}
+
+-- Anything else in it is for the script itself, such as a label.
+export type Button = {
+  control: string?, -- Sends what this control needs now. The names are below
+  action: string?, -- Sends this action to the game. The names are below
+  vjoy: number?, -- Presses this button of vJoy, for as long as it is down
+  choose: { list: string, id: string? }?, -- Puts the line of a list on this item: `goods`, `ores`, `sell_at` or `refine_at`. Without an `id`, on the first one
+  prices: string?, -- Changes the lists: `system`, `price`, `reset`, `mineral`, `refined`, `raw`, `harvested`, `illegal`, `in_shops`, `box_size`, `expand` for the details, or `ores` to put the ores away
+  planet: string?, -- Goes on to the next setting of this planet: any, only this one, or not this one
+  remember: Memory?, -- Keeps these values. They are in `seen.memory` from then on
+  page: string?, -- Opens this page
+  row: number?, -- Opens page 1, 2 or 3 of the bottom row, in Classic and Modern. If it is open, it leads to the menu
+  pick: string?, -- Opens this page and puts it in the bottom row, in Classic and Modern
+  app: string?, -- `swap` trades the pages with the next MFD, and `next_design` changes the design. `close` closes the app after a hold
+  rests: boolean?, -- The button does nothing for a moment after a press, so that a second one by mistake is harmless
+
+  -- Only in `draw` and `center`.
+  down: boolean?, -- Whether it is pressed
+  hold: boolean?, -- Whether it has to be held
+  run: number?, -- How far the hold is, from 0 to 1. nil if none runs
+  [string]: any,
+}
+export type Buttons = { [string]: Button }
+
+export type Page = {
+  draw: (g: Pen, seen: Seen, buttons: Buttons) -> (), -- Draws the page. Only this one has to be there
+  center: ((g: Pen, seen: Seen, buttons: Buttons) -> ())?, -- Draws the part that makes room for the hold screen
+  buttons: ((seen: Seen) -> Buttons)?, -- Says what each button is
+  keys: ({number} | (seen: Seen) -> {number})?, -- How far the labels come in from the left and the right. The hold screen leaves room for them
+  ground: number?, -- The color of the empty screen
+  rest_after: boolean?, -- Buttons that send something rest for a moment after the page is left
+}
+
+return {}

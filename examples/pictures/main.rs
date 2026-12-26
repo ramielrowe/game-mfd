@@ -7,7 +7,8 @@
 //! ```
 //!
 //! `<design>` is `classic`, `modern` or `futuristic`, and its scenes are in the file of
-//! that name here. No graphics card is needed.
+//! that name here. `examples` has the designs in `scripts/examples`, with the feature `lua`.
+//! No graphics card is needed.
 //!
 //! Each picture is 768 x 768 pixels. `--compare` looks for the picture of the same
 //! name in another folder, prints how many pixels differ, and writes them to
@@ -24,6 +25,7 @@ use std::process::ExitCode;
 use game_mfd::canvas::{Picture, paint};
 
 mod classic;
+mod examples;
 mod futuristic;
 mod modern;
 mod samples;
@@ -57,7 +59,7 @@ struct Options {
 }
 
 const USAGE: &str =
-    "pictures classic|modern|futuristic <folder> [name ...] [--compare <folder>] [--allow <pixels>]";
+    "pictures classic|modern|futuristic|examples <folder> [name ...] [--compare <folder>] [--allow <pixels>]";
 
 impl Options {
     fn read(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
@@ -103,6 +105,7 @@ fn run(options: &Options) -> Result<bool, String> {
         "classic" => classic::names(),
         "modern" => modern::names(),
         "futuristic" => futuristic::names(),
+        "examples" => examples::names(),
         other => return Err(format!("no design is called {other}")),
     };
     if let Some(unknown) = options.names.iter().find(|name| !known.contains(&name.as_str())) {
@@ -113,6 +116,7 @@ fn run(options: &Options) -> Result<bool, String> {
     let shots = match options.design.as_str() {
         "modern" => modern::shots(wanted),
         "futuristic" => futuristic::shots(wanted),
+        "examples" => examples::shots(wanted),
         _ => classic::shots(wanted),
     };
 

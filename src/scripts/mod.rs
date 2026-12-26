@@ -68,6 +68,8 @@ mod host;
 mod pages;
 #[cfg(feature = "lua")]
 mod pen;
+#[cfg(all(test, feature = "lua"))]
+mod reference;
 #[cfg(feature = "lua")]
 mod run;
 #[cfg(feature = "lua")]

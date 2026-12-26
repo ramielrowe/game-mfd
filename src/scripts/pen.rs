@@ -198,7 +198,7 @@ fn short(text: String) -> mlua::Result<String> {
 }
 
 pub fn color(c: u32) -> mlua::Result<Rgb> {
-    if c <= 0xff_ffff { Ok(Rgb::hex(c)) } else { Err(wrong(format!("{c:#x} is no colour like 0xffffff"))) }
+    if c <= 0xff_ffff { Ok(Rgb::hex(c)) } else { Err(wrong(format!("{c:#x} is no color like 0xffffff"))) }
 }
 
 /// One step of a path.

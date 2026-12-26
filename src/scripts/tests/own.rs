@@ -2,7 +2,7 @@
 //! they come, change, fail and go.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::buttons::AppKey;
@@ -564,18 +564,50 @@ fn a_copy_never_takes_the_place_of_anything() {
     assert_eq!(std::fs::read_dir(&designs).unwrap().count(), 1);
 }
 
+/// Every page of every example, with the ship and the prices that there are without a game.
 #[test]
-fn the_example_works() {
+fn the_examples_work() {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/examples");
+    for design in ["first_design", "other_colors", "sorted_trade", "star_map"] {
+        let scripts = Scripts::default().with_own(&[&folder].map(PathBuf::from));
+        assert_eq!(scripts.own().len(), 4);
+        let choice = own(&scripts, design);
+        let mut app = App::with(scripts, choice, Designs::default());
+        for (name, page) in app.program.scripts.about(|about| about.pages()).unwrap() {
+            app.program.mfds[0].page = CurrentPage::Registered(page);
+            let _ = app.frame(16);
+            assert_eq!((wrongs(&app), app.page(0)), (vec![], CurrentPage::Registered(page)), "{design}: {name}");
+        }
+    }
+}
+
+/// The key that the app knows nothing about, on L4.
+#[test]
+fn the_app_keeps_the_order_that_a_script_makes_up() {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/examples");
     let scripts = Scripts::default().with_own(&[folder]);
     let choice = own(&scripts, "sorted_trade");
     let mut app = App::with(scripts, choice, Designs::default());
     app.tap(0, 0);
-    // The key that the app knows nothing about, on L4.
     for sort in ["amount", "name", "price"] {
         app.tap(0, 3);
         let kept = app.program.mfds[0].memory.get(app.program.scripts.which(Futuristic));
         assert_eq!(kept.iter().next(), Some(("sort", &Kept::Text(sort.into()))));
         assert_eq!((wrongs(&app), app.page(0)), (vec![], CurrentPage::Registered(pages::TRADE)));
+    }
+}
+
+/// The guide shows the first example whole.
+#[test]
+fn the_guide_has_the_example_as_it_is() {
+    let read = |file: &str| {
+        let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(file)).unwrap();
+        text.replace("\r\n", "\n")
+    };
+    let guide = read("docs/make-it-your-own.md");
+    for file in ["star_map/design", "star_map/trade", "first_design/design"] {
+        let text = read(&format!("scripts/examples/{file}.luau"));
+        let (_, code) = text.split_once("\n\n").expect("it begins with a comment");
+        assert!(guide.contains(&format!("```lua\n{code}```")), "{file}");
     }
 }

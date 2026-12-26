@@ -10,4 +10,6 @@ Those two guides show the Classic design. Each of the other two designs has a gu
 - **[Modern](modern-guide.md).** It has the same pages and buttons as Classic, with a new look.
 - **[Futuristic](futuristic-guide.md).** It has its own pages, and its buttons are in other places.
 
+You can also change a design, or write one of your own. The guide **[Make it your own](make-it-your-own.md)** shows you how.
+
 You need to install the app first. The [project README](../README.md) shows you how.
