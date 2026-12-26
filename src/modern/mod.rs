@@ -23,6 +23,10 @@ mod pages;
 mod pen;
 
 pub use draw::draw;
+#[cfg(feature = "lua")]
+pub use draw::run;
+#[cfg(all(test, feature = "lua"))]
+pub use draw::built_in;
 #[cfg(test)]
 pub(crate) use draw::tests::kept;
 

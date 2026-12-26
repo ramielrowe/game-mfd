@@ -1,4 +1,4 @@
-//! As in [`same`](super::same), for the pages of Classic.
+//! As in [`same`](super::same), for the pages of Classic and Modern.
 //!
 //! What the scripts do otherwise, on purpose:
 //!
@@ -13,13 +13,14 @@ use std::time::Duration;
 
 use crate::actions::{self, may_be_on, power_press};
 use crate::buttons::{ButtonKind, GameOutput, Slots};
-use crate::canvas::Picture;
+use crate::canvas::{Picture, Rgb, Shape};
 use crate::classic::settings::{MfdSettings, PALETTES};
 use crate::classic::{self, trade_text};
 use crate::design::Design;
 use crate::f16::formats::FormatKey;
 use crate::f16::{self, CurrentPage, PageId, star_citizen as sc};
 use crate::futuristic;
+use crate::modern::{self, Light};
 use crate::input::Held;
 use crate::seen::{Ask, Mine, Seen};
 use crate::ship::{Controls, Reading, SeatMode};
@@ -42,7 +43,7 @@ struct Look<'a> {
 /// The switches of the test page, one bit for each.
 const TEST: &str = "test";
 
-fn make(page: PageId, d: &mut Dice) -> Stand {
+fn make(page: PageId, d: &mut Dice, lines: fn(Panel) -> usize) -> Stand {
     let mut stand = Stand::new(page, SeatMode::Flight);
     stand.ship = ship(d);
     let in_use = 1 + d.roll(3) as u32;
@@ -75,12 +76,14 @@ fn make(page: PageId, d: &mut Dice) -> Stand {
                 *selected = on & 1 << slot != 0;
             }
         }
-        stand.memory.of(Design::Classic).keep(vec![(TEST.into(), Kept::Number(on as f64))]);
+        for design in [Design::Classic, Design::Modern] {
+            stand.memory.of(design).keep(vec![(TEST.into(), Kept::Number(on as f64))]);
+        }
     }
     if [sc::PG_UTIL_OPS, sc::PG_UTIL_ORE].contains(&page) {
-        stand.trade = trade(d, true, trade_text::LINES);
+        stand.trade = trade(d, true, lines(Panel::Ore));
     } else if [sc::PG_COMMODITY, sc::PG_COMMODITY_CONTROL, sc::PG_COMMODITY_PLANETS].contains(&page) {
-        stand.trade = trade(d, false, trade_text::LINES);
+        stand.trade = trade(d, false, lines(Panel::Goods));
     }
     // A ship that lacks something has no switch for it, and so a page of its own.
     if page == sc::PG_SHIP_OPS {
@@ -113,22 +116,34 @@ fn test_bits(memory: &Memories, design: Design) -> u64 {
     on.map_or(0, |(_, on)| if let Kept::Number(on) = on { *on as u64 } else { panic!("{on:?}") })
 }
 
-fn check(page: PageId, part: u64, count: u64) {
+fn check(page: PageId, modern: bool, part: u64, count: u64) {
     let mut d = Dice(0x9E37_79B9_7F4A_7C15 + part);
     for _ in 0..20 {
         d.roll(2);
     }
     let my = futuristic::State::default();
     for n in (0..count).map(|n| format!("{part}/{n}")) {
-        let stand = make(page, &mut d);
+        let lines = if modern { modern::lines } else { |_| trade_text::LINES };
+        let stand = make(page, &mut d, lines);
         let seen = Seen { scripts: ours(), ..stand.seen() };
         let settings = MfdSettings { palette_idx: d.roll(PALETTES.len() as u64) as usize };
-        let look = Look {
-            own: Own::Classic(&settings),
-            lines: |_| trade_text::LINES,
-            scripted: classic::draw(&seen, &settings),
-            built_in: classic::built_in(&seen, &settings),
+        let light = d.of(&[Light::Night, Light::Standard, Light::Day]);
+        let mut look = if modern {
+            let (scripted, built_in) = (modern::draw(&seen, light), modern::built_in(&seen, light));
+            Look { own: Own::Modern(light), lines, scripted, built_in }
+        } else {
+            let (scripted, built_in) = (classic::draw(&seen, &settings), classic::built_in(&seen, &settings));
+            Look { own: Own::Classic(&settings), lines, scripted, built_in }
         };
+        // Now that EXIT is a hold, Modern has stripes beside it.
+        if modern && page == PageId::ROOT {
+            for picture in [&mut look.scripted, &mut look.built_in] {
+                picture.shapes.push(Shape::Rect {
+                    x: 650.0, y: 580.0, w: 118.0, h: 90.0,
+                    radii: [0.0; 4], fill: Some(Rgb(0, 0, 0)), line: None,
+                });
+            }
+        }
         assert!(ours().draw(&seen, &look.own).is_some(), "state {n}: the script works");
         the_same(&stand, &seen, &look, &my, &n);
     }
@@ -217,22 +232,30 @@ fn the_same(stand: &Stand, seen: &Seen, look: &Look, my: &futuristic::State, n: 
                 let picture = crate::canvas::paint(picture, 1.0);
                 let mut file = format!("P6 {} {} 255\n", picture.width(), picture.height()).into_bytes();
                 file.extend(picture.data().chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]));
-                std::fs::write(format!("{folder}/{}-{n}-{name}.ppm", id.0), file).unwrap();
+                let design = own.design().name();
+                std::fs::write(format!("{folder}/{design}-{}-{n}-{name}.ppm", id.0), file).unwrap();
             }
         }
         panic!("state {n}: {count} pixels by {most}, {:?}", seen.held);
     }
 }
 
-fn same(page: PageId) {
-    in_parts(|part, count| check(page, part, count));
+fn same(page: PageId, modern: bool) {
+    in_parts(|part, count| check(page, modern, part, count));
 }
 
 macro_rules! same {
     ($($name:ident: $page:expr,)*) => {$(
-        #[test]
-        fn $name() {
-            same($page);
+        mod $name {
+            use super::*;
+            #[test]
+            fn in_classic() {
+                same($page, false);
+            }
+            #[test]
+            fn in_modern() {
+                same($page, true);
+            }
         }
     )*};
 }
@@ -267,7 +290,10 @@ fn a_switch_for_what_the_ship_lacks_is_blank() {
     stand.ship.controls.shields = Reading::NotFitted;
     let seen = Seen { scripts: ours(), ..stand.seen() };
     let settings = MfdSettings::default();
-    let slots = ours().slots(&seen, &Own::Classic(&settings)).unwrap();
-    assert_eq!([11, 12, 13, 14].map(|slot| slots.outputs.contains_key(&slot)), [true, false, true, true]);
+    for own in [Own::Classic(&settings), Own::Modern(Light::Night)] {
+        let slots = ours().slots(&seen, &own).unwrap();
+        assert_eq!([11, 12, 13, 14].map(|slot| slots.outputs.contains_key(&slot)), [true, false, true, true]);
+    }
     assert_ne!(classic::draw(&seen, &settings), classic::built_in(&seen, &settings));
+    assert_ne!(modern::draw(&seen, Light::Day), modern::built_in(&seen, Light::Day));
 }

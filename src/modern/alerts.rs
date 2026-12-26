@@ -112,6 +112,14 @@ fn let_go_early(prompt: &HoldPrompt) -> bool {
     matches!(prompt.stage, HoldStage::Due { at } if at < prompt.since + prompt.hold)
 }
 
+/// Makes the places dark that [`hold`] draws in, whatever a script has painted there. They are
+/// clear of the legends.
+pub fn clear_for_hold(g: &mut Pen, prompt: &HoldPrompt) {
+    let title = figure(52.0).width(hold_words(prompt.what).0) + 16.0;
+    g.fill([384.0 - title / 2.0, 297.0, title, 42.0], Ink::Black);
+    g.fill([226.0, 246.0, 316.0, 254.0], Ink::Black);
+}
+
 /// Draws a hold in the centre, between the legends of the two sides.
 pub fn hold(g: &mut Pen, prompt: &HoldPrompt, now: Duration) {
     let cx = 384.0;

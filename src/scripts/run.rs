@@ -9,6 +9,7 @@ use crate::buttons::{GameOutput, Press, Slots};
 use crate::design::Design;
 use crate::f16::CurrentPage;
 use crate::futuristic::holds;
+use crate::modern;
 use crate::seen::Seen;
 
 use super::buttons::{NAMES, all, of_gain, of_slot};
@@ -26,8 +27,7 @@ impl Scripts {
         let designs = [Design::Classic, Design::Modern, Design::Futuristic];
         let hosts = designs.map(|design| {
             let its = folder.join(design.name().to_lowercase());
-            // Modern doesn't draw with scripts yet, so they must not say what its buttons do.
-            (design != Design::Modern && its.is_dir()).then(|| Mutex::new(Host::new(folder.to_path_buf(), design)))
+            its.is_dir().then(|| Mutex::new(Host::new(folder.to_path_buf(), design)))
         });
         Self { hosts }
     }
@@ -104,7 +104,11 @@ impl Scripts {
                 let button = of_slot(slot, &b, own.design(), seen)?;
                 shown.raw_set("down", seen.held.is_held(slot, seen.page))?;
                 shown.raw_set("hold", is_hold(&button))?;
-                shown.raw_set("run", holds::run(seen, slot, button.sends, button.closes_app))?;
+                let run = match own {
+                    Own::Modern(_) => modern::run(seen, slot),
+                    _ => holds::run(seen, slot, button.sends, button.closes_app),
+                };
+                shown.raw_set("run", run)?;
                 buttons.raw_set(NAMES[usize::from(slot)], shown)?;
             }
             Ok(Drawing {

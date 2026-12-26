@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 
-use crate::canvas::{self, Align, Cap, Font, Join, Line, Picture, Run, Seg, Shape, baseline};
+use crate::canvas::{self, Align, Cap, Font, Join, Line, Picture, Rgb, Run, Seg, Shape, baseline};
 
 use super::Light;
 use super::legends::Legend;
@@ -182,6 +182,15 @@ impl Pen {
 
     pub fn finish(self) -> Picture {
         self.picture
+    }
+
+    /// What a script has drawn, on its own ground if it has one.
+    pub fn add(&mut self, shapes: Vec<Shape>) {
+        self.picture.shapes.extend(shapes);
+    }
+
+    pub fn ground(&mut self, color: Rgb) {
+        self.picture.ground = color;
     }
 
     /// What `draw` draws belongs to a button, so it stays while something else has the

@@ -11,7 +11,7 @@ use crate::design::Design::{Classic, Futuristic, Modern};
 use crate::f16::{CurrentPage, formats::FormatKey, star_citizen as sc};
 use crate::futuristic::{self, pages};
 use crate::seen::{Ask, Seen};
-use crate::modern::Light;
+use crate::modern::{self, Light};
 use crate::ship::{Reading, SeatMode, ShipState, Warning};
 use crate::samples;
 use crate::stand::Stand;
@@ -356,15 +356,6 @@ fn a_button_that_is_not_in_the_table_is_none() {
     assert_eq!(scripts.gain(&seen, &Own::Futuristic(&my), true), Some(None));
 }
 
-/// It doesn't ask the scripts for its pictures yet.
-#[test]
-fn modern_has_no_scripts() {
-    let scripts = Folder::new().write(Modern, "nav", "return { draw = print }").scripts();
-    let stand = Stand::new(sc::PG_NAV_OPS, SeatMode::Flight);
-    let seen = Seen { scripts: &scripts, ..stand.seen() };
-    assert_eq!(scripts.slots(&seen, &Own::Modern(Light::Night)), None);
-}
-
 /// Whatever a script paints: what the app has to say stands on a ground of its own.
 #[test]
 fn a_script_hides_neither_the_alerts_nor_a_hold() {
@@ -381,17 +372,23 @@ fn a_script_hides_neither_the_alerts_nor_a_hold() {
         let Rgb(r, g, b) = color;
         let color = u32::from_be_bytes([0, r, g, b]);
         let page = format!("return {{ draw = function(g) g.rect(0, 0, 768, 768, {color}) end }}");
-        folder.write(Classic, "nav", &page).write(Futuristic, "fly", &page);
+        folder.write(Classic, "nav", &page).write(Modern, "nav", &page).write(Futuristic, "fly", &page);
         let scripts = folder.scripts();
         let seen = Seen { scripts: &scripts, ..stand.seen() };
-        paint(&if design == Classic { classic::draw(&seen, &settings) } else { futuristic::draw(&seen, &my) }, 1.0)
+        let picture = match design {
+            Classic => classic::draw(&seen, &settings),
+            Modern => modern::draw(&seen, Light::Standard),
+            Futuristic => futuristic::draw(&seen, &my),
+        };
+        paint(&picture, 1.0)
     };
     let differ = |a: &Pixmap, b: &Pixmap| a.pixels().iter().zip(b.pixels()).filter(|(a, b)| a != b).count();
-    for (design, page) in [(Classic, sc::PG_NAV_OPS), (Futuristic, pages::FLY)] {
+    for (design, page) in [(Classic, sc::PG_NAV_OPS), (Modern, sc::PG_NAV_OPS), (Futuristic, pages::FLY)] {
         // The colour of everything that could be written there, and the one of the ground.
         let colors: Vec<_> = match design {
             Classic => [ColorClass::Highlight, ColorClass::Negative, ColorClass::Primary].map(|c| settings.color(c)).to_vec(),
-            _ => vec![Rgb::hex(0xffb020), Rgb::hex(0xe0302a), Rgb::hex(0xffffff)],
+            Modern => vec![Rgb::hex(0xffc42e), Rgb::hex(0xff4a3d), Rgb::hex(0xf4f6f2)],
+            Futuristic => vec![Rgb::hex(0xffb020), Rgb::hex(0xe0302a), Rgb::hex(0xffffff)],
         };
         for color in colors.into_iter().chain([Rgb(0, 0, 0)]) {
             let mut stand = Stand::new(page, SeatMode::Flight);
