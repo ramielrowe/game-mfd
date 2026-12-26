@@ -174,10 +174,15 @@ impl Designs {
         })
     }
 
+    /// The word for the one that was on last time.
+    pub fn last(&self) -> Option<String> {
+        self.kept().map(|(_, word)| word)
+    }
+
     /// The one that was on last time. Classic if that isn't known.
     pub fn load(&self, scripts: &Scripts) -> Choice {
         let Some((file, word)) = self.kept() else { return Design::default().into() };
-        let known = self.all(scripts).into_iter().find(|it| it.word.eq_ignore_ascii_case(&word));
+        let known = self.all(scripts).into_iter().find(|it| it.word.trim().eq_ignore_ascii_case(&word));
         known.unwrap_or_else(|| {
             warn!("{} names no design to choose, so it is Classic", file.display());
             Design::default().into()

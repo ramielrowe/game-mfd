@@ -563,7 +563,8 @@ impl Script {
         }
         if let Own::Futuristic(my) = own {
             let last = self.fields("last")?;
-            last.set("game", about.page_name(my.last()))?;
+            // A design of its own need not have that one.
+            last.set("game", about.page_name(about.instead_of(my.last())))?;
             last.set("fifth", my.fifth.and_then(|page| about.page_name(page)))?;
             return t.set("last", last.done()?);
         }

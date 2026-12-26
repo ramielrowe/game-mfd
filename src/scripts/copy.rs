@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::design::FOLDERS;
 
 use super::files::{self, WITHIN};
+use super::run::MOST;
 
 /// What scripts get to see, for whoever writes one.
 const TYPES: &str = include_str!("../../scripts/types.luau");
@@ -30,6 +31,11 @@ pub(super) fn copy_to(designs: &Path, from: &str, to: &str) -> Result<String, St
         return Err(format!("The app has a design {to} already. Take another name"));
     }
     let folder = designs.join(to);
+    let others = std::fs::read_dir(designs).into_iter().flatten().flatten().filter(|entry| entry.path().is_dir());
+    let others: Vec<_> = others.filter_map(|entry| entry.file_name().into_string().ok()).collect();
+    if let Some(other) = others.iter().find(|other| other.eq_ignore_ascii_case(to)) {
+        return Err(format!("{} is there already. Nothing has changed", designs.join(other).display()));
+    }
     let wrong = |e: io::Error| match e.kind() {
         ErrorKind::AlreadyExists => format!("{} is there already. Nothing has changed", folder.display()),
         _ => format!("{} can't be written: {e}", folder.display()),
@@ -45,8 +51,13 @@ pub(super) fn copy_to(designs: &Path, from: &str, to: &str) -> Result<String, St
     // The last one, as the app looks for it while it runs.
     let about = format!("return {{ api = 1, name = {to:?}, based_on = {below:?} }}\n");
     std::fs::write(folder.join("design.luau"), about).map_err(wrong)?;
+    let choice = if others.iter().filter(|other| !other.starts_with('.')).count() < MOST {
+        "The new design is a choice of the DESIGN button."
+    } else {
+        "But the app has room for seven designs, and there are more now."
+    };
     Ok(format!(
-        "{} has all files of {} now. The new design is a choice of the DESIGN button.\n\
+        "{} has all files of {} now. {choice}\n\
          Delete the files that you don't change. The app then takes its own, and those can get\n\
          better with a new version. `types.luau` only tells you what a script gets to see.",
         folder.display(),

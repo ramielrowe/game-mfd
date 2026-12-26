@@ -419,6 +419,8 @@ struct DeviceFastPathMap {
     page: PageId,
     /// The scripts that say what its slots do.
     load: u64,
+    /// The same without what has become of this page: another number for other scripts.
+    scripts: u64,
     slots: Slots,
     /// When it last left a page with [`Slots::rest_after`], or got other scripts. What
     /// sends something rests from then on.
@@ -620,6 +622,14 @@ fn read_loop(
 
 #[cfg(test)]
 impl FastPathSnapshots {
+    /// What this button of the panel sends, and whether it rests now.
+    #[cfg(feature = "lua")]
+    pub(crate) fn sends(&self, device: &WinwingDeviceId, slot: u8) -> (Option<GameOutput>, bool) {
+        let map = self.map.read().unwrap();
+        let device = &map[device];
+        (device.slots.outputs.get(&slot).copied(), device.left.is_some_and(|left| left.elapsed() < REST))
+    }
+
     /// The page from which the buttons of this panel work.
     pub(crate) fn page_of(&self, device: &WinwingDeviceId) -> Option<PageId> {
         self.map.read().unwrap().get(device).map(|device| device.page)
@@ -657,6 +667,7 @@ impl Program {
             let scripted = scripts.slots(&seen, &mfd.own(*design));
             // After the scripts have been asked: one of them can have failed just now.
             let load = scripts.load(*design, mfd.page);
+            let all = scripts.load(*design, CurrentPage::Init);
             let mut slots = match design.on(mfd.page) {
                 _ if scripted.is_some() => scripted.unwrap_or_default(),
                 // The script has just failed, and the page of the app comes in its place.
@@ -671,13 +682,16 @@ impl Program {
                 slots.outputs.retain(|_, output| *output != GameOutput::Action(actions::SCAN));
             }
             let last = before.get(device);
-            // Another design has the same page under another name. A page can also become another
-            // one under the finger, as its script has changed or failed.
+            // A page can also become another one under the finger without a press: its script has
+            // changed or failed, or it is back after that.
             let leaves = last.is_some_and(|last| {
-                last.slots.rest_after && !slots.rest_after || last.page == id && last.load != load
+                last.slots.rest_after && !slots.rest_after
+                    || last.page == id && last.load != load
+                    || last.page == PageId::APP && id != PageId::APP
+                    || last.scripts != all
             });
             let left = if leaves { Some(Instant::now()) } else { last.and_then(|last| last.left) };
-            map.insert(device.clone(), DeviceFastPathMap { page: id, load, slots, left });
+            map.insert(device.clone(), DeviceFastPathMap { page: id, load, scripts: all, slots, left });
         }
         let same = *before == map;
         drop(before);
@@ -948,6 +962,7 @@ pub(crate) mod tests {
             let map = DeviceFastPathMap {
                 page: PANEL,
                 load: 0,
+                scripts: 0,
                 slots: Slots {
                     outputs: outputs.collect(),
                     rests: rests.iter().copied().collect(),

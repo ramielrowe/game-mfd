@@ -1,6 +1,7 @@
 //! Where the scripts are: those of the app in the program, and those of a person in a folder
 //! on top of them.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -190,10 +191,15 @@ impl Files {
             return Ok(text.to_string());
         };
         let trouble = |e: std::io::Error| wrong(format!("{full}.luau can't be read: {e}"));
-        if std::fs::metadata(&path).map_err(trouble)?.len() > LONGEST {
+        let mut text = String::new();
+        let mut file = std::fs::File::open(&path).map_err(trouble)?.take(LONGEST + 1);
+        let read = file.read_to_string(&mut text);
+        // Before anything else: the end can be in the middle of a letter.
+        if file.limit() == 0 {
             return Err(wrong(format!("{full}.luau is longer than {} KB", LONGEST >> 10)));
         }
-        std::fs::read_to_string(&path).map_err(trouble)
+        read.map_err(trouble)?;
+        Ok(text)
     }
 
     /// All files that there are now, but for those in the program. They are of all designs of
@@ -207,7 +213,9 @@ impl Files {
             if file.path().extension()? != "luau" {
                 return None;
             }
-            let about = file.metadata().ok()?;
+            // A link says nothing about the file behind it.
+            let is_link = file.file_type().is_ok_and(|kind| kind.is_symlink());
+            let about = if is_link { std::fs::metadata(file.path()) } else { file.metadata() }.ok()?;
             Some(Stamp(file.path(), about.len(), about.modified().ok()))
         };
         let mut stamps: Vec<_> = app.chain(own).filter_map(stamp).collect();

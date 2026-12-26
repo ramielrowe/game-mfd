@@ -5,6 +5,7 @@ mod own;
 mod rules;
 mod same;
 mod same_f16;
+mod ways;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};

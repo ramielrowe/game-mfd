@@ -23,16 +23,16 @@ use super::super::{Kept, Own, Scripts, Which};
 use super::Folder;
 use super::app::App;
 
-const APP: CurrentPage = CurrentPage::Registered(PageId::APP);
+pub(super) const APP: CurrentPage = CurrentPage::Registered(PageId::APP);
 /// On the page of the app.
-const BACK: u8 = 5;
+pub(super) const BACK: u8 = 5;
 const FORGET: u8 = 7;
-const EXIT: u8 = 9;
+pub(super) const EXIT: u8 = 9;
 
-const ON_FUTURISTIC: &str = r#"return { api = 1, name = "Mine", based_on = "futuristic" }"#;
-const ALONE: &str = r#"return { api = 1, looks = "classic", home = "first", pages = { first = {}, second = {} } }"#;
+pub(super) const ON_FUTURISTIC: &str = r#"return { api = 1, name = "Mine", based_on = "futuristic" }"#;
+pub(super) const ALONE: &str = r#"return { api = 1, looks = "classic", home = "first", pages = { first = {}, second = {} } }"#;
 /// A page where L1 opens the page `to`, and L2 counts.
-fn page(to: &str) -> String {
+pub(super) fn page(to: &str) -> String {
     format!(
         "return {{
           draw = function(g, seen) g.rect(0, 0, 100, 100, 0xffffff) end,
@@ -44,30 +44,30 @@ fn page(to: &str) -> String {
 }
 
 /// Waits until the files are looked at again.
-fn wait() {
+pub(super) fn wait() {
     std::thread::sleep(Duration::from_millis(600));
 }
 
 /// The one in this folder.
-fn own(scripts: &Scripts, folder: &str) -> Choice {
+pub(super) fn own(scripts: &Scripts, folder: &str) -> Choice {
     let all = Designs::default().all(scripts);
     let place = scripts.own().iter().position(|own| own.folder == folder).expect("it is there");
     all[Design::READY.len() + place].clone()
 }
 
 /// The app with the design in this folder on.
-fn app(folder: &Folder, design: &str) -> App {
+pub(super) fn app(folder: &Folder, design: &str) -> App {
     let scripts = folder.own_scripts();
     let choice = own(&scripts, design);
     App::with(scripts, choice, Designs::default())
 }
 
-fn wrongs(app: &App) -> Vec<String> {
+pub(super) fn wrongs(app: &App) -> Vec<String> {
     app.program.scripts.wrongs(app.program.design)
 }
 
 /// What is wrong with a design that has this in its `design.luau`.
-fn why(design: &str) -> String {
+pub(super) fn why(design: &str) -> String {
     let folder = Folder::new();
     folder.own("mine", "design", design);
     let mut scripts = folder.own_scripts();
@@ -77,7 +77,7 @@ fn why(design: &str) -> String {
 }
 
 /// The page with this name of the design that is on.
-fn called(app: &App, name: &str) -> CurrentPage {
+pub(super) fn called(app: &App, name: &str) -> CurrentPage {
     CurrentPage::Registered(app.program.scripts.about(|about| about.called(name)).unwrap().unwrap())
 }
 
@@ -312,7 +312,11 @@ fn if_the_page_of_the_knob_is_broken_there_is_still_the_one_of_the_app() {
     assert_eq!((app.page(0), app.page(1)), (APP, APP));
     app.knob(0, 100);
     assert_eq!(app.page(0), APP);
-    // From there to a design of the app: L1 is the first.
+    // From there to a design of the app: L1 is the first. Not at once, as the page could have
+    // come under the finger.
+    app.tap(0, 0);
+    assert_eq!(app.page(0), APP);
+    let _ = app.frame(500);
     app.tap(0, 0);
     assert_eq!((app.program.design, app.program.scripts.on()), (Classic, None));
     assert_eq!(app.page(0), CurrentPage::Registered(PageId::ROOT));

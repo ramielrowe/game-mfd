@@ -20,6 +20,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::Duration;
 
 use mlua::{ChunkMode, Lua, Table, Value};
 
@@ -32,8 +33,10 @@ use super::pages;
 
 /// The version of what the app offers to scripts.
 pub const API: i64 = 1;
+/// How long `design.luau` may take. It is read for all designs, also those that are off.
+const READING: Duration = Duration::from_millis(100);
 /// How many letters a name can have.
-const LETTERS: usize = 20;
+pub const LETTERS: usize = 20;
 /// How many pages of its own a design can have.
 const PAGES: usize = 50;
 /// What the name of such a page begins with, to tell it from those of the app.
@@ -79,11 +82,12 @@ impl About {
         if !files.has("design") {
             return Err(wrong("there is no file design.luau"));
         }
+        let text = files.text("design")?;
         let lua = Lua::new();
-        host::limit(&lua)?;
+        host::limit(&lua, READING)?;
         host::only_what_is_safe(&lua, name)?;
         lua.sandbox(true)?;
-        let chunk = lua.load(files.text("design")?).set_name("@design.luau").set_mode(ChunkMode::Text);
+        let chunk = lua.load(text).set_name("@design.luau").set_mode(ChunkMode::Text);
         let Value::Table(table) = chunk.eval()? else {
             return Err(wrong("design.luau gives back a table"));
         };
@@ -205,7 +209,7 @@ impl About {
 
     /// Whether the app itself can show this page if the script can't.
     pub fn is_built_in(&self, page: PageId) -> bool {
-        self.below.is_some() && name_of_its_own(page).is_none()
+        self.below.is_some() && pages::name(self.looks, page).is_some()
     }
 }
 
@@ -221,7 +225,7 @@ fn only(table: &Table, known: &[&str]) -> mlua::Result<()> {
 }
 
 /// The name as the screen has room for it, and in one line.
-fn short(name: &str) -> String {
+pub fn short(name: &str) -> String {
     let words: Vec<_> = name.split_whitespace().collect();
     let plain = words.join(" ").chars().filter(|c| !c.is_control()).take(LETTERS).collect::<String>();
     if plain.trim().is_empty() { "No name".into() } else { plain.trim_end().into() }

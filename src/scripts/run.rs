@@ -1,5 +1,6 @@
 //! What the app asks the scripts.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -14,24 +15,30 @@ use crate::futuristic::holds;
 use crate::modern;
 use crate::seen::Seen;
 
-use super::about::About;
+use super::about::{About, LETTERS, short};
 use super::buttons::{NAMES, all, of_gain, of_slot};
 use super::files;
-use super::host::{Host, Script, ScriptPage};
+use super::host::{Host, Script, ScriptPage, next_load};
 use super::{Button, Drawing, Own, OwnDesign, Scripts, Wish, index};
 
 /// How many designs of a person there can be. The page of the app has a button for each.
-const MOST: usize = 7;
+pub(super) const MOST: usize = 7;
 
 fn lock(host: &Mutex<Host>) -> MutexGuard<'_, Host> {
     host.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether two folders have the same name for a person.
+fn is_same(a: &str, b: &str) -> bool {
+    a.trim().eq_ignore_ascii_case(b.trim())
+}
+
 impl Scripts {
     /// The designs of the app are the files in the program. `GAME_MFD_LUA` can name another
     /// folder with them, for whoever works on them, or be `off` for the pages in Rust.
-    /// Those of a person are in the first of these folders that is there.
-    pub fn from_env(own: &[PathBuf]) -> Self {
+    /// Those of a person are in the first of these folders that is there. The one in the
+    /// folder `wanted` is always one of them.
+    pub fn from_env(own: &[PathBuf], wanted: Option<String>) -> Self {
         let scripts = match std::env::var_os("GAME_MFD_LUA") {
             Some(off) if off == "off" => Self::default(),
             Some(folder) => Self::in_folder(folder.as_ref()),
@@ -39,7 +46,7 @@ impl Scripts {
             None if cfg!(test) => Self::default(),
             None => Self::within(),
         };
-        scripts.with_own(own)
+        Self { wanted, ..scripts }.with_own(own)
     }
 
     /// Those in the program.
@@ -69,30 +76,49 @@ impl Scripts {
 
     /// Notes the designs that are new in the folder.
     fn look_for_more(&mut self) {
-        let Some(folder) = &self.folder else { return };
-        let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+        let Some(folder) = self.folder.clone() else { return };
+        let entries = std::fs::read_dir(&folder).into_iter().flatten().flatten();
         let names = entries.filter(|entry| entry.path().is_dir());
-        let mut names: Vec<_> = names.filter_map(|entry| entry.file_name().into_string().ok()).collect();
-        names.sort_by_key(|name| name.to_lowercase());
-        for name in names {
-            // Such as `.git`.
-            if name.starts_with('.') || self.left_out.contains(&name) {
+        // Such as `.git`.
+        let names = names.filter_map(|entry| entry.file_name().into_string().ok()).filter(|name| !name.starts_with('.'));
+        let mut names: Vec<_> = names.collect();
+        let is_wanted = |name: &str| self.wanted.as_ref().is_some_and(|wanted| is_same(name, wanted));
+        names.sort_by_key(|name| (!is_wanted(name), name.to_lowercase(), name.clone()));
+        let mut room = MOST.saturating_sub(self.own.iter().filter(|host| lock(host).is_there()).count());
+        let mut more = Vec::new();
+        for name in &names {
+            // Those of this folder, and of any that differs only in capital letters.
+            let mut known = Vec::new();
+            for host in &self.own {
+                let host = lock(host);
+                known.extend(host.folder().filter(|known| is_same(known, name)).map(|known| (known.to_string(), host.is_there())));
+            }
+            if known.iter().any(|(known, _)| known == name) {
                 continue;
             }
-            let same = |other: &str| other.eq_ignore_ascii_case(&name);
-            if self.own.iter().any(|host| lock(host).folder().is_some_and(same)) {
-                continue;
-            }
-            let why = if files::design(&name.to_lowercase()).is_some() {
-                "a design of the app has the same name"
-            } else if self.own.len() >= MOST {
-                "there are too many"
-            } else {
-                self.own.push(Mutex::new(Host::of_person(self.app.clone(), folder.join(&name), &name)));
-                continue;
+            let is_twin = |other: &str| other != name && is_same(other, name) && names.iter().any(|name| name == other);
+            let why = match known.iter().find(|(_, is_there)| *is_there) {
+                Some((known, _)) if is_twin(known) => "another folder has the same name",
+                // It is that folder, with another name now.
+                Some(_) => continue,
+                _ if more.iter().any(|other: &String| is_twin(other)) => "another folder has the same name",
+                _ if files::design(&name.trim().to_lowercase()).is_some() => "a design of the app has the same name",
+                _ if room == 0 => "there are too many",
+                _ => {
+                    room -= 1;
+                    more.push(name.clone());
+                    continue;
+                }
             };
-            warn!("The design in the folder {name} is left out: {why}");
-            self.left_out.push(name);
+            // Once is enough.
+            if self.left_out.insert(name.clone()) {
+                warn!("The design in the folder {name} is left out: {why}");
+            }
+        }
+        more.sort_by_key(|name| name.to_lowercase());
+        for name in more {
+            self.left_out.remove(&name);
+            self.own.push(Mutex::new(Host::of_person(self.app.clone(), folder.join(&name), &name)));
         }
     }
 
@@ -107,18 +133,25 @@ impl Scripts {
             let (name, folder) = (host.about().name.clone(), host.folder().unwrap_or_default());
             all.push(OwnDesign { place, name, folder: folder.into(), looks: host.about().looks });
         }
-        // Two with the same name could not be told apart.
-        let is_taken = |name: &str| {
-            let of_app = Design::READY.iter().any(|design| design.name() == name);
-            of_app || all.iter().filter(|other| other.name == name).count() > 1
-        };
-        let taken: Vec<_> = all.iter().map(|own| is_taken(&own.name)).collect();
-        for (own, taken) in all.iter_mut().zip(taken) {
-            if taken {
-                own.name = own.folder.chars().take(20).collect();
-            }
+        // Two with the same name could not be told apart, and some pages have only capital letters.
+        let shown = |name: &str| name.to_uppercase();
+        let mut taken: BTreeSet<_> = Design::READY.iter().map(|design| shown(design.name())).collect();
+        let is_alone = |name: &str| all.iter().filter(|other| shown(&other.name) == shown(name)).count() == 1;
+        let keeps: Vec<_> = all.iter().map(|own| is_alone(&own.name) && taken.insert(shown(&own.name))).collect();
+        for (own, _) in all.iter_mut().zip(keeps).filter(|(_, keeps)| !keeps) {
+            let folder = short(&own.folder);
+            let mut names = std::iter::once(folder.clone()).chain((2..).map(|n| {
+                let end = format!(" {n}");
+                let begin: String = folder.chars().take(LETTERS - end.len()).collect();
+                begin.trim_end().to_string() + &end
+            }));
+            own.name = names.find(|name| taken.insert(shown(name))).unwrap_or(folder);
         }
         let changed = all != self.listed;
+        if changed {
+            // The buttons of the page of the app are others now.
+            self.list_load = next_load();
+        }
         self.listed = all;
         changed
     }
@@ -181,7 +214,14 @@ impl Scripts {
     /// A number that is another one after the scripts have changed, or the one of this page has
     /// failed.
     pub fn load(&self, design: Design, page: CurrentPage) -> u64 {
-        self.host(design).map_or(0, |host| host.load(page))
+        let load = self.host(design).map_or(0, |host| host.load(page));
+        // The page of the app has a button for each design.
+        if page == CurrentPage::Registered(PageId::APP) { self.list_load << 32 | load } else { load }
+    }
+
+    /// Whose looks the design of a person has, if one is on.
+    pub fn looks(&self) -> Option<Design> {
+        self.about(|about| about.looks)
     }
 
     /// Why the script of this page is out.

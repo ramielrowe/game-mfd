@@ -119,6 +119,10 @@ impl Line {
             letters.chunks(letters_in_line).map(|part| part.iter().collect::<String>()).collect::<Vec<_>>()
         });
         for word in words {
+            // It is cut anyway.
+            if lines.len() == max && lines.last().is_some_and(|line| line.chars().count() >= letters_in_line) {
+                break;
+            }
             let room = lines.last().is_some_and(|line| {
                 lines.len() == max || line.chars().count() + 1 + word.chars().count() <= letters_in_line
             });
@@ -127,7 +131,7 @@ impl Line {
                 None => lines.push(word),
             }
         }
-        lines.into_iter().map(Self::text).collect()
+        lines.into_iter().map(|line| Self::text(cut(line, letters_in_line))).collect()
     }
 
     /// A [`pair`](Self::pair) in a list, its name highlighted if `selected`. A

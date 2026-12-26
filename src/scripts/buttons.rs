@@ -26,7 +26,7 @@ use crate::ship::Controls;
 use crate::trade::{Listed, SYSTEMS, TradeKey};
 
 use super::about::About;
-use super::host::wrong;
+use super::host::{said, wrong};
 use super::seen::CONTROLS;
 use super::{Button, Kept, Memory, Wish};
 
@@ -63,7 +63,7 @@ pub fn all(table: &Table) -> mlua::Result<Vec<(u8, Table)>> {
 }
 
 fn named<T>(name: &str, result: mlua::Result<T>) -> mlua::Result<T> {
-    result.map_err(|e| wrong(format!("{name}: {e}")))
+    result.map_err(|e| wrong(format!("{name}: {}", said(&e))))
 }
 
 pub fn of_slot(slot: u8, b: &Table, about: &About, seen: &Seen) -> mlua::Result<Button> {

@@ -46,6 +46,8 @@ const MOVED: f64 = 100_000.0;
 const MEMORY: usize = 16 << 20;
 /// How often the files are looked at for a change.
 pub const LOOK: Duration = Duration::from_millis(500);
+/// So many letters of an error are kept. The page of the app has no room for more.
+const SAID: usize = 300;
 /// So many lines that a script prints go to the log.
 const PRINTED: u64 = 50;
 
@@ -66,8 +68,12 @@ pub struct Host {
     script: Option<Script>,
     /// Why not.
     wrong: Option<String>,
+    /// How often loading them took too long, one time after the other.
+    slow: u32,
     /// The files as they were when they were loaded.
     stamps: Vec<Stamp>,
+    /// When that was.
+    read_at: Instant,
     looked: Instant,
     /// Another number for each time the files were loaded. A press belongs to the one it was
     /// made with.
@@ -164,7 +170,7 @@ fn spend(spent: &Cell<Spent>, now: Instant, took: Duration, average: Duration) -
 
 type Until = Arc<Mutex<Option<Instant>>>;
 
-fn next_load() -> u64 {
+pub fn next_load() -> u64 {
     static LAST: AtomicU64 = AtomicU64::new(0);
     LAST.fetch_add(1, Ordering::Relaxed) + 1
 }
@@ -189,7 +195,9 @@ impl Host {
             on,
             script: None,
             wrong: None,
+            slow: 0,
             stamps: Vec::new(),
+            read_at: Instant::now(),
             looked: Instant::now(),
             load: 0,
             troubles: HashMap::new(),
@@ -216,6 +224,7 @@ impl Host {
     pub fn turn(&mut self, on: bool) {
         if self.on != on {
             self.on = on;
+            self.slow = 0;
             self.read();
         }
     }
@@ -250,7 +259,7 @@ impl Host {
     }
 
     fn read(&mut self) {
-        self.stamps = self.files.stamps();
+        (self.stamps, self.read_at) = (self.files.stamps(), Instant::now());
         self.load = next_load();
         self.troubles.clear();
         (self.script, self.wrong) = (None, None);
@@ -260,6 +269,7 @@ impl Host {
             if self.on {
                 warn!("The scripts of {} can't be used: {why}", self.about.name);
             }
+            self.slow = if why.contains(TOO_LONG) { self.slow + 1 } else { 0 };
             self.wrong = Some(why);
         }
     }
@@ -301,9 +311,14 @@ impl Host {
         self.looked = Instant::now();
         let changed = self.files.stamps() != self.stamps;
         if changed {
+            self.slow = 0;
+        }
+        // Like a page, they get another chance.
+        let again = self.on && self.wrong.is_some() && (1..CHANCES).contains(&self.slow) && self.read_at.elapsed() > PAUSE;
+        if changed || again {
             self.read();
         }
-        changed
+        changed || again
     }
 
     /// Does `work` with the script of `page`, if there is one that hasn't failed. If it fails
@@ -349,8 +364,8 @@ impl Host {
     /// From now on, this page is no longer up to the script.
     fn drop_page(&mut self, page: PageId, why: String, slow: bool) {
         let name = self.about.page_name(page).unwrap_or(page.0);
-        // An error says in which file it is.
-        let why = if slow { format!("{name}: {why}") } else { why };
+        // Most errors say in which file they are.
+        let why = if why.contains(".luau") { why } else { format!("{name}: {why}") };
         warn!("{}: the script of the page {name} is out: {why}", self.about.name);
         let before = self.troubles.get(&page).filter(|trouble| trouble.since.elapsed() < LONG_AGO);
         let slow = if slow { 1 + before.map_or(0, |trouble| trouble.slow) } else { 0 };
@@ -376,6 +391,11 @@ pub fn said(e: &mlua::Error) -> String {
     }
     while let Some(rest) = ["runtime error: ", "syntax error: "].iter().find_map(|kind| said.strip_prefix(kind)) {
         said = rest.to_string();
+    }
+    // A script can say anything in its errors, and at any length.
+    if let Some((end, _)) = said.char_indices().nth(SAID) {
+        said.truncate(end);
+        said += "...";
     }
     // Each line is such as `trade.luau:12: in function 'draw'`.
     let places = || trace.lines().filter_map(|line| line.trim().split_once(": in ")).map(|(place, _)| place);
@@ -448,10 +468,10 @@ impl ScriptPage {
 }
 
 /// Keeps what runs in `lua` from using all memory, and from going on for ever. It has to be
-/// over at the time that this gives back.
-pub fn limit(lua: &Lua) -> mlua::Result<Until> {
+/// over at the time that this gives back, which is `within` this one.
+pub fn limit(lua: &Lua, within: Duration) -> mlua::Result<Until> {
     lua.set_memory_limit(MEMORY)?;
-    let until: Until = Arc::new(Mutex::new(Some(Instant::now() + LOADING)));
+    let until: Until = Arc::new(Mutex::new(Some(Instant::now() + within)));
     let clock = until.clone();
     lua.set_interrupt(move |_| match *clock.lock().unwrap() {
         Some(until) if Instant::now() > until => Err(too_long()),
@@ -464,20 +484,19 @@ impl Script {
     /// The scripts of these files, and the pages that can't be used with the reason.
     fn new(files: &Files, about: &About) -> mlua::Result<(Self, Vec<(PageId, String)>)> {
         let lua = Lua::new();
-        let start = Instant::now();
-        let until = limit(&lua)?;
+        let until = limit(&lua, LOADING)?;
         only_what_is_safe(&lua, &about.name)?;
         // The folder of the app that the first file is from. `None` is the one of the person.
         let first = if files.own.is_some() { None } else { files.below.map(folder) };
         // What each file has given back. `false` while it runs.
         let read = lua.create_table()?;
-        let (from, its) = (first.clone(), files.clone());
+        let (from, its, clock) = (first.clone(), files.clone(), until.clone());
         // Those that are being read, each needed by the one before it.
         let reading: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
         let require = lua.create_function(move |lua, name: String| {
             let from = reading.lock().unwrap().last().unwrap_or(&from).clone();
             let full = its.full(&name, from.as_deref())?;
-            require(lua, &its, &read, &reading, &full)
+            require(lua, &its, &read, &reading, &clock, &full)
         })?;
         lua.globals().set("require", &require)?;
         let (pen, paper) = pen::pen(&lua)?;
@@ -499,10 +518,9 @@ impl Script {
                 Err(e) => wrongs.push((page, said(&e))),
             }
         }
-        if start.elapsed() > LOADING {
+        if until.lock().unwrap().take().is_some_and(|until| Instant::now() > until) {
             return Err(too_long());
         }
-        *until.lock().unwrap() = None;
         Ok((Self { lua, pages, pen, paper, lists: Lists::default(), names, until }, wrongs))
     }
 
@@ -579,6 +597,7 @@ fn require(
     files: &Files,
     read: &Table,
     reading: &Mutex<Vec<Option<String>>>,
+    until: &Mutex<Option<Instant>>,
     full: &str,
 ) -> mlua::Result<Value> {
     match read.raw_get(full)? {
@@ -586,7 +605,12 @@ fn require(
         Value::Boolean(false) => return Err(wrong(in_a_circle(files, full))),
         value => return Ok(value),
     }
+    let start = Instant::now();
     let text = files.text(full)?;
+    // The script can't help it if the disk is slow.
+    if let Some(until) = until.lock().unwrap().as_mut() {
+        *until += start.elapsed();
+    }
     read.raw_set(full, false)?;
     reading.lock().unwrap().push(full.split_once('/').map(|(folder, _)| folder.to_string()));
     let chunk = lua.load(text).set_name(format!("@{full}.luau")).set_mode(ChunkMode::Text);

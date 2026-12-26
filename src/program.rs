@@ -95,8 +95,8 @@ pub enum Knob {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Away {
     pub page: PageId,
-    /// Nothing could show that page. It comes back once something can.
-    pub lost: bool,
+    /// Nothing could show that page since then. It comes back once something can.
+    pub lost: Option<Duration>,
 }
 
 /// All MFDs, and what they share.
@@ -135,7 +135,7 @@ impl Program {
     pub fn new(designs: Designs) -> Self {
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
-        let mut scripts = Scripts::from_env(&designs.folders);
+        let mut scripts = Scripts::from_env(&designs.folders, designs.last());
         let choice = designs.load(&scripts);
         scripts.put_on(choice.own);
         Self {
@@ -200,13 +200,13 @@ impl Program {
             }
             self.bring_back();
         }
-        self.leave_what_is_lost();
+        self.leave_what_is_lost(now);
         // What a button does can depend on the list that it is about.
         self.fill_lists();
         self.update_snapshots(now);
         self.draw(now);
         // A script can fail only now.
-        if self.leave_what_is_lost() {
+        if self.leave_what_is_lost(now) {
             self.update_snapshots(now);
             self.draw(now);
         }

@@ -41,7 +41,7 @@ pub fn names() -> Vec<&'static str> {
 
 pub fn shots(wanted: impl Fn(&str) -> bool) -> Vec<Shot> {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/scripts/examples");
-    let mut scripts = Scripts::from_env(&[folder.into()]);
+    let mut scripts = Scripts::from_env(&[folder.into()], None);
     let mut shots = Vec::new();
     for Scene { name, design, mut stand, keeps } in scenes().into_iter().filter(|scene| wanted(scene.name)) {
         let Some(own) = scripts.own().iter().find(|own| own.folder == design) else {

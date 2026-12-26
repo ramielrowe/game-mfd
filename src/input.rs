@@ -178,6 +178,9 @@ const HOLD_STEP: Duration = Duration::from_millis(25);
 /// How long the knob is held for the page of the app.
 const KNOB_HOLD: Duration = Duration::from_secs(2);
 
+/// How long the names of the designs do nothing on a page of the app that has come by itself.
+const JUST_LOST: Duration = Duration::from_millis(500);
+
 /// Give up waiting for the outcome after this. Longer than the SDK's own call
 /// timeout, so this only matters if the telemetry thread is gone.
 const RESULT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -311,13 +314,17 @@ impl Program {
         recent.extend(answers.iter().map(|result| (now, *result)));
         let other_mode = self.ship.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
         for mfd in &mut self.mfds {
-            // Until the scripts are part of the normal program, there is no need for this page.
+            // Without scripts there is no need for this page.
             if let Knob::Down(since) = mfd.knob
                 && cfg!(feature = "lua")
-                && now.saturating_sub(since) >= KNOB_HOLD
             {
-                mfd.knob = Knob::Held;
-                mfd.go_away(false);
+                // It can be up again already, and that waits after a stall.
+                let since = (since + stall).min(now);
+                mfd.knob = Knob::Down(since);
+                if now.saturating_sub(since) >= KNOB_HOLD {
+                    mfd.knob = Knob::Held;
+                    mfd.go_away(None);
+                }
             }
             let Mfd { held, page, .. } = mfd;
             if held.scan.is_some_and(|scan| now >= scan.until || other_mode) {
@@ -549,6 +556,9 @@ impl Program {
                             Ask::App(AppKey::Close) => {}
                             Ask::App(AppKey::Back) => mfd.back(scripts, *design),
                             Ask::App(AppKey::Forget) => mfd.memory.forget(scripts.which(*design)),
+                            // The page has just come by itself, and this press was for the one
+                            // before it.
+                            Ask::App(AppKey::Design(_)) if mfd.has_just_lost(now) => {}
                             Ask::App(AppKey::Design(place)) => {
                                 let (all, (_, on)) = (designs.all(scripts), scripts.names(*design));
                                 match all.into_iter().nth(place) {
@@ -710,7 +720,7 @@ fn change_design(
     to: &Choice,
 ) {
     let there = |design| design == Design::Futuristic;
-    let from = std::mem::replace(design, to.looks);
+    let from = *design;
     // Pages of the app, which can go from one design to the other.
     let pages: Vec<_> = mfds.iter_mut().map(|mfd| {
         mfd.held.disown();
@@ -719,6 +729,9 @@ fn change_design(
         Some((page, scripts.stands_for(page).unwrap_or(from.home())))
     }).collect();
     scripts.put_on(to.own);
+    // Its file can say something else since the last look.
+    let looks = scripts.looks().unwrap_or(to.looks);
+    *design = looks;
     for (i, (mfd, pages)) in mfds.iter_mut().zip(pages).enumerate() {
         if mfd.page.is_init() {
             continue;
@@ -729,7 +742,7 @@ fn change_design(
             PageId::SYS | PageId::ROOT => page,
             page => mfd.formats.come_back(page),
         };
-        let page = match (there(from), there(to.looks)) {
+        let page = match (there(from), there(looks)) {
             (false, true) => futuristic::enter(&mut mfd.futuristic, page),
             (true, false) => in_row(mfd, futuristic::leave(page, Some(i) == pressed)),
             (false, false) if was != page => in_row(mfd, page),
@@ -740,8 +753,8 @@ fn change_design(
 }
 
 impl Mfd {
-    /// Shows the page of the app. `lost` is whether nothing could show the one before.
-    fn go_away(&mut self, lost: bool) {
+    /// Shows the page of the app. With `lost`, nothing can show the one before since then.
+    fn go_away(&mut self, lost: Option<Duration>) {
         if let CurrentPage::Registered(page) = self.page
             && page != PageId::APP
         {
@@ -750,9 +763,14 @@ impl Mfd {
         }
     }
 
+    /// Whether the page of the app is here because nothing could show another one a moment ago.
+    fn has_just_lost(&self, now: Duration) -> bool {
+        self.away.and_then(|away| away.lost).is_some_and(|since| now.saturating_sub(since) < JUST_LOST)
+    }
+
     /// Shows the page that was there before the one of the app.
     fn back(&mut self, scripts: &Scripts, design: Design) {
-        let page = self.away.take().filter(|away| !away.lost).map(|away| away.page);
+        let page = self.away.take().filter(|away| away.lost.is_none()).map(|away| away.page);
         self.page = CurrentPage::Registered(page.unwrap_or_else(|| scripts.home(design)));
     }
 }
@@ -778,15 +796,15 @@ impl Program {
 
     /// Shows the page of the app in place of those that nothing can show. Whether there were
     /// any.
-    pub(crate) fn leave_what_is_lost(&mut self) -> bool {
+    pub(crate) fn leave_what_is_lost(&mut self, now: Duration) -> bool {
         let lost = self.mfds.iter_mut().filter(|mfd| self.scripts.is_lost(mfd.page));
-        lost.map(|mfd| mfd.go_away(true)).count() > 0
+        lost.map(|mfd| mfd.go_away(Some(now))).count() > 0
     }
 
     /// Shows the pages again that were lost, if something can show them now.
     pub(crate) fn bring_back(&mut self) {
         for mfd in &mut self.mfds {
-            if let Some(Away { page, lost: true }) = mfd.away
+            if let Some(Away { page, lost: Some(_) }) = mfd.away
                 && mfd.page == CurrentPage::Registered(PageId::APP)
                 && !self.scripts.is_lost(CurrentPage::Registered(page))
             {

@@ -18,7 +18,7 @@ use super::Folder;
 /// Two MFDs in Futuristic, each with a panel.
 pub(super) struct App {
     pub(super) program: Program,
-    panels: Vec<PanelId>,
+    pub(super) panels: Vec<PanelId>,
     pub(super) now: u64,
 }
 
@@ -62,12 +62,14 @@ impl App {
     pub(super) fn knob(&mut self, mfd: usize, long: u64) {
         let panel = self.panels[mfd];
         let _ = self.input(MfdInput::KnobPressed { panel });
-        let _ = self.frame(long);
+        for _ in 0..long / 20 {
+            let _ = self.frame(20);
+        }
         let _ = self.input(MfdInput::RootPressed { panel });
         let _ = self.frame(16);
     }
 
-    fn input(&mut self, input: MfdInput) -> Go {
+    pub(super) fn input(&mut self, input: MfdInput) -> Go {
         self.now += 16;
         let go = self.program.handle(Duration::from_millis(self.now), &[input]);
         self.program.fill_lists();

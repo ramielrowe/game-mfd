@@ -99,9 +99,15 @@ pub struct Scripts {
     /// The folder with the designs of persons.
     #[cfg(feature = "lua")]
     folder: Option<std::path::PathBuf>,
-    /// Folders in there that can't be a design.
+    /// Folders in there that can't be a design, as the log has said.
     #[cfg(feature = "lua")]
-    left_out: Vec<String>,
+    left_out: std::collections::BTreeSet<String>,
+    /// The one of them that was on last time.
+    #[cfg(feature = "lua")]
+    wanted: Option<String>,
+    /// A number that is another one for each list of designs.
+    #[cfg(feature = "lua")]
+    list_load: u64,
     /// When it was looked at.
     #[cfg(feature = "lua")]
     looked: Option<std::time::Instant>,
@@ -355,7 +361,7 @@ pub fn command(args: impl IntoIterator<Item = String>) -> Option<ExitCode> {
 /// Without scripts, every page is the one that is built in.
 #[cfg(not(feature = "lua"))]
 impl Scripts {
-    pub fn from_env(_: &[std::path::PathBuf]) -> Self {
+    pub fn from_env(_: &[std::path::PathBuf], _: Option<String>) -> Self {
         Self::default()
     }
 
@@ -367,6 +373,10 @@ impl Scripts {
 
     pub fn stands_for(&self, page: PageId) -> Option<PageId> {
         Some(page)
+    }
+
+    pub fn looks(&self) -> Option<Design> {
+        None
     }
 
     pub fn instead_of(&self, page: PageId) -> PageId {
@@ -415,5 +425,5 @@ impl Scripts {
 /// Those of the app, for whoever has no program.
 pub fn shared() -> &'static Scripts {
     static SHARED: std::sync::OnceLock<Scripts> = std::sync::OnceLock::new();
-    SHARED.get_or_init(|| Scripts::from_env(&[]))
+    SHARED.get_or_init(|| Scripts::from_env(&[], None))
 }
