@@ -8,6 +8,9 @@ use tiny_skia::{
 use super::font::{place, stamp};
 use super::{Align, Cap, Font, Join, Line, Picture, Rgb, Run, SIZE, Seg, Shape};
 
+/// `tiny-skia` fills nothing that is narrower or lower than this.
+const NOTHING: f32 = 1.0 / 4096.0;
+
 /// How far the handles of a curve reach that goes round a quarter of a circle, as a part
 /// of the radius.
 const QUARTER: f32 = 0.552_284_8;
@@ -166,6 +169,11 @@ impl Board {
     }
 
     fn fill(&mut self, path: &Path, color: Rgb, clip: Option<[f32; 4]>) {
+        // Such as the mark of a hold that has just begun. `tiny-skia` would put it in the log.
+        let bounds = path.bounds();
+        if bounds.width().min(bounds.height()) <= NOTHING {
+            return;
+        }
         let Ok(mask) = mask(&mut self.clip, clip, &self.pixels, self.scale) else { return };
         self.pixels.fill_path(path, &solid(color), FillRule::Winding, self.scale, mask);
     }
