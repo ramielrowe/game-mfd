@@ -217,7 +217,7 @@ pages = { notes = { above = "trade" } }
 
 ## How a page works
 
-A page is a file that gives back a table. The app asks it the same few questions over and over, up to 60 times a second.
+A page is a file that gives back a table. The app asks it the same few questions whenever there is something new to show.
 
 - **`buttons(seen)`** says what each button is. `L1` to `L5` and `R1` to `R5` go down the sides. `T1` to `T5` and `B1` to `B5` go from left to right.
 - **`draw(g, seen, buttons)`** draws the page.
@@ -229,6 +229,28 @@ A page is a file that gives back a table. The app asks it the same few questions
 
 You can find every name in the [full list](script-reference.md).
 
+### When the app asks your page
+
+You don't have to tell the app when to draw your page again. It looks at everything in `seen`. When something in there changes, it asks your page again. If nothing changes, the app keeps showing what your page drew the last time. This saves a lot of work for your computer.
+
+The clock is special, because it changes all the time. If your page reads `seen.seconds`, the app asks it about 30 times a second. That is right for things that move. But read the clock only while something does move:
+
+```lua
+-- This reads the clock all the time.
+local seconds = seen.seconds
+local color = if seen.gear == "moving" then blink(seconds) else WHITE
+
+-- This reads it only while the gear moves.
+local color = if seen.gear == "moving" then blink(seen.seconds) else WHITE
+```
+
+Both draw the same picture. The second one lets your computer rest while the gear is still. The same goes for `seen.lit`, which is for things that flash.
+
+Two more things are good to know:
+
+- **Don't count how often your page is asked.** That number means nothing. Use `seen.seconds` when you need the time, and `remember` when you need to keep something.
+- **You have to name `seconds` and `lit`.** A loop over all of `seen` does not find them.
+
 ## When something goes wrong
 
 Mistakes are part of this. Nothing bad happens to the app.
@@ -238,11 +260,11 @@ Mistakes are part of this. Nothing bad happens to the app.
 
 If your design is based on another one, a broken page can look quite normal. You see the page of the design below, and only your change is missing. So look at the app's own page whenever a change does not show up.
 
-The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too. Only the first 50 lines show up. They start again when you save a file.
+The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too. The line comes each time the app asks your page, and only the first 50 show up. They start again when you save a file.
 
 There are a few limits, so that one page can't hold up the whole app:
 
-- A page can take up to 200 milliseconds once, but no more than 5 on average. A good page needs less than one.
+- A page can take up to 200 milliseconds once, but no more than 10 on average. A good page needs less than one.
 - A page can draw up to 2000 shapes.
 - A file can be up to 256 KB long.
 
