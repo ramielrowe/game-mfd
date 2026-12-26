@@ -8,7 +8,7 @@ use crate::canvas::{Picture, Rgb};
 use crate::classic::settings::MfdSettings;
 use crate::design::{Design, Designs};
 use crate::f16::formats::Formats;
-use crate::f16::{self, CurrentPage, Page, PageRegistry};
+use crate::f16::{self, CurrentPage, Page, PageId, PageRegistry};
 use crate::input::{Held, MfdInput, PromptClock};
 use crate::links::Links;
 use crate::mfd_window::init_page_for;
@@ -41,6 +41,10 @@ pub struct Mfd {
     pub futuristic: futuristic::State,
     /// What the scripts keep.
     pub memory: Memories,
+    /// What the knob is doing.
+    pub knob: Knob,
+    /// The page that the one of the app has taken the place of.
+    pub away: Option<Away>,
     /// What its screen has to show since the last frame. Black before the first.
     pub picture: Picture,
 }
@@ -60,6 +64,8 @@ impl Mfd {
             light: modern::Light::default(),
             futuristic: futuristic::State::default(),
             memory: Memories::default(),
+            knob: Knob::default(),
+            away: None,
             picture: Picture::new(Rgb(0, 0, 0)),
         }
     }
@@ -72,6 +78,25 @@ impl Mfd {
             Design::Futuristic => Own::Futuristic(&self.futuristic),
         }
     }
+}
+
+/// The knob of a panel, which can be pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Knob {
+    #[default]
+    Up,
+    /// It has been down since then.
+    Down(Duration),
+    /// It was held for the page of the app, so letting go does nothing more.
+    Held,
+}
+
+/// Where an MFD was before it came to the page of the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Away {
+    pub page: PageId,
+    /// Nothing could show that page. It comes back once something can.
+    pub lost: bool,
 }
 
 /// All MFDs, and what they share.
@@ -110,12 +135,15 @@ impl Program {
     pub fn new(designs: Designs) -> Self {
         let mut registry = PageRegistry::default();
         f16::builtin::register_all(&mut registry);
+        let mut scripts = Scripts::from_env(&designs.folders);
+        let choice = designs.load(&scripts);
+        scripts.put_on(choice.own);
         Self {
             mfds: Vec::new(),
             registry,
-            design: designs.load(),
+            design: choice.looks,
             designs,
-            scripts: Scripts::from_env(),
+            scripts,
             ship: ShipState::default(),
             uex: UexData::default(),
             uex_is_new: true,
@@ -167,12 +195,21 @@ impl Program {
         let buttons = self.handle(now, &inputs);
         // A script that is read again must not change a button that is down.
         if !self.mfds.iter().any(|mfd| mfd.held.any_down()) {
-            self.scripts.refresh();
+            if self.scripts.refresh() {
+                self.follow_the_scripts();
+            }
+            self.bring_back();
         }
+        self.leave_what_is_lost();
         // What a button does can depend on the list that it is about.
         self.fill_lists();
         self.update_snapshots(now);
         self.draw(now);
+        // A script can fail only now.
+        if self.leave_what_is_lost() {
+            self.update_snapshots(now);
+            self.draw(now);
+        }
         if [prompts, buttons].contains(&Go::Close) { Go::Close } else { Go::On }
     }
 
@@ -230,7 +267,7 @@ mod tests {
         for design in [Design::Futuristic, Design::Modern] {
             let program = Program::new(designs.clone());
             assert_eq!(program.design, last);
-            program.designs.save(design);
+            program.designs.save(&design.into());
             last = design;
         }
         assert_eq!(Program::new(designs).design, last);

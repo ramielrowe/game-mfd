@@ -2,10 +2,10 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use mlua::{ChunkMode, FromLua, Function, Lua, MultiValue, Table, Value, VmState};
 use tracing::{info, warn};
@@ -14,7 +14,8 @@ use crate::canvas::Rgb;
 use crate::design::Design;
 use crate::f16::{CurrentPage, PageId};
 
-use super::pages;
+use super::about::About;
+use super::files::{Files, Stamp, folder};
 use super::pen::{self, Paper};
 use super::seen::{Lists, Names};
 
@@ -41,11 +42,10 @@ const LONG_AGO: Duration = Duration::from_secs(600);
 const SEARCHED: usize = 100_000;
 const PATTERN: usize = 200;
 const MOVED: f64 = 100_000.0;
-/// How much memory the scripts of a design may use, and how long one file may be.
+/// How much memory the scripts of a design may use.
 const MEMORY: usize = 16 << 20;
-const FILE: u64 = 256 << 10;
 /// How often the files are looked at for a change.
-const LOOK: Duration = Duration::from_millis(500);
+pub const LOOK: Duration = Duration::from_millis(500);
 /// So many lines that a script prints go to the log.
 const PRINTED: u64 = 50;
 
@@ -55,13 +55,19 @@ pub fn wrong(what: impl Into<String>) -> mlua::Error {
 
 /// The scripts of one design.
 pub struct Host {
-    pub design: Design,
-    /// Has a folder for each design, and `common` for what they share.
-    folder: PathBuf,
-    /// `None` while the folder has no page, or can't be used at all.
+    files: Files,
+    /// What the folder is called, if it isn't a design of the app.
+    folder: Option<String>,
+    about: About,
+    /// Whether it is on. The one of a person has no scripts otherwise, only what it says
+    /// about itself.
+    on: bool,
+    /// `None` if they can't be used at all.
     script: Option<Script>,
+    /// Why not.
+    wrong: Option<String>,
     /// The files as they were when they were loaded.
-    files: Vec<Stamp>,
+    stamps: Vec<Stamp>,
     looked: Instant,
     /// Another number for each time the files were loaded. A press belongs to the one it was
     /// made with.
@@ -82,9 +88,6 @@ struct Trouble {
     /// Takes the place of [`Host::load`], also once the page is back.
     load: u64,
 }
-
-#[derive(PartialEq, PartialOrd, Eq, Ord)]
-struct Stamp(PathBuf, u64, Option<SystemTime>);
 
 pub struct Script {
     pub lua: Lua,
@@ -167,19 +170,54 @@ fn next_load() -> u64 {
 }
 
 impl Host {
-    pub fn new(folder: PathBuf, design: Design) -> Self {
-        let looked = Instant::now();
+    /// A design of the app. Its files are in this folder, or in the program.
+    pub fn of_app(app: Option<PathBuf>, design: Design) -> Self {
+        Self::new(Files::of_app(app, design), About::of_app(design), None, true)
+    }
+
+    /// The design in the folder `own`, which is called `name`. It isn't on yet.
+    pub fn of_person(app: Option<PathBuf>, own: PathBuf, name: &str) -> Self {
+        let files = Files { app, own: Some(own), below: None };
+        Self::new(files, About::unknown(name), Some(name.into()), false)
+    }
+
+    fn new(files: Files, about: About, folder: Option<String>, on: bool) -> Self {
         let mut host = Self {
-            design,
+            files,
             folder,
+            about,
+            on,
             script: None,
-            files: Vec::new(),
-            looked,
+            wrong: None,
+            stamps: Vec::new(),
+            looked: Instant::now(),
             load: 0,
             troubles: HashMap::new(),
         };
         host.read();
         host
+    }
+
+    pub fn about(&self) -> &About {
+        &self.about
+    }
+
+    /// What the folder of a person is called.
+    pub fn folder(&self) -> Option<&str> {
+        self.folder.as_deref()
+    }
+
+    /// Whether the folder is still there.
+    pub fn is_there(&self) -> bool {
+        self.files.own.as_ref().is_none_or(|own| own.is_dir())
+    }
+
+    /// Turns the design on or off.
+    pub fn turn(&mut self, on: bool) {
+        if self.on != on {
+            self.on = on;
+            self.read();
+        }
     }
 
     pub fn load(&self, page: CurrentPage) -> u64 {
@@ -195,65 +233,86 @@ impl Host {
         self.troubles.get(&page).filter(|trouble| trouble.out).map(|trouble| trouble.why.clone())
     }
 
-    /// Of all designs, as one can use the files of another.
-    fn stamps(&self) -> Vec<Stamp> {
-        let files = |folder: &Path| std::fs::read_dir(folder).into_iter().flatten().flatten();
-        let files = files(&self.folder).flat_map(|folder| files(&folder.path()));
-        let stamp = |file: std::fs::DirEntry| {
-            // An editor can have files of its own there.
-            if file.path().extension()? != "luau" {
-                return None;
-            }
-            let about = file.metadata().ok()?;
-            Some(Stamp(file.path(), about.len(), about.modified().ok()))
-        };
-        let mut stamps: Vec<_> = files.filter_map(stamp).collect();
-        stamps.sort();
-        stamps
+    /// Whether neither the script nor the app can show this page.
+    pub fn is_lost(&self, page: PageId) -> bool {
+        let out = self.troubles.get(&page).is_some_and(|trouble| trouble.out);
+        let has = self.script.as_ref().is_some_and(|script| script.pages.contains_key(&page));
+        (out || !has) && !self.about.is_built_in(page)
+    }
+
+    /// All that is wrong now, each thing once.
+    pub fn wrongs(&self) -> Vec<String> {
+        let out = self.troubles.values().filter(|trouble| trouble.out);
+        let mut wrongs: Vec<_> = self.wrong.iter().chain(out.map(|trouble| &trouble.why)).cloned().collect();
+        wrongs.sort();
+        wrongs.dedup();
+        wrongs
     }
 
     fn read(&mut self) {
-        self.files = self.stamps();
+        self.stamps = self.files.stamps();
         self.load = next_load();
         self.troubles.clear();
-        self.script = match Script::new(&self.folder, self.design) {
-            Ok(script) => {
-                info!("{:?} has {} page(s) from {}", self.design, script.pages.len(), self.folder.display());
-                Some(script)
+        (self.script, self.wrong) = (None, None);
+        if let Err(e) = self.try_to_read() {
+            let why = said(&e);
+            // Only when it is on, or each start would say it for all of them.
+            if self.on {
+                warn!("The scripts of {} can't be used: {why}", self.about.name);
             }
-            Err(e) => {
-                warn!("{:?} is the one that is built in: {e}", self.design);
-                None
-            }
-        };
+            self.wrong = Some(why);
+        }
     }
 
-    /// Reads the files again if they have changed. Only while no button is down, or a finger
-    /// would let go of another button than it has pressed.
-    pub fn refresh(&mut self) {
+    fn try_to_read(&mut self) -> mlua::Result<()> {
+        if let Some(folder) = &self.folder {
+            // While the file is no good, the design stays what it was.
+            self.about = About::read(&self.files, folder)?;
+            self.files.below = self.about.below;
+        }
+        if !self.on {
+            return Ok(());
+        }
+        let (script, wrong) = Script::new(&self.files, &self.about)?;
+        info!("{} has {} page(s) from scripts", self.about.name, script.pages.len());
+        self.script = Some(script);
+        for (page, why) in wrong {
+            let name = self.about.page_name(page).unwrap_or(page.0);
+            warn!("{}: the script of the page {name} can't be used: {why}", self.about.name);
+            let trouble = Trouble { why, since: Instant::now(), out: true, slow: 0, load: self.load };
+            self.troubles.insert(page, trouble);
+        }
+        Ok(())
+    }
+
+    /// Reads the files again if they have changed. Whether it has. Only while no button is
+    /// down, or a finger would let go of another button than it has pressed.
+    pub fn refresh(&mut self) -> bool {
         for (page, trouble) in &mut self.troubles {
             let again = trouble.out && (1..CHANCES).contains(&trouble.slow);
             if again && trouble.since.elapsed() > PAUSE {
-                info!("{:?}: another try for the page {}", self.design, page.0);
+                info!("{}: another try for the page {}", self.about.name, page.0);
                 (trouble.out, trouble.load) = (false, next_load());
             }
         }
         if self.looked.elapsed() < LOOK {
-            return;
+            return false;
         }
         self.looked = Instant::now();
-        if self.stamps() != self.files {
+        let changed = self.files.stamps() != self.stamps;
+        if changed {
             self.read();
         }
+        changed
     }
 
     /// Does `work` with the script of `page`, if there is one that hasn't failed. If it fails
-    /// now, the page is the one that is built in, until the files change or it gets another
+    /// now, the page is no longer up to the script, until the files change or it gets another
     /// chance.
     pub fn with<T>(
         &mut self,
         page: PageId,
-        work: impl FnOnce(&Script, &ScriptPage) -> mlua::Result<T>,
+        work: impl FnOnce(&Script, &ScriptPage, &About) -> mlua::Result<T>,
     ) -> Option<T> {
         if self.troubles.get(&page).is_some_and(|trouble| trouble.out) {
             return None;
@@ -262,15 +321,15 @@ impl Host {
         let its = script.pages.get(&page)?;
         let start = Instant::now();
         *script.until.lock().unwrap() = Some(start + CALL);
-        let done = work(script, its);
+        let done = work(script, its, &self.about);
         *script.until.lock().unwrap() = None;
         let took = start.elapsed();
         // A script can catch the error that stops it.
         let slow = took > CALL || spend(&its.spent, start, took, AVERAGE);
         let why = match done {
-            _ if slow => too_long().to_string(),
+            _ if slow => TOO_LONG.to_string(),
             Ok(done) => return Some(done),
-            Err(e) => e.to_string(),
+            Err(e) => said(&e),
         };
         self.drop_page(page, why, slow);
         None
@@ -287,10 +346,12 @@ impl Host {
         }
     }
 
-    /// From now on, this page is the one that is built in.
+    /// From now on, this page is no longer up to the script.
     fn drop_page(&mut self, page: PageId, why: String, slow: bool) {
-        let name = pages::name(self.design, page).unwrap_or(page.0);
-        warn!("{:?}: the page {name} is the one that is built in: {why}", self.design);
+        let name = self.about.page_name(page).unwrap_or(page.0);
+        // An error says in which file it is.
+        let why = if slow { format!("{name}: {why}") } else { why };
+        warn!("{}: the script of the page {name} is out: {why}", self.about.name);
         let before = self.troubles.get(&page).filter(|trouble| trouble.since.elapsed() < LONG_AGO);
         let slow = if slow { 1 + before.map_or(0, |trouble| trouble.slow) } else { 0 };
         let trouble = Trouble { why, since: Instant::now(), out: true, slow, load: next_load() };
@@ -298,8 +359,63 @@ impl Host {
     }
 }
 
+const TOO_LONG: &str = "the script takes too long";
+
 fn too_long() -> mlua::Error {
-    wrong("the script takes too long")
+    wrong(TOO_LONG)
+}
+
+/// What an error says, after the file and the line. If those are of the app, the one of the
+/// person who called it is at the end.
+pub fn said(e: &mlua::Error) -> String {
+    let whole = e.to_string();
+    let (said, trace) = whole.split_once("\nstack traceback:").unwrap_or((&whole, ""));
+    let mut said = said.trim().to_string();
+    if let Some(plain) = of_another_kind(e) {
+        said = plain;
+    }
+    while let Some(rest) = ["runtime error: ", "syntax error: "].iter().find_map(|kind| said.strip_prefix(kind)) {
+        said = rest.to_string();
+    }
+    // Each line is such as `trade.luau:12: in function 'draw'`.
+    let places = || trace.lines().filter_map(|line| line.trim().split_once(": in ")).map(|(place, _)| place);
+    let mut places = places().filter(|place| place.contains(".luau:"));
+    let is_place = |word: &str| word.contains(".luau:") && word.ends_with(':');
+    if !said.split_whitespace().next().is_some_and(is_place)
+        && let Some(place) = places.clone().next()
+    {
+        said = format!("{place}: {said}");
+    }
+    let of_app = said.split_whitespace().next().is_some_and(|word| is_place(word) && word.contains('/'));
+    match places.find(|place| !place.contains('/')) {
+        Some(own) if of_app => format!("{said} (from {own})"),
+        _ => said,
+    }
+}
+
+/// A value of the wrong kind, in the words of a script.
+fn of_another_kind(e: &mlua::Error) -> Option<String> {
+    match e {
+        mlua::Error::CallbackError { cause, .. } | mlua::Error::WithContext { cause, .. } => of_another_kind(cause),
+        mlua::Error::BadArgument { cause, .. } => of_another_kind(cause),
+        mlua::Error::FromLuaConversionError { message: Some(message), .. } if message == "out of range" => {
+            Some("this number is out of range".into())
+        }
+        // Its letters are no UTF-8, and the error says so.
+        mlua::Error::FromLuaConversionError { from: "string", to, .. } if to == "String" => None,
+        mlua::Error::FromLuaConversionError { from, to, .. } => {
+            let wanted = match to.as_str() {
+                "f32" | "f64" | "i32" | "i64" | "u32" | "u64" | "u8" | "usize" => "a number",
+                "String" => "a text",
+                "bool" => "true or false",
+                "table" => "a table",
+                "function" => "a function",
+                other => other,
+            };
+            Some(format!("this is {from}, and not {wanted}"))
+        }
+        _ => None,
+    }
 }
 
 impl ScriptPage {
@@ -331,48 +447,63 @@ impl ScriptPage {
     }
 }
 
+/// Keeps what runs in `lua` from using all memory, and from going on for ever. It has to be
+/// over at the time that this gives back.
+pub fn limit(lua: &Lua) -> mlua::Result<Until> {
+    lua.set_memory_limit(MEMORY)?;
+    let until: Until = Arc::new(Mutex::new(Some(Instant::now() + LOADING)));
+    let clock = until.clone();
+    lua.set_interrupt(move |_| match *clock.lock().unwrap() {
+        Some(until) if Instant::now() > until => Err(too_long()),
+        _ => Ok(VmState::Continue),
+    });
+    Ok(until)
+}
+
 impl Script {
-    fn new(folder: &Path, design: Design) -> mlua::Result<Self> {
+    /// The scripts of these files, and the pages that can't be used with the reason.
+    fn new(files: &Files, about: &About) -> mlua::Result<(Self, Vec<(PageId, String)>)> {
         let lua = Lua::new();
-        lua.set_memory_limit(MEMORY)?;
         let start = Instant::now();
-        let until: Until = Arc::new(Mutex::new(Some(start + LOADING)));
-        let clock = until.clone();
-        lua.set_interrupt(move |_| match *clock.lock().unwrap() {
-            Some(until) if Instant::now() > until => Err(too_long()),
-            _ => Ok(VmState::Continue),
-        });
-        only_what_is_safe(&lua, design)?;
-        let from = folder.to_path_buf();
+        let until = limit(&lua)?;
+        only_what_is_safe(&lua, &about.name)?;
+        // The folder of the app that the first file is from. `None` is the one of the person.
+        let first = if files.own.is_some() { None } else { files.below.map(folder) };
         // What each file has given back. `false` while it runs.
         let read = lua.create_table()?;
+        let (from, its) = (first.clone(), files.clone());
+        // Those that are being read, each needed by the one before it.
+        let reading: Arc<Mutex<Vec<Option<String>>>> = Arc::default();
         let require = lua.create_function(move |lua, name: String| {
-            require(lua, &from, &read, &full(design, &name)?)
+            let from = reading.lock().unwrap().last().unwrap_or(&from).clone();
+            let full = its.full(&name, from.as_deref())?;
+            require(lua, &its, &read, &reading, &full)
         })?;
         lua.globals().set("require", &require)?;
         let (pen, paper) = pen::pen(&lua)?;
         let names = Names::new(&lua)?;
         lua.sandbox(true)?;
 
-        let mut its = HashMap::new();
-        for (name, page) in pages::all(design) {
-            if !file(folder, &full(design, name)?).exists() {
+        let (mut pages, mut wrongs) = (HashMap::new(), Vec::new());
+        for (name, page) in about.pages() {
+            // Not every page of the app has to be a script.
+            if about.is_built_in(page) && !files.has(&files.full(name, first.as_deref())?) {
                 continue;
             }
-            let table = require.call::<Value>(*name).and_then(|value| match value {
+            let table = require.call::<Value>(name).and_then(|value| match value {
                 Value::Table(table) => ScriptPage::read(&table, &lua),
-                _ => Err(wrong("a page gives back a table")),
+                _ => Err(wrong(format!("{name}.luau: a page gives back a table"))),
             });
             match table {
-                Ok(table) => drop(its.insert(*page, table)),
-                Err(e) => warn!("{design:?}: the page {name} is the one that is built in: {e}"),
+                Ok(table) => drop(pages.insert(page, table)),
+                Err(e) => wrongs.push((page, said(&e))),
             }
         }
         if start.elapsed() > LOADING {
             return Err(too_long());
         }
         *until.lock().unwrap() = None;
-        Ok(Self { lua, pages: its, pen, paper, lists: Lists::default(), names, until })
+        Ok((Self { lua, pages, pen, paper, lists: Lists::default(), names, until }, wrongs))
     }
 
     /// What `draw` puts on the paper.
@@ -385,9 +516,9 @@ impl Script {
 
 /// Takes away what reaches out of the script or gives something else each time, and what
 /// nothing could stop once it runs.
-fn only_what_is_safe(lua: &Lua, design: Design) -> mlua::Result<()> {
+pub fn only_what_is_safe(lua: &Lua, name: &str) -> mlua::Result<()> {
     let globals = lua.globals();
-    for name in ["os", "loadstring", "collectgarbage", "gcinfo", "getfenv", "setfenv", "newproxy"] {
+    for name in ["os", "loadstring", "collectgarbage", "gcinfo", "getfenv", "setfenv", "newproxy", "require"] {
         globals.set(name, Value::Nil)?;
     }
     let math: Table = globals.get("math")?;
@@ -431,61 +562,54 @@ fn only_what_is_safe(lua: &Lua, design: Design) -> mlua::Result<()> {
     })?)?;
     // For whoever writes a script. Each frame would print the same again.
     let printed = AtomicU64::new(0);
+    let whose = name.to_string();
     let print = lua.create_function(move |_, values: MultiValue| {
         if printed.fetch_add(1, Ordering::Relaxed) < PRINTED {
             let words: Vec<_> = values.iter().map(Value::to_string).collect::<mlua::Result<_>>()?;
-            info!("{design:?} prints: {}", words.join(" ").chars().take(1000).collect::<String>());
+            info!("{whose} prints: {}", words.join(" ").chars().take(1000).collect::<String>());
         }
         Ok(())
     })?;
     globals.set("print", print)
 }
 
-fn file(folder: &Path, name: &str) -> PathBuf {
-    folder.join(name).with_extension("luau")
-}
-
-/// The folder and the name of a file: `common/lists`. Without a folder it is one of this
-/// design.
-fn full(design: Design, name: &str) -> mlua::Result<String> {
-    let is_plain = |name: &str| {
-        let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
-        !name.is_empty() && name.chars().all(plain)
-    };
-    match name.split_once('/') {
-        Some((folder, file)) if is_plain(folder) && is_plain(file) => Ok(name.to_string()),
-        None if is_plain(name) => Ok(format!("{}/{name}", design.name().to_lowercase())),
-        _ => Err(wrong(format!("{name:?} is no name of a file: only a-z, 0-9 and _"))),
-    }
-}
-
-/// Runs the file with this [`full`] name once, and hands out what it gave back from then on.
-fn require(lua: &Lua, folder: &Path, read: &Table, name: &str) -> mlua::Result<Value> {
-    match read.raw_get(name)? {
+/// Runs the file with this full name once, and hands out what it gave back from then on.
+fn require(
+    lua: &Lua,
+    files: &Files,
+    read: &Table,
+    reading: &Mutex<Vec<Option<String>>>,
+    full: &str,
+) -> mlua::Result<Value> {
+    match read.raw_get(full)? {
         Value::Nil => {}
-        Value::Boolean(false) => return Err(wrong(format!("{name} needs itself, in a circle"))),
+        Value::Boolean(false) => return Err(wrong(in_a_circle(files, full))),
         value => return Ok(value),
     }
-    let file = file(folder, name);
-    let trouble = |e: std::io::Error| wrong(format!("{}: {e}", file.display()));
-    if std::fs::metadata(&file).map_err(trouble)?.len() > FILE {
-        return Err(wrong(format!("{} is longer than {} KB", file.display(), FILE >> 10)));
-    }
-    let text = std::fs::read_to_string(&file).map_err(trouble)?;
-    read.raw_set(name, false)?;
-    let chunk = lua.load(text).set_name(format!("@{name}.luau")).set_mode(ChunkMode::Text);
-    match chunk.eval::<Value>() {
+    let text = files.text(full)?;
+    read.raw_set(full, false)?;
+    reading.lock().unwrap().push(full.split_once('/').map(|(folder, _)| folder.to_string()));
+    let chunk = lua.load(text).set_name(format!("@{full}.luau")).set_mode(ChunkMode::Text);
+    let done = chunk.eval::<Value>();
+    reading.lock().unwrap().pop();
+    match done {
         Ok(Value::Nil | Value::Boolean(false)) => {
-            read.raw_set(name, Value::Nil)?;
-            Err(wrong(format!("{name} gives nothing back")))
+            read.raw_set(full, Value::Nil)?;
+            Err(wrong(format!("{full}.luau gives nothing back")))
         }
         Ok(value) => {
-            read.raw_set(name, &value)?;
+            read.raw_set(full, &value)?;
             Ok(value)
         }
         Err(e) => {
-            read.raw_set(name, Value::Nil)?;
+            read.raw_set(full, Value::Nil)?;
             Err(e)
         }
     }
+}
+
+fn in_a_circle(files: &Files, full: &str) -> String {
+    let below = files.below.map(folder).filter(|_| !full.contains('/'));
+    let hint = below.map(|below| format!(". The one of the app is {below}/{full}"));
+    format!("{full}.luau needs itself, in a circle{}", hint.unwrap_or_default())
 }

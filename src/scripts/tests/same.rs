@@ -385,7 +385,7 @@ pub(super) fn after(seen: &Seen, my: &futuristic::State, act: impl FnOnce(&mut M
 pub(super) fn let_go(seen: &Seen, own: &Own, slot: u8, sent: bool, mine: &mut Mine) -> Ask {
     let button = seen.scripts.button(seen, own, slot).expect("the script works");
     let wish = button.and_then(|button| button.wish_after(sent));
-    wish.map_or(Ask::Nothing, |wish| wish.grant(own.design(), mine))
+    wish.map_or(Ask::Nothing, |wish| wish.grant(own.design(), seen.scripts, mine))
 }
 
 /// How many pixels of the two aren't the same, and by how much of 255 the furthest.
@@ -478,7 +478,7 @@ fn some_are_the_same(page: PageId, make: Make, part: u64, count: u64) {
         for (up, by) in [(true, -1), (false, 1)] {
             let script = after(&seen, &my, |mine| {
                 let wish = ours().gain(&seen, &own, up).expect("the script works");
-                wish.map_or(Ask::Nothing, |wish| wish.grant(Design::Futuristic, mine))
+                wish.map_or(Ask::Nothing, |wish| wish.grant(Design::Futuristic, seen.scripts, mine))
             });
             let app = after(&seen, &my, |mine| {
                 let CurrentPage::Registered(page) = seen.page else { return Ask::Nothing };

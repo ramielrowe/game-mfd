@@ -223,7 +223,7 @@ fn the_same(stand: &Stand, seen: &Seen, look: &Look, my: &futuristic::State, n: 
     for (up, by) in [(true, -1), (false, 1)] {
         let script = after(seen, my, |mine| {
             let wish = ours().gain(seen, own, up).expect("the script works");
-            wish.map_or(Ask::Nothing, |wish| wish.grant(own.design(), mine))
+            wish.map_or(Ask::Nothing, |wish| wish.grant(own.design(), seen.scripts, mine))
         });
         let app = after(seen, my, |mine| {
             if let Some(panel) = page.shown_panel(controls) {

@@ -15,7 +15,7 @@ winit = ["dep:winit", "dep:softbuffer", "dep:tracing-subscriber", "dep:ctrlc"]
 # Panels, screens and a game that aren't there, to try the app without any of them. Nothing
 # changes until the environment asks for it. See `tools/session.sh`.
 rehearsal = []
-# A trial: Classic's NAV page from a script.
+# Designs as scripts: those of the app, and those that a person has made. See `src/scripts`.
 lua = ["dep:mlua"]
 
 [[bin]]

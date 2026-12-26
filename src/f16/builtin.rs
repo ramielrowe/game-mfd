@@ -1,6 +1,6 @@
 //! Built-in pages mirroring `mfd_pages/__init__.py`.
 
-use crate::buttons::ButtonKind;
+use crate::buttons::{AppKey, ButtonKind};
 use crate::design::Design;
 use crate::f16::{Page, PageId, PageRegistry};
 use crate::f16::formats::FormatKey;
@@ -12,6 +12,7 @@ pub fn register_all(reg: &mut PageRegistry) {
     reg.register(PageId::TEST, test_page());
     reg.register(PageId::EMPTY, Page::new());
     reg.register(PageId::GAMES, games_page());
+    reg.register(PageId::APP, app_page());
     star_citizen::register(reg);
 }
 
@@ -55,6 +56,20 @@ fn test_page() -> Page {
         p.insert(slot, momentary(&format!("MMT{slot}")));
     }
     p
+}
+
+/// The page of the app itself. It is there in every design, always the same, and no script has
+/// a say in it. So it is a way out of any of them.
+fn app_page() -> Page {
+    let mut page = Page::new()
+        .with(5, ButtonKind::App(AppKey::Back))
+        .with(7, ButtonKind::App(AppKey::Forget))
+        .with(9, ButtonKind::App(AppKey::Close));
+    // Down the left side, and then down the right one.
+    for (place, slot) in (0..=4).chain((10..=14).rev()).enumerate() {
+        page.insert(slot, ButtonKind::App(AppKey::Design(place)));
+    }
+    page
 }
 
 fn games_page() -> Page {

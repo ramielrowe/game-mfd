@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use game_mfd::actions;
 use game_mfd::buttons::GameAction;
+use game_mfd::design::Design;
 use game_mfd::f16::formats::Formats;
 use game_mfd::f16::{self, CurrentPage, Page, PageId, PageRegistry};
 use game_mfd::input::{CANCELLED_SHOWN, Held, HoldPrompt, HoldStage, RESULT_SHOWN, Scan};
@@ -31,6 +32,8 @@ pub struct Stand {
     pub trade: Trade,
     pub formats: Formats,
     pub design_key: bool,
+    /// Whose name is on the page of the app itself.
+    pub design: Design,
     /// What the scripts keep.
     pub memory: Memories,
     /// Lights that flash are lit at first.
@@ -58,6 +61,7 @@ impl Stand {
             trade: Trade::default(),
             formats: Formats::default(),
             design_key: true,
+            design: Design::default(),
             memory: Memories::default(),
             now: Duration::from_secs(60),
             registry,
@@ -161,6 +165,7 @@ impl Stand {
             trade: &self.trade,
             formats: &self.formats,
             design_key: self.design_key,
+            design: self.design,
             scripts: scripts::shared(),
             memory: &self.memory,
             now: in_steps(self.now),

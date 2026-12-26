@@ -914,7 +914,8 @@ const OTHERS: [PageId; 20] = [
 fn each_page_has_one_in_the_other_designs() {
     let mut registry = crate::f16::PageRegistry::default();
     crate::f16::builtin::register_all(&mut registry);
-    assert_eq!(registry.pages_mut().count(), OTHERS.len());
+    // And the page of the app itself, which is in none of them.
+    assert_eq!(registry.pages_mut().count(), OTHERS.len() + 1);
     for from in OTHERS {
         assert!(registry.get(from).is_some(), "{from:?}");
         let mut my = State::default();

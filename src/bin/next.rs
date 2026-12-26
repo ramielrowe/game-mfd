@@ -23,7 +23,7 @@ fn main() -> ExitCode {
         warn!("The program can't listen for Ctrl+C: {err}");
     }
     console::stop_when_closed(stop.clone());
-    let program = Program::new(Designs::default().kept_in(design::FILES));
+    let program = Program::new(Designs::default().kept_in(design::FILES).with_own(design::FOLDERS));
     match shell::run(program, stop) {
         Ok(end) => end.code().into(),
         Err(err) => {

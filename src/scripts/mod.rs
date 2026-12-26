@@ -23,8 +23,16 @@
 //! screen says. A button says what to `remember`, and the app hands it back in
 //! `seen.memory`.
 //!
-//! Until all pages are scripts, `GAME_MFD_LUA` names the folder with the designs in it. A
-//! page without a script, or with a broken one, is the one that is built in.
+//! A person can make a design in a folder of its own in `designs`, with a file `design.luau`
+//! that says what it is: see `about.rs`. It can stand on one of the app. Then it has all pages
+//! of that one, but for those that it has a file for. `require("futuristic/trade")` is always
+//! the file of the app. Without the folder, a name is the file of the person first, and then
+//! the one below it. See `files.rs`.
+//!
+//! A page without a script, or with a broken one, is the one that is built in. If there is
+//! none, the page of the app itself takes its place, which says what is wrong.
+//!
+//! The pages of the app aren't scripts yet, unless `GAME_MFD_LUA` names the folder with them.
 
 use std::collections::BTreeMap;
 
@@ -44,7 +52,11 @@ use crate::seen::Seen;
 use crate::trade::{Listed, TradeKey};
 
 #[cfg(feature = "lua")]
+mod about;
+#[cfg(feature = "lua")]
 mod buttons;
+#[cfg(feature = "lua")]
+mod files;
 #[cfg(feature = "lua")]
 mod host;
 #[cfg(feature = "lua")]
@@ -58,12 +70,92 @@ mod seen;
 #[cfg(all(test, feature = "lua"))]
 pub(crate) mod tests;
 
-/// The scripts of all designs.
+/// The scripts of all designs: those of the app, and those that a person has made. One of a
+/// person has the looks of one of the app. So [`Program::design`](crate::program::Program)
+/// says whose looks are on, and this says whose scripts.
 #[derive(Default)]
 pub struct Scripts {
-    /// In the order of [`index`].
+    /// Of the app, in the order of [`index`].
     #[cfg(feature = "lua")]
     hosts: [Option<std::sync::Mutex<host::Host>>; 3],
+    /// Of persons. None is ever taken out, so that the place of each stays the same.
+    #[cfg(feature = "lua")]
+    own: Vec<std::sync::Mutex<host::Host>>,
+    /// The place of the one of those that is on.
+    #[cfg(feature = "lua")]
+    on: Option<usize>,
+    /// A folder with the files of the app, instead of those in the program.
+    #[cfg(feature = "lua")]
+    app: Option<std::path::PathBuf>,
+    /// The folder with the designs of persons.
+    #[cfg(feature = "lua")]
+    folder: Option<std::path::PathBuf>,
+    /// Folders in there that can't be a design.
+    #[cfg(feature = "lua")]
+    left_out: Vec<String>,
+    /// When it was looked at.
+    #[cfg(feature = "lua")]
+    looked: Option<std::time::Instant>,
+    /// What there is to choose of `own`.
+    listed: Vec<OwnDesign>,
+}
+
+/// A design that a person has made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnDesign {
+    /// It stays the same as long as the program runs.
+    pub place: usize,
+    pub name: String,
+    pub folder: String,
+    /// The design of the app whose alerts and hold screens it has.
+    pub looks: Design,
+}
+
+/// Whose memory it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Which {
+    App(usize),
+    /// The place of the design of a person.
+    Own(usize),
+}
+
+impl From<Design> for Which {
+    fn from(design: Design) -> Self {
+        Which::App(index(design))
+    }
+}
+
+impl Scripts {
+    /// The place of the design of a person that is on. `None` if it is one of the app.
+    pub fn on(&self) -> Option<usize> {
+        #[cfg(feature = "lua")]
+        return self.on;
+        #[cfg(not(feature = "lua"))]
+        None
+    }
+
+    /// The designs of persons that there are now, in the order in which the app found them.
+    pub fn own(&self) -> &[OwnDesign] {
+        &self.listed
+    }
+
+    /// The names of all designs, and the place of the one that is on.
+    pub fn names(&self, design: Design) -> (Vec<&str>, usize) {
+        let on = match self.on() {
+            None => Design::READY.iter().position(|ready| *ready == design),
+            Some(on) => {
+                self.listed.iter().position(|own| own.place == on).map(|i| Design::READY.len() + i)
+            }
+        };
+        let of_app = Design::READY.iter().map(|design| design.name());
+        let own = self.listed.iter().map(|own| own.name.as_str());
+        (of_app.chain(own).collect(), on.unwrap_or_default())
+    }
+
+    /// Whose memory the design that is on has.
+    pub fn which(&self, design: Design) -> Which {
+        self.on().map_or(design.into(), Which::Own)
+    }
 }
 
 fn index(design: Design) -> usize {
@@ -142,14 +234,16 @@ pub struct Wish {
 
 impl Wish {
     /// Does it.
-    pub fn grant(self, design: Design, mfd: &mut Mine) -> Ask {
+    pub fn grant(self, design: Design, scripts: &Scripts, mfd: &mut Mine) -> Ask {
         if let Some((list, id)) = self.choose {
             mfd.trade.choose(list, id.as_deref());
         }
         if let Some(key) = self.prices {
             mfd.trade.press(key);
         }
-        mfd.memory.of(design).keep(self.remember);
+        if !self.remember.is_empty() {
+            mfd.memory.of(scripts.which(design)).keep(self.remember);
+        }
         let page = self.page.or_else(|| mfd.formats.press(self.row?, *mfd.page));
         match design {
             Design::Classic | Design::Modern => {
@@ -167,7 +261,14 @@ impl Wish {
                 if let Some(page) = page {
                     futuristic::act(Deed::Open(page), mfd);
                 }
-                self.app.map_or(Ask::Nothing, |ask| futuristic::act(Deed::Ask(ask), mfd))
+                match self.app {
+                    None => Ask::Nothing,
+                    // A page that the app doesn't know goes to the other MFD as it is.
+                    Some(Ask::Swap) if !matches!(*mfd.page, CurrentPage::Registered(p) if scripts.is_of_app(p)) => {
+                        Ask::Swap
+                    }
+                    Some(ask) => futuristic::act(Deed::Ask(ask), mfd),
+                }
             }
         }
     }
@@ -206,30 +307,63 @@ impl Memory {
 
 /// What the scripts of all designs keep, for one MFD.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct Memories([Memory; 3]);
+pub struct Memories(BTreeMap<Which, Memory>);
 
 impl Memories {
-    pub fn of(&mut self, design: Design) -> &mut Memory {
-        &mut self.0[index(design)]
+    pub fn of(&mut self, which: impl Into<Which>) -> &mut Memory {
+        self.0.entry(which.into()).or_default()
     }
 
-    pub fn get(&self, design: Design) -> &Memory {
-        &self.0[index(design)]
+    pub fn get(&self, which: impl Into<Which>) -> &Memory {
+        static NONE: Memory = Memory(BTreeMap::new());
+        self.0.get(&which.into()).unwrap_or(&NONE)
+    }
+
+    pub fn forget(&mut self, which: impl Into<Which>) {
+        self.0.remove(&which.into());
     }
 }
 
 /// Without scripts, every page is the one that is built in.
 #[cfg(not(feature = "lua"))]
 impl Scripts {
-    pub fn from_env() -> Self {
+    pub fn from_env(_: &[std::path::PathBuf]) -> Self {
         Self::default()
+    }
+
+    pub fn put_on(&mut self, _: Option<usize>) {}
+
+    pub fn home(&self, design: Design) -> PageId {
+        design.home()
+    }
+
+    pub fn stands_for(&self, page: PageId) -> Option<PageId> {
+        Some(page)
+    }
+
+    pub fn instead_of(&self, page: PageId) -> PageId {
+        page
+    }
+
+    pub fn is_of_app(&self, _: PageId) -> bool {
+        true
+    }
+
+    pub fn is_lost(&self, _: CurrentPage) -> bool {
+        false
+    }
+
+    pub fn wrongs(&self, _: Design) -> Vec<String> {
+        Vec::new()
     }
 
     pub fn load(&self, _: Design, _: CurrentPage) -> u64 {
         0
     }
 
-    pub fn refresh(&self) {}
+    pub fn refresh(&mut self) -> bool {
+        false
+    }
 
     pub fn painted(&self, _: Design, _: CurrentPage, _: std::time::Duration) {}
 
@@ -253,5 +387,5 @@ impl Scripts {
 /// Those that `GAME_MFD_LUA` names, for whoever has no program.
 pub fn shared() -> &'static Scripts {
     static SHARED: std::sync::OnceLock<Scripts> = std::sync::OnceLock::new();
-    SHARED.get_or_init(Scripts::from_env)
+    SHARED.get_or_init(|| Scripts::from_env(&[]))
 }

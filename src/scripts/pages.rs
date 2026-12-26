@@ -1,7 +1,8 @@
-//! The names of the pages, as the scripts have them. The file of a page is called the same.
+//! The names of the pages of the app, as the scripts have them. The file of a page is called
+//! the same.
 
 use crate::design::Design;
-use crate::f16::{CurrentPage, PageId, star_citizen as sc};
+use crate::f16::{PageId, star_citizen as sc};
 use crate::futuristic::pages as fp;
 
 type Pages = &'static [(&'static str, PageId)];
@@ -63,12 +64,4 @@ pub fn called(design: Design, name: &str) -> Option<PageId> {
 
 pub fn name(design: Design, page: PageId) -> Option<&'static str> {
     all(design).iter().find_map(|(name, known)| (*known == page).then_some(*name))
-}
-
-/// The start screen is called `start`.
-pub fn name_now(design: Design, page: CurrentPage) -> Option<&'static str> {
-    match page {
-        CurrentPage::Init => Some("start"),
-        CurrentPage::Registered(page) => name(design, page),
-    }
 }

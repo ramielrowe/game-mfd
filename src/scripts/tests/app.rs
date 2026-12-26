@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::bench::device;
 use crate::design::Design::Futuristic;
-use crate::design::Designs;
+use crate::design::{Choice, Designs};
 use crate::f16::CurrentPage;
 use crate::futuristic::pages;
 use crate::input::MfdInput;
@@ -12,21 +12,27 @@ use crate::mfd_window::claim_slot;
 use crate::program::{Go, Program};
 use crate::winwing::PanelId;
 
-use super::super::Kept;
+use super::super::{Kept, Scripts};
 use super::Folder;
 
 /// Two MFDs in Futuristic, each with a panel.
-struct App {
-    program: Program,
+pub(super) struct App {
+    pub(super) program: Program,
     panels: Vec<PanelId>,
-    now: u64,
+    pub(super) now: u64,
 }
 
 impl App {
     fn new(folder: &Folder) -> Self {
-        let mut program = Program::new(Designs::default());
-        program.design = Futuristic;
-        program.scripts = folder.scripts();
+        Self::with(folder.scripts(), Futuristic.into(), Designs::default())
+    }
+
+    /// With `choice` on.
+    pub(super) fn with(mut scripts: Scripts, choice: Choice, designs: Designs) -> Self {
+        let mut program = Program::new(designs);
+        program.design = choice.looks;
+        scripts.put_on(choice.own);
+        program.scripts = scripts;
         program.add_mfds(2);
         let panels = ["a", "b"].map(|name| program.panels.add(device(name))).to_vec();
         let mut app = Self { program, panels, now: 1000 };
@@ -38,6 +44,29 @@ impl App {
         app
     }
 
+    /// A whole frame, `after` so many milliseconds. Whether it goes on.
+    pub(super) fn frame(&mut self, after: u64) -> Go {
+        self.now += after;
+        self.program.frame(Duration::from_millis(self.now))
+    }
+
+    /// Presses the button and lets it go, each in a frame of its own.
+    pub(super) fn tap(&mut self, mfd: usize, slot: u8) {
+        self.press(mfd, slot);
+        let _ = self.frame(16);
+        self.release(mfd, slot);
+        let _ = self.frame(16);
+    }
+
+    /// Holds the knob for so long.
+    pub(super) fn knob(&mut self, mfd: usize, long: u64) {
+        let panel = self.panels[mfd];
+        let _ = self.input(MfdInput::KnobPressed { panel });
+        let _ = self.frame(long);
+        let _ = self.input(MfdInput::RootPressed { panel });
+        let _ = self.frame(16);
+    }
+
     fn input(&mut self, input: MfdInput) -> Go {
         self.now += 16;
         let go = self.program.handle(Duration::from_millis(self.now), &[input]);
@@ -47,21 +76,21 @@ impl App {
     }
 
     /// As the thread of the panel reports it, for the page and the scripts of the last frame.
-    fn press(&mut self, mfd: usize, slot: u8) {
+    pub(super) fn press(&mut self, mfd: usize, slot: u8) {
         let page = match self.program.mfds[mfd].page {
             CurrentPage::Init => None,
             CurrentPage::Registered(page) => Some(page),
         };
-        let load = self.program.scripts.load(Futuristic, self.program.mfds[mfd].page);
+        let load = self.program.scripts.load(self.program.design, self.program.mfds[mfd].page);
         let panel = self.panels[mfd];
         let _ = self.input(MfdInput::SlotPressed { panel, slot, alone: true, page, load, sent: None });
     }
 
-    fn release(&mut self, mfd: usize, slot: u8) {
+    pub(super) fn release(&mut self, mfd: usize, slot: u8) {
         let _ = self.input(MfdInput::SlotReleased { panel: self.panels[mfd], slot });
     }
 
-    fn page(&self, mfd: usize) -> CurrentPage {
+    pub(super) fn page(&self, mfd: usize) -> CurrentPage {
         self.program.mfds[mfd].page
     }
 

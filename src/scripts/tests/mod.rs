@@ -1,6 +1,7 @@
 //! What scripts can do, and what they can't.
 
 mod app;
+mod own;
 mod rules;
 mod same;
 mod same_f16;
@@ -42,6 +43,16 @@ impl Folder {
 
     pub(crate) fn scripts(&self) -> Scripts {
         Scripts::in_folder(&self.0)
+    }
+
+    /// Puts a file in a design of a person.
+    pub(crate) fn own(&self, design: &str, name: &str, text: &str) -> &Self {
+        self.put(&format!("designs/{design}"), name, text.as_ref())
+    }
+
+    /// Those of persons, on top of the files in the program.
+    pub(crate) fn own_scripts(&self) -> Scripts {
+        Scripts::default().with_own(&[self.0.join("designs")])
     }
 }
 

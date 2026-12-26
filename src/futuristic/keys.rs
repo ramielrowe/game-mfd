@@ -294,9 +294,9 @@ fn all_pages(keys: &mut Keys, seen: &Seen) {
         keys.put(10, Key::once("Swap\nscreens").does(Deed::Ask(Ask::Swap)).rests());
     }
     if seen.design_key {
-        let this = Design::READY.iter().position(|design| *design == Design::Futuristic);
-        let kind = Kind::Choice { n: Design::READY.len(), lit: this };
-        let key = Key::new(kind, "Design").value(Design::Futuristic.name());
+        let (names, on) = seen.scripts.names(Design::Futuristic);
+        let kind = Kind::Choice { n: names.len(), lit: Some(on) };
+        let key = Key::new(kind, "Design").value(names.get(on).copied().unwrap_or_default().to_string());
         keys.put(Design::SLOT, key.does(Deed::Ask(Ask::NextDesign)));
     }
 }

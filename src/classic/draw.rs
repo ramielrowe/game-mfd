@@ -3,12 +3,13 @@
 use crate::buttons::ButtonKind;
 use crate::canvas::{Align, Picture};
 use crate::design::Design;
+use crate::f16::{CurrentPage, PageId};
 use crate::scripts::{Drawing, Own};
 use crate::seen::Seen;
 use crate::ship::Controls;
 use crate::trade::TradeKey;
 
-use super::centre;
+use super::{app, centre};
 use super::dials::{TRIANGLE, triangle};
 use super::layout::{Horizontal, Vertical, slot_position};
 use super::pen::{BLACK, FRAME, INSIDE, LINE, Pen, text_width};
@@ -83,6 +84,9 @@ fn page(g: &mut Pen, seen: &Seen) {
             Shown::Lines(lines) => centre::lines(g, &lines, lit),
         }
     }
+    if seen.page == CurrentPage::Registered(PageId::APP) {
+        centre::lines(g, &app::lines(seen), lit);
+    }
     if let Some(readout) = page.readout {
         centre::lines(g, &readout(seen.ship), lit);
     }
@@ -125,9 +129,14 @@ fn face(seen: &Seen, slot: u8, button: &ButtonKind) -> Option<Face> {
             with(label, on, held)
         }
         ButtonKind::Design if seen.design_key => {
-            with(&format!("DESIGN\n{}", Design::Classic.name().to_uppercase()), false, held)
+            let (names, on) = seen.scripts.names(Design::Classic);
+            with(&format!("DESIGN\n{}", names.get(on)?.to_uppercase()), false, held)
         }
         ButtonKind::Design => None,
+        ButtonKind::App(key) => {
+            let (label, on) = app::label(seen, *key)?;
+            with(&label, on, held)
+        }
     }
 }
 

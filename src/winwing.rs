@@ -162,7 +162,10 @@ impl Panels {
             });
         }
         if pressed {
-            return is_button(raw).then_some(MfdInput::ControlPressed { panel });
+            return match raw {
+                ROOT_BUTTON => Some(MfdInput::KnobPressed { panel }),
+                _ => is_button(raw).then_some(MfdInput::ControlPressed { panel }),
+            };
         }
         match raw {
             DAY_BUTTON => Some(MfdInput::DayPressed { panel }),
@@ -641,7 +644,8 @@ impl Program {
             ship,
             registry,
             in_use: mfds.iter().filter(|mfd| mfd.bound.is_some()).count(),
-            design_key: designs.choice(),
+            design_key: designs.choice(scripts),
+            design: *design,
             scripts,
             now,
         };
@@ -653,8 +657,10 @@ impl Program {
             let scripted = scripts.slots(&seen, &mfd.own(*design));
             // After the scripts have been asked: one of them can have failed just now.
             let load = scripts.load(*design, mfd.page);
-            let mut slots = match *design {
+            let mut slots = match design.on(mfd.page) {
                 _ if scripted.is_some() => scripted.unwrap_or_default(),
+                // The script has just failed, and the page of the app comes in its place.
+                _ if scripts.is_lost(mfd.page) => Slots::default(),
                 Design::Classic | Design::Modern => {
                     let Some(page) = registry.get(id) else { continue };
                     f16::slots(page, &ship.controls)
@@ -1388,7 +1394,9 @@ pub(crate) mod tests {
         // The others too, the moment they go down.
         let controls = events.split_off(3);
         assert_eq!(controls.len(), CONTROLS.len());
-        assert!(controls.iter().all(|event| matches!(event, MfdInput::ControlPressed { .. })));
+        let knob = |event: &&MfdInput| matches!(event, MfdInput::KnobPressed { .. });
+        assert_eq!(controls.iter().filter(knob).count(), 1);
+        assert!(controls.iter().all(|e| knob(&e) || matches!(e, MfdInput::ControlPressed { .. })));
         assert!(matches!(
             events[..],
             [

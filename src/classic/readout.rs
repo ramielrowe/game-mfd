@@ -108,14 +108,19 @@ impl Line {
     /// Centred text over as many as `max` lines, broken between words, or within
     /// one that is longer than a line. What is left over is cut.
     pub fn wrapped(text: &str, max: usize) -> Vec<Self> {
+        Self::wrapped_to(MAX_CHARS, text, max)
+    }
+
+    /// The same, in lines of so many letters.
+    pub fn wrapped_to(letters_in_line: usize, text: &str, max: usize) -> Vec<Self> {
         let mut lines: Vec<String> = Vec::new();
         let words = text.split_whitespace().flat_map(|word| {
             let letters: Vec<char> = word.chars().collect();
-            letters.chunks(MAX_CHARS).map(|part| part.iter().collect::<String>()).collect::<Vec<_>>()
+            letters.chunks(letters_in_line).map(|part| part.iter().collect::<String>()).collect::<Vec<_>>()
         });
         for word in words {
             let room = lines.last().is_some_and(|line| {
-                lines.len() == max || line.chars().count() + 1 + word.chars().count() <= MAX_CHARS
+                lines.len() == max || line.chars().count() + 1 + word.chars().count() <= letters_in_line
             });
             match lines.last_mut().filter(|_| room) {
                 Some(line) => *line += &format!(" {word}"),

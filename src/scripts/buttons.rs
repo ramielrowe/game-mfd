@@ -25,9 +25,10 @@ use crate::seen::{Ask, Seen};
 use crate::ship::Controls;
 use crate::trade::{Listed, SYSTEMS, TradeKey};
 
+use super::about::About;
 use super::host::wrong;
 use super::seen::CONTROLS;
-use super::{Button, Kept, Memory, Wish, pages};
+use super::{Button, Kept, Memory, Wish};
 
 /// The names of the buttons, by slot.
 pub const NAMES: [&str; 20] = [
@@ -65,15 +66,15 @@ fn named<T>(name: &str, result: mlua::Result<T>) -> mlua::Result<T> {
     result.map_err(|e| wrong(format!("{name}: {e}")))
 }
 
-pub fn of_slot(slot: u8, b: &Table, design: Design, seen: &Seen) -> mlua::Result<Button> {
-    named(NAMES[usize::from(slot)], read(b, design, seen))
+pub fn of_slot(slot: u8, b: &Table, about: &About, seen: &Seen) -> mlua::Result<Button> {
+    named(NAMES[usize::from(slot)], read(b, about, seen))
 }
 
 /// The rocker is none of the slots that can send something.
-pub fn of_gain(up: bool, table: &Table, design: Design, seen: &Seen) -> mlua::Result<Option<Wish>> {
+pub fn of_gain(up: bool, table: &Table, about: &About, seen: &Seen) -> mlua::Result<Option<Wish>> {
     let name = GAIN[usize::from(!up)];
     let Some(b) = table.raw_get::<Option<Table>>(name)? else { return Ok(None) };
-    named(name, read(&b, design, seen).and_then(|button| match button {
+    named(name, read(&b, about, seen).and_then(|button| match button {
         Button { sends: None, closes_app: false, rests: false, wish } if !sends(&b) && wish.app.is_none() => {
             Ok(Some(wish))
         }
@@ -86,7 +87,7 @@ fn sends(b: &Table) -> bool {
     ["control", "action", "vjoy"].iter().any(|field| b.contains_key(*field).unwrap_or(true))
 }
 
-fn read(b: &Table, design: Design, seen: &Seen) -> mlua::Result<Button> {
+fn read(b: &Table, about: &About, seen: &Seen) -> mlua::Result<Button> {
     let control: Option<String> = b.get("control")?;
     let action: Option<String> = b.get("action")?;
     let vjoy: Option<u32> = b.get("vjoy")?;
@@ -107,11 +108,11 @@ fn read(b: &Table, design: Design, seen: &Seen) -> mlua::Result<Button> {
         page: match b.get::<Option<String>>("page")? {
             None => None,
             Some(name) => Some(
-                pages::called(design, &name)
+                about.called(&name)
                     .ok_or_else(|| wrong(format!("there is no page {name}")))?,
             ),
         },
-        row: row(b, design)?,
+        row: row(b, about)?,
         app: match app.as_deref() {
             None | Some("close") => None,
             Some("swap") => Some(Ask::Swap),
@@ -185,14 +186,14 @@ fn remember(b: &Table) -> mlua::Result<Vec<(String, Kept)>> {
 }
 
 /// What it does to the bottom row of Classic and Modern.
-fn row(b: &Table, design: Design) -> mlua::Result<Option<FormatKey>> {
+fn row(b: &Table, about: &About) -> mlua::Result<Option<FormatKey>> {
     let key = match (b.get::<Option<usize>>("row")?, b.get::<Option<String>>("pick")?) {
         (None, None) => return Ok(None),
-        _ if design == Design::Futuristic => return Err(wrong("this design has no row of pages")),
+        _ if about.looks == Design::Futuristic || about.below.is_none() => return Err(wrong("this design has no row of pages")),
         (Some(i @ 1..=FORMAT_COUNT), None) => FormatKey::Slot(i - 1),
         (Some(i), None) => return Err(wrong(format!("the row has no {i}"))),
         (None, Some(name)) => {
-            let page = pages::called(design, &name).filter(|page| FORMATS.contains(page));
+            let page = about.called(&name).filter(|page| FORMATS.contains(page));
             FormatKey::Pick(page.ok_or_else(|| wrong(format!("{name} can't be in the row")))?)
         }
         (Some(_), Some(_)) => return Err(wrong("only one of `row` and `pick` can be set")),

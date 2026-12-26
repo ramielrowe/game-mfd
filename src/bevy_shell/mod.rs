@@ -35,7 +35,7 @@ pub struct GameMfdPlugin;
 
 impl Plugin for GameMfdPlugin {
     fn build(&self, app: &mut App) {
-        let designs = Designs::default().kept_in(design::FILES);
+        let designs = Designs::default().kept_in(design::FILES).with_own(design::FOLDERS);
         app.insert_resource(Running(Program::new(designs))).add_systems(Startup, connect);
         add_frame(app);
         // Bevy's handler for Ctrl+C is there by now.

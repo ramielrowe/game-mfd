@@ -53,9 +53,9 @@ pub fn system(g: &mut Pen, seen: &Seen) {
     g.text(384.0, 460.0, "TO LEAVE THEM, PRESS THE KNOB", figure(28.0).center());
     if seen.design_key {
         // One cell for each design, in the order in which the key goes through them.
-        let ready = Design::READY;
-        let this = ready.iter().position(|it| *it == Design::Modern).map_or(At::Unknown, At::Is);
-        g.legend(Design::SLOT, Legend::choice("DESIGN", ready.len(), this, "MODERN"));
+        let (names, on) = seen.scripts.names(Design::Modern);
+        let name = names.get(on).map(|name| name.to_uppercase()).unwrap_or_default();
+        g.legend(Design::SLOT, Legend::choice("DESIGN", names.len(), At::Is(on), name));
         let style = words(26.0).ink(Ink::Dim).center();
         g.text(384.0, 530.0, "DESIGN CHANGES THE LOOK", style);
         g.text(384.0, 564.0, "OF ALL MFDS AT ONCE", style);

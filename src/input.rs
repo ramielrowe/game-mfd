@@ -5,14 +5,15 @@
 
 use std::time::Duration;
 
-use crate::buttons::{GameAction, Press};
+use crate::buttons::{AppKey, ButtonKind, GameAction, Press};
 use crate::actions::{self, CONFIRM_HOLD};
 use crate::classic::trade_text::LINES;
-use crate::design::Design;
+use crate::design::{Choice, Design};
 use crate::f16::{self, CurrentPage, Page, PageId};
 use crate::futuristic;
 use crate::modern;
-use crate::program::{Go, Mfd, Program};
+use crate::program::{Away, Go, Knob, Mfd, Program};
+use crate::scripts::Scripts;
 use crate::seen::{Ask, Common, Mine, Seen};
 use crate::ship::SeatMode;
 use crate::telemetry::{CONFIRM_SETTLE, ConfirmResult, Outcome, PressId};
@@ -45,6 +46,8 @@ pub enum MfdInput {
     /// One of the other buttons went down, those for the contrast included. What
     /// they do comes with the release.
     ControlPressed { panel: PanelId },
+    /// The knob went down.
+    KnobPressed { panel: PanelId },
     /// Special control buttons, let go.
     DayPressed { panel: PanelId },
     NightPressed { panel: PanelId },
@@ -171,6 +174,9 @@ pub const CANCELLED_SHOWN: Duration = Duration::from_secs(1);
 /// they can't end the hold. Below 40 frames a second it takes longer to close, and the
 /// picture of the hold goes on as slowly.
 const HOLD_STEP: Duration = Duration::from_millis(25);
+
+/// How long the knob is held for the page of the app.
+const KNOB_HOLD: Duration = Duration::from_secs(2);
 
 /// Give up waiting for the outcome after this. Longer than the SDK's own call
 /// timeout, so this only matters if the telemetry thread is gone.
@@ -304,7 +310,16 @@ impl Program {
         recent.retain(|(at, _)| now.saturating_sub(*at) < RESULT_KEPT);
         recent.extend(answers.iter().map(|result| (now, *result)));
         let other_mode = self.ship.controls.seat_mode.is_some_and(|mode| mode != SeatMode::Scan);
-        for Mfd { held, page, .. } in &mut self.mfds {
+        for mfd in &mut self.mfds {
+            // Until the scripts are part of the normal program, there is no need for this page.
+            if let Knob::Down(since) = mfd.knob
+                && cfg!(feature = "lua")
+                && now.saturating_sub(since) >= KNOB_HOLD
+            {
+                mfd.knob = Knob::Held;
+                mfd.go_away(false);
+            }
+            let Mfd { held, page, .. } = mfd;
             if held.scan.is_some_and(|scan| now >= scan.until || other_mode) {
                 held.scan = None;
             }
@@ -411,7 +426,8 @@ impl Program {
                         ship,
                         registry,
                         in_use,
-                        design_key: designs.choice(),
+                        design_key: designs.choice(scripts),
+                        design: *design,
                         scripts,
                         now,
                     };
@@ -482,7 +498,8 @@ impl Program {
                             ship,
                             registry,
                             in_use,
-                            design_key: designs.choice(),
+                            design_key: designs.choice(scripts),
+                            design: *design,
                             scripts,
                             now,
                         };
@@ -492,11 +509,11 @@ impl Program {
                         if scripts.load(*design, page) != load {
                             continue;
                         }
-                        let ask = match *design {
+                        let ask = match design.on(page) {
                             _ if button.is_some() => {
                                 let wish = button.flatten().and_then(|b| b.wish_after(sent));
                                 let Some(wish) = wish else { continue };
-                                wish.grant(*design, &mut mfd.mine().0)
+                                wish.grant(*design, scripts, &mut mfd.mine().0)
                             }
                             Design::Classic | Design::Modern => {
                                 let (mut mine, init) = mfd.mine();
@@ -521,54 +538,72 @@ impl Program {
                             Ask::Claim => {
                                 if page.is_init() && panels.claim(panel) {
                                     bindings.push((i, Some(panel)));
-                                    mfd.page = CurrentPage::Registered(design.home());
+                                    mfd.page = CurrentPage::Registered(scripts.home(*design));
                                 }
                             }
                             Ask::Swap => swap = Some(i),
                             Ask::Exit => go = Go::Close,
-                            Ask::NextDesign => switch = Some(i),
+                            Ask::NextDesign => {
+                                switch = designs.next(*design, scripts).map(|choice| (i, choice));
+                            }
+                            Ask::App(AppKey::Close) => {}
+                            Ask::App(AppKey::Back) => mfd.back(scripts, *design),
+                            Ask::App(AppKey::Forget) => mfd.memory.forget(scripts.which(*design)),
+                            Ask::App(AppKey::Design(place)) => {
+                                let (all, (_, on)) = (designs.all(scripts), scripts.names(*design));
+                                match all.into_iter().nth(place) {
+                                    // It is on already.
+                                    Some(_) if place == on => mfd.back(scripts, *design),
+                                    choice => switch = choice.map(|choice| (i, choice)),
+                                }
+                            }
                         }
                     }
                     if let Some(mfd) = swap {
                         swap_with_next(mfds, mfd, *design);
                     }
-                    if let Some(mfd) = switch
-                        && designs.next(*design) != *design
-                    {
-                        let from = *design;
-                        *design = designs.next(from);
-                        change_pages(mfds, mfd, from, *design);
-                        designs.save(*design);
+                    if let Some((mfd, choice)) = switch {
+                        change_design(mfds, Some(mfd), design, scripts, &choice);
+                        designs.save(&choice);
                     }
                 }
                 MfdInput::DayPressed { panel } => {
                     if let Some(mfd) = bound_to(mfds, panel) {
                         mfd.held.stop_closing(now);
-                        mfd.day(*design);
+                        mfd.day(design.on(mfd.page));
                     }
                 }
                 MfdInput::NightPressed { panel } => {
                     if let Some(mfd) = bound_to(mfds, panel) {
                         mfd.held.stop_closing(now);
-                        mfd.night(*design);
+                        mfd.night(design.on(mfd.page));
+                    }
+                }
+                MfdInput::KnobPressed { panel } => {
+                    stay_open(mfds, panel, panels.is_claimed(panel), now);
+                    if let Some(mfd) = bound_to(mfds, panel) {
+                        mfd.knob = Knob::Down(now);
                     }
                 }
                 MfdInput::RootPressed { panel } => {
                     if let Some(mfd) = bound_to(mfds, panel) {
                         mfd.held.stop_closing(now);
-                        mfd.page = CurrentPage::Registered(design.home());
+                        if std::mem::take(&mut mfd.knob) != Knob::Held {
+                            mfd.page = CurrentPage::Registered(scripts.home(*design));
+                            mfd.away = None;
+                        }
                     }
                 }
                 MfdInput::GainUpPressed { panel } => {
                     let in_use = mfds.iter().filter(|mfd| mfd.bound.is_some()).count();
-                    let design_key = designs.choice();
-                    let common = Common { ship, registry, in_use, design_key, scripts, now };
+                    let design_key = designs.choice(scripts);
+                    let common = Common { ship, registry, in_use, design_key, design: *design, scripts, now };
                     turn_page(panel, mfds, common, *design, -1);
                 }
                 MfdInput::GainDownPressed { panel } => {
                     let in_use = mfds.iter().filter(|mfd| mfd.bound.is_some()).count();
-                    let design_key = designs.choice();
-                    let common = Common { ship, registry, in_use, design_key, scripts, now };
+                    let design_key = designs.choice(scripts);
+                    let common = Common { ship, registry, in_use, design_key, design: *design, scripts, now };
                     turn_page(panel, mfds, common, *design, 1);
                 }
                 MfdInput::Unplugged { panel } => {
@@ -582,6 +617,7 @@ impl Program {
                         // No longer an MFD to swap with. A hold's prompt ends by
                         // itself, as the read thread has cancelled the hold.
                         mfds[i].held.slots.clear();
+                        mfds[i].knob = Knob::Up;
                         bindings.push((i, None));
                     }
                 }
@@ -609,6 +645,10 @@ impl Program {
 
 /// Whether holding `slot` closes the app.
 fn closes(seen: &Seen, mfd: &Mfd, design: Design, slot: u8) -> bool {
+    if seen.page == CurrentPage::Registered(PageId::APP) {
+        let button = seen.buttons.and_then(|page| page.get(slot));
+        return matches!(button, Some(ButtonKind::App(AppKey::Close)));
+    }
     match seen.scripts.button(seen, &mfd.own(design), slot) {
         Some(button) => button.is_some_and(|button| button.closes_app),
         None => design == Design::Futuristic && futuristic::closes(seen, &mfd.futuristic, slot),
@@ -646,6 +686,7 @@ fn swap_with_next(mfds: &mut [Mfd], mfd: usize, design: Design) {
     // Fails only when both are the same MFD: nothing to swap with.
     if let Ok([a, b]) = mfds.get_disjoint_mut([mfd, next]) {
         std::mem::swap(&mut a.page, &mut b.page);
+        std::mem::swap(&mut a.away, &mut b.away);
         match design {
             Design::Classic | Design::Modern => std::mem::swap(&mut a.formats, &mut b.formats),
             Design::Futuristic => a.futuristic.swap(&mut b.futuristic),
@@ -657,29 +698,102 @@ fn swap_with_next(mfds: &mut [Mfd], mfd: usize, design: Design) {
     }
 }
 
-/// Shows the pages of another design, on every MFD that is in use. `pressed` is the
+/// Turns another design on, and shows its pages on every MFD that is in use. `pressed` is the
 /// one whose key was pressed. As with a swap, the buttons that are down do nothing
 /// when they are let go, but what they sent to the game still ends. The start screens
 /// stay, but their buttons aren't the same ones any more.
-fn change_pages(mfds: &mut [Mfd], pressed: usize, from: Design, to: Design) {
-    for (i, mfd) in mfds.iter_mut().enumerate() {
+fn change_design(
+    mfds: &mut [Mfd],
+    pressed: Option<usize>,
+    design: &mut Design,
+    scripts: &mut Scripts,
+    to: &Choice,
+) {
+    let there = |design| design == Design::Futuristic;
+    let from = std::mem::replace(design, to.looks);
+    // Pages of the app, which can go from one design to the other.
+    let pages: Vec<_> = mfds.iter_mut().map(|mfd| {
         mfd.held.disown();
-        let CurrentPage::Registered(page) = mfd.page else { continue };
-        let there = |design| design == Design::Futuristic;
-        let page = match (there(from), there(to)) {
+        let CurrentPage::Registered(page) = mfd.page else { return None };
+        let page = if page == PageId::APP { mfd.away.take()?.page } else { page };
+        Some((page, scripts.stands_for(page).unwrap_or(from.home())))
+    }).collect();
+    scripts.put_on(to.own);
+    for (i, (mfd, pages)) in mfds.iter_mut().zip(pages).enumerate() {
+        if mfd.page.is_init() {
+            continue;
+        }
+        let (was, page) = pages.unwrap_or((from.home(), from.home()));
+        // Those outside the game have no row.
+        let in_row = |mfd: &mut Mfd, page| match page {
+            PageId::SYS | PageId::ROOT => page,
+            page => mfd.formats.come_back(page),
+        };
+        let page = match (there(from), there(to.looks)) {
             (false, true) => futuristic::enter(&mut mfd.futuristic, page),
-            (true, false) => {
-                let page = futuristic::leave(page, i == pressed);
-                // Those outside the game have no row.
-                if page == PageId::SYS || page == PageId::ROOT {
-                    page
-                } else {
-                    mfd.formats.come_back(page)
-                }
-            }
+            (true, false) => in_row(mfd, futuristic::leave(page, Some(i) == pressed)),
+            (false, false) if was != page => in_row(mfd, page),
             _ => page,
         };
-        mfd.page = CurrentPage::Registered(page);
+        mfd.page = CurrentPage::Registered(scripts.instead_of(page));
+    }
+}
+
+impl Mfd {
+    /// Shows the page of the app. `lost` is whether nothing could show the one before.
+    fn go_away(&mut self, lost: bool) {
+        if let CurrentPage::Registered(page) = self.page
+            && page != PageId::APP
+        {
+            self.away = Some(Away { page, lost });
+            self.page = CurrentPage::Registered(PageId::APP);
+        }
+    }
+
+    /// Shows the page that was there before the one of the app.
+    fn back(&mut self, scripts: &Scripts, design: Design) {
+        let page = self.away.take().filter(|away| !away.lost).map(|away| away.page);
+        self.page = CurrentPage::Registered(page.unwrap_or_else(|| scripts.home(design)));
+    }
+}
+
+impl Program {
+    /// The scripts have changed, and there can be other designs now.
+    pub(crate) fn follow_the_scripts(&mut self) {
+        let Some(on) = self.scripts.on() else { return };
+        let all = self.designs.all(&self.scripts);
+        let now = all.into_iter().find(|choice| choice.own == Some(on));
+        // Without its folder, it is the one below it.
+        let now = now.unwrap_or(self.design.into());
+        if now.own.is_some() && now.looks == self.design {
+            return;
+        }
+        let changed = now.own.is_some();
+        change_design(&mut self.mfds, None, &mut self.design, &mut self.scripts, &now);
+        // The pages had other names, so none is what it was.
+        for mfd in self.mfds.iter_mut().filter(|mfd| changed && !mfd.page.is_init()) {
+            mfd.page = CurrentPage::Registered(self.scripts.home(self.design));
+        }
+    }
+
+    /// Shows the page of the app in place of those that nothing can show. Whether there were
+    /// any.
+    pub(crate) fn leave_what_is_lost(&mut self) -> bool {
+        let lost = self.mfds.iter_mut().filter(|mfd| self.scripts.is_lost(mfd.page));
+        lost.map(|mfd| mfd.go_away(true)).count() > 0
+    }
+
+    /// Shows the pages again that were lost, if something can show them now.
+    pub(crate) fn bring_back(&mut self) {
+        for mfd in &mut self.mfds {
+            if let Some(Away { page, lost: true }) = mfd.away
+                && mfd.page == CurrentPage::Registered(PageId::APP)
+                && !self.scripts.is_lost(CurrentPage::Registered(page))
+            {
+                mfd.away = None;
+                mfd.page = CurrentPage::Registered(page);
+            }
+        }
     }
 }
 
@@ -705,7 +819,7 @@ fn turn_page(
     }
     if let Some(wish) = wish {
         if let Some(wish) = wish {
-            wish.grant(design, &mut mfd.mine().0);
+            wish.grant(design, scripts, &mut mfd.mine().0);
         }
         return;
     }
@@ -1160,7 +1274,7 @@ mod tests {
     fn a_design_sees_the_buttons_of_its_page_when_it_draws_and_when_it_acts() {
         let (bench, _, _) = designs(PG_NAV_OPS);
         let Program { mfds, registry, ship, .. } = bench.app.program();
-        let common = Common { ship, registry, in_use: 1, design_key: true, scripts: crate::scripts::shared(), now: Duration::ZERO };
+        let common = Common { ship, registry, in_use: 1, design_key: true, design: Design::Classic, scripts: crate::scripts::shared(), now: Duration::ZERO };
         assert_eq!(mfds.iter().filter(|mfd| Seen::new(mfd, common).buttons.is_some()).count(), 2);
     }
 
@@ -1260,7 +1374,7 @@ mod tests {
         let (mut bench, _, _) = designs(PG_NAV_OPS);
         bench.app.set_designs(Designs::of(ALL_READY).kept_in(folder.files()));
         bench.next_design();
-        assert_eq!(bench.app.designs().load(), Design::Modern);
+        assert_eq!(crate::design::tests::load(bench.app.designs()), Design::Modern);
     }
 
     #[test]

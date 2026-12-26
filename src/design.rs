@@ -1,4 +1,6 @@
-//! Which of the three designs is on, for all MFDs together.
+//! Which design is on, for all MFDs together. It is one of the three of the app, or one that a
+//! person has made of scripts. That one has the looks of one of the app: its alerts, its hold
+//! screens, and what DAY and NIGHT do.
 //!
 //! These are the only places that ask, besides the DESIGN key for its own name:
 //!
@@ -12,6 +14,9 @@
 //! | DAY, NIGHT, GAIN and SWAP, in [`crate::input`] | each its own | its own |
 //! | the page after a switch, in [`crate::input`] | the same pages | [`futuristic::enter`], [`futuristic::leave`] |
 //! | drawing | [`classic::draw`], [`modern::draw`] | [`futuristic::draw`] |
+//!
+//! For a page that has a script, the script is asked first: see [`crate::scripts`]. The page of
+//! the app itself, [`PageId::APP`], is the one of Classic in every design: see [`Design::on`].
 
 use std::io::ErrorKind;
 use std::path::PathBuf;
@@ -21,8 +26,9 @@ use tracing::{info, warn};
 
 #[cfg(doc)]
 use crate::f16;
-use crate::f16::PageId;
+use crate::f16::{CurrentPage, PageId};
 use crate::program::Program;
+use crate::scripts::Scripts;
 use crate::seen::{Common, Seen};
 use crate::{classic, futuristic, modern};
 
@@ -35,8 +41,6 @@ pub enum Design {
 }
 
 impl Design {
-    const ALL: [Design; 3] = [Design::Classic, Design::Modern, Design::Futuristic];
-
     /// The finished ones, in the order of the DESIGN key. With only one there is
     /// no key.
     pub const READY: &'static [Design] = &[Design::Classic, Design::Modern, Design::Futuristic];
@@ -53,6 +57,12 @@ impl Design {
         }
     }
 
+    /// The design that draws `page`, and knows its buttons. The page of the app itself is always
+    /// the same.
+    pub fn on(self, page: CurrentPage) -> Design {
+        if page == CurrentPage::Registered(PageId::APP) { Design::Classic } else { self }
+    }
+
     /// Where the knob leads, and an MFD that has just been claimed.
     pub fn home(self) -> PageId {
         match self {
@@ -64,11 +74,34 @@ impl Design {
 
 /// Where the choice of design is kept, looked for like the key files.
 pub const FILES: [&str; 2] = ["design.txt", "../design.txt"];
+/// Where a person can put designs, each in a folder of its own. The first that is there counts.
+pub const FOLDERS: [&str; 2] = ["designs", "../designs"];
+
+/// A design to choose: one of the app, or one that a person has made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Choice {
+    /// The design of the app, or the one whose looks it has.
+    pub looks: Design,
+    /// The place of the one of a person: see [`OwnDesign::place`](crate::scripts::OwnDesign).
+    pub own: Option<usize>,
+    pub name: String,
+    /// What is kept in the file.
+    word: String,
+}
+
+impl From<Design> for Choice {
+    fn from(design: Design) -> Self {
+        let name = design.name();
+        Self { looks: design, own: None, name: name.into(), word: name.to_lowercase() }
+    }
+}
 
 /// The designs to choose from, and where the choice is kept.
 #[derive(Debug, Clone)]
 pub struct Designs {
     ready: &'static [Design],
+    /// Where those of persons are.
+    pub folders: Vec<PathBuf>,
     /// Looked for in this order. A new one is made at the first.
     files: Vec<PathBuf>,
 }
@@ -83,7 +116,7 @@ impl Default for Designs {
 impl Designs {
     /// Only these. Nothing is read or written.
     pub fn of(ready: &'static [Design]) -> Self {
-        Self { ready, files: Vec::new() }
+        Self { ready, folders: Vec::new(), files: Vec::new() }
     }
 
     /// The same, but the choice is kept in one of these files.
@@ -91,15 +124,38 @@ impl Designs {
         Self { files: files.into_iter().map(Into::into).collect(), ..self }
     }
 
-    /// Whether there is anything to choose, and so a key for it.
-    pub fn choice(&self) -> bool {
-        self.ready.len() > 1
+    /// The same, and those that persons have put in the first of these folders.
+    pub fn with_own(self, folders: impl IntoIterator<Item = impl Into<PathBuf>>) -> Self {
+        Self { folders: folders.into_iter().map(Into::into).collect(), ..self }
     }
 
-    /// The one that the key leads to.
-    pub fn next(&self, now: Design) -> Design {
-        let next = self.ready.iter().position(|d| *d == now).map_or(0, |i| i + 1);
-        self.ready.get(next).or(self.ready.first()).copied().unwrap_or_default()
+    /// All of them, in the order of the DESIGN key.
+    pub fn all(&self, scripts: &Scripts) -> Vec<Choice> {
+        let own = scripts.own().iter().map(|own| Choice {
+            looks: own.looks,
+            own: Some(own.place),
+            name: own.name.clone(),
+            word: own.folder.clone(),
+        });
+        self.ready.iter().map(|design| (*design).into()).chain(own).collect()
+    }
+
+    /// Whether there is anything to choose, and so a key for it.
+    pub fn choice(&self, scripts: &Scripts) -> bool {
+        self.ready.len() + scripts.own().len() > 1
+    }
+
+    /// The one that the key leads to, if there is another one than now. `design` is the one of
+    /// the app that is on, or whose looks are.
+    pub fn next(&self, design: Design, scripts: &Scripts) -> Option<Choice> {
+        let mut all = self.all(scripts);
+        let now = all.iter().position(|it| match scripts.on() {
+            None => it.own.is_none() && it.looks == design,
+            on => it.own == on,
+        });
+        let next = now.map_or(0, |now| now + 1);
+        let next = if next < all.len() { next } else { 0 };
+        (now != Some(next) && !all.is_empty()).then(|| all.swap_remove(next))
     }
 
     /// The first file with something in it, and what that is.
@@ -119,26 +175,26 @@ impl Designs {
     }
 
     /// The one that was on last time. Classic if that isn't known.
-    pub fn load(&self) -> Design {
-        let Some((file, word)) = self.kept() else { return Design::default() };
-        let known = Design::ALL.into_iter().find(|d| d.name().eq_ignore_ascii_case(&word));
-        known.filter(|design| self.ready.contains(design)).unwrap_or_else(|| {
+    pub fn load(&self, scripts: &Scripts) -> Choice {
+        let Some((file, word)) = self.kept() else { return Design::default().into() };
+        let known = self.all(scripts).into_iter().find(|it| it.word.eq_ignore_ascii_case(&word));
+        known.unwrap_or_else(|| {
             warn!("{} names no design to choose, so it is Classic", file.display());
-            Design::default()
+            Design::default().into()
         })
     }
 
-    /// Keeps `design` for the next start, where the last choice was found, or else in
+    /// Keeps `choice` for the next start, where the last one was found, or else in
     /// the first file that can be written. If none can, it is only for now.
-    pub fn save(&self, design: Design) {
-        let word = format!("{}\n", design.name().to_lowercase());
+    pub fn save(&self, choice: &Choice) {
+        let word = format!("{}\n", choice.word);
         let files = match self.kept() {
             Some((file, _)) => std::slice::from_ref(file),
             None => &self.files,
         };
         for file in files {
             match std::fs::write(file, &word) {
-                Ok(()) => return info!("The design is {}", design.name()),
+                Ok(()) => return info!("The design is {}", choice.name),
                 Err(e) => warn!("{} can't be written: {e}", file.display()),
             }
         }
@@ -153,13 +209,14 @@ impl Program {
             ship: &self.ship,
             registry: &self.registry,
             in_use: self.mfds.iter().filter(|mfd| mfd.bound.is_some()).count(),
-            design_key: self.designs.choice(),
+            design_key: self.designs.choice(&self.scripts),
+            design: self.design,
             scripts: &self.scripts,
             now,
         };
         for mfd in &mut self.mfds {
             let seen = Seen::new(mfd, common);
-            mfd.picture = match self.design {
+            mfd.picture = match self.design.on(mfd.page) {
                 Design::Classic => classic::draw(&seen, &mfd.settings),
                 Design::Modern => modern::draw(&seen, mfd.light),
                 Design::Futuristic => futuristic::draw(&seen, &mfd.futuristic),
@@ -179,7 +236,12 @@ pub(crate) mod tests {
     use crate::winwing::PanelId;
 
     /// All three, as they will be once the new ones are finished.
-    pub(crate) const ALL_READY: &[Design] = &Design::ALL;
+    pub(crate) const ALL_READY: &[Design] = Design::READY;
+
+    /// The one that was kept.
+    pub(crate) fn load(designs: &Designs) -> Design {
+        designs.load(&Scripts::default()).looks
+    }
 
     /// A folder of its own for one test, removed at the end.
     pub(crate) struct Folder(PathBuf);
@@ -206,28 +268,30 @@ pub(crate) mod tests {
 
     #[test]
     fn the_key_goes_round_the_finished_ones() {
+        let none = Scripts::default();
+        let next = |of: &Designs, now| of.next(now, &none).map(|next| next.looks);
         let all = Designs::of(ALL_READY);
-        assert!(all.choice());
-        assert_eq!(all.next(Design::Classic), Design::Modern);
-        assert_eq!(all.next(Design::Modern), Design::Futuristic);
-        assert_eq!(all.next(Design::Futuristic), Design::Classic);
+        assert!(all.choice(&none));
+        assert_eq!(next(&all, Design::Classic), Some(Design::Modern));
+        assert_eq!(next(&all, Design::Modern), Some(Design::Futuristic));
+        assert_eq!(next(&all, Design::Futuristic), Some(Design::Classic));
         let two = Designs::of(&[Design::Classic, Design::Futuristic]);
-        assert_eq!(two.next(Design::Classic), Design::Futuristic);
+        assert_eq!(next(&two, Design::Classic), Some(Design::Futuristic));
         // One that is no longer to be had leads back.
-        assert_eq!(two.next(Design::Modern), Design::Classic);
+        assert_eq!(next(&two, Design::Modern), Some(Design::Classic));
         let one = Designs::of(&[Design::Classic]);
-        assert!(!one.choice());
-        assert_eq!(one.next(Design::Classic), Design::Classic);
+        assert!(!one.choice(&none));
+        assert_eq!(next(&one, Design::Classic), None);
     }
 
     #[test]
     fn the_choice_is_there_at_the_next_start() {
         let folder = Folder::new("kept");
         let designs = Designs::of(ALL_READY).kept_in(folder.files());
-        assert_eq!(designs.load(), Design::Classic, "no file yet");
+        assert_eq!(load(&designs), Design::Classic, "no file yet");
         for design in ALL_READY {
-            designs.save(*design);
-            assert_eq!(designs.load(), *design);
+            designs.save(&(*design).into());
+            assert_eq!(load(&designs), *design);
         }
         let [here, above] = folder.files();
         assert_eq!(std::fs::read_to_string(&here).unwrap(), "futuristic\n");
@@ -240,10 +304,10 @@ pub(crate) mod tests {
         let [here, above] = folder.files();
         std::fs::write(&above, "modern").unwrap();
         let designs = Designs::of(ALL_READY).kept_in([&here, &above]);
-        assert_eq!(designs.load(), Design::Modern);
-        designs.save(Design::Futuristic);
+        assert_eq!(load(&designs), Design::Modern);
+        designs.save(&Design::Futuristic.into());
         assert!(!here.exists());
-        assert_eq!(designs.load(), Design::Futuristic);
+        assert_eq!(load(&designs), Design::Futuristic);
     }
 
     #[test]
@@ -252,7 +316,7 @@ pub(crate) mod tests {
         let [here, above] = folder.files();
         let read = |ready: &'static [Design], bytes: &[u8]| {
             std::fs::write(&here, bytes).unwrap();
-            Designs::of(ready).kept_in([&here, &above]).load()
+            load(&Designs::of(ready).kept_in([&here, &above]))
         };
         assert_eq!(read(ALL_READY, b" Futuristic \r\n"), Design::Futuristic);
         assert_eq!(read(ALL_READY, b"\xef\xbb\xbfMODERN"), Design::Modern);
@@ -272,12 +336,12 @@ pub(crate) mod tests {
         // A folder in its place can be neither read nor written, whoever asks.
         std::fs::create_dir(&here).unwrap();
         std::fs::write(&above, "modern").unwrap();
-        assert_eq!(designs.load(), Design::Modern);
-        designs.save(Design::Futuristic);
-        assert_eq!(designs.load(), Design::Futuristic);
+        assert_eq!(load(&designs), Design::Modern);
+        designs.save(&Design::Futuristic.into());
+        assert_eq!(load(&designs), Design::Futuristic);
         std::fs::remove_dir(&here).unwrap();
         std::fs::write(&here, " \n").unwrap();
-        assert_eq!(designs.load(), Design::Futuristic);
+        assert_eq!(load(&designs), Design::Futuristic);
     }
 
     #[test]
@@ -287,15 +351,15 @@ pub(crate) mod tests {
         std::fs::create_dir(&here).unwrap();
         let nowhere = folder.0.join("none/design.txt");
         let designs = Designs::of(ALL_READY).kept_in([here, nowhere]);
-        designs.save(Design::Modern);
-        assert_eq!(designs.load(), Design::Classic);
+        designs.save(&Design::Modern.into());
+        assert_eq!(load(&designs), Design::Classic);
     }
 
     #[test]
     fn without_a_file_nothing_is_kept() {
         let designs = Designs::default();
-        designs.save(Design::Modern);
-        assert_eq!(designs.load(), Design::Classic);
+        designs.save(&Design::Modern.into());
+        assert_eq!(load(&designs), Design::Classic);
     }
 
     /// Two MFDs in the app as it is, from the presses to the pictures. Only the

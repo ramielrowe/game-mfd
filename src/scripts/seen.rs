@@ -13,6 +13,7 @@ use crate::canvas::{self, Rgb};
 use crate::classic;
 use crate::classic::settings::ColorClass;
 use crate::design::Design;
+use crate::f16::CurrentPage;
 use crate::futuristic::Look;
 use crate::limits::{self, Level};
 use crate::modern::Light;
@@ -21,8 +22,9 @@ use crate::ship::{Controls, Deploy, MasterMode, QuantumPhase, Reading, SeatMode,
 use crate::trade::{Age, Offer, Refining, SALVAGED, SIZES, SYSTEMS, Trade};
 use crate::uex::{AggMode, Failure, Refinery, UexStatus};
 
+use super::about::About;
 use super::host::{Script, wrong};
-use super::{Kept, Memory, Own, pages};
+use super::{Kept, Memory, Own};
 
 /// A name, its type as Luau has it, and what it is.
 type Field = (&'static str, &'static str, &'static str);
@@ -512,25 +514,32 @@ impl Script {
     }
 
     /// All that a script gets to see.
-    pub fn seen(&self, seen: &Seen, own: &Own) -> mlua::Result<Table> {
-        let design = own.design();
+    pub fn seen(
+        &self,
+        seen: &Seen,
+        own: &Own,
+        about: &About,
+        (designs, on): (&[&str], usize),
+    ) -> mlua::Result<Table> {
         let t = self.fields("seen")?;
-        t.set("page", pages::name_now(design, seen.page))?;
+        t.set("page", about.name_now(seen.page))?;
         t.set("seconds", seen.now.as_secs_f64())?;
         t.set("mfd", seen.mfd)?;
         t.set("mfds", seen.in_use)?;
         t.set("can_swap", seen.can_swap())?;
         t.set("can_change_design", seen.design_key)?;
-        t.set("design", design.name())?;
-        let designs = self.lua.create_sequence_from(Design::READY.iter().map(|design| design.name()))?;
+        t.set("design", designs.get(on).copied())?;
+        let designs = self.lua.create_sequence_from(designs.iter().copied())?;
         designs.set_readonly(true);
         t.set("designs", designs)?;
         t.set("connected", seen.ship.linked)?;
-        t.set("memory", self.memory(seen.memory.get(design))?)?;
-        self.of_design(&t, seen, own)?;
+        t.set("memory", self.memory(seen.memory.get(seen.scripts.which(own.design())))?)?;
+        self.of_design(&t, seen, own, about)?;
         self.of_ship(&t, seen, own)?;
         let prices = ["trade", "filters", "planets", "util", "work", "ore"];
-        if pages::name_now(design, seen.page).is_some_and(|page| prices.contains(&page)) {
+        // The app doesn't know what else a page of its own is about.
+        let unknown = matches!(seen.page, CurrentPage::Registered(page) if about.is_of_its_own(page));
+        if unknown || about.name_now(seen.page).is_some_and(|page| prices.contains(&page)) {
             t.set("trade", self.trade(seen.trade)?)?;
         }
         t.done()
@@ -550,7 +559,7 @@ impl Script {
         Ok(t)
     }
 
-    fn of_design(&self, t: &Fields, seen: &Seen, own: &Own) -> mlua::Result<()> {
+    fn of_design(&self, t: &Fields, seen: &Seen, own: &Own, about: &About) -> mlua::Result<()> {
         let design = own.design();
         // Each design flashes in its own time.
         t.set("lit", match design {
@@ -581,13 +590,13 @@ impl Script {
         }
         if let Own::Futuristic(my) = own {
             let last = self.fields("last")?;
-            last.set("game", pages::name(design, my.last()))?;
-            last.set("fifth", my.fifth.and_then(|page| pages::name(design, page)))?;
+            last.set("game", about.page_name(my.last()))?;
+            last.set("fifth", my.fifth.and_then(|page| about.page_name(page)))?;
             return t.set("last", last.done()?);
         }
         t.set("row", self.list(seen.formats.row().map(|(page, on)| {
             let entry = self.fields("row")?;
-            entry.set("page", pages::name(design, page))?;
+            entry.set("page", about.page_name(page))?;
             entry.set("on", on)?;
             entry.done()
         }))?)

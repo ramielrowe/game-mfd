@@ -178,15 +178,15 @@ fn a_shape_can_be_drawn_while_another_one_is_read() {
 fn a_hiccup_is_no_reason_to_drop_a_page_for_good() {
     let folder = Folder::new();
     folder.write(Futuristic, "fly", "return { draw = print }");
-    let mut host = Host::new(folder.0.clone(), Futuristic);
+    let mut host = Host::of_app(Some(folder.0.clone()), Futuristic);
     let wait = |host: &mut Host, ms| {
         std::thread::sleep(Duration::from_millis(ms));
-        host.with(pages::FLY, |_, _| Ok(())).is_some()
+        host.with(pages::FLY, |_, _, _| Ok(())).is_some()
     };
     for time in 1..=3 {
         assert!(wait(&mut host, 0), "{time}");
         let load = host.load(FLY);
-        let slow = host.with(pages::FLY, |_, _| Ok(std::thread::sleep(Duration::from_millis(250))));
+        let slow = host.with(pages::FLY, |_, _, _| Ok(std::thread::sleep(Duration::from_millis(250))));
         assert_eq!(slow, None);
         assert_ne!(host.load(FLY), load);
         host.refresh();
@@ -204,9 +204,9 @@ fn a_hiccup_is_no_reason_to_drop_a_page_for_good() {
 fn a_page_that_is_always_slow_is_dropped() {
     let folder = Folder::new();
     folder.write(Futuristic, "fly", "return { draw = print }");
-    let mut host = Host::new(folder.0.clone(), Futuristic);
+    let mut host = Host::of_app(Some(folder.0.clone()), Futuristic);
     let start = Instant::now();
-    while host.with(pages::FLY, |_, _| Ok(std::thread::sleep(Duration::from_millis(150)))).is_some() {
+    while host.with(pages::FLY, |_, _, _| Ok(std::thread::sleep(Duration::from_millis(150)))).is_some() {
         assert!(start.elapsed() < Duration::from_secs(2));
     }
     assert!(host.trouble(pages::FLY).unwrap().contains("too long"));
@@ -506,9 +506,9 @@ fn a_failure_is_another_load() {
 fn a_changed_file_is_read_again() {
     let folder = Folder::new();
     folder.write(Futuristic, "fly", "return {");
-    let mut host = Host::new(folder.0.clone(), Futuristic);
+    let mut host = Host::of_app(Some(folder.0.clone()), Futuristic);
     let load = host.load(FLY);
-    let works = |host: &mut Host| host.with(pages::FLY, |_, _| Ok(())).is_some();
+    let works = |host: &mut Host| host.with(pages::FLY, |_, _, _| Ok(())).is_some();
     assert!(!works(&mut host));
     std::thread::sleep(Duration::from_millis(600));
     host.refresh();

@@ -180,6 +180,21 @@ pub enum ButtonKind {
     LiveOrTrade(fn(&Controls) -> Option<Face>, TradeKey),
     /// Goes to the next design, on release. Blank while there is only one.
     Design,
+    /// On the page of the app itself.
+    App(AppKey),
+}
+
+/// A button on the page of the app itself, [`PageId::APP`](crate::f16::PageId::APP).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppKey {
+    /// Turns this one of the designs on, in the order of the DESIGN key.
+    Design(usize),
+    /// Goes to the page that was there before.
+    Back,
+    /// Forgets what the scripts of the design that is on keep for this MFD.
+    Forget,
+    /// Closes the app, once it has been held.
+    Close,
 }
 
 impl ButtonKind {

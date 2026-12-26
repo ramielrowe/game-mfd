@@ -30,6 +30,8 @@ impl PageId {
     pub const TEST: PageId = PageId("test");
     pub const EMPTY: PageId = PageId("empty");
     pub const GAMES: PageId = PageId("games");
+    /// The one of the app itself, which is there in every design: see [`builtin`].
+    pub const APP: PageId = PageId("app");
 }
 
 #[derive(Debug, Clone, Default)]
@@ -149,6 +151,7 @@ pub fn release(button: &mut ButtonKind, sent: bool, controls: &Controls, mfd: &m
         ButtonKind::MfdConfig { .. } => return Ask::Claim,
         ButtonKind::Exit { .. } => return Ask::Exit,
         ButtonKind::Design => return Ask::NextDesign,
+        ButtonKind::App(key) => return Ask::App(*key),
         ButtonKind::Live(_)
         | ButtonKind::Static { .. }
         | ButtonKind::Momentary { .. }

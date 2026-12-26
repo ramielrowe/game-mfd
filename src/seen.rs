@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use crate::buttons::AppKey;
+use crate::design::Design;
 use crate::f16::{CurrentPage, Page, PageRegistry};
 use crate::f16::formats::Formats;
 use crate::futuristic;
@@ -36,6 +38,8 @@ pub struct Seen<'a> {
     pub formats: &'a Formats,
     /// Whether there is more than one design, and so a key for it.
     pub design_key: bool,
+    /// The design of the app that is on, or whose looks are. [`Scripts`] has the one of a person.
+    pub design: Design,
     pub scripts: &'a Scripts,
     /// What the scripts keep for this MFD.
     pub memory: &'a Memories,
@@ -51,6 +55,7 @@ pub struct Common<'a> {
     pub registry: &'a PageRegistry,
     pub in_use: usize,
     pub design_key: bool,
+    pub design: Design,
     pub scripts: &'a Scripts,
     pub now: Duration,
 }
@@ -67,6 +72,7 @@ impl<'a> Seen<'a> {
             trade: &mfd.trade,
             formats: &mfd.formats,
             design_key: common.design_key,
+            design: common.design,
             scripts: common.scripts,
             memory: &mfd.memory,
             now: in_steps(common.now),
@@ -124,6 +130,8 @@ pub enum Ask {
     /// Close the app.
     Exit,
     NextDesign,
+    /// What this button on the page of the app does.
+    App(AppKey),
 }
 
 #[cfg(test)]
@@ -174,6 +182,7 @@ mod tests {
                 registry: &registry,
                 in_use: 1,
                 design_key: true,
+                design: Design::Classic,
                 scripts: scripts::shared(),
                 now,
             };

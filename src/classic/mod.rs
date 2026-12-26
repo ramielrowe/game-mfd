@@ -10,6 +10,7 @@
 //! - [`prompts`]: the words shown during a hold.
 //! - [`settings`]: per-MFD color palette.
 
+mod app;
 mod centre;
 mod dials;
 mod draw;
