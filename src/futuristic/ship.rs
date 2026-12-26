@@ -1,7 +1,7 @@
 //! Ship: is she whole? Everything that is wrong, in words, and nothing when nothing is.
 
-use crate::actions;
-use crate::buttons::{GameAction, Press};
+use crate::actions::{self, may_be_on, power_press};
+use crate::buttons::GameAction;
 use crate::canvas::Align;
 use crate::limits::{self, Level};
 use crate::seen::Seen;
@@ -38,17 +38,8 @@ pub fn keys(keys: &mut Keys, seen: &Seen) {
     keys.put(10, Key::hold("Self\ndestruct", true, actions::SELF_DESTRUCT));
 }
 
-/// Whether there may be something to turn off: it is on, or nobody can tell.
-fn may_be_on(state: Reading<bool>) -> bool {
-    matches!(state, Reading::Is(true) | Reading::Unknown)
-}
-
-/// A press only ever turns it on. Off is a hold, and only while there may be something to
-/// turn off: without that it is a plain press.
 fn power(name: &'static str, state: Reading<bool>, hold: bool, action: GameAction) -> Option<Key> {
-    let Press::Confirm { tap: Some(on), .. } = action.press else { return None };
-    let sends = if hold { action.tap_within(actions::POWER_TAP) } else { GameAction::tap(on) };
-    Some(Key::toggle(name, Bar::of(state)?).sends(sends))
+    Some(Key::toggle(name, Bar::of(state)?).sends(power_press(state, hold, action)?))
 }
 
 /// One of the ship's systems: its light, its column and row, its name, and the word for

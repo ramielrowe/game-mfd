@@ -16,7 +16,7 @@ use super::pages::*;
 use super::{fight, fly, foot, ore, seat, settings, setup, ship, trade, work};
 
 /// What letting go of a button does in the app.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Deed {
     /// Shows this page.
     Open(PageId),
@@ -26,9 +26,6 @@ pub enum Deed {
     Test(u8),
     /// Something for the whole app.
     Ask(Ask),
-    /// What a script wants, if it is none of these.
-    #[cfg(feature = "lua")]
-    Script(crate::lua::Wish),
 }
 
 /// What a key is. The screen shows it in the gutter between the edge and the words.
@@ -343,9 +340,9 @@ mod tests {
     #[test]
     fn a_key_that_came_under_the_finger_does_nothing() {
         let deed = Deed::Open(FLY);
-        let opens = Key::once("Fly").does(deed.clone());
+        let opens = Key::once("Fly").does(deed);
         let both = opens.clone().sends(PING);
-        assert_eq!([false, true].map(|sent| opens.clone().deed_after(sent)), [Some(deed.clone()), None]);
+        assert_eq!([false, true].map(|sent| opens.clone().deed_after(sent)), [Some(deed), None]);
         assert_eq!([false, true].map(|sent| both.clone().deed_after(sent)), [None, Some(deed)]);
     }
 }

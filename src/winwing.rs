@@ -645,11 +645,7 @@ impl Program {
             let mut slots = match *design {
                 Design::Classic | Design::Modern => {
                     let Some(page) = registry.get(id) else { continue };
-                    #[cfg(feature = "lua")]
-                    let scripted = crate::lua::slots(*design, &Seen::new(mfd, common));
-                    #[cfg(not(feature = "lua"))]
-                    let scripted = None;
-                    scripted.unwrap_or_else(|| f16::slots(page, &ship.controls))
+                    f16::slots(page, &ship.controls)
                 }
                 Design::Futuristic => {
                     let seen = Seen::new(mfd, common);

@@ -41,8 +41,6 @@ mod trade;
 mod work;
 
 pub use draw::draw;
-#[cfg(feature = "lua")]
-pub use draw::built_in;
 pub use keys::Deed;
 pub use look::Look;
 pub use pages::{ALL_PAGES, enter, leave};
@@ -57,9 +55,6 @@ pub struct State {
     pub last: Option<PageId>,
     /// The switches of the test page that are on, one bit for each slot.
     pub on: u32,
-    /// What the scripts have asked the app to keep.
-    #[cfg(feature = "lua")]
-    pub memory: crate::lua::Memory,
 }
 
 impl State {
@@ -75,8 +70,6 @@ impl State {
     pub fn swap(&mut self, other: &mut Self) {
         std::mem::swap(&mut self.fifth, &mut other.fifth);
         std::mem::swap(&mut self.last, &mut other.last);
-        #[cfg(feature = "lua")]
-        std::mem::swap(&mut self.memory, &mut other.memory);
     }
 
     /// The page to go back to from All pages.
@@ -109,20 +102,10 @@ impl State {
     }
 }
 
-/// The keys, or those of a script if there is one for the page.
-fn keys_now(seen: &Seen, my: &State) -> keys::Keys {
-    let built_in = keys::keys(seen, my);
-    #[cfg(feature = "lua")]
-    if let Some(keys) = crate::lua::keys(seen, my, &built_in) {
-        return keys;
-    }
-    built_in
-}
-
 /// What each slot does the moment it is pressed.
 pub fn slots(seen: &Seen, my: &State) -> Slots {
     let mut slots = Slots::default();
-    for (slot, key) in keys_now(seen, my).iter() {
+    for (slot, key) in keys::keys(seen, my).iter() {
         slots.outputs.extend(key.sends.map(|output| (slot, output)));
         slots.rests.extend(key.rests.then_some(slot));
     }
@@ -133,19 +116,13 @@ pub fn slots(seen: &Seen, my: &State) -> Slots {
 
 /// Whether holding `slot` closes the app.
 pub fn closes(seen: &Seen, my: &State, slot: u8) -> bool {
-    keys_now(seen, my).get(slot).is_some_and(|key| key.closes_app)
+    keys::keys(seen, my).get(slot).is_some_and(|key| key.closes_app)
 }
 
 /// What letting go of `slot` does in the app. `sent` is whether the press has
 /// started a game action.
 pub fn deed(seen: &Seen, my: &State, slot: u8, sent: bool) -> Option<Deed> {
-    keys_now(seen, my).take(slot)?.deed_after(sent)
-}
-
-/// What GAIN does on a page with a script. The outer `None` is for a page without one.
-#[cfg(feature = "lua")]
-pub fn gain(seen: &Seen, my: &State, up: bool) -> Option<Option<Deed>> {
-    crate::lua::gain(seen, my, &keys::keys(seen, my), up)
+    keys::keys(seen, my).take(slot)?.deed_after(sent)
 }
 
 /// Does it.
@@ -175,11 +152,6 @@ pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
             Ask::Swap
         }
         Deed::Ask(ask) => ask,
-        #[cfg(feature = "lua")]
-        Deed::Script(wish) => {
-            wish.grant(mfd.trade, &mut mfd.futuristic.memory);
-            Ask::Nothing
-        }
     }
 }
 

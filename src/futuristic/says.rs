@@ -87,13 +87,11 @@ fn describe(key: &Key) -> String {
         write!(text, " \"{}\"", words.replace('\n', " ")).unwrap();
     }
     let mut does: Vec<String> = key.sends.map(sent).into_iter().collect();
-    does.extend(key.deed.clone().map(|deed| match deed {
+    does.extend(key.deed.map(|deed| match deed {
         Deed::Open(page) => format!("opens {}", page.0),
         Deed::Trade(key) => format!("prices {key:?}"),
         Deed::Test(slot) => format!("turns {}", place(slot)),
         Deed::Ask(ask) => format!("asks {ask:?}"),
-        #[cfg(feature = "lua")]
-        Deed::Script(wish) => format!("{wish:?}"),
     }));
     does.extend(key.closes_app.then(|| "closes the app".into()));
     does.extend(key.rests.then(|| "rests".into()));

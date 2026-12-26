@@ -76,6 +76,23 @@ pub const ENGINE_POWER: GameAction =
     power_off("v_power_set_thrusters_on", "v_power_set_thrusters_off");
 pub const WEAPON_POWER: GameAction = power_off("v_power_set_weapons_on", "v_power_set_weapons_off");
 
+/// What a press on a power group does now. It only ever turns it on. Off is a hold, and only
+/// while there `may_be` something to turn off: without that it is a plain press. `None` if
+/// the ship has no such group.
+pub fn power_press(state: Reading<bool>, may_be: bool, group: GameAction) -> Option<GameAction> {
+    let Press::Confirm { tap: Some(on), .. } = group.press else { return None };
+    match state {
+        Reading::NotFitted => None,
+        _ if may_be => Some(group.tap_within(POWER_TAP)),
+        _ => Some(tap(on)),
+    }
+}
+
+/// Whether there may be something to turn off: it is on, or nobody can tell.
+pub fn may_be_on(state: Reading<bool>) -> bool {
+    matches!(state, Reading::Is(true) | Reading::Unknown)
+}
+
 // What can be set one way or the other.
 
 /// The actions that set something one way or the other, and the one that flips it.

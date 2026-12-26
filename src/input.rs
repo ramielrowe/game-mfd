@@ -433,28 +433,13 @@ impl Program {
                         }
                         let ask = match *design {
                             Design::Classic | Design::Modern => {
-                                #[cfg(feature = "lua")]
-                                let mut scripted = {
-                                    let common = Common {
-                                        ship,
-                                        registry,
-                                        in_use,
-                                        design_key: designs.choice(),
-                                        now,
-                                    };
-                                    crate::lua::button(*design, &Seen::new(mfd, common), slot)
-                                };
-                                #[cfg(not(feature = "lua"))]
-                                let mut scripted: Option<Option<crate::buttons::ButtonKind>> = None;
                                 let (mut mine, init) = mfd.mine();
-                                let button = if let Some(button) = &mut scripted {
-                                    button.as_mut()
-                                } else { match page {
+                                let button = match page {
                                     CurrentPage::Init => init.get_mut(slot),
                                     CurrentPage::Registered(id) => {
                                         registry.get_mut(id).and_then(|p| p.get_mut(slot))
                                     }
-                                } };
+                                };
                                 let Some(button) = button else { continue };
                                 f16::release(button, sent, &ship.controls, &mut mine)
                             }
@@ -620,24 +605,11 @@ fn turn_page(
     pages: i32,
     now: Duration,
 ) {
-    #[cfg(feature = "lua")]
-    let in_use = mfds.iter().filter(|mfd| mfd.bound.is_some()).count();
     let Some(mfd) = bound_to(mfds, panel) else { return };
     if mfd.held.is_closing() {
         mfd.held.stop_closing(now);
     }
     let CurrentPage::Registered(id) = mfd.page else { return };
-    #[cfg(feature = "lua")]
-    if design == Design::Futuristic {
-        let common = Common { ship, registry, in_use, design_key: false, now };
-        let seen = Seen::new(mfd, common);
-        if let Some(deed) = futuristic::gain(&seen, &mfd.futuristic, pages < 0) {
-            if let Some(deed) = deed {
-                futuristic::act(deed, &mut mfd.mine().0);
-            }
-            return;
-        }
-    }
     let f16 = |lines: fn(Panel) -> usize| {
         let panel = registry.get(id)?.shown_panel(&ship.controls)?;
         Some((panel, lines(panel)))
