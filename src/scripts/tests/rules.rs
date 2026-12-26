@@ -8,7 +8,7 @@ use crate::canvas::{Rgb, paint};
 use tiny_skia::Pixmap;
 use crate::classic::{self, settings::{ColorClass, MfdSettings}};
 use crate::design::Design::{Classic, Futuristic, Modern};
-use crate::f16::{CurrentPage, star_citizen as sc};
+use crate::f16::{CurrentPage, formats::FormatKey, star_citizen as sc};
 use crate::futuristic::{self, pages};
 use crate::seen::{Ask, Seen};
 use crate::modern::Light;
@@ -487,4 +487,29 @@ fn the_file_with_the_types_is_up_to_date() {
     // Git on Windows may end the lines in another way.
     let written = std::fs::read_to_string(file).unwrap().replace("\r\n", "\n");
     assert_eq!(written, types);
+}
+
+/// The button L1 of NAV in Classic, where it is `{ <text> }`.
+fn classic_l1(text: &str) -> Option<Button> {
+    let page = format!("return {{ buttons = function() return {{ L1 = {{ {text} }} }} end, draw = print }}");
+    let scripts = Folder::new().write(Classic, "nav", &page).scripts();
+    let stand = Stand::new(sc::PG_NAV_OPS, SeatMode::Flight);
+    let seen = Seen { scripts: &scripts, ..stand.seen() };
+    Some(scripts.button(&seen, &Own::Classic(&MfdSettings::default()), 0)?.expect("it is there"))
+}
+
+#[test]
+fn only_pages_of_the_game_go_in_the_row() {
+    let row = |text| classic_l1(text).map(|button| button.wish.row);
+    assert_eq!(row("row = 3"), Some(Some(FormatKey::Slot(2))));
+    assert_eq!(row(r#"pick = "trade""#), Some(Some(FormatKey::Pick(sc::PG_COMMODITY))));
+    for wrong in [
+        "row = 0", "row = 4", r#"pick = "filters""#, r#"pick = "root""#, r#"pick = "nothing""#,
+        r#"row = 1, pick = "nav""#, r#"row = 1, page = "nav""#, r#"pick = "nav", page = "ship""#,
+        r#"row = 1, app = "close""#,
+    ] {
+        assert_eq!(classic_l1(wrong), None, "{wrong}");
+    }
+    // Futuristic has no row.
+    assert_eq!([l1("row = 1"), l1(r#"pick = "nav""#)], [None, None]);
 }

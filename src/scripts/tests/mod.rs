@@ -3,6 +3,7 @@
 mod app;
 mod rules;
 mod same;
+mod same_f16;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};

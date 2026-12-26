@@ -22,6 +22,8 @@ pub mod trade_text;
 
 pub use draw::draw;
 pub use draw::built_in;
+#[cfg(feature = "lua")]
+pub(crate) use centre::flash_lit;
 
 #[cfg(test)]
 mod tests;

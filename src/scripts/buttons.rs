@@ -8,6 +8,8 @@
 //! | `planet` | Release | The next setting for this planet |
 //! | `remember` | Release | Keeps values for this MFD and this design |
 //! | `page` | Release | Opens a page |
+//! | `row` | Release | Opens this one of the pages at the bottom, in Classic and Modern. From there, the menu |
+//! | `pick` | Release | Opens this page, and puts it in the row |
 //! | `app` | Release | `swap` or `next_design`. `close` is a hold |
 //!
 //! The fields of the release can go with each other, and with one of the press. All others
@@ -18,7 +20,7 @@ use mlua::{Table, Value};
 use crate::actions::{self, ACTIONS, SWITCHES, VBUTTONS};
 use crate::buttons::{GameAction, GameOutput, Press};
 use crate::design::Design;
-use crate::f16::formats::{FORMAT_COUNT, FormatKey};
+use crate::f16::formats::{FORMAT_COUNT, FORMATS, FormatKey};
 use crate::seen::{Ask, Seen};
 use crate::ship::Controls;
 use crate::trade::{Listed, SYSTEMS, TradeKey};
@@ -117,6 +119,9 @@ fn read(b: &Table, design: Design, seen: &Seen) -> mlua::Result<Button> {
             Some(other) => return Err(wrong(format!("the app can't {other}"))),
         },
     };
+    if wish.page.is_some() && wish.row.is_some() {
+        return Err(wrong("a button can open only one page"));
+    }
     if closes_app && (sends(b) || wish != Wish::default()) {
         return Err(wrong("what closes the app can't do anything else"));
     }
@@ -179,13 +184,20 @@ fn remember(b: &Table) -> mlua::Result<Vec<(String, Kept)>> {
     Ok(remember)
 }
 
+/// What it does to the bottom row of Classic and Modern.
 fn row(b: &Table, design: Design) -> mlua::Result<Option<FormatKey>> {
-    let row = match b.get::<Option<usize>>("row")? {
-        None => return Ok(None),
-        Some(i @ 1..=FORMAT_COUNT) if design != Design::Futuristic => i,
-        Some(i) => return Err(wrong(format!("the row has no {i}"))),
+    let key = match (b.get::<Option<usize>>("row")?, b.get::<Option<String>>("pick")?) {
+        (None, None) => return Ok(None),
+        _ if design == Design::Futuristic => return Err(wrong("this design has no row of pages")),
+        (Some(i @ 1..=FORMAT_COUNT), None) => FormatKey::Slot(i - 1),
+        (Some(i), None) => return Err(wrong(format!("the row has no {i}"))),
+        (None, Some(name)) => {
+            let page = pages::called(design, &name).filter(|page| FORMATS.contains(page));
+            FormatKey::Pick(page.ok_or_else(|| wrong(format!("{name} can't be in the row")))?)
+        }
+        (Some(_), Some(_)) => return Err(wrong("only one of `row` and `pick` can be set")),
     };
-    Ok(Some(FormatKey::Slot(row - 1)))
+    Ok(Some(key))
 }
 
 fn prices_key(name: &str) -> mlua::Result<TradeKey> {

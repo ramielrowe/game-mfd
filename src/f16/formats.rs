@@ -70,6 +70,12 @@ fn above(page: PageId) -> PageId {
     }
 }
 
+/// Those that can be in the row.
+#[cfg(feature = "lua")]
+pub const FORMATS: [PageId; 7] = [
+    PG_NAV_OPS, PG_WEAPON_OPS, PG_SHIP_OPS, PG_UTIL_OPS, PG_PLAYER_OPS, PG_COMMODITY, PG_BINDS,
+];
+
 /// A page's name in the row and the menu.
 fn name(page: PageId) -> &'static str {
     match page {
@@ -87,6 +93,12 @@ fn name(page: PageId) -> &'static str {
 impl Formats {
     pub fn current(&self) -> PageId {
         self.pages[self.active]
+    }
+
+    /// The three pages, each with whether it is the one that is showing.
+    #[cfg(feature = "lua")]
+    pub fn row(&self) -> impl Iterator<Item = (PageId, bool)> {
+        self.pages.iter().enumerate().map(|(slot, page)| (*page, slot == self.active))
     }
 
     /// The page to show when it should be `page`, after a time without this row.

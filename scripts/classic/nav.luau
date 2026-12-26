@@ -1,84 +1,32 @@
--- Classic's NAV page: flying, quantum travel, taking off and landing.
+-- Classic's NAV page: flying, quantum travel, taking off and landing. The parts of the ship
+-- that move are on the left, and what is asked of the station on the right.
 
 local C = require("classic")
+local K = require("common/keys")
 
-local PART = { deployed = 1, retracted = 2 }
-local MASTER = { nav = "NAV", scm = "SCM", stealth = "STLTH", smp = "SMP" }
 local QUANTUM = {
   off = "OFF", standby = "STBY", spooling = "SPOOL", spooled = "SPLD", calibrating = "CAL",
   ready = "RDY", aligning = "ALGN", traveling = "TRVL", cooldown = "COOL",
 }
-local SEAT = {
-  inactive = "NONE", flight = "FLT", guns = "GUNS", turret = "TRRT", missile = "MSL",
-  scan = "SCAN", mining = "MINE", quantum = "QT", refuel = "RFUEL", salvage = "SALV",
-}
-
-local function two_lines(name, word)
-  return if word then name .. "\n" .. word else name
-end
-
--- A moving part. There is no button for one that the ship hasn't got.
-local function part(control, name, state, words)
-  if state == "none" then return nil end
-  local word = if state == "moving" then "MOVE" else words[PART[state]]
-  return { control = control, label = two_lines(name, word) }
-end
-
-local function fitted(state, button)
-  return if state == "none" then nil else button
-end
 
 local function buttons(seen)
-  local at = {
-    -- Left: the parts of the ship that move.
-    L1 = part("gear", "GEAR", seen.gear, { "DN", "UP" }),
-    L2 = part("wings", "WING", seen.wings, { "OUT", "IN" }),
-    L3 = part("vtol", "VTOL", seen.vtol, { "ON", "OFF" }),
-    L4 = { vjoy = 96, label = "JUMP" },
-    L5 = fitted(seen.lights, { control = "lights", label = "LIGHTS", on = seen.lights == "on" }),
-    -- Right: what is asked of the station.
-    R5 = { action = "v_emergency_exit", label = "SHIP\nSEAT" },
-    R4 = { action = "v_atc_loading_area_request", label = "LOAD\nAREA" },
-    R3 = { action = "v_toggle_docking_request", label = "DOCK\nREQ" },
-    R2 = { action = "v_atc_request", label = "ATC" },
-    R1 = { action = "v_flightready", label = "RDY" },
-    -- Top.
-    -- `plain` has no outline while it is held, as today.
-    T5 = { page = "flight_controls", label = "CNTL", plain = true },
-    T4 = fitted(seen.master_mode, {
-      control = "master_mode", label = two_lines("MSTR", MASTER[seen.master_mode]),
-    }),
-    T3 = { page = "seat_mode", label = two_lines("MODE", SEAT[seen.seat_mode or ""]) },
-    T2 = fitted(seen.quantum, {
-      control = "quantum", label = two_lines("QD", QUANTUM[seen.quantum]),
-    }),
-    T1 = { action = "v_starmap", label = "MAP" },
-  }
-  -- Bottom: SWAP and the row of three.
-  at.B1 = if seen.can_swap then { app = "swap", label = "SWAP" } else nil
-  for i, page in seen.row do at["B" .. i + 1] = { row = i, label = page.name, on = page.on } end
-  return at
-end
-
--- Figures.
-
-local function whole(x) return (math.modf(x)) end
-
-local function height(m)
-  if math.abs(m) < 10000 then return string.format("%d M", m) end
-  if m <= -100000 or m >= 1000000 then return string.format("%d KM", whole(m / 1000)) end
-  return string.format("%.1f KM", m / 1000)
-end
-
-local function speed(m)
-  if math.abs(m) < 10000 then return string.format("%d M/S", m) end
-  if math.abs(m) < 1000000 then return string.format("%d KM/S", whole(m / 1000)) end
-  return string.format("%d MM/S", whole(m / 1000000))
-end
-
-local function countdown(s)
-  if s < 3600 then return string.format("%d:%02d", s // 60, s % 60) end
-  return string.format("%d:%02d:%02d", s // 3600, s // 60 % 60, s % 60)
+  return C.labels(K.nav(seen), C.row(seen, {
+    L1 = C.part("GEAR", seen.gear, "DN", "UP"),
+    L2 = C.part("WING", seen.wings, "OUT", "IN"),
+    L3 = C.part("VTOL", seen.vtol, "ON", "OFF"),
+    L4 = { label = "JUMP" },
+    L5 = C.switch("LIGHTS", seen.lights),
+    R1 = { label = "RDY" },
+    R2 = { label = "ATC" },
+    R3 = { label = "DOCK\nREQ" },
+    R4 = { label = "LOAD\nAREA" },
+    R5 = { label = "SHIP\nSEAT" },
+    T1 = { label = "MAP" },
+    T2 = C.choice("QD", seen.quantum, QUANTUM),
+    T3 = C.mode(seen),
+    T4 = C.master(seen),
+    T5 = { label = "CNTL", outline = false },
+  }))
 end
 
 local function distance(m)
@@ -89,6 +37,7 @@ end
 
 local FILLING = { spooling = true, spooled = true, calibrating = true, ready = true }
 
+-- One that fills up while something gets ready, and isn't fine until it is full.
 local function filling(name, percent)
   return { name = name, percent = percent, level = if percent < 100 then "low" else nil, quiet = true }
 end
@@ -116,10 +65,10 @@ local function center(g, seen)
     -- Climbing means something only where there is an up.
     local climb = if flight.altitude then flight.climb else nil
     add(C.compass(flight.heading, {
-      [1] = { "SPD", speed(flight.speed) },
-      [2] = if flight.altitude then { "ALT", height(flight.altitude) } else nil,
-      [3] = if climb then { "VS", (if climb < 0 then "" else "+") .. speed(climb) } else nil,
-      [4] = if flight.radar_altitude then { "RALT", height(flight.radar_altitude) } else nil,
+      [1] = { "SPD", C.speed(flight.speed) },
+      [2] = if flight.altitude then { "ALT", C.height(flight.altitude) } else nil,
+      [3] = if climb then { "VS", (if climb < 0 then "" else "+") .. C.speed(climb) } else nil,
+      [4] = if flight.radar_altitude then { "RALT", C.height(flight.radar_altitude) } else nil,
     }))
     add(C.gap)
   end
@@ -127,22 +76,13 @@ local function center(g, seen)
   local trip = seen.trip
   if trip then
     if trip.destination then add(C.text("TO " .. g.upper(trip.destination))) end
-    if trip.seconds then add(C.pair("ETA", countdown(trip.seconds))) end
+    if trip.seconds then add(C.pair("ETA", C.countdown(trip.seconds))) end
     if trip.metres then add(C.pair("DIST", distance(trip.metres))) end
     if FILLING[seen.quantum] then
       add(C.gauges({ filling("SPOOL", trip.spool), filling("CAL", trip.calibration) }))
     end
   end
-
-  if #parts == 0 then
-    C.column(g, { C.text("NO DATA") }, seen.colors, false)
-  else
-    C.column(g, parts, seen.colors, true)
-  end
+  C.status(g, seen, parts)
 end
 
-return {
-  buttons = buttons,
-  draw = C.page,
-  center = center,
-}
+return { buttons = buttons, draw = C.page, center = center }

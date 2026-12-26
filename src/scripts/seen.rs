@@ -9,10 +9,10 @@ use mlua::{IntoLua, Lua, Table, Value};
 
 use crate::actions::{self, Switch, may_be_on, power_press};
 use crate::buttons::GameAction;
-use crate::canvas::{Rgb, flash_lit};
+use crate::canvas::{self, Rgb};
+use crate::classic;
 use crate::classic::settings::ColorClass;
 use crate::design::Design;
-use crate::f16::formats::{FORMAT_COUNT, FormatKey};
 use crate::futuristic::Look;
 use crate::limits::{self, Level};
 use crate::modern::Light;
@@ -78,8 +78,8 @@ pub const KINDS: &[Kind] = &[
         ("warning", "number", "For a warning"),
     ] },
     Kind { name: "row", fields: &[
-        ("name", "string", "The name of the page"),
-        ("on", "boolean", "Whether it is the one that is open"),
+        ("page", "string", "The page"),
+        ("on", "boolean", "Whether it is the one that is open, or a page below it is"),
     ] },
     Kind { name: "last", fields: &[
         ("game", "string", "The page of the game"),
@@ -551,6 +551,12 @@ impl Script {
     }
 
     fn of_design(&self, t: &Fields, seen: &Seen, own: &Own) -> mlua::Result<()> {
+        let design = own.design();
+        // Each design flashes in its own time.
+        t.set("lit", match design {
+            Design::Classic => classic::flash_lit(seen.now),
+            Design::Modern | Design::Futuristic => canvas::flash_lit(seen.now),
+        })?;
         t.set("look", match own {
             Own::Classic(_) => "standard",
             Own::Modern(Light::Night) => "night",
@@ -575,14 +581,13 @@ impl Script {
         }
         if let Own::Futuristic(my) = own {
             let last = self.fields("last")?;
-            last.set("game", pages::name(own.design(), my.last()))?;
-            last.set("fifth", my.fifth.and_then(|page| pages::name(own.design(), page)))?;
+            last.set("game", pages::name(design, my.last()))?;
+            last.set("fifth", my.fifth.and_then(|page| pages::name(design, page)))?;
             return t.set("last", last.done()?);
         }
-        let faces = (0..FORMAT_COUNT).filter_map(|i| seen.formats.face(FormatKey::Slot(i), false));
-        t.set("row", self.list(faces.map(|(name, on)| {
+        t.set("row", self.list(seen.formats.row().map(|(page, on)| {
             let entry = self.fields("row")?;
-            entry.set("name", name)?;
+            entry.set("page", pages::name(design, page))?;
             entry.set("on", on)?;
             entry.done()
         }))?)
@@ -680,7 +685,6 @@ impl Script {
             t.set("warnings", self.lights("warnings", &readouts.warnings)?)?;
         }
         t.set("alerts", self.lights("alerts", &readouts.alerts())?)?;
-        t.set("lit", flash_lit(seen.now))?;
         let Some(on_board) = &readouts.stores else { return Ok(()) };
         let stores = self.fields("stores")?;
         stores.set("group", on_board.group.as_str())?;

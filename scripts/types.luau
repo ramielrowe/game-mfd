@@ -76,8 +76,8 @@ export type Colors = {
 }
 
 export type Row = {
-  name: string, -- The name of the page
-  on: boolean, -- Whether it is the one that is open
+  page: string, -- The page
+  on: boolean, -- Whether it is the one that is open, or a page below it is
 }
 
 export type Last = {

@@ -4,14 +4,13 @@
 //! `STATES` is how many states there are for each page, if not a few hundred.
 
 use std::collections::HashSet;
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime};
 
 use crate::buttons::{GameAction, GameOutput, Press, Slots};
 use crate::canvas::{Picture, paint};
-use crate::classic::settings::{MfdSettings, PALETTES};
 use crate::design::Design;
-use crate::f16::{self, CurrentPage, PageId, star_citizen as sc};
+use crate::f16::{CurrentPage, PageId};
 use crate::futuristic::pages;
 use crate::input::{Held, HoldStage, Scan};
 use crate::seen::{Ask, Mine, Seen};
@@ -19,7 +18,7 @@ use crate::ship::*;
 use crate::telemetry::Outcome;
 use crate::trade::{Panel, Trade, TradeKey};
 use crate::uex::{Failure, Refineries, UexData, UexStatus};
-use crate::{actions, classic, futuristic, samples, stand};
+use crate::{actions, futuristic, samples, stand};
 
 use super::super::buttons::NAMES;
 use super::super::{Kept, Memories, Own, Scripts};
@@ -39,18 +38,18 @@ fn states() -> u64 {
     std::env::var("STATES").map_or(300, |states| states.parse().unwrap())
 }
 
-struct Dice(u64);
+pub(super) struct Dice(pub(super) u64);
 impl Dice {
-    fn roll(&mut self, n: u64) -> u64 {
+    pub(super) fn roll(&mut self, n: u64) -> u64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;
         (self.0 >> 11) % n
     }
-    fn of<T: Copy>(&mut self, all: &[T]) -> T {
+    pub(super) fn of<T: Copy>(&mut self, all: &[T]) -> T {
         all[self.roll(all.len() as u64) as usize]
     }
-    fn maybe<T>(&mut self, make: impl FnOnce(&mut Self) -> T) -> Option<T> {
+    pub(super) fn maybe<T>(&mut self, make: impl FnOnce(&mut Self) -> T) -> Option<T> {
         (self.roll(3) > 0).then(|| make(self))
     }
     fn reading<T: Copy>(&mut self, all: &[T]) -> Reading<T> {
@@ -77,7 +76,7 @@ const TEXTS: [&str; 6] = [
     "Recover the lost cargo of the freighter Kern and bring it to the station above microTech",
 ];
 
-fn ship(d: &mut Dice) -> ShipState {
+pub(super) fn ship(d: &mut Dice) -> ShipState {
     use QuantumPhase as Q;
     use SeatMode as S;
     let mut ship = samples::ship(S::Flight);
@@ -184,6 +183,26 @@ const HOLDS: [(GameAction, u64); 5] = [
     (actions::ALL_POWER, 1000), (actions::JETTISON_VOLATILE, 2000),
 ];
 
+/// What the pilot is pressing, holding, or has just let go. `exit` is the button that closes
+/// the app, if there is one.
+pub(super) fn hands(mut stand: stand::Stand, d: &mut Dice, exit: Option<u8>) -> stand::Stand {
+    for _ in 0..d.roll(3) {
+        stand = stand.down(d.roll(20) as u8);
+    }
+    // One from another page: only what came of it is still said here.
+    if d.roll(4) == 0 {
+        let ((action, hold), slot) = (d.of(&HOLDS), d.of(&[0, 1, 3, 10, 11, 15]));
+        stand = stand.hold(slot, action, Duration::from_millis(d.roll(hold)));
+    } else if let Some(exit) = exit && d.roll(12) == 0 {
+        stand = stand.hold_to_close(exit, Duration::from_millis(d.roll(2000)));
+    }
+    if stand.held.prompt.is_some() && d.roll(3) == 0 {
+        let outcome = d.of(&[Outcome::Cancelled, Outcome::Cancelled, Outcome::Accepted]);
+        stand = stand.ended(outcome, Duration::from_millis(d.roll(250)));
+    }
+    stand
+}
+
 /// A page of Futuristic with anything that doesn't have to do with prices.
 fn on(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     let mut stand = stand::Stand::new(page, SeatMode::Flight);
@@ -192,20 +211,7 @@ fn on(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     stand.mfd = 1 + d.roll(2) as u32;
     stand.in_use = 1 + d.roll(2) as usize;
     stand.now = Duration::from_millis(60_000 + d.roll(10_000));
-    for _ in 0..d.roll(3) {
-        stand = stand.down(d.roll(20) as u8);
-    }
-    // One from another page: only what came of it is still said here.
-    if d.roll(4) == 0 {
-        let ((action, hold), slot) = (d.of(&HOLDS), d.of(&[0, 1, 3, 10, 11, 15]));
-        stand = stand.hold(slot, action, Duration::from_millis(d.roll(hold)));
-    } else if d.roll(12) == 0 {
-        stand = stand.hold_to_close(4, Duration::from_millis(d.roll(2000)));
-    }
-    if stand.held.prompt.is_some() && d.roll(3) == 0 {
-        let outcome = d.of(&[Outcome::Cancelled, Outcome::Cancelled, Outcome::Accepted]);
-        stand = stand.ended(outcome, Duration::from_millis(d.roll(250)));
-    }
+    stand = hands(stand, d, Some(4));
     // Set up has nothing to hold, and its long keys would reach below the well. Only what
     // came of a hold on another page can still be said there.
     if page == pages::SET_UP && stand.held.prompt.is_some_and(|prompt| prompt.stage == HoldStage::Holding) {
@@ -223,11 +229,18 @@ fn on(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     (stand, futuristic::State { fifth: d.of(&fifth), last: d.of(&last), look, on })
 }
 
-/// Prices as they could be, and what a pilot may have looked up in them.
 fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
+    let (mut stand, my) = on(page, d);
+    let ores = [pages::WORK, pages::ORE].contains(&page);
+    stand.trade = trade(d, ores, if ores { 9 } else { 11 });
+    (stand, my)
+}
+
+/// Prices as they could be, and what a pilot may have looked up in them: the ores, or the
+/// goods. `lines` are on a page of that list.
+pub(super) fn trade(d: &mut Dice, ores: bool, lines: usize) -> Trade {
     use Panel::{Goods, Ore};
     use TradeKey::*;
-    let (mut stand, my) = on(page, d);
     let mut uex = samples::prices();
     let few = d.roll(4) == 0;
     uex.terminal_commodities.retain(|_| !few || d.roll(20) == 0);
@@ -303,8 +316,8 @@ fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     if d.roll(12) == 0 {
         uex = UexData { status: uex.status, ..Default::default() };
     }
-    stand.trade = Trade::default();
-    stand.trade.catch_up(&uex);
+    let mut trade = Trade::default();
+    trade.catch_up(&uex);
     let of_goods = [
         System, System, Price, Mineral, Refined, Raw, Harvest, Illegal, Buyable, Size, Expand, Expand,
         Up(Goods), Down(Goods), Down(Goods), Down(Goods), Place(0), Place(1), Place(2),
@@ -312,29 +325,27 @@ fn prices(page: PageId, d: &mut Dice) -> (stand::Stand, futuristic::State) {
     let sell = [true, false, false].map(|up| SellAt { up });
     let refine = [true, false, false, false].map(|up| RefineAt { up });
     let of_ores = [&sell[..], &refine, &[Up(Ore), Down(Ore), Down(Ore), OneOre { open: false }]].concat();
-    let ores = [pages::WORK, pages::ORE].contains(&page);
     for _ in 0..d.roll(14) {
         let key = if ores { d.of(&of_ores) } else { d.of(&of_goods) };
         match d.roll(8) {
-            0 if ores => stand.trade.turn(Ore, d.of(&[-1, 1, 1]), 9),
-            0 => stand.trade.turn(Goods, d.of(&[-1, 1, 1]), 11),
-            _ => stand.trade.press(key),
+            0 => trade.turn(if ores { Ore } else { Goods }, d.of(&[-1, 1, 1]), lines),
+            _ => trade.press(key),
         }
-        stand.trade.catch_up(&uex);
+        trade.catch_up(&uex);
     }
     if ores && d.roll(8) == 0 {
-        stand.trade.press(Ores);
+        trade.press(Ores);
     }
     // Fewer than before, with the line on one that may be gone.
     if d.roll(5) == 0 {
         uex.terminal_commodities.retain(|_| d.roll(3) == 0);
-        stand.trade.catch_up(&uex);
+        trade.catch_up(&uex);
     }
-    (stand, my)
+    trade
 }
 
 /// All that a release can change, in words.
-fn after(seen: &Seen, my: &futuristic::State, act: impl FnOnce(&mut Mine) -> Ask) -> String {
+pub(super) fn after(seen: &Seen, my: &futuristic::State, act: impl FnOnce(&mut Mine) -> Ask) -> String {
     let (mut page, mut trade, mut formats) = (seen.page, seen.trade.clone(), *seen.formats);
     let (mut futuristic, mut memory) = (my.clone(), seen.memory.clone());
     let ask = act(&mut Mine {
@@ -357,14 +368,14 @@ fn after(seen: &Seen, my: &futuristic::State, act: impl FnOnce(&mut Mine) -> Ask
 }
 
 /// What the script does when the button is let go.
-fn let_go(seen: &Seen, own: &Own, slot: u8, sent: bool, mine: &mut Mine) -> Ask {
+pub(super) fn let_go(seen: &Seen, own: &Own, slot: u8, sent: bool, mine: &mut Mine) -> Ask {
     let button = seen.scripts.button(seen, own, slot).expect("the script works");
     let wish = button.and_then(|button| button.wish_after(sent));
     wish.map_or(Ask::Nothing, |wish| wish.grant(own.design(), mine))
 }
 
 /// How many pixels of the two aren't the same, and by how much of 255 the furthest.
-fn apart(a: &Picture, b: &Picture) -> (usize, u8) {
+pub(super) fn apart(a: &Picture, b: &Picture) -> (usize, u8) {
     if a == b {
         return (0, 0);
     }
@@ -375,7 +386,7 @@ fn apart(a: &Picture, b: &Picture) -> (usize, u8) {
 }
 
 /// A hold in a script is as strict as it can be, also where the page of the app isn't.
-fn strict(mut slots: Slots) -> Slots {
+pub(super) fn strict(mut slots: Slots) -> Slots {
     for output in slots.outputs.values_mut() {
         if let GameOutput::Action(action @ GameAction { press: Press::Confirm { .. }, .. }) = output {
             *action = action.alone();
@@ -386,14 +397,42 @@ fn strict(mut slots: Slots) -> Slots {
 
 type Make = fn(PageId, &mut Dice) -> (stand::Stand, futuristic::State);
 
-/// In parts at once, each with its own states.
-fn same_as_futuristic(page: PageId, make: Make) {
+/// Does `work` in parts at once, each with its number and how many states it has to look at.
+///
+/// With those of the other tests, only half as many run as there are cores. Scripts have
+/// a limit in time, and would run into it if they had to wait for a core.
+pub(super) fn in_parts(work: impl Fn(u64, u64) + Sync) {
     const PARTS: u64 = 4;
+    static RUNNING: Mutex<usize> = Mutex::new(0);
+    static DONE: Condvar = Condvar::new();
+    struct Turn;
+    impl Turn {
+        fn wait() -> Self {
+            let most = std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).max(1));
+            let mut running = DONE.wait_while(RUNNING.lock().unwrap(), |running| *running >= most).unwrap();
+            *running += 1;
+            Self
+        }
+    }
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            *RUNNING.lock().unwrap() -= 1;
+            DONE.notify_one();
+        }
+    }
     std::thread::scope(|scope| {
         for part in 0..PARTS {
-            scope.spawn(move || some_are_the_same(page, make, part, states().div_ceil(PARTS)));
+            let work = &work;
+            scope.spawn(move || {
+                let _turn = Turn::wait();
+                work(part, states().div_ceil(PARTS));
+            });
         }
     });
+}
+
+fn same_as_futuristic(page: PageId, make: Make) {
+    in_parts(|part, count| some_are_the_same(page, make, part, count));
 }
 
 fn some_are_the_same(page: PageId, make: Make, part: u64, count: u64) {
@@ -445,7 +484,7 @@ fn some_are_the_same(page: PageId, make: Make, part: u64, count: u64) {
 }
 
 /// The drive always rests, whatever the script says.
-fn with_go(slots: &Slots) -> HashSet<u8> {
+pub(super) fn with_go(slots: &Slots) -> HashSet<u8> {
     let go = |output: &GameOutput| *output == GameOutput::Action(actions::QUANTUM_GO);
     let go = slots.outputs.iter().filter(|(_, output)| go(output)).map(|(slot, _)| *slot);
     slots.rests.iter().copied().chain(go).collect()
@@ -479,47 +518,4 @@ same! {
     planets_are_the_same: PLANETS with prices,
     work_is_the_same: WORK with prices,
     the_page_of_one_ore_is_the_same: ORE with prices,
-}
-
-#[test]
-fn nav_is_the_same() {
-    let mut d = Dice(0x9E37_79B9_7F4A_7C15);
-    let my = futuristic::State::default();
-    for n in 0..states() {
-        let mut stand = stand::Stand::new(sc::PG_NAV_OPS, SeatMode::Flight);
-        stand.ship = ship(&mut d);
-        stand.in_use = 1 + d.roll(2) as usize;
-        stand.now = Duration::from_millis(60_000 + d.roll(1000));
-        for _ in 0..d.roll(3) {
-            stand = stand.down(d.roll(20) as u8);
-        }
-        if d.roll(5) == 0 {
-            stand = stand.hold(10, actions::LEAVE_SEAT, Duration::from_millis(d.roll(2000)));
-        }
-        let settings = MfdSettings { palette_idx: d.roll(PALETTES.len() as u64) as usize };
-        let seen = Seen { scripts: ours(), ..stand.seen() };
-        let own = Own::Classic(&settings);
-        let page = seen.buttons.unwrap();
-        let slots = ours().slots(&seen, &own).expect("the script works");
-        let built_in = strict(f16::slots(page, &seen.ship.controls));
-        assert_eq!(slots, Slots { rests: with_go(&built_in), ..built_in }, "state {n}");
-        for (slot, name) in (0..).zip(NAMES) {
-            // SWAP with only one MFD is blank, and the app has nobody to swap with.
-            if name == "B1" && !seen.can_swap() {
-                continue;
-            }
-            let script = after(&seen, &my, |mine| let_go(&seen, &own, slot, false, mine));
-            let app = after(&seen, &my, |mine| {
-                let Some(mut button) = page.buttons.get(&slot).cloned() else { return Ask::Nothing };
-                f16::release(&mut button, false, &seen.ship.controls, mine)
-            });
-            // What sends an action does nothing more in either.
-            assert_eq!(script, app, "state {n}, {name}");
-        }
-        assert!(ours().draw(&seen, &own).is_some(), "state {n}: the script works");
-        let (script, app) = (classic::draw(&seen, &settings), classic::built_in(&seen, &settings));
-        // The app rounds a slanted line in another place, which nobody can see.
-        let (count, most) = apart(&script, &app);
-        assert!(count <= 12 && most <= 8, "state {n}: {count} pixels by {most}");
-    }
 }
