@@ -456,6 +456,18 @@ impl Trade {
         }
     }
 
+    /// Puts the line on the goods with this name, if they are in the list. Without a name
+    /// nothing is chosen any more.
+    #[cfg(feature = "lua")]
+    pub(crate) fn choose(&mut self, name: &str) {
+        if name.is_empty() && !self.expanded {
+            self.goods.rewind();
+        } else if let Some(line) = self.goods.offers().iter().position(|offer| offer.name == name) {
+            self.goods.go(line);
+            self.stale |= self.expanded;
+        }
+    }
+
     fn step(&mut self, panel: Panel, by: i32) {
         if let Some(list) = self.list_mut(panel) {
             list.step(by);

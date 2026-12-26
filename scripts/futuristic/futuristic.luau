@@ -1,5 +1,5 @@
 -- How Futuristic looks: its colours, type, keys, and what stands in the middle.
--- Any page can use it. Only what Fly needs is here.
+-- Any page can use it. Only what Fly and Trade need is here.
 
 local F = {}
 
@@ -8,13 +8,13 @@ local LOOKS = {
     field = 0x0f1114, plate = 0x2b3038, tide = 0x2c30a0, tab = 0x69707c, on_tab = 0xffffff,
     dim = 0x4c525c, mid = 0x8b929d, ink = 0xf2f4f6, on_ink = 0x141619, quiet = 0xb1b7c0,
     live = 0x5458ff, on_live = 0xffffff, warn = 0xffb020, bad = 0xe0302a, on_bad = 0xffffff,
-    bad_dim = 0x6d1a18,
+    bad_dim = 0x6d1a18, on_warn = 0x1c1402,
   },
   day = {
     field = 0xf8f9fb, plate = 0xe9ecf1, tide = 0xb4b8ff, tab = 0x4d5461, on_tab = 0xffffff,
     dim = 0xa4abb7, mid = 0x626975, ink = 0x101215, on_ink = 0xf7f8fa, quiet = 0x434954,
     live = 0x3338f0, on_live = 0xffffff, warn = 0xffab0f, bad = 0xcc1f1a, on_bad = 0xffffff,
-    bad_dim = 0x8f2320,
+    bad_dim = 0x8f2320, on_warn = 0x1c1402,
   },
 }
 
@@ -28,6 +28,8 @@ local function strong(kind) return of(kind.size, "semibold") end
 local FIGURE, TANK = of(34, "regular"), of(28, "medium")
 local VALUE, LABEL, SMALL = of(24, "semibold"), of(22, "medium"), of(21, "medium")
 F.PLACE, F.SAY, F.LABEL = of(32, "medium"), of(26, "medium"), LABEL
+F.BIG, F.TITLE, F.TANK = of(64, "light"), of(42, "regular"), TANK
+F.ROW, F.SMALL, F.strong = of(22, "medium"), SMALL, strong
 
 -- The type that lets a figure of so many signs fit into the disc.
 function F.hero(signs)
@@ -58,6 +60,7 @@ local function wide(g, text, kind)
   for _, code in utf8.codes(text) do sum += thousandths(g, utf8.char(code), kind) end
   return sum * kind.size / 1000
 end
+F.wide = wide
 
 -- The text, cut to `max` with an ellipsis if it is wider.
 function F.fit(g, text, max, kind)
@@ -98,6 +101,7 @@ function F.words(g, x, y, text, kind, color, with)
 end
 
 local function block(g, x, y, w, h, radius, fill) g.rect(x, y, w, h, fill, nil, nil, radius) end
+F.block = block
 
 local function path(points, close)
   local steps = {}
@@ -122,6 +126,7 @@ end
 -- side, along the bottom, up the right side, and back along the top.
 
 local SIZE, DEEP_SIDE, DEEP_TOP, PAGES, CORNER = 768, 160, 96, 712, 10
+F.SHORT, F.CORNER = 136, CORNER
 local TOP_WIDE, WORDS_IN, MARK_IN = 117, 44, 28
 
 local function place(slot)
@@ -172,14 +177,21 @@ local function mark(g, l, side, c, key, ink, seconds)
     local bx, by, w, h = bar(0, full, 5)
     block(g, bx, by, w, h, 2.5, color)
   elseif key.kind == "choice" then
-    local gap = 4
+    local gap = if key.n > 4 then 2 else 4
     local long = (full - gap * (key.n - 1)) / key.n
     for i = 1, key.n do
       local bx, by, w, h = bar((i - 1 - (key.n - 1) / 2) * (long + gap), long, 5)
       block(g, bx, by, w, h, 2.5, if key.lit == i then l.ink else l.dim)
     end
+  elseif key.kind == "step" then
+    local way = if key.up then -1 else 1
+    local base = y - 5 * way
+    local points = { { x - 6.5, base }, { x + 6.5, base }, { x, y + 5 * way } }
+    g.path(path(points, true), l.ink, nil, nil, { x - 9, y - 9, 18, 18 })
   elseif key.kind == "page" then
-    chevron(g, x, y, INWARD[side][1], INWARD[side][2], ink)
+    -- The one of the page that is open points back.
+    local way = if key.open then -1 else 1
+    chevron(g, x, y, INWARD[side][1] * way, INWARD[side][2] * way, ink)
   elseif key.kind == "stop" then
     block(g, x - 6, y - 6, 12, 12, 1, ink)
   end
@@ -188,7 +200,8 @@ end
 local function key_lines(g, side, key, deep)
   local upright = side == "left" or side == "right"
   local most = if upright then deep - WORDS_IN - 4 else TOP_WIDE - 4
-  local bold = key.kind == "stop" or key.kind == "go" or (key.kind == "toggle" and key.state == "on")
+  local bold = key.kind == "stop" or key.kind == "go" or key.open
+    or (key.kind == "toggle" and key.state == "on")
   local lines = {}
   for _, text in string.split(key.name, "\n") do
     local kind, high = if key.value then SMALL elseif bold then strong(LABEL) else LABEL, 25
@@ -210,11 +223,13 @@ local function key_lines(g, side, key, deep)
   return lines
 end
 
-local function draw_key(g, l, slot, key, held, seconds)
+local function draw_key(g, l, slot, key, held, seconds, left)
   local side, c = place(slot)
-  local deep = if side == "top" then DEEP_TOP else DEEP_SIDE
+  local deep = if side == "top" then DEEP_TOP elseif side == "left" then left else DEEP_SIDE
   local fill, ink, quiet = l.plate, l.ink, l.quiet
-  if key.kind == "toggle" and key.state == "on" then fill, ink, quiet = l.tab, l.on_tab, l.on_tab end
+  if key.open or (key.kind == "toggle" and key.state == "on") then
+    fill, ink, quiet = l.tab, l.on_tab, l.on_tab
+  end
   if key.kind == "go" then fill, ink, quiet = l.live, l.on_live, l.on_live end
   if key.kind == "stop" then fill, ink, quiet = l.ink, l.on_ink, l.on_ink end
 
@@ -258,12 +273,15 @@ local function draw_tab(g, l, slot, key, held)
   chevron(g, left + long + 14, PAGES + 19, 0, -1, l.on_tab)
 end
 
--- All keys, the row of pages last.
-function F.keys(g, seen, keys)
+-- All keys, the row of pages last. `left` is how long those on the left are, if not as long
+-- as those on the right.
+function F.keys(g, seen, keys, left)
   local l = F.colors(seen)
   for slot = 0, 19 do
     local key = keys[slot]
-    if key and key.kind ~= "tab" then draw_key(g, l, slot, key, seen.held[slot], seen.seconds) end
+    if key and key.kind ~= "tab" then 
+      draw_key(g, l, slot, key, seen.held[slot], seen.seconds, left or DEEP_SIDE)
+    end
   end
   for slot = 5, 9 do
     local key = keys[slot]
@@ -333,9 +351,34 @@ function F.tank(g, l, x, y, name, percent, level)
   F.words(g, x, y + 43, name, SMALL, if low then on else l.quiet)
 end
 
-function F.no_data(g, l)
-  F.words(g, CX, 290, "No data", of(42, "regular"), l.ink)
-  F.words(g, CX, 352, "The game is not sending any", SMALL, l.quiet)
+-- Something to say in the middle of the page, with a smaller line below it.
+function F.say(g, l, y, title, line)
+  F.words(g, CX, y, title, F.TITLE, l.ink)
+  if line then F.words(g, CX, y + 62, line, SMALL, l.quiet) end
+end
+
+function F.no_data(g, l) F.say(g, l, 290, "No data", "The game is not sending any") end
+
+-- Figures.
+
+-- With a comma between the thousands.
+function F.grouped(n)
+  local digits = string.format("%d", math.abs(n))
+  local text = string.gsub(string.reverse(string.gsub(string.reverse(digits), "(%d%d%d)", "%1,")), "^,", "")
+  return (if n < 0 then "−" else "") .. text
+end
+
+-- No space before the M: it stands for a million, and isn't a unit.
+function F.price(n)
+  if n < 1000000 then return F.grouped(n) end
+  return string.format(if n < 99995000 then "%.2fM" else "%.1fM", n / 1e6)
+end
+
+-- How much there is, for a narrow column, rounded down.
+function F.amount(scu)
+  if scu < 10000 then return F.grouped(scu) end
+  if scu < 1000000 then return string.format("%dK", scu // 1000) end
+  return string.format("%d.%dM", scu // 1000000, scu // 100000 % 10)
 end
 
 return F

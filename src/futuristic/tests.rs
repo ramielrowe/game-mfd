@@ -385,7 +385,7 @@ enum Use {
 
 fn used(page: PageId, key: &Key) -> Use {
     use TradeKey::*;
-    match (key.sends, key.deed) {
+    match (key.sends, key.deed.clone()) {
         _ if key.is_held() => Use::Hold,
         (Some(GameOutput::VJoy(button)), _) => match button {
             VBUTTON_RESPAWN | VBUTTON_PLAYER_EXIT_SEAT | VBUTTON_JUMP => Use::Hurts,
@@ -1001,7 +1001,7 @@ fn after(page: PageId, trade: Trade, deeds: &[Deed]) -> (PageId, Trade, State, A
     *bench.trade_mut(mfd) = trade;
     let mut ask = Ask::Nothing;
     for deed in deeds {
-        ask = super::act(*deed, &mut bench.mine(mfd));
+        ask = super::act(deed.clone(), &mut bench.mine(mfd));
     }
     let CurrentPage::Registered(page) = bench.page(mfd) else { panic!("it has a page") };
     (page, bench.trade(mfd).clone(), bench.futuristic(mfd).clone(), ask)
@@ -1040,8 +1040,8 @@ fn deeds_leave_the_mfd_as_they_should() {
 
 #[test]
 fn what_goes_along_with_a_swap() {
-    let mut one = State { fifth: Some(TRADE), look: Look::Day, last: Some(FLY), on: 1 };
-    let mut two = State { fifth: Some(SET_UP), look: Look::Night, last: Some(SHIP), on: 0 };
+    let mut one = State { fifth: Some(TRADE), look: Look::Day, last: Some(FLY), on: 1, ..Default::default() };
+    let mut two = State { fifth: Some(SET_UP), look: Look::Night, last: Some(SHIP), on: 0, ..Default::default() };
     one.swap(&mut two);
     assert_eq!((one.fifth, one.last, one.look), (Some(SET_UP), Some(SHIP), Look::Day));
     assert_eq!((two.fifth, two.last, two.look), (Some(TRADE), Some(FLY), Look::Night));

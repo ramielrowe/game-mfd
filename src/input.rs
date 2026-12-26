@@ -620,11 +620,24 @@ fn turn_page(
     pages: i32,
     now: Duration,
 ) {
+    #[cfg(feature = "lua")]
+    let in_use = mfds.iter().filter(|mfd| mfd.bound.is_some()).count();
     let Some(mfd) = bound_to(mfds, panel) else { return };
     if mfd.held.is_closing() {
         mfd.held.stop_closing(now);
     }
     let CurrentPage::Registered(id) = mfd.page else { return };
+    #[cfg(feature = "lua")]
+    if design == Design::Futuristic {
+        let common = Common { ship, registry, in_use, design_key: false, now };
+        let seen = Seen::new(mfd, common);
+        if let Some(deed) = futuristic::gain(&seen, &mfd.futuristic, pages < 0) {
+            if let Some(deed) = deed {
+                futuristic::act(deed, &mut mfd.mine().0);
+            }
+            return;
+        }
+    }
     let f16 = |lines: fn(Panel) -> usize| {
         let panel = registry.get(id)?.shown_panel(&ship.controls)?;
         Some((panel, lines(panel)))

@@ -80,12 +80,7 @@ end
 local function whole(x) return (math.modf(x)) end
 local function signed(text) return (string.gsub(text, "-", "−")) end
 
--- With a comma between the thousands.
-local function grouped(n)
-  local digits = string.format("%d", math.abs(n))
-  local text = string.gsub(string.reverse(string.gsub(string.reverse(digits), "(%d%d%d)", "%1,")), "^,", "")
-  return (if n < 0 then "−" else "") .. text
-end
+local grouped = F.grouped
 
 local function speed(m)
   if math.abs(m) < 10000 then return grouped(m), "m/s" end

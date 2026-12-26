@@ -57,6 +57,9 @@ pub struct State {
     pub last: Option<PageId>,
     /// The switches of the test page that are on, one bit for each slot.
     pub on: u32,
+    /// What the scripts have asked the app to keep.
+    #[cfg(feature = "lua")]
+    pub memory: crate::lua::Memory,
 }
 
 impl State {
@@ -72,6 +75,8 @@ impl State {
     pub fn swap(&mut self, other: &mut Self) {
         std::mem::swap(&mut self.fifth, &mut other.fifth);
         std::mem::swap(&mut self.last, &mut other.last);
+        #[cfg(feature = "lua")]
+        std::mem::swap(&mut self.memory, &mut other.memory);
     }
 
     /// The page to go back to from All pages.
@@ -137,6 +142,12 @@ pub fn deed(seen: &Seen, my: &State, slot: u8, sent: bool) -> Option<Deed> {
     keys_now(seen, my).take(slot)?.deed_after(sent)
 }
 
+/// What GAIN does on a page with a script. The outer `None` is for a page without one.
+#[cfg(feature = "lua")]
+pub fn gain(seen: &Seen, my: &State, up: bool) -> Option<Option<Deed>> {
+    crate::lua::gain(seen, my, &keys::keys(seen, my), up)
+}
+
 /// Does it.
 pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
     match deed {
@@ -164,6 +175,11 @@ pub fn act(deed: Deed, mfd: &mut Mine) -> Ask {
             Ask::Swap
         }
         Deed::Ask(ask) => ask,
+        #[cfg(feature = "lua")]
+        Deed::Script(wish) => {
+            wish.grant(mfd.trade, &mut mfd.futuristic.memory);
+            Ask::Nothing
+        }
     }
 }
 
