@@ -337,7 +337,11 @@ impl Host {
             Need::No => return self.kept.last(view),
             Need::Yes(before) => before,
         };
-        let given = self.with(page, |script, page, about| script.ask(page, view, about))?;
+        let again = before.is_some();
+        let given = self.with(page, |script, page, about| {
+            script.lua.set_app_data(Again(again));
+            script.ask(page, view, about)
+        })?;
         Some(self.kept.keep((page, &self.about.name), view, given, before))
     }
 
@@ -558,6 +562,10 @@ impl Script {
     }
 }
 
+/// Whether a page is only asked again to see if it gives the same. What it prints then was
+/// printed before.
+struct Again(bool);
+
 /// Takes away what reaches out of the script or gives something else each time, and what
 /// nothing could stop once it runs.
 pub fn only_what_is_safe(lua: &Lua, name: &str) -> mlua::Result<()> {
@@ -607,8 +615,9 @@ pub fn only_what_is_safe(lua: &Lua, name: &str) -> mlua::Result<()> {
     // For whoever writes a script. It could print the same again many times a second.
     let printed = AtomicU64::new(0);
     let whose = name.to_string();
-    let print = lua.create_function(move |_, values: MultiValue| {
-        if printed.fetch_add(1, Ordering::Relaxed) < PRINTED {
+    let print = lua.create_function(move |lua, values: MultiValue| {
+        let again = lua.app_data_ref::<Again>().is_some_and(|again| again.0);
+        if !again && printed.fetch_add(1, Ordering::Relaxed) < PRINTED {
             let words: Vec<_> = values.iter().map(Value::to_string).collect::<mlua::Result<_>>()?;
             info!("{whose} prints: {}", words.join(" ").chars().take(1000).collect::<String>());
         }

@@ -225,6 +225,8 @@ struct Past {
     hands: Hands,
     answer: Answer,
     at: Duration,
+    /// Whether the page has given this twice.
+    settled: bool,
 }
 
 /// What the pages of one design have given.
@@ -286,7 +288,10 @@ impl Pages {
         let again = self.asked_again.entry(page).or_default();
         // Not twice for the same time.
         let is_due = seen.now != past.at
-            && (self.restless.contains(&page)
+            // A script that keeps something may have changed it while it drew. Then the picture
+            // is new and the buttons are not, which must be over at once.
+            && (!past.settled
+                || self.restless.contains(&page)
                 || seen.now.abs_diff(past.at) >= AGAIN
                 || drawing && *again < AT_FIRST);
         if fits && !is_due && !self.strict {
@@ -306,6 +311,7 @@ impl Pages {
     /// `name` is the one of the design.
     pub fn keep(&mut self, (page, name): (PageId, &str), view: &View, given: Given, before: Option<Answer>) -> &Answer {
         let Given { answer, clock, hands } = given;
+        let settled = before.is_some();
         if before.is_some_and(|before| before != answer) {
             assert!(!self.strict, "{name}: the page {} gives something else though nothing is new", page.0);
             if self.restless.insert(page) {
@@ -316,7 +322,7 @@ impl Pages {
         {
             self.runs += 1;
         }
-        let past = Past { sight: Sight::new(view, &clock), hands, answer, at: view.seen.now };
+        let past = Past { sight: Sight::new(view, &clock), hands, answer, at: view.seen.now, settled };
         &self.past.entry(view.seen.mfd).insert_entry(past).into_mut().answer
     }
 }

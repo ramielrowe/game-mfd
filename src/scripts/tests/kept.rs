@@ -6,13 +6,15 @@
 use std::time::Duration;
 
 use crate::actions;
+use crate::bench::device;
 use crate::buttons::GameOutput;
 use crate::classic::settings::{MfdSettings, PALETTES};
 use crate::design::Design::{self, Classic, Futuristic, Modern};
+use crate::design::Designs;
 use crate::f16::formats::{FormatKey, Formats};
 use crate::f16::{CurrentPage, PageId, star_citizen as sc};
 use crate::futuristic::{self, Look, pages as fp};
-use crate::input::{Held, Scan};
+use crate::input::{Held, MfdInput, Scan};
 use crate::modern::Light;
 use crate::ship::{Deploy, Reading, SeatMode};
 use crate::stand::Stand;
@@ -309,9 +311,125 @@ fn a_page_that_keeps_something_itself_is_always_asked() {
         "n += 1 local x = n",
         "n += 1 local x = n // 45 % 2 * 50",
         "count = (count or 0) + 1 local x = count",
+        // This one changes when the page has long been left alone.
+        "n += 1 local x = n // 65 * 50",
     ] {
         let (mut host, _folder) = with_work(work);
-        assert_eq!(runs(&mut host, Futuristic, &mut Place::new(fp::FLY), 4), STEPS, "{work}");
+        assert_eq!(runs(&mut host, Futuristic, &mut Place::new(fp::FLY), 12), STEPS, "{work}");
+        assert!(host.kept.has_restless(), "{work}");
+    }
+}
+
+/// The picture says safe, and the button has to say the same at once. Here the script changes
+/// what it keeps while it draws, when the buttons are already known.
+#[test]
+fn a_button_does_not_lag_behind_the_picture() {
+    let page = r#"local armed = true
+        return {
+          buttons = function(seen) return { L1 = if armed then { action = "v_lights" } else {}, L2 = {} } end,
+          draw = function(g, seen, buttons)
+            if buttons.L2.down then armed = false end
+            g.rect(if armed then 1 else 500, 0, 9, 9, 0)
+          end,
+        }"#;
+    for frames in [10, 200] {
+        let folder = Folder::new();
+        folder.write(Futuristic, "all_pages", page);
+        let mut app = App::with(folder.scripts(), Futuristic.into(), Designs::default());
+        app.program.scripts.not_strict();
+        for _ in 0..frames {
+            let _ = app.frame(16);
+        }
+        let sends = |app: &App| app.program.snapshots.sends(&device("a"), 0).0.is_some();
+        assert!(sends(&app));
+        app.press(0, 1);
+        let _ = app.frame(16);
+        // The time goes on in steps of two frames.
+        for _ in 0..2 {
+            let _ = app.frame(16);
+        }
+        assert!(!sends(&app), "after {frames} frames");
+    }
+}
+
+/// Two whole apps with the same presses, ships and prices. One of them keeps nothing.
+/// `APPS` is how many such pairs there are.
+#[test]
+fn an_app_does_the_same_as_one_that_keeps_nothing() {
+    let pairs: u64 = std::env::var("APPS").map_or(3, |pairs| pairs.parse().unwrap());
+    let folder = Folder::new();
+    for (name, below) in [("One", "futuristic"), ("Two", "futuristic"), ("Three", "modern")] {
+        let about = format!("return {{ api = 1, name = \"{name}\", based_on = \"{below}\" }}");
+        folder.own(name, "design", &about);
+    }
+    folder.own("Two", "fly", r#"return {
+        buttons = function(seen)
+          return {
+            L1 = { remember = { n = (seen.memory.n or 0) + 1 } }, L2 = { page = "trade" }, L3 = { app = "swap" },
+            L4 = { app = "next_design" }, R1 = { control = "gear" },
+          }
+        end,
+        draw = function(g, seen, buttons)
+          g.rect((seen.memory.n or 0) % 700, 0, 9, if buttons.L1.down then 50 else 9, 0)
+          g.text(3, 300, "left", { { text = table.concat(seen.designs) .. seen.design, size = 20, color = 0 } })
+        end,
+      }"#);
+    let folder = &folder;
+    std::thread::scope(|all| (0..pairs).for_each(|seed| drop(all.spawn(move || go_along(folder, seed)))));
+}
+
+fn go_along(folder: &Folder, seed: u64) {
+    let mut apps = [(); 2].map(|_| {
+        let scripts = Scripts::within().with_own(&[folder.0.join("designs")]);
+        let app = App::with(scripts, Futuristic.into(), Designs::default());
+        app.program.scripts.not_strict();
+        app
+    });
+    let mut d = Dice(0x9E37_79B9_7F4A_7C15 ^ (seed * 7919 + 1));
+    let mut down = Vec::new();
+    for n in 0..1500 {
+        let (what, mfd, slot) = (d.roll(16), d.roll(2) as usize, d.roll(20) as u8);
+        let (mut ship, trade, new) = (ship(&mut d), trade(&mut d, true, 5), d.roll(12));
+        ship.linked = true;
+        let gap = d.of(&[0, 8, 16, 33, 1000]);
+        let lets_go = if what < 5 {
+            down.push((mfd, slot));
+            None
+        } else {
+            (what < 9 && !down.is_empty()).then(|| down.remove(0))
+        };
+        for (i, app) in apps.iter_mut().enumerate() {
+            let forget = |app: &App| if i == 1 { app.program.scripts.forget() };
+            match new {
+                0 => app.program.ship = ship.clone(),
+                1 => app.program.mfds[mfd].trade = trade.clone(),
+                _ => {}
+            }
+            app.now += gap;
+            forget(app);
+            let panel = app.panels[mfd];
+            match (what, lets_go) {
+                (0..5, _) => app.press(mfd, slot),
+                (_, Some((mfd, slot))) => app.release(mfd, slot),
+                (9, _) => drop(app.input(MfdInput::DayPressed { panel })),
+                (10, _) => drop(app.input(MfdInput::NightPressed { panel })),
+                (11, _) => drop(app.input(MfdInput::GainUpPressed { panel })),
+                (12, _) => drop(app.input(MfdInput::GainDownPressed { panel })),
+                _ => {}
+            }
+            forget(app);
+            let _ = app.frame(0);
+        }
+        let [kept, fresh] = &apps;
+        for (mfd, name) in ["a", "b"].into_iter().enumerate() {
+            let at = format!("app {seed}, step {n}, MFD {mfd}, {:?}", kept.page(mfd));
+            assert_eq!(kept.page(mfd), fresh.page(mfd), "{at}");
+            assert!(kept.program.mfds[mfd].picture == fresh.program.mfds[mfd].picture, "{at}");
+            for slot in 0..20 {
+                let sends = |app: &App| app.program.snapshots.sends(&device(name), slot).0;
+                assert_eq!(sends(kept), sends(fresh), "{at}, slot {slot}");
+            }
+        }
     }
 }
 
@@ -345,7 +463,7 @@ fn a_new_file_is_asked_at_once() {
 #[test]
 fn the_app_leaves_a_page_alone_while_nothing_is_new() {
     let scripts = Scripts::within();
-    let mut app = App::with(scripts, Futuristic.into(), Default::default());
+    let mut app = App::with(scripts, Futuristic.into(), Designs::default());
     app.program.scripts.not_strict();
     let _ = app.frame(16);
     let runs = |app: &App| app.program.scripts.runs(Futuristic);

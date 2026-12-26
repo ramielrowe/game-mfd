@@ -231,7 +231,7 @@ You can find every name in the [full list](script-reference.md).
 
 ### When the app asks your page
 
-You don't have to tell the app when to draw your page again. It looks at everything in `seen`. When something in there changes, it asks your page again. If nothing changes, the app keeps showing what your page drew the last time. This saves a lot of work for your computer.
+You don't have to tell the app when to draw your page again. It looks at everything in `seen`. When something in there changes, it asks your page again. It also does so when you press or hold a button. If nothing changes, the app keeps showing what your page drew the last time. This saves a lot of work for your computer. Now and then it asks your page anyway, to see if the answer is still the same.
 
 The clock is special, because it changes all the time. If your page reads `seen.seconds`, the app asks it about 30 times a second. That is right for things that move. But read the clock only while something does move:
 
@@ -248,7 +248,7 @@ Both draw the same picture. The second one lets your computer rest while the gea
 
 Two more things are good to know:
 
-- **Don't count how often your page is asked.** That number means nothing. Use `seen.seconds` when you need the time, and `remember` when you need to keep something.
+- **Don't keep anything in the script itself.** The picture and the buttons could disagree for a moment. Use `remember` when you need to keep something, and `seen.seconds` when you need the time. Don't count how often your page is asked either. That number means nothing.
 - **You have to name `seconds` and `lit`.** A loop over all of `seen` does not find them.
 
 ## When something goes wrong
@@ -260,7 +260,7 @@ Mistakes are part of this. Nothing bad happens to the app.
 
 If your design is based on another one, a broken page can look quite normal. You see the page of the design below, and only your change is missing. So look at the app's own page whenever a change does not show up.
 
-The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too. The line comes each time the app asks your page, and only the first 50 show up. They start again when you save a file.
+The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too. The line comes each time something is new for your page, and only the first 50 show up. They start again when you save a file.
 
 There are a few limits, so that one page can't hold up the whole app:
 

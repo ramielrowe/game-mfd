@@ -264,6 +264,14 @@ impl Scripts {
         }
     }
 
+    /// Forgets what all pages have given.
+    #[cfg(test)]
+    pub fn forget(&self) {
+        for host in self.hosts.iter().flatten().chain(&self.own) {
+            lock(host).kept.forget();
+        }
+    }
+
     /// How often the pages of this design were asked.
     #[cfg(test)]
     pub fn runs(&self, design: Design) -> u32 {
