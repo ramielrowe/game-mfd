@@ -159,7 +159,7 @@ This part is about Classic. Most of it is true for Modern too. Futuristic works 
 
 The bottom row holds three pages. Press one to open it.
 
-With one MFD, you start with **NAV**, **WPN**, and **SHIP**. With two MFDs, each one starts with its own three pages. The first has **NAV**, **SHIP**, and **PLYR**. The second has **WPN**, **UTIL**, and **TRDE**.
+With one MFD, you start with **NAV**, **WPN**, and **SHIP**. With two MFDs, each one starts with its own three pages. The first has **NAV**, **SHIP**, and **WPN**. The second has **PLYR**, **UTIL**, and **TRDE**.
 
 You can change which pages are in the row. Press the highlighted page name to open the menu. Then pick the page you want in that spot.
 

@@ -215,10 +215,10 @@ fn a_light_means_what_the_game_means() {
                 light.1 = if light.0 == name { warning } else { Nominal };
             }
         });
-        // On the line of the light and in the same frame.
+        // On the line of the light and in the same frame, above the row of pages.
         let texts = said(&stand);
-        let light =
-            texts.iter().find(|it| it.text == name && it.y0 > 448.0 && it.x1 < 640.0).unwrap();
+        let listed = |it: &&Text| it.y0 > 448.0 && it.y1 < 690.0 && it.x1 < 640.0;
+        let light = texts.iter().filter(listed).find(|it| it.text == name).unwrap();
         let beside = texts.iter().find(|it| {
             (it.y1 - light.y1).abs() < 6.0 && it.x0 > light.x1 && it.x1 < light.x0 + 254.0
         });

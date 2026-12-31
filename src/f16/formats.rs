@@ -51,8 +51,8 @@ impl Formats {
     /// on different screens. More are up to the player.
     pub fn at_start(index: u32, count: u32) -> Self {
         let pages = match (index, count) {
-            (1, 2) => [PG_NAV_OPS, PG_SHIP_OPS, PG_PLAYER_OPS],
-            (2, 2) => [PG_WEAPON_OPS, PG_UTIL_OPS, PG_COMMODITY],
+            (1, 2) => [PG_NAV_OPS, PG_SHIP_OPS, PG_WEAPON_OPS],
+            (2, 2) => [PG_PLAYER_OPS, PG_UTIL_OPS, PG_COMMODITY],
             _ => return Self::default(),
         };
         Self { pages, active: 0 }
@@ -183,8 +183,8 @@ mod tests {
     fn two_mfds_start_with_six_different_pages() {
         let rows = [1, 2].map(|index| Formats::at_start(index, 2));
         let names: Vec<_> = rows.iter().flat_map(|row| row.pages.map(name)).collect();
-        assert_eq!(names, ["NAV", "SHIP", "PLYR", "WPN", "UTIL", "TRDE"]);
-        assert_eq!(rows.map(|row| row.current()), [PG_NAV_OPS, PG_WEAPON_OPS]);
+        assert_eq!(names, ["NAV", "SHIP", "WPN", "PLYR", "UTIL", "TRDE"]);
+        assert_eq!(rows.map(|row| row.current()), [PG_NAV_OPS, PG_PLAYER_OPS]);
         for (index, count) in [(1, 1), (1, 3), (3, 3)] {
             assert_eq!(Formats::at_start(index, count), Formats::default());
         }

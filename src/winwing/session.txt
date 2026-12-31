@@ -49,31 +49,31 @@ start=Classic | 0:init/c0d7c2f4 0=nothing 1:init/660241c7 1=nothing
 0v51 |
 0^51 1^17 | 0:root/853b917d
 1v8 | 1:games/ee060cf4
-0v19 1^8 | 1:weapon_ops/0f34feab 1=0d4d9be7
-0^19 1v14 | +v_weapon_pip_combination_type_set_single 0:games/7ce6bd09 1:weapon_ops/80e0775b
-1^14 | -tap 1:weapon_ops/0f34feab
-0v18 1v19 | 1:weapon_ops/afea1d8c
+0v19 1^8 | 1:player_ops/992328c3 1=d46f9565
+0^19 1v14 | 0:games/7ce6bd09
+1^14 |
+0v18 1v19 | 1:player_ops/14e48faa
 |
-0^18 1^19 | 0:weapon_ops/dd19b279 0=0d4d9be7 1:games/05d2ab31 1=08f7821c
+0^18 1^19 | 0:player_ops/5840a9bd 0=d46f9565 1:games/05d2ab31 1=08f7821c
 |
-0v19 | 0:weapon_ops/7b777f48
+0v19 | 0:player_ops/baa82992
 1v8 | 1:games/ee060cf4
-1^8 fuel=70 | 1:nav_ops/35b4e83e 1=dddd63ce
-0^19 1v51 | 0:nav_ops/7497dc40 0=dddd63ce 1:weapon_ops/0f34feab 1=0d4d9be7
-1^51 | 1:weapon_ops/f8bd55eb
+1^8 fuel=70 | 1:nav_ops/8a7995e6 1=dddd63ce
+0^19 1v51 | 0:nav_ops/dd09a3b4 0=dddd63ce 1:player_ops/992328c3 1=d46f9565
+1^51 | 1:player_ops/265a2d53
 |
-0v10 1v8 | +v_transform_cycle 0:nav_ops/62f15fb5 1:weapon_ops/7fdc7744
-0v18 1^8 | 1:weapon_ops/f8bd55eb
-0^10 | -tap 0:nav_ops/7497dc40
+0v10 1v8 | +v_transform_cycle +toggleEquipHelmet 0:nav_ops/384bc207 1:player_ops/55f77eb0
+0v18 1^8 | -tap 1:player_ops/265a2d53
+0^10 | -tap 0:nav_ops/dd09a3b4
 0^18 |
-0v43 1v38 | +v_master_mode_set_nav 0:nav_ops/10a6691c 1:weapon_ops/1ad16382
-0^43 | -tap 0:nav_ops/7497dc40
-0v10 | +v_transform_cycle 0:nav_ops/62f15fb5
-0^10 | -tap 0:nav_ops/7497dc40
-0v12 | +v_vtol_on 0:nav_ops/5ce8ce66
-1^38 | 1:weapon_ops/f8bd55eb
-0^12 1v34 | -tap 0:nav_ops/7497dc40 1:weapon_ops/6df52289
-1^34 | 1:weapon_ops/f8bd55eb
+0v43 1v38 | +v_master_mode_set_nav +headtrack_enabled 0:nav_ops/a82681a0 1:player_ops/a85d54e5
+0^43 | -tap 0:nav_ops/dd09a3b4
+0v10 | +v_transform_cycle 0:nav_ops/384bc207
+0^10 | -tap 0:nav_ops/dd09a3b4
+0v12 | +v_vtol_on 0:nav_ops/0236459e
+1^38 | -tap 1:player_ops/265a2d53
+0^12 1v34 | -tap 0:nav_ops/dd09a3b4
+1^34 |
 1v55 |
 0v18 1^55 | 1:root/b1a9a0fb 1=08f7821c
 |
@@ -81,58 +81,58 @@ start=Classic | 0:init/c0d7c2f4 0=nothing 1:init/660241c7 1=nothing
 0^18 1^19 | 1:games/55b842f9
 |
 1v8 | 1:games/7c73ddbc
-0v51 1^8 | 1:weapon_ops/f8bd55eb 1=0d4d9be7
+0v51 1^8 | 1:player_ops/265a2d53 1=d46f9565
 |
 |
-0^51 | 0:nav_ops/9e03f392
+0^51 | 0:nav_ops/61c4a71a
 |
-0v16 1v32 | +v_lights_off 0:nav_ops/4235635b 1:weapon_ops/f0b15df6
-0^16 1^32 | -tap 0:nav_ops/9e03f392 1:weapon_ops/f8bd55eb
-0v49 1v36 | +v_starmap 0:nav_ops/baa6256c 1:weapon_ops/4d5961ca
-1^36 | 1:weapon_ops/f8bd55eb
-0^49 | -tap 0:nav_ops/9e03f392
+0v16 1v32 | +v_lights_off 0:nav_ops/85fc2881 1:player_ops/9d76f337
+0^16 1^32 | -tap 0:nav_ops/61c4a71a 1:player_ops/265a2d53
+0v49 1v36 | +v_starmap +headtrack_recenter_device 0:nav_ops/2b777254 1:player_ops/2500a885
+1^36 | -tap 1:player_ops/265a2d53
+0^49 | -tap 0:nav_ops/61c4a71a
 1v51 |
-0v12 | +v_vtol_on 0:nav_ops/c76c5e6c
-0^12 1v14 | -tap +v_weapon_pip_combination_type_set_single 0:nav_ops/9e03f392 1:weapon_ops/5547949b
-1^14 | -tap 1:weapon_ops/f8bd55eb
-0v47 fuel=31 | +v_master_mode_set_nav 0:nav_ops/182231da
-1^51 | 1:weapon_ops/dd19b279
-0^47 1v30 | -tap 0:nav_ops/42e79414
-1^30 |
-0v21 buyers | 0:nav_ops/291f2413
-0v34 | +v_toggle_docking_request 0:nav_ops/d00c62c9
-0^21 1v18 | 0:star_citizen/d65e3418 0=08f7821c
+0v12 | +v_vtol_on 0:nav_ops/5bb71b98
+0^12 1v14 | -tap 0:nav_ops/61c4a71a
+1^14 |
+0v47 fuel=31 | +v_master_mode_set_nav 0:nav_ops/e7eae762
+1^51 | 1:player_ops/5840a9bd
+0^47 1v30 | -tap 0:nav_ops/ba30d52c 1:player_ops/dd96e614
+1^30 | 1:player_ops/5840a9bd
+0v21 buyers | 0:nav_ops/1f3564d5
+0v34 | +v_toggle_docking_request 0:nav_ops/1e59e7af
+0^21 1v18 | 0:star_citizen/d646ad4e 0=08f7821c
 0^34 1^18 | -tap
-0v23 1v49 | +v_weapon_gimbals_state_set_locked 0:star_citizen/6540a4c9 1:weapon_ops/7640b339
+0v23 1v49 | +v_starmap 0:star_citizen/cb79d165 1:player_ops/538bc041
 |
-1^49 | -tap 1:weapon_ops/dd19b279
+1^49 | -tap 1:player_ops/5840a9bd
 1v18 |
 1^18 |
-0^23 1v45 | 0:ship_ops/e338a657 0=140bbbc8 1:weapon_ops/e84044a9
-0v19 1^45 | 0:ship_ops/c3695b96 1:weapon_seat_mode/23e7042b 1=0a727020
-1v16 | +v_set_salvage_mode 1:weapon_seat_mode/13b81457
-0^19 1v10 | +v_set_guns_mode 0:weapon_seat_mode/8c7a6217 0=0a727020 1:ship_ops/f0988855 1=140bbbc8
+0^23 1v45 | +pc_pit_inventory 0:ship_ops/5dceb835 0=140bbbc8 1:player_ops/09cfe3e5
+0v19 1^45 | -tap 0:ship_ops/5435d4fa 1:player_ops/5840a9bd
+1v16 | +toggle_flashlight 1:player_ops/7b46b532
+0^19 1v10 | +visor_wipe 0:player_ops/bc2dd5e7 0=d46f9565 1:ship_ops/76d56d9b 1=140bbbc8
 1^16 | -tap
 |
 |
-0v21 | 0:weapon_seat_mode/55e67850
-0^21 1^10 | -tap 0:weapon_ops/7a020133 0=0d4d9be7
-0v36 | 0:weapon_ops/9b000982
-0^36 | 0:weapon_ops/7a020133
+0v21 | 0:player_ops/1b087fca
+0^21 1^10 | -tap 0:star_citizen/f24bbb22 0=08f7821c
+0v36 | 0:star_citizen/1610c135
+0^36 | 0:util_ops/43500df6 0=7f490c28
 |
 |
-0v21 1v25 | 0:weapon_ops/fddd0f52 1:ship_ops/75a6a292
-0^21 | 0:star_citizen/8d4f079f 0=08f7821c
+0v21 1v25 | 0:util_ops/cf2211c1 1:ship_ops/a1686622
+0^21 | 0:star_citizen/b79707c6 0=08f7821c
 |
-1^25 | 1:player_ops/22e52baa 1=d46f9565
-0v12 | 0:star_citizen/f8e4216e
-0^12 1v16 | +toggle_flashlight 0:player_ops/bc2dd5e7 0=d46f9565 1:player_ops/4a238ac3
-0v47 1^16 | +mobiglas -tap 0:player_ops/20d96d6d 1:player_ops/22e52baa
+1^25 | 1:weapon_ops/d91328a7 1=0d4d9be7
+0v12 | 0:star_citizen/70c6af2d
+0^12 1v16 | +v_weapon_pip_prec_line_off 0:player_ops/bc2dd5e7 0=d46f9565 1:weapon_ops/494027b4
+0v47 1^16 | +mobiglas -tap 0:player_ops/20d96d6d 1:weapon_ops/d91328a7
 0^47 | -tap 0:player_ops/bc2dd5e7
 |
-0v32 1v25 | 0:player_ops/17dd0b97 1:player_ops/911f8de6
-0^32 1^25 | 0:player_ops/bc2dd5e7 1:star_citizen/462b8501 1=08f7821c
-1v36 hit=on | 0:player_ops/750fd392 1:star_citizen/ec27b2b5
+0v32 1v25 | 0:player_ops/17dd0b97 1:weapon_ops/0570d758
+0^32 1^25 | 0:player_ops/bc2dd5e7 1:star_citizen/5e72ef73 1=08f7821c
+1v36 hit=on | 0:player_ops/750fd392 1:star_citizen/960d97fb
 0v18 1^36 hit=off | 1:util_ops/7bb8ebdb 1=7f490c28
 0^18 1v18 |
 1^18 | 0:player_ops/b70ba21d 1:util_ops/5351160b
@@ -254,17 +254,17 @@ fuel=31 |
 1^12 | 0:ship_ops/b4ad9492 1:player_ops/9cc412aa
 1v16 | +toggle_flashlight 0:ship_ops/aff3c740 1:player_ops/ac6f15c8
 1^16 | -tap 0:ship_ops/a9c40365 1:player_ops/8e1a6108
-1v45 faults | +pc_pit_inventory 0:ship_ops/885cd14c 1:player_ops/e6366d6e
+1v45 faults | +pc_pit_inventory 0:ship_ops/9c5979dc 1:player_ops/e6366d6e
 1^45 | -tap 1:player_ops/8e1a6108
-0v23 | 0:ship_ops/607e5785
-0^23 1v16 | +toggle_flashlight 0:util_ops/be18a46d 0=7f490c28 1:player_ops/1402564f
+0v23 | 0:ship_ops/551ad77d
+0^23 1v16 | +toggle_flashlight 0:util_ops/2ce55635 0=7f490c28 1:player_ops/1402564f
 |
 1^16 | -tap 1:player_ops/8e1a6108
 1v16 | +toggle_flashlight 1:player_ops/1402564f
 1^16 | -tap 1:player_ops/8e1a6108
 0v55 |
-0v21 1v36 | +headtrack_recenter_device 0:util_ops/6ed54b5a 1:player_ops/2ad4d5fe
-0^55 1^36 | -tap 0:root/944de559 0=08f7821c 1:player_ops/8e1a6108
+0v21 1v36 | +headtrack_recenter_device 0:util_ops/327297e2 1:player_ops/2ad4d5fe
+0^55 1^36 | -tap 0:root/5b06e011 0=08f7821c 1:player_ops/8e1a6108
 0^21 1v36 | +headtrack_recenter_device 1:player_ops/2ad4d5fe
 1^36 | -tap 1:player_ops/8e1a6108
 |
@@ -274,7 +274,7 @@ fuel=31 |
 0v27 1v12 | 1:player_ops/81ede84e
 1^12 | 1:player_ops/8e1a6108
 |
-0^27 | 0:sys/74dc086d
+0^27 | 0:sys/2af7fa35
 0v38 1v25 | 0:sys/d3e8b19b 1:player_ops/81d67831
 0^38 | 0:sys/54b70147 1:player_ops/409e2669
 0v23 1^25 | 0:sys/9d6ba853
@@ -460,8 +460,8 @@ ship=none | 0:ship_ops/c1e66960
 1v12 | 0:ship_ops/40ae0c7b 1:player_ops/3a0e2c35
 1v8 | +toggleEquipHelmet 0:ship_ops/af158fdb 1:player_ops/062a3cde
 0v55 1^12 | 0:ship_ops/df9181ae 1:player_ops/54aa3744
-0^27 1^8 | -tap 0:ship_ops/7bfbc593 1:player_ops/c5295b5b
-0^55 1v18 | 0:root/a76d5957 0=08f7821c
+0^27 1^8 | -tap 0:ship_ops/843bf5ec 1:player_ops/c5295b5b
+0^55 1v18 | 0:root/9c7c14d0 0=08f7821c
 1^18 |
 |
 |
@@ -472,24 +472,24 @@ hit=on |
 |
 1v49 |
 1^49 |
-0v19 1v32 | +v_power_set_off 0:root/a0d6cac6 1:ship_ops/e726ad8e
-0^19 | 0:games/8d94a272 1:ship_ops/d7f77d12
+0v19 1v32 | +v_power_set_off 0:root/22615c73 1:ship_ops/e726ad8e
+0^19 | 0:games/772e28cf 1:ship_ops/d7f77d12
 | 1:ship_ops/34621ee1
 0^34 | -cancel 1:ship_ops/c959b7ad
-0v8 | 0:games/32fb83a7 1:ship_ops/7cb2f63b
-0^8 | 0:ship_ops/33026f6e 0=dec6df9b 1:ship_ops/9bbf5fd3
+0v8 | 0:games/b652a660 1:ship_ops/7cb2f63b
+0^8 | 0:ship_ops/51c279ab 0=dec6df9b 1:ship_ops/9bbf5fd3
 0v38 | +v_power_set_weapons_off 0:ship_ops/c98862ee 1:ship_ops/b50be43c
 | 0:ship_ops/8812c72e 1:ship_ops/098dd09b
 | 0:ship_ops/ea82a2a5 1:ship_ops/b4d2ba43
 | 0:ship_ops/71b9401d 1:ship_ops/402f5222
-| 0:ship_ops/d0853eb4 1:ship_ops/fc5fc97a
+| 0:ship_ops/d0853eb4 1:ship_ops/c8269c0d
 | 0:ship_ops/fae1d508
 | 0:ship_ops/61ba700f
 | 0:ship_ops/81ac2060
 | 0:ship_ops/730cf6b0
 | 0:ship_ops/d03402d9
-0v19 | 0:ship_ops/1c5f7c48
-0^19 | 0:ship_ops/44d3862a 1:ship_ops/275d135d
+0v19 | 0:ship_ops/4dc53f59
+0^19 | 0:ship_ops/2eaba077 1:ship_ops/29ba9698
 |
 |
 0v18 |
@@ -503,10 +503,10 @@ hit=on |
 | 1:ship_ops/facbf45c
 | 1:ship_ops/a6693738
 0^38 1^16 fuel=55 | -cancel -tap 1:ship_ops/635d92d6
-0v21 | 0:ship_ops/b6dd194f
+0v21 | 0:ship_ops/d8810e98
 1v32 | +v_power_set_off 1:ship_ops/26ac29a1
 faults | 1:ship_ops/c3f8f905
-0^21 | 0:player_ops/2405fab3 0=d46f9565 1:ship_ops/eff30db2
+0^21 | 0:player_ops/3926ef8c 0=d46f9565 1:ship_ops/eff30db2
 | 1:ship_ops/5dada01e
 | 1:ship_ops/5872824c
 0v18 | 0:player_ops/764bb9b6 1:ship_ops/a089ef90
@@ -514,7 +514,7 @@ faults | 1:ship_ops/c3f8f905
 0v12 | 0:player_ops/ff72e167 1:ship_ops/bb0c5414
 0^12 | 0:player_ops/764bb9b6 1:ship_ops/6e7d5034
 0v12 | 0:player_ops/ff72e167 1:ship_ops/3bc03bed
-0v18 | 1:ship_ops/5a3d6a4b
+0v18 | 1:ship_ops/82fce2af
 |
 0^12 | 0:player_ops/764bb9b6
 0^18 |
@@ -526,7 +526,7 @@ faults | 1:ship_ops/c3f8f905
 0^51 |
 0v18 |
 0^18 |
-0v47 1^32 | +mobiglas -cancel 0:player_ops/b545a39c 1:ship_ops/10f9a0b7
+0v47 1^32 | +mobiglas -cancel 0:player_ops/b545a39c 1:ship_ops/348878c3
 0^47 | -tap 0:player_ops/764bb9b6
 0v36 | +headtrack_recenter_device 0:player_ops/e416d115
 0^36 1v36 | -tap +v_power_set_thrusters_off 0:player_ops/764bb9b6 1:ship_ops/93e291dd
@@ -565,7 +565,7 @@ ship=Mining |
 1v12 | 1:ship_ops/d779e611
 | 1:ship_ops/7db3eec1
 | 1:ship_ops/86f4e3c4
-0v21 1^12 | 0:weapon_ops/1420f848 1:ship_ops/627b3691
+0v21 1^12 | 0:weapon_ops/1420f848 1:ship_ops/44ef706e
 0^21 | 0:player_ops/013dacf2 0=d46f9565
 0v55 |
 0^55 | 0:root/4c74e83d 0=08f7821c
@@ -576,9 +576,9 @@ ship=Mining |
 0v38 ship=Guns | 0:sys/255d5477
 |
 |
-0^38 hit=on | 0:all pages/a9b5d109 0=b619ba56 1:ship/3e9cca1f 1=71855cd2
+0^38 hit=on | 0:all pages/a9b5d109 0=b619ba56 1:ship/82d33d27 1=71855cd2
 0v27 hit=off | 0:all pages/dafa834a
-| 0:all pages/0058e4ea 1:ship/f32ef683
+| 0:all pages/0058e4ea 1:ship/c5d54e2b
 1^32 | -cancel
 0^27 1v10 | +v_power_set_shields_off 0:on foot/cbdcc541 0=c3830e00 1:ship/2a662eb5
 | 0:on foot/da9be185 1:ship/20a07ccf
@@ -639,26 +639,26 @@ limited | 0:ship/4392357a
 | 0:ship/dfce9264
 1^14 | -tap 0:ship/30574799 1:fight/db04872a 1=530090c2
 1v45 | +v_weapon_staggered_fire_off 0:ship/f550b27a 1:fight/22479233
-1^45 | -tap 0:ship/2a387b73 1:fight/db04872a
+1^45 | -tap 0:ship/48efb93f 1:fight/db04872a
 |
 |
-1v38 warnings | 0:ship/4087e22d 1:fight/10a30eaf
+1v38 warnings | 0:ship/da5ced79 1:fight/10a30eaf
 1^38 | 1:fight/ddf319a8
 |
-1v10 | 0:ship/3684da8d 1:fight/ba564ffa
+1v10 | 0:ship/e8d976f1 1:fight/ba564ffa
 |
 1^10 | 1:fight/a218c29c
 |
 1v10 | 1:fight/ba564ffa
-0v45 fuel=30 | +v_open_all_doors 0:ship/de4cac36 1:fight/47ca14c6
+0v45 fuel=30 | +v_open_all_doors 0:ship/e5082cfa 1:fight/47ca14c6
 |
 1^10 | 1:fight/ddf319a8
-0^8 1v25 | -cancel 0:ship/d405857d 1:fight/ba15d021
-0^45 | -tap 0:ship/a87c3fc6
-0v27 1^25 | 0:ship/cff4e26f 1:work/733e62d2 1=3d503162
-0^27 1v19 | 0:on foot/5e21bf27 0=c3830e00 1:work/a690575e
-0v45 1^19 | +v_starmap 0:on foot/5288bece 1:fly/e4c0d8c0 1=6f5b59e7
-0^45 | -tap 0:on foot/fa57310f 1:fly/9fc165b4
+0^8 1v25 | -cancel 0:ship/a04f15e1 1:fight/ba15d021
+0^45 | -tap 0:ship/7edd0802
+0v27 1^25 | 0:ship/08b8d8d3 1:work/733e62d2 1=3d503162
+0^27 1v19 | 0:on foot/47628c83 0=c3830e00 1:work/a690575e
+0v45 1^19 | +v_starmap 0:on foot/09624272 1:fly/e4c0d8c0 1=6f5b59e7
+0^45 | -tap 0:on foot/4527e1f3 1:fly/9fc165b4
 1v34 | +v_atc_loading_area_request 1:fly/1628c293
 1^34 | -tap 0:on foot/b17ceadf 1:fly/9fc165b4
 0v19 | 0:on foot/2ecfc68b 1:fly/e4c0d8c0
@@ -731,22 +731,22 @@ fuel=31 | 1:ship/3ed8c0d9
 | 1:ship/7fb5eb09
 0v49 | +v_invoke_ping 0:work/e26cff1d 1:ship/80fc45ae
 0^49 | -tap 0:work/fa664c68 1:ship/3622b44b
-0v18 | 1:ship/c2f1ed28
+0v18 | 1:ship/63ec64d4
 |
 0^18 | 0:work/44df6ede
 |
-warnings | 0:work/835e575e 1:ship/a77ec860
+warnings | 0:work/835e575e 1:ship/7d13f7b4
 |
 |
-| 0:work/f48dfb87 1:ship/86dbbd54
+| 0:work/f48dfb87 1:ship/4b058dc0
 |
 |
-| 0:work/835e575e 1:ship/a77ec860
+| 0:work/835e575e 1:ship/7d13f7b4
 |
 0v30 | 0:work/8c1798ae
 |
 0^30 | 0:work, seat mode/df7be434 0=70d890e9
-1^8 | -cancel 0:work, seat mode/74e67035 1:ship/22fe8993
+1^8 | -cancel 0:work, seat mode/74e67035 1:ship/dbf50877
 0v29 |
 0^29 |
 1v32 | +v_eject 0:work, seat mode/df7be434 1:ship/daf2de4f
@@ -866,27 +866,27 @@ faults | 0:ship/44fc6586 1:fight/bc3a2d33
 1v17 | 0:ship/fa85e210
 1^17 | 0:ship/43371c81
 | 0:ship/e6d70136
-0v45 1v51 | +v_open_all_doors 0:ship/c412841a 1:on foot/6dfa1460
-0^45 1^51 | -tap 0:ship/2ba5f0b1
+0v45 1v51 | +v_open_all_doors 0:ship/58ac790a 1:on foot/6dfa1460
+0^45 1^51 | -tap 0:ship/2b694101
 |
-1v38 | +headtrack_enabled 0:ship/f8e38b11 1:on foot/6b99c263
+1v38 | +headtrack_enabled 0:ship/7afbc961 1:on foot/6b99c263
 1^38 | -tap 1:on foot/72ad1bfc
 1v16 | 1:on foot/c8ab46fa
 fuel=16 |
-0^14 | 0:ship/22ab87d3
-1^16 | 0:ship/7624f363 1:on foot/6dfa1460
+0^14 | 0:ship/b9cc8ac3
+1^16 | 0:ship/6789de53 1:on foot/6dfa1460
 1v47 | +pc_pit_inventory 1:on foot/d4b6fcbf
 |
-1^47 | -tap 0:ship/22ab87d3 1:on foot/72ad1bfc
+1^47 | -tap 0:ship/b9cc8ac3 1:on foot/72ad1bfc
 1v49 | +mobiglas 1:on foot/6fc6e178
-0^41 | 0:ship/043e3003
+0^41 | 0:ship/1b15e713
 |
-0^10 1^49 | -cancel -tap 0:ship/bb99dd64 1:on foot/72ad1bfc
-| 0:ship/12a2f5c8 1:on foot/6dfa1460
+0^10 1^49 | -cancel -tap 0:ship/2566ebf4 1:on foot/72ad1bfc
+| 0:ship/1cbd4a98 1:on foot/6dfa1460
 |
 |
-0v27 1v29 | 0:ship/ebaf4121 1:on foot/72ad1bfc
-0^27 1^29 | 0:on foot/2ae79f89 0=c3830e00
+0v27 1v29 | 0:ship/da67f1b1 1:on foot/72ad1bfc
+0^27 1^29 | 0:on foot/a13a10f9 0=c3830e00
 0v47 prices | +pc_pit_inventory 0:on foot/8ab67fc7
 1v16 | 1:on foot/c8ab46fa
 1^16 | 1:on foot/72ad1bfc
@@ -1513,7 +1513,7 @@ ship=Flight | 1:ship/c0d75af4
 | 1:fly/3f23a0ee
 | 1:fly/a4f715f6
 0^18 | 1:fly/02dd3ea6
-0v36 | +headtrack_recenter_device 0:on foot/38056ca2 1:fly/b7000118
+0v36 | +headtrack_recenter_device 0:on foot/38056ca2 1:fly/1c6b39f2
 0^36 | -tap 0:on foot/4d5bf44a
 |
 0v38 | +headtrack_enabled 0:on foot/95fae002
@@ -1521,7 +1521,7 @@ ship=Flight | 1:ship/c0d75af4
 0v34 | 0:on foot/0d2e4098
 0^34 | 0:on foot/4d5bf44a
 1^12 |
-0v16 1v18 ship=Scan | 0:on foot/538422b7 1:fly/f780e402
+0v16 1v18 ship=Scan | 0:on foot/538422b7 1:fly/f7373d24
 0v49 | +mobiglas 0:on foot/9da72c20
 1^18 |
 0^16 | 0:on foot/c471c469
@@ -1530,8 +1530,8 @@ ship=Flight | 1:ship/c0d75af4
 0^49 | -tap 0:on foot/4d5bf44a
 1^8 | -cancel
 0v34 | 0:on foot/0d2e4098
-0^34 1v23 | 0:on foot/4d5bf44a 1:fly/cbc6f9df
-1^23 | 1:ship/5defa57f 1=71855cd2
+0^34 1v23 | 0:on foot/4d5bf44a 1:fly/ac6d2fa1
+1^23 | 1:ship/00c4fe69 1=71855cd2
 0v14 1v14 | +toggleEquipHelmet +v_power_set_off 0:on foot/d94b850b 1:ship/afc9cd2c
 0^14 | -tap 0:on foot/4d5bf44a 1:ship/29d6a15e
 1^14 | -tap 1:ship/4c6bc241
@@ -1547,25 +1547,25 @@ fuel=70 | 1:ship/85218990
 0^49 | -tap 0:on foot/4d5bf44a 1:ship/937f28c6
 0v41 | 0:on foot/d933f034 1:ship/57fd86fb
 | 1:ship/237f6ad4
-0^41 | 0:on foot/4d5bf44a 1:ship/020fd69d
+0^41 | 0:on foot/4d5bf44a 1:ship/0bdb7d89
 |
 |
 0v17 |
 |
 |
-0^17 1v23 | 1:ship/2a3e3a8e
-1^23 | 1:all pages/f4f26923 1=b619ba56
+0^17 1v23 | 1:ship/2b5baf52
+1^23 | 1:all pages/016637a7 1=b619ba56
 0v23 ship=Salvage | 0:on foot/d2c53104
 |
 |
 |
 1^12 | -cancel
-0^23 1v8 | 0:ship/a0f4beb2 0=71855cd2 1:all pages/cb977c39
-1^8 | 1:trade/5afced15 1=08f7821c
+0^23 1v8 | 0:ship/a0f4beb2 0=71855cd2 1:all pages/d300e335
+1^8 | 1:trade/624287f9 1=08f7821c
 |
-0v19 1v41 | 0:ship/a98ed6e1 1:trade/96ff6770
+0v19 1v41 | 0:ship/a98ed6e1 1:trade/5d2b81bc
 0^19 | 0:fly/4569c324 0=6f5b59e7
-0v25 1^41 | 0:fly/efc543b6 1:trade/5634e49e
+0v25 1^41 | 0:fly/efc543b6 1:trade/3dc2a27a
 |
 |
 0^25 1v19 | 0:work/8808a57f 0=822f4bb3 1:trade/4c46bedb
@@ -1651,26 +1651,26 @@ ship=Flight |
 1^10 | 0:ship/3261032d 1:work/604821d5
 0^32 fuel=30 | 0:ship/ad408581 1:work/8d50ec14
 | 0:ship/67180534
-| 0:ship/ffca4eec
+| 0:ship/bc5d76fe
 |
 |
 1v14 | +v_set_scan_mode 1:work/1ce0eb8d
-0v45 | +v_open_all_doors 0:ship/15120e8e
+0v45 | +v_open_all_doors 0:ship/8b24d7b8
 |
 1^14 | -tap 1:work/8d50ec14
-0^45 1v21 | -tap 0:ship/ffca4eec 1:work/19ff9ba3
+0^45 1v21 | -tap 0:ship/bc5d76fe 1:work/19ff9ba3
 1^21 | 1:fight/bbf26f44 1=530090c2
 |
 |
 |
 |
 |
-0^10 | -cancel 0:ship/14dbc67f
+0^10 | -cancel 0:ship/0268fcb9
 1^32 |
 1v14 | +v_weapon_pip_set_lag 1:fight/6636cb30
 |
-0v21 1^14 | -tap 0:ship/2545ce29 1:fight/bbf26f44
-0^21 | 0:fight/b6b388e7 0=530090c2
+0v21 1^14 | -tap 0:ship/e3e6d973 1:fight/bbf26f44
+0^21 | 0:fight/44e8a589 0=530090c2
 1v18 |
 1^18 | 0:fight/09d585c8
 0v16 | +v_weapon_pip_prec_line_off 0:fight/281afccf
@@ -1739,7 +1739,7 @@ ship=Scan | 0:ship/17dcd3d3 1:set up/72548fce
 | 0:ship/0a66b47e
 1^17 | 0:ship/ce5b8d1b
 ship=Flight | 0:ship/7d7f61f3
-1v19 | 0:ship/00830f14 1:set up/2e6f0133
+1v19 | 0:ship/f746c2fc 1:set up/2e6f0133
 |
 1^19 | 1:fly/83a1d147 1=6f5b59e7
 1v49 | +v_starmap 1:fly/f1b7bd21
@@ -1748,18 +1748,18 @@ ship=Flight | 0:ship/7d7f61f3
 |
 |
 1v34 | +v_atc_loading_area_request 1:fly/f82a47f6
-0^32 1^34 | -tap -tap 0:ship/ad0dd90c 1:fly/83a1d147
+0^32 1^34 | -tap -tap 0:ship/04f921b4 1:fly/83a1d147
 |
-1v14 warnings | +v_vtol_on 0:ship/af45970a 1:fly/d0a5b273
+1v14 warnings | +v_vtol_on 0:ship/51bdfb22 1:fly/d0a5b273
 1^14 | -tap 1:fly/54d723ed
 0v51 |
 |
-| 0:ship/37026cb3 1:fly/a54ae80d
-0^51 | 0:ship/808c2076
+| 0:ship/b01cc3ab 1:fly/a54ae80d
+0^51 | 0:ship/a995131e
 |
-1v38 | +v_atc_request 0:ship/ac441faa 1:fly/1aca7ab2
+1v38 | +v_atc_request 0:ship/a78d6492 1:fly/1aca7ab2
 1^38 | -tap 1:fly/54d723ed
-0v45 1v10 | +v_open_all_doors +v_lights_off 0:ship/45b97719 1:fly/87ceea65
+0v45 1v10 | +v_open_all_doors +v_lights_off 0:ship/5a9264d1 1:fly/87ceea65
 0^45 fuel=32 | -tap 0:ship/50a5eec8 1:fly/5aedcb9a
 0v55 1v34 | +v_atc_loading_area_request 1:fly/c4d59523
 1^10 | -tap 0:ship/c10c7b60 1:fly/fcb8d6a7
@@ -1880,7 +1880,7 @@ fuel=16 | 1:ship_ops/6a6cb56d
 1v18 | 1:ship_ops/6660a02a
 1^18 | 1:ship_ops/18ecfc22
 | 1:ship_ops/9c7631ff
-| 1:ship_ops/b08f91fa
+| 1:ship_ops/d8772b5f
 0v47 | +v_lights_off 0:util_ops/9cf3ed8a
 |
 0^47 | -tap 0:util_ops/6146b94b
@@ -1890,17 +1890,17 @@ fuel=16 | 1:ship_ops/6a6cb56d
 0v19 | 0:util_ops/ea1d9669
 |
 |
-0^19 | 0:ship_ops/c72c8a12 0=140bbbc8 1:util_ops/df5d4ab4 1=7f490c28
+0^19 | 0:ship_ops/c72c8a12 0=140bbbc8 1:util_ops/e18b5449 1=7f490c28
 |
 1^34 | -cancel
 0v34 | +v_power_set_shields_off 0:ship_ops/a3b176d5
-1v41 | 0:ship_ops/10a34fbf 1:util_ops/da50ba73
+1v41 | 0:ship_ops/10a34fbf 1:util_ops/fad3b480
 | 0:ship_ops/5660f88e
 0^34 | -tap 0:ship_ops/c72c8a12
 0v19 | 0:ship_ops/b20bb714
 |
-1^41 | 1:util_ore/a66d7a36 1=5fcfd401
-0^19 1v18 | 0:util_ore/83ac5184 0=5fcfd401 1:ship_ops/68c5280b 1=140bbbc8
+1^41 | 1:util_ore/15b76b5b 1=5fcfd401
+0^19 1v18 | 0:util_ore/83ac5184 0=5fcfd401 1:ship_ops/455531f8 1=140bbbc8
 0v21 | 0:util_ore/0bfa58b7 1:ship_ops/48a56ba0
 |
 1^18 |
@@ -2441,226 +2441,226 @@ start=Modern | 0:init/740ed548 0=nothing 1:init/a40395d7 1=nothing
 1v19 | 1:root/5cf0cd70
 0v19 | 0:root/ef50a127
 0^19 | 0:games/77cf1ebf
-0v17 1^19 | 1:games/7d317c39
+0v17 1^19 | 1:games/6db7c833
 0^17 |
 0v8 | 0:games/05ae3ba1
-0^8 | 0:nav_ops/28caee16 0=dddd63ce
+0^8 | 0:nav_ops/edc45d94 0=dddd63ce
 |
-0v25 1v18 | 0:nav_ops/4f4e18bc
+0v25 1v18 | 0:nav_ops/4386f30d
 1^18 |
-0^25 | 0:player_ops/bb8e3dae 0=d46f9565
+0^25 | 0:weapon_ops/905ebd11 0=0d4d9be7
 |
-0v41 1v8 | 0:player_ops/bc73e559 1:games/b88f07fb
-0^41 | 0:player_ops/bb8e3dae
+0v41 1v8 | +v_target_hail 0:weapon_ops/61a6da59 1:games/2d674ea5
+0^41 | -tap 0:weapon_ops/905ebd11
 |
-0v45 1^8 | +pc_pit_inventory 0:player_ops/0d9fa622 1:weapon_ops/05da609a 1=0d4d9be7
-0^45 | -tap 0:player_ops/bb8e3dae
+0v45 1^8 | 0:weapon_ops/c089f3da 1:player_ops/2ba57e9d 1=d46f9565
+0^45 | 0:weapon_seat_mode/1c019f30 0=0a727020
 |
-0v49 1v12 | +v_starmap 0:player_ops/981503fe 1:weapon_ops/26126a10
-0^49 1^12 | -tap 0:player_ops/bb8e3dae 1:weapon_ops/05da609a
-0v47 1v51 | +mobiglas 0:player_ops/1adf0861
-1^51 | 1:weapon_ops/9d54181d
-1v34 | 1:weapon_ops/68cfca04
-0v25 | 0:player_ops/7266fe62
-1^34 | 1:weapon_ops/9d54181d
-0^47 fuel=17 | -tap 0:player_ops/d76fd5d3 1:weapon_ops/61e6a43f
-0^25 ship=Flight | 0:star_citizen/69d8740e 0=08f7821c 1:weapon_ops/9d54181d
-0v34 | 0:star_citizen/09ab25c9
-1v16 | +v_weapon_pip_prec_line_off 1:weapon_ops/9b7f8f82
-1^16 | -tap 1:weapon_ops/9d54181d
-0v19 | 0:star_citizen/03cb301a
-1v12 warnings | 0:star_citizen/abd8ff35 1:weapon_ops/3542588b
-0^34 1^12 | 0:commodity/431ae5e5 1:weapon_ops/4248e294
-0^19 1v14 | +v_weapon_pip_combination_type_set_single 1:weapon_ops/79807599
-1v25 | 1:weapon_ops/91c9fd53
-0v27 1^25 | 0:commodity/cca9a977 1:commodity/4f790287 1=08f7821c
-| 0:commodity/6d4a43ed 1:commodity/7a67bbf5
-0^27 | 0:commodity/14c8a257
-0v19 1^14 | -tap 0:commodity/650f7312
-1v12 | 0:commodity/61fc0ef0 1:commodity/f6f8167a
-0^19 1^12 | 0:commodity/311ceb99 1:commodity/30f5d1ab
+0v49 1v12 | 1:player_ops/ad83347f
+0^49 1^12 | 1:player_ops/2ba57e9d
+0v47 1v51 |
+1^51 | 1:player_ops/99946ce2
+1v34 |
+0v25 | 0:weapon_seat_mode/fd1e1126
+1^34 |
+0^47 fuel=17 | 0:weapon_seat_mode/3c89fdda 1:player_ops/f4d9b5ac
+0^25 ship=Flight | 0:weapon_ops/905ebd11 0=0d4d9be7 1:player_ops/99946ce2
+0v34 | 0:weapon_ops/6e5d50bd
+1v16 | +toggle_flashlight 1:player_ops/f5393167
+1^16 | -tap 1:player_ops/99946ce2
+0v19 | 0:weapon_ops/bc8221a4
+1v12 warnings | 0:weapon_ops/b747b883 1:player_ops/349f3c86
+0^34 1^12 | 0:weapon_ops/61fe6ec7 1:player_ops/34b38b1d
+0^19 1v14 | 0:player_ops/aa0a6c84 0=d46f9565 1:weapon_ops/064cfb37 1=0d4d9be7
+1v25 | 1:weapon_ops/6bf12a04
+0v27 1^25 | 1:star_citizen/cdfae391 1=08f7821c
+| 0:player_ops/3f37d11e 1:star_citizen/cbfada77
+0^27 |
+0v19 1^14 | 0:player_ops/2c552f9b
+1v12 | 0:player_ops/655cb021 1:star_citizen/0808c601
+0^19 1^12 | 0:star_citizen/e7133b28 0=08f7821c 1:player_ops/34b38b1d 1=d46f9565
 |
 |
-1v23 | 1:commodity/b81c6b4d
-0v12 1^23 | 0:commodity/b28cf2fb 1:ship_ops/1365461b 1=140bbbc8
-0^12 1v21 | 0:commodity/a0cc257e 1:ship_ops/8877f4f7
-1^21 | 1:nav_ops/6e54250a 1=dddd63ce
-| 0:commodity/e9d735e4 1:nav_ops/873f06b4
+1v23 | 1:player_ops/91da3682
+0v12 1^23 | 0:star_citizen/72d84903 1:util_ops/1068cd5a 1=7f490c28
+0^12 1v21 | 0:player_ops/56c03293 0=d46f9565 1:util_ops/eb43f473
+1^21 | 1:player_ops/bea5605b 1=d46f9565
+| 0:player_ops/9a401f39 1:player_ops/34b38b1d
 |
-0v47 | 0:commodity/03e44438
+0v47 | +mobiglas 0:player_ops/1150c208
 |
-0^47 1v43 | +v_master_mode_set_nav 0:commodity/64047f80 1:nav_ops/240cdfe5
-| 0:commodity/053ca522 1:nav_ops/aa9d4a43
+0^47 1v43 | -tap 0:player_ops/9a401f39
+| 0:player_ops/56c03293 1:player_ops/bea5605b
 0v55 |
-0^55 ship=Salvage | 0:root/eff4a4ce 1:nav_ops/7ffd0cab
-0v19 | 0:root/aea599c8 1:nav_ops/ffb6bc85
-0^19 1^43 | -tap 0:games/a6e29ea2 1:nav_ops/235b2998
-0v8 | 0:games/df440898
-0^8 | 0:commodity/69b9ba7e
-0v27 1v34 | +v_toggle_docking_request 0:commodity/19bac4c8 1:nav_ops/afa63c13
-| 0:commodity/1ad22092 1:nav_ops/5dac07a9
-0^27 1^34 | -tap 0:commodity/9a6f47e5 1:nav_ops/ea1371ee
+0^55 ship=Salvage | 0:root/eff4a4ce 0=08f7821c 1:player_ops/a4c23699
+0v19 | 0:root/aea599c8 1:player_ops/5880f6c3
+0^19 1^43 | 0:games/d1d69754
+0v8 | 0:games/dd7eaf9a
+0^8 | 0:player_ops/3f8d4867 0=d46f9565
+0v27 1v34 |
+| 0:player_ops/c8ffcd05 1:player_ops/a4c23699
+0^27 1^34 |
 hit=on |
-hit=off | 0:commodity/b54fa947 1:nav_ops/235b2998
+hit=off | 0:player_ops/3f8d4867 1:player_ops/5880f6c3
 |
 0v17 |
 0^17 |
-1v36 | +v_atc_request 1:nav_ops/bd8011f5
-| 0:commodity/9a6f47e5 1:nav_ops/a855e65b
+1v36 | +headtrack_recenter_device 1:player_ops/c14e8c2e
+| 0:player_ops/c8ffcd05 1:player_ops/662379b4
 |
-0v23 1^36 | -tap 0:commodity/a6c1e9b5 1:nav_ops/ea1371ee
-0^23 | 0:util_ops/8234e5c9 0=a2002daa 1:nav_ops/235b2998
-0v18 1v45 | 0:util_ops/f9136f24 1:nav_ops/dea3723e
-0^18 1^45 | 1:seat_mode/b8d2d8c9 1=0a727020
+0v23 1^36 | -tap 0:player_ops/872f7650 1:player_ops/a4c23699
+0^23 | 0:ship_ops/a774bb3f 0=140bbbc8 1:player_ops/5880f6c3
+0v18 1v45 | +pc_pit_inventory 0:ship_ops/3d448526 1:player_ops/c00a1c81
+0^18 1^45 | -tap 1:player_ops/99946ce2
 |
-1v16 | +v_set_salvage_mode 1:seat_mode/d13b7f91
-0v28 1^16 | -tap 1:nav_ops/a534e6b7 1=dddd63ce
+1v16 | +toggle_flashlight 1:player_ops/f5393167
+0v28 1^16 | -tap 1:player_ops/99946ce2
 0^28 |
-1v25 | 1:nav_ops/577d7ceb
-0v41 1^25 | +v_salvage_cycle_modifiers_focused 0:util_ops/f4a0dcae 1:commodity/09f47dc4 1=08f7821c
-0^41 | -tap 0:util_ops/f9136f24
-1v47 | 1:commodity/7703c865
-1^47 | 1:commodity/1f663712
+1v25 | 1:player_ops/a2ef9324
+0v41 1^25 | 1:commodity/d119ac74 1=08f7821c
+0^41 |
+1v47 | 1:commodity/5037027f
+1^47 | 1:commodity/1987b0e2
 |
-0v38 | +v_salvage_focus_right 0:util_ops/09ce4a1c
-0v43 | +v_salvage_toggle_beam_spacing_axis 0:util_ops/5446347e
-0^38 1v25 | -tap 0:util_ops/78cf54b6 1:commodity/da3b88a7
-0^43 1^25 | -tap 0:util_ops/f9136f24 1:star_citizen/9c75fa91
-0v14 | +v_salvage_decrease_beam_spacing 0:util_ops/b4e21bb9
-0^14 1v30 | -tap 0:util_ops/f9136f24 1:star_citizen/90e701d4
+0v38 | +v_power_set_weapons_off 0:ship_ops/7f94adc7
+0v43 | 0:ship_ops/160e0ddf
+0^38 1v25 | -tap 0:ship_ops/3d448526 1:commodity/08b531b7
+0^43 1^25 | 1:star_citizen/6ae8fc0f
+0v14 |
+0^14 1v30 | 1:star_citizen/94d47638
 1^30 | 1:games/162b7a95
-0v19 1v8 | 0:util_ops/3afeaf3d 1:games/3f4a101e
-1^8 | 1:commodity/1f663712
-0^19 1v25 faults | 0:commodity/67fecfa0 0=08f7821c 1:util_ops/f7a5f9cc 1=a2002daa
+0v19 1v8 | 0:ship_ops/d0d0aa91 1:games/3f4a101e
+1^8 | 1:commodity/1987b0e2
+0^19 1v25 faults | 0:commodity/c0e8eef6 0=08f7821c 1:ship_ops/51708463 1=140bbbc8
 1^25 |
-0v12 | 0:commodity/e0f28410
-0^12 | 0:commodity/85b8e0c1
-1v27 | +v_salvage_focus_all_heads 1:util_ops/0cdd4c58
-0v19 | 0:commodity/b575d4b6
-1^27 fuel=55 | -tap 1:util_ops/f7a5f9cc
-0^19 1v10 | +v_salvage_cycle_modifiers_left 0:util_ops/f9136f24 0=a2002daa 1:commodity/43913e9d 1=08f7821c
+0v12 | 0:commodity/ea2eb12e
+0^12 | 0:commodity/424e8abf
+1v27 | +v_eject 1:ship_ops/3b81b335
+0v19 | 0:commodity/4480e5f2 1:ship_ops/9c2cb55c
+1^27 fuel=55 | -tap 1:ship_ops/811e7f66
+0^19 1v10 | +v_unlock_all_doors 0:ship_ops/ae7c71e5 0=140bbbc8 1:commodity/a8da2fee 1=08f7821c
 1^10 | -tap
 |
-1v43 | 1:commodity/0a72b4f4
-0v19 | 0:util_ops/3afeaf3d
-0^19 | 0:commodity/85b8e0c1 0=08f7821c 1:util_ops/f7a5f9cc 1=a2002daa
-0v23 1^43 | 0:commodity/d9438e44
-1v45 | 1:util_ops/fdd4a939
-0^23 | 0:ship_ops/01ef7ec7 0=140bbbc8
-0v17 1^45 | 1:util_seat_mode/62aa95ea 1=0a727020
-1v45 | 1:util_seat_mode/e7793735
-1^45 | 1:util_ops/f7a5f9cc 1=a2002daa
-0^17 1v36 | +v_salvage_cycle_modifiers_right 1:util_ops/64bb3868
-0v21 | 0:ship_ops/b6e0a834
-0^21 | 0:nav_ops/1c6b51c5 0=dddd63ce
-1^36 | -tap 1:util_ops/f7a5f9cc
-0v12 1v34 | +v_vtol_on +v_salvage_focus_fracture 0:nav_ops/ae8203af 1:util_ops/e11f5969
-1^34 | -tap 1:util_ops/f7a5f9cc
-1v18 ship=Scan | 0:nav_ops/4b48ca31 1:util_ops/31eb5d04 1=fe47ad8d
-0^12 ship=none | -tap 0:nav_ops/47bd84d0 0=d9bd86fc 1:util_ops/5b248d2d 1=a9c18eb3
-0v25 | 0:nav_ops/68928c0d
-1^18 | 1:util_ops/af72cdd2
-0^25 | 0:commodity/85b8e0c1 0=08f7821c
+1v43 | 1:commodity/d48fa52f
+0v19 | 0:ship_ops/78db3958
+0^19 | 0:commodity/424e8abf 0=08f7821c 1:ship_ops/811e7f66 1=140bbbc8
+0v23 1^43 | 0:commodity/4207d90f
+1v45 |
+0^23 | 0:util_ops/4e30d092 0=a2002daa
+0v17 1^45 |
+1v45 | 1:ship_ops/51708463
+1^45 |
+0^17 1v36 | +v_power_set_thrusters_off 1:ship_ops/9645a80e
+0v21 | 0:util_ops/d5488ec0 1:ship_ops/26cd4356
+0^21 | 0:player_ops/2ba57e9d 0=d46f9565 1:ship_ops/c4ad647d
+1^36 | -tap 1:ship_ops/51708463
+0v12 1v34 | +v_power_set_shields_off 0:player_ops/ad83347f 1:ship_ops/f998def5
+1^34 | -tap 1:ship_ops/51708463
+1v18 ship=Scan | 1:ship_ops/b15f9672
+0^12 ship=none | 0:player_ops/b1173d71 1:ship_ops/11cc062b 1=dec6df9b
+0v25 | 0:player_ops/c8ba47ee
+1^18 |
+0^25 | 0:commodity/424e8abf 0=08f7821c
 |
 1v18 |
-0v47 | 0:commodity/f19e16fa
+0v47 | 0:commodity/8f95b60e
 |
 |
-0^47 | 0:commodity/6e366fd4
-0v8 1^18 | 0:commodity/186dd84b
-0v45 1v25 | 0:commodity/2e2475b4 1:util_ops/780c89a6
-0^8 | 0:commodity/5a1b8b0d
-0^45 1^25 | 0:commodity/4af58cd5 1:commodity/cad1cc30 1=08f7821c
-0v43 | 0:commodity/9cc30c23
-0^43 1v43 ship=Guns | 0:commodity_planets/c4565e0c 1:commodity/a9e5cfb1
+0^47 | 0:commodity/d5e6d084
+0v8 1^18 | 0:commodity/ff6b5afb
+0v45 1v25 | 0:commodity/9bc30ba4 1:ship_ops/13df91e2
+0^8 | 0:commodity/cc5da8fd
+0^45 1^25 | 0:commodity/64a85765 1:player_ops/9fafd8b1 1=d46f9565
+0v43 | 0:commodity/4c28d42f
+0^43 1v43 ship=Guns | 0:commodity_planets/9f39ece4 1:player_ops/c3693f37
 |
-1^43 fuel=70 | 1:commodity_planets/f979c6ed
+1^43 fuel=70 |
 |
 |
-1v23 | 1:commodity_planets/a02e81b4
-0v19 | 0:commodity_planets/22b08187
+1v23 | 1:player_ops/84700de7
+0v19 | 0:commodity_planets/cdbd12b1
 |
-0^19 | 0:commodity_planets/b8387f9b 1:commodity_planets/9dbeb076
+0^19 | 0:player_ops/bb8e3dae 0=d46f9565 1:commodity_planets/02b9ef78 1=08f7821c
 |
-0v8 1^23 |
-0^8 |
-0v47 | 0:commodity_planets/97aae78f
-0^47 | 0:commodity_planets/0c96b867
+0v8 1^23 | +toggleEquipHelmet 0:player_ops/e07a04a7
+0^8 | -tap 0:player_ops/bb8e3dae
+0v47 | +mobiglas 0:player_ops/1adf0861
+0^47 | -tap 0:player_ops/bb8e3dae
 |
-0v38 |
-0^38 1v8 | 1:commodity_planets/e3b25473
-0v16 1^8 | 1:commodity_planets/26e0fef3
-0^16 |
+0v38 | +headtrack_enabled 0:player_ops/363503bf
+0^38 1v8 | -tap 0:player_ops/bb8e3dae 1:commodity_planets/ef0098bd
+0v16 1^8 | +toggle_flashlight 0:player_ops/dd530ca0 1:commodity_planets/c11d82cb
+0^16 | -tap 0:player_ops/bb8e3dae
 1v18 |
 1^18 |
 |
-1v21 | 1:commodity_planets/b3c521a9
-1^21 | 1:nav_ops/5bb28fa5 1=dddd63ce
-0v38 |
-0^38 |
-1v43 | +v_master_mode_set_nav 1:nav_ops/63d4c1d0
-1^43 | -tap 1:nav_ops/5bb28fa5
+1v21 | 1:commodity_planets/0cce0dbe
+1^21 | 1:player_ops/99946ce2 1=d46f9565
+0v38 | +headtrack_enabled 0:player_ops/363503bf
+0^38 | -tap 0:player_ops/bb8e3dae
+1v43 |
+1^43 |
 |
-1v16 | +v_lights_off 1:nav_ops/21007061
-1^16 | -tap 1:nav_ops/5bb28fa5
+1v16 | +toggle_flashlight 1:player_ops/f5393167
+1^16 | -tap 1:player_ops/99946ce2
 1v18 |
 |
-0v25 1^18 | 0:commodity_planets/f6ddcf6b
-0^25 1v14 | 0:commodity/27f41488 1:nav_ops/d8025277
-0v21 1^14 | 0:commodity/0d6ea9cf 1:nav_ops/5bb28fa5
+0v25 1^18 | 0:player_ops/2e4b0fd3
+0^25 1v14 | 0:star_citizen/69d8740e 0=08f7821c
+0v21 1^14 | 0:star_citizen/ab8add71
 1v50 |
-1^50 | 1:nav_ops/6e492718
-0^21 | 0:weapon_ops/e874fa3f 0=0d4d9be7
-0v38 hit=on | 0:weapon_ops/d3da8e6c 1:nav_ops/26133a77
+1^50 | 1:player_ops/2ba57e9d
+0^21 | 0:nav_ops/8c756812 0=dddd63ce
+0v38 hit=on | +v_flightready 0:nav_ops/643ce75f 1:player_ops/baa83240
 faults hit=off |
-0^38 1v23 | 0:weapon_ops/b9e5d163 1:nav_ops/bae80b36
+0^38 1v23 | -tap 0:nav_ops/745c0efb 1:player_ops/560a4162
 0v17 |
-0^17 1^23 | 1:ship_ops/bb2768e8 1=140bbbc8
+0^17 1^23 | 1:util_ops/3a34bb7a 1=7f490c28
 |
-1v38 | +v_power_set_weapons_off 1:ship_ops/dbfb76c6
-0v41 | +v_target_hail 0:weapon_ops/d40f6d01 1:ship_ops/9cc84690
-0^41 | -tap 0:weapon_ops/1f1dd529 1:ship_ops/db73efd7
-| 1:ship_ops/d7fc1b2f
-| 0:weapon_ops/884268ba 1:ship_ops/c2acd343
-0v34 | 0:weapon_ops/b4af8f56 1:ship_ops/13e39e1f
-| 1:ship_ops/523ef524
-0^34 | 0:weapon_ops/884268ba 1:ship_ops/cdc35baf
-0v32 | 0:weapon_ops/6e3673c0 1:ship_ops/42d88e47
-0^32 | 0:weapon_ops/884268ba 1:ship_ops/5c0438b2
-0v27 | +v_eject 0:weapon_ops/4c96eaf3 1:ship_ops/d1324ac3
-| 0:weapon_ops/c6216f54
-| 0:weapon_ops/eb36b207
-| 0:weapon_ops/efbf312d
-| 0:weapon_ops/b827b968
-| 0:weapon_ops/98583734
-0^27 | -tap 0:weapon_ops/d4d03633
-0v21 | 0:weapon_ops/a9f22c6d
-0^21 | 0:star_citizen/cbfdf6bf 0=08f7821c
+1v38 | 1:util_ops/ecdff035
+0v41 | 0:nav_ops/696dd307 1:util_ops/29d8bd5f
+0^41 | 0:flight_controls/ee46a151 0=00a5cf5a
 |
-0v8 | 0:star_citizen/8cf4e205
-0^8 | 0:nav_ops/e3cd9a7a 0=dddd63ce
+| 0:flight_controls/e52d2ce2 1:util_ops/79349280
+0v34 | +v_ifcs_speed_limiter_down 0:flight_controls/f4e7169c
+|
+0^34 | -tap 0:flight_controls/e52d2ce2
+0v32 | +v_ifcs_throttle_swap_mode 0:flight_controls/e2254334
+0^32 | -tap 0:flight_controls/e52d2ce2
+0v27 |
 |
 |
-1^38 | -cancel 1:ship_ops/8a2ddb8e
-1v47 |
+|
+|
+|
+0^27 |
+0v21 | 0:flight_controls/70e899de
+0^21 | 0:nav_ops/8c756812 0=dddd63ce
+|
+0v8 | +v_deploy_landing_system 0:nav_ops/30ac5e99
+0^8 | -tap 0:nav_ops/8c756812
+|
+|
+1^38 | 1:util_ops/4ad72985
+1v47 | +v_lights_off 1:util_ops/adc67f4d
 0v55 |
-1v19 | 0:nav_ops/8d1e1ede 1:ship_ops/d710af21
+1v19 | 1:util_ops/ae0116c8
 |
 |
-0v16 1^47 | +v_lights_off 0:nav_ops/f75df63f
-0^55 fuel=31 | 0:root/79f71b3b 0=08f7821c 1:ship_ops/52a509ee
-0^16 1^19 | -tap 0:ship_ops/01ef7ec7 0=140bbbc8 1:root/8825e7d4 1=08f7821c
-0v34 1v18 | +v_power_set_shields_off 0:ship_ops/4e105e3e
-1^18 | 0:ship_ops/15ea2408
-1v30 | 0:ship_ops/bfff1c37 1:root/5afe8aa5
-1^30 | 0:ship_ops/0f244b49 1:root/67e3a06e
-0v17 | 0:ship_ops/f69acd00
-1v27 | 0:ship_ops/7e835a2e 1:root/c779a059
-0^17 1^27 | 0:ship_ops/5d935961 1:sys/60cc1911
-1v38 | 0:ship_ops/56c28d8e 1:sys/9f4d8405
-| 0:ship_ops/049d043e
-| 0:ship_ops/4150a87b
-1^38 | 0:ship/4c1e52de 0=71855cd2 1:all pages/c9eef768 1=b619ba56
+0v16 1^47 | +v_lights_off -tap 0:nav_ops/7c661fd3 1:util_ops/8167e220
+0^55 fuel=31 | 0:root/79f71b3b 0=08f7821c
+0^16 1^19 | -tap 0:util_ops/4ad72985 0=7f490c28 1:root/8825e7d4 1=08f7821c
+0v34 1v18 |
+1^18 |
+1v30 | 1:root/5afe8aa5
+1^30 | 1:root/67e3a06e
+0v17 |
+1v27 | 1:root/c779a059
+0^17 1^27 | 1:sys/60cc1911
+1v38 | 1:sys/9f4d8405
+|
+|
+1^38 | 0:work/5be45c79 0=3d503162 1:all pages/c9eef768 1=b619ba56
 |
 |
 1v49 | 1:all pages/9ded73be
@@ -2674,14 +2674,14 @@ faults hit=off |
 1^49 | 1:all pages/c9eef768 1=b619ba56
 1^21 |
 1v43 | 1:all pages/b8a11b2f
-0^34 | -cancel
+0^34 |
 |
 0v55 1^43 | 1:test buttons/ac1d9145 1=08f7821c
-0^55 1v55 | 0:all pages/befa45d3 0=b619ba56
+0^55 1v55 | 0:all pages/153d0661 0=b619ba56
 |
 |
 1^55 | 1:all pages/c9eef768 1=b619ba56
-1v55 | 0:all pages/153d0661
+1v55 |
 |
 0v38 1^55 | 0:all pages/7d248ec2
 1v16 | 1:all pages/6757ce84
@@ -2699,326 +2699,326 @@ fuel=30 | 0:all pages/99569e73 1:all pages/5c6aa2d4
 0v27 1^19 | 1:games/69911b56
 |
 0^27 1v8 | 0:test/9ac390ed 1:games/76c5b8f3
-0v55 1^8 | 1:nav_ops/125f8f92 1=dddd63ce
-0^55 1v34 | +v_toggle_docking_request 0:root/151e9d84 1:nav_ops/98cc506a
-1v23 | 1:nav_ops/f124a2c5
-1^34 | -tap 1:nav_ops/c81e0b17
-0v19 1v36 | +v_atc_request 1:nav_ops/8fefd697
-0^19 1^23 | 0:games/69911b56 1:util_ops/776c9edb 1=7f490c28
+0v55 1^8 | 1:nav_ops/33f6c2fa 1=dddd63ce
+0^55 1v34 | +v_toggle_docking_request 0:root/151e9d84 1:nav_ops/ceb580a2
+1v23 | 1:nav_ops/28d424ed
+1^34 | -tap 1:nav_ops/06b716cf
+0v19 1v36 | +v_atc_request 1:nav_ops/9db3c7cf
+0^19 1^23 | 0:games/69911b56 1:ship_ops/bb059ddb 1=140bbbc8
 0v8 1^36 | -tap 0:games/76c5b8f3
-0^8 1v50 | 0:ship_ops/91f14fd9 0=140bbbc8
-0v27 1^50 | +v_eject 0:ship_ops/eb2a8526 1:util_ops/d3442b19
-| 0:ship_ops/9eab7942
-0v10 1v18 | -cancel +v_unlock_all_doors 0:ship_ops/f5196051
-0^10 1^18 | -tap 0:ship_ops/d96f2de0 1:util_ops/906fd59d
-1v45 | 1:util_ops/6a7e0505
-1^45 | 1:util_seat_mode/bb00039d 1=0a727020
+0^8 1v50 | 0:util_ops/72848c44 0=7f490c28
+0v27 1^50 | +v_jettison_volatile_cargo 0:util_ops/feb796f3 1:ship_ops/1cbf633b
+| 0:util_ops/bb026e93
+0v10 1v18 | -cancel 0:util_ops/93d08c45
+0^10 1^18 |
+1v45 |
+1^45 |
 |
-1v32 | +v_enter_remote_turret_2 1:util_seat_mode/8c453e69
-1^32 | -tap 1:util_ops/906fd59d 1=7f490c28
+1v32 | +v_power_set_off 1:ship_ops/3999fcf5
+1^32 | -tap 1:ship_ops/1cbf633b
 |
-1v47 | +v_lights_off 1:util_ops/acd2411a
+1v47 |
 |
 |
-1^47 | -tap 1:util_ops/906fd59d
+1^47 |
 0v51 1v51 |
-1^51 hit=on | 0:ship_ops/dfb55851 1:util_ops/b3622988
-0^51 1v41 hit=off | 0:ship_ops/f1c3c559 1:util_ops/3cad1a25
-1^41 | 1:util_ore/0c2df8f1 1=5fcfd401
-1v41 ship=Scan | 0:ship_ops/b9df36f8 1:util_ore/9fd3175f
-0v16 1^41 | 0:ship_ops/a811bdb5 1:util_ops/7c5729ca 1=fe47ad8d
-0v55 1v41 | 0:ship_ops/efd3157c 1:util_ops/729ec9dc
+1^51 hit=on | 0:util_ops/c8f22622 1:ship_ops/88ed3f10
+0^51 1v41 hit=off | 0:util_ops/aca26002
+1^41 |
+1v41 ship=Scan | 0:util_ops/1c3abc14 0=fe47ad8d 1:ship_ops/3527d889
+0v16 1^41 |
+0v55 1v41 | 0:util_ops/575ab547 1:ship_ops/120f5350
 0^55 | 0:root/5fd299b2 0=08f7821c
 |
-1^41 | 0:root/44734789 1:util_ore/410e82c9 1=5fcfd401
-0^27 1v19 | 1:util_ore/2602694e
-| 0:root/b1a9a0fb 1:util_ore/cc4faa4c
-1^19 | 0:util_ore/43d9afc9 0=5fcfd401 1:root/e4f64893 1=08f7821c
+1^41 | 0:root/44734789 1:ship_ops/3527d889
+0^27 1v19 | 1:ship_ops/2855ff76
+| 0:root/b1a9a0fb 1:ship_ops/66bedbc6
+1^19 | 0:ship_ops/9c5cb7c3 0=140bbbc8 1:root/e4f64893 1=08f7821c
 1v51 |
 1^51 | 1:root/b1a9a0fb
 1v19 |
-0v25 1^19 | 0:util_ore/6dd18ab2 1:games/55b842f9
-0^25 | 0:commodity/50433f1c 0=08f7821c
-0v41 |
-0^41 | 0:commodity_control/ae3bb29c
+0v25 1^19 | 0:ship_ops/935a9ad4 1:games/55b842f9
+0^25 | 0:player_ops/b9e4800c 0=d46f9565
+0v41 | 0:player_ops/1a2bad4b
+0^41 | 0:player_ops/b9e4800c
 |
 1v8 | 1:games/7c73ddbc
-1^8 | 1:ship_ops/d5541ed1 1=140bbbc8
+1^8 | 1:util_ops/3d17ced5 1=fe47ad8d
 |
-1v34 | +v_power_set_shields_off 1:ship_ops/768e403c
-| 1:ship_ops/eb294971
-| 1:ship_ops/950710bb
-| 1:ship_ops/a546e343
-0v49 1v23 | 0:commodity_control/40b66366 1:ship_ops/9a688280
-| 1:ship_ops/e61425ea
-0^16 1^34 | -cancel 1:ship_ops/11ba73ce
-0^49 1^23 | 0:commodity_control/75368139 1:star_citizen/c0c94dce 1=08f7821c
-1v16 | 1:star_citizen/bd2e79b9
-0v19 1^16 warnings | 0:commodity_control/8b010f52 1:binds/20b336b7 1=34b3e5ba
-0^19 | 0:binds/91d8647c 0=34b3e5ba 1:commodity_control/cecd12de 1=08f7821c
-0v8 | 0:binds/483943d4
-0^8 | 0:binds/20b336b7 1:commodity_control/83038677
-0v19 1v51 | 0:binds/a08cbd86
-0^19 1^51 fuel=31 | 0:commodity_control/95de593e 0=08f7821c 1:binds/01589120 1=34b3e5ba
-0v21 1v16 | 0:commodity_control/b1af6116 1:binds/9da77960
-1^16 | 1:binds/99653d63
-1v55 | 0:commodity_control/865e2acf 1:binds/01589120
-0^21 1v34 | 0:nav_ops/bc3bc4b3 0=dddd63ce 1:binds/dcc82abb
+1v34 |
+|
+|
+|
+0v49 1v23 | +v_starmap 0:player_ops/30b34f16 1:util_ops/d868bd40
+|
+0^16 1^34 |
+0^49 1^23 | -tap 0:player_ops/b9e4800c 1:star_citizen/54a5d038 1=08f7821c
+1v16 | 1:star_citizen/5ae7eab1
+0v19 1^16 warnings | 0:player_ops/32c6f73f 1:binds/883ceda3 1=34b3e5ba
+0^19 | 0:binds/5b002138 0=34b3e5ba 1:player_ops/7ebd86d5 1=d46f9565
+0v8 | 0:binds/0e81a4c0
+0^8 | 0:binds/883ceda3 1:player_ops/0a1716aa
+0v19 1v51 | 0:binds/7b44fc80
+0^19 1^51 fuel=31 | 0:player_ops/4369c631 0=d46f9565 1:binds/91b2319c 1=34b3e5ba
+0v21 1v16 | 0:player_ops/ac5c441b 1:binds/6e918712
+1^16 | 1:binds/45430a2f
+1v55 | 0:player_ops/030977f0 1:binds/91b2319c
+0^21 1v34 | 0:nav_ops/efcabf23 0=dddd63ce 1:binds/e876a817
 1^55 | 1:root/748e3c7a 1=08f7821c
-0v25 1^34 | 0:nav_ops/8c6130cd 1:root/aa5453a5
-0^25 1v27 | 0:commodity/79812181 0=08f7821c
-0v25 | 0:commodity/16117dc2 1:root/748e3c7a
-0^25 | 0:star_citizen/2ccc2a46
-0v10 | 0:star_citizen/4003db97
-| 0:star_citizen/9f1c928c 1:root/aa5453a5
-0^10 1^27 | 0:ship_ops/24e9351e 0=140bbbc8 1:sys/2b39c3bb
-0v18 | 0:ship_ops/3f0cc4b7 1:sys/b7040928
+0v25 1^34 | 0:nav_ops/f53fbef1 1:root/aa5453a5
+0^25 1v27 | 0:player_ops/e985f6be 0=d46f9565
+0v25 | 0:player_ops/b0424037 1:root/748e3c7a
+0^25 | 0:star_citizen/d855cca4 0=08f7821c
+0v10 | 0:star_citizen/9c1713cb
+| 0:star_citizen/97d6faa0 1:root/aa5453a5
+0^10 1^27 | 0:ship_ops/0acea5b7 0=140bbbc8 1:sys/2b39c3bb
+0v18 | 0:ship_ops/a06aff06 1:sys/b7040928
 0^18 1v19 |
-0v21 | 0:ship_ops/c59d1964
-| 0:ship_ops/1d0866d5 1:sys/2b39c3bb
-0^21 1^19 | 0:nav_ops/b11f0271 0=dddd63ce 1:empty/1068f021
-0v38 | +v_flightready 0:nav_ops/72d11820 1:empty/bde87396
-0^38 | -tap 0:nav_ops/5cd6e732
+0v21 | 0:ship_ops/a5f7c2cd
+| 0:ship_ops/0745fcbc 1:sys/2b39c3bb
+0^21 1^19 | 0:nav_ops/689c37e6 0=dddd63ce 1:empty/1068f021
+0v38 | +v_flightready 0:nav_ops/bffae9b1 1:empty/bde87396
+0^38 | -tap 0:nav_ops/c7f071fd
 1v55 |
-0v17 | 0:nav_ops/b11f0271 1:empty/1068f021
+0v17 | 0:nav_ops/689c37e6 1:empty/1068f021
 |
-0^17 1^55 | 0:nav_ops/5cd6e732 1:root/748e3c7a
+0^17 1^55 | 0:nav_ops/c7f071fd 1:root/748e3c7a
 |
-0v38 1v19 | +v_flightready 0:nav_ops/72d11820
-1^19 | 0:nav_ops/6c57d7d7 1:games/12585bf1
-0^38 1v8 | -tap 0:nav_ops/b11f0271 1:games/3d96fc1c
-0v23 | 0:nav_ops/8f4c22f1 1:games/3f3e03c7
-0^23 1^8 | 0:util_ops/3eb0c15e 0=fe47ad8d 1:binds/01589120 1=34b3e5ba
-0v12 1v38 | +v_scanning_trigger_scan 0:util_ops/c792e249 1:binds/cde4bcbd
-0^12 | -tap 0:util_ops/d60f4951 1:binds/6b5d6712
-0v12 1^38 | +v_scanning_trigger_scan 0:util_ops/4f1614d6 1:binds/99653d63
-0^12 | -tap 0:util_ops/3eb0c15e 1:binds/01589120
+0v38 1v19 | +v_flightready 0:nav_ops/bffae9b1
+1^19 | 0:nav_ops/a9fd3bea 1:games/12585bf1
+0^38 1v8 | -tap 0:nav_ops/689c37e6 1:games/3d96fc1c
+0v23 | 0:nav_ops/3f860852 1:games/3f3e03c7
+0^23 1^8 | 0:player_ops/ae92ec72 0=d46f9565 1:binds/91b2319c 1=34b3e5ba
+0v12 1v38 | 0:player_ops/f0b309e0 1:binds/899ab631
+0^12 | 0:player_ops/5bf063ad 1:binds/90052666
+0v12 1^38 | 0:player_ops/41c0b4eb 1:binds/45430a2f
+0^12 | 0:player_ops/ae92ec72 1:binds/91b2319c
 |
-0v47 | +v_lights_off 0:util_ops/0d24da5f
-0^47 1v38 | -tap 0:util_ops/d60f4951 1:binds/6b5d6712
-0v27 fuel=32 | +v_jettison_volatile_cargo 0:util_ops/05bc7dbd
-| 0:util_ops/51c1d650 1:binds/cde4bcbd
-1^38 | 0:util_ops/c61a1dd3 1:binds/01589120
-1v19 | 0:util_ops/02d207d0 1:binds/b3d8ed3b
-1^19 | 0:binds/b88a3566 0=34b3e5ba 1:util_ops/ff5bb399 1=fe47ad8d
-| 0:binds/b9e83f85
-1v12 | +v_scanning_trigger_scan 0:binds/39c23bc9 1:util_ops/2af5fca1
-| 0:binds/4862da20
-1^12 | -tap 0:binds/ad6e9bd9 1:util_ops/81438f1a
-1v36 | 0:binds/3d14feae 1:util_ops/6859440a
-| 0:binds/0025f608
-1^36 | 0:binds/d0c05ac0 1:util_ops/43f328b3
-1v12 | +v_scanning_trigger_scan 0:binds/10a94ba1 1:util_ops/49d78536
-1^12 | -tap 0:binds/c7d01431 1:util_ops/43f328b3
-1v12 | +v_scanning_trigger_scan 0:binds/ffaaa3c2 1:util_ops/809647f3
-1^12 | -tap 0:binds/8edbbbb9 1:util_ops/b7ae1cde
-1v19 | 0:binds/72b50f44 1:util_ops/405c3360
+0v47 | +mobiglas 0:player_ops/cb888704
+0^47 1v38 | -tap 0:player_ops/5bf063ad 1:binds/90052666
+0v27 fuel=32 |
+| 0:player_ops/ae92ec72 1:binds/899ab631
+1^38 | 1:binds/91b2319c
+1v19 | 1:binds/e5bceb4d
+1^19 | 0:binds/9a757347 0=34b3e5ba 1:player_ops/f77d798b 1=d46f9565
 |
+1v12 | 0:binds/385cd3a4 1:player_ops/83b4405e
 |
-1^19 | 0:util_ops/ecf9fe7a 0=fe47ad8d 1:binds/99653d63 1=34b3e5ba
-1v30 | 1:binds/34f32cc9
-| 0:util_ops/021a0e97 1:binds/4d2e20ee
-1^30 | 1:binds/01589120
+1^12 | 1:player_ops/990d31be
+1v36 | +headtrack_recenter_device 0:binds/9a757347 1:player_ops/7298d7bd
 |
-| 0:util_ops/ecf9fe7a 1:binds/99653d63
-0^27 limited | -tap
-0v12 | +v_scanning_trigger_scan 0:util_ops/66244992 1:binds/01589120
-0^12 | -tap 0:util_ops/021a0e97
-0v10 1v36 | +v_dec_scan_focus_level 0:util_ops/4572ad22 1:binds/6232d247
-0^10 | -tap 0:util_ops/ecf9fe7a 1:binds/ddaeee9c
-|
-0v27 1^36 | +v_jettison_volatile_cargo 0:util_ops/1d60af78 1:binds/01589120
-| 0:util_ops/51c1d650
-| 0:util_ops/c61a1dd3
-| 0:util_ops/df7b9d41 1:binds/99653d63
-1v41 | 0:util_ops/a771377e 1:binds/0265e541
-| 0:util_ops/2aea720e 1:binds/d51f4df6
-1^41 hit=on | 0:util_ops/c13b73d1 1:binds/01589120
-hit=off | 0:util_ops/d921bee8
-| 0:util_ops/38d0a1f6 1:binds/99653d63
-| 0:util_ops/e902b216
-1v23 | 0:util_ops/74eecdaf 1:binds/7a3c8e09
-1^23 | 0:util_ops/a8279318 1:star_citizen/4a55ae4f 1=08f7821c
-1v19 | 0:util_ops/0fb25669 1:star_citizen/abcb5802
-1^19 | 0:star_citizen/3d4eaffb 0=08f7821c 1:util_ops/2c6d25b6 1=fe47ad8d
-1v12 | +v_scanning_trigger_scan 0:star_citizen/74ae6837 1:util_ops/9bb8df57
-| 0:star_citizen/077b7e8b 1:util_ops/7402da0e
-| 0:star_citizen/c5a5d270 1:util_ops/d65104bf
-1^12 | -tap 1:util_ops/b8e0b978
+1^36 | -tap 0:binds/385cd3a4 1:player_ops/990d31be
+1v12 | 1:player_ops/83b4405e
+1^12 | 1:player_ops/990d31be
+1v12 | 0:binds/9a757347 1:player_ops/1e628ceb
+1^12 | 1:player_ops/f77d798b
+1v19 | 0:binds/385cd3a4 1:player_ops/2f4c77f1
 |
 |
-1v19 | 1:util_ops/00f17955
+1^19 | 0:player_ops/5bf063ad 0=d46f9565 1:binds/45430a2f 1=34b3e5ba
+1v30 | 1:binds/8d80e55d
+| 0:player_ops/ae92ec72 1:binds/ba60e942
+1^30 | 1:binds/91b2319c
+|
+| 0:player_ops/5bf063ad 1:binds/45430a2f
+0^27 limited |
+0v12 | 0:player_ops/f0b309e0 1:binds/91b2319c
+0^12 | 0:player_ops/ae92ec72
+0v10 1v36 | +visor_wipe 0:player_ops/735de74b 1:binds/aaca8f93
+0^10 | -tap 0:player_ops/5bf063ad 1:binds/70321638
+|
+0v27 1^36 | 0:player_ops/ae92ec72 1:binds/91b2319c
+|
+|
+| 0:player_ops/5bf063ad 1:binds/45430a2f
+1v41 | 1:binds/b24ee28d
+| 0:player_ops/ae92ec72 1:binds/40631492
+1^41 hit=on | 1:binds/91b2319c
+hit=off |
+| 0:player_ops/5bf063ad 1:binds/45430a2f
+|
+1v23 | 0:player_ops/ae92ec72 1:binds/693790ad
+1^23 | 1:star_citizen/38473d1f 1=08f7821c
+1v19 | 1:star_citizen/504f7d44
+1^19 | 0:star_citizen/c048833e 0=08f7821c 1:player_ops/f77d798b 1=d46f9565
+1v12 | 1:player_ops/1e628ceb
+| 0:star_citizen/d69c09f9 1:player_ops/83b4405e
+| 0:star_citizen/22151f24 1:player_ops/da099a0b
+1^12 | 1:player_ops/0c82a2ab
+|
+|
+1v19 | 1:player_ops/58283b5e
 limited |
 |
-1^19 | 0:util_ops/5389b250 0=fe47ad8d 1:star_citizen/9e52d812 1=08f7821c
-1v38 | 1:star_citizen/049a5414
-0^27 1^38 | -tap 1:weapon_ops/7a7ad169 1=0d4d9be7
-0v12 1v27 | +v_scanning_trigger_scan +v_eject 0:util_ops/f0c0df53 1:weapon_ops/f680be07
-0^12 | -tap 0:util_ops/5389b250 1:weapon_ops/033ec819
-0v12 | +v_scanning_trigger_scan 0:util_ops/f0c0df53 1:weapon_ops/4f45d538
-0^12 | -tap 0:util_ops/5389b250 1:weapon_ops/fc75c2ed
-0v8 | +v_inc_scan_focus_level 0:util_ops/a1b39ef1 1:weapon_ops/610b06f8
-| 1:weapon_ops/54bc2ead
-| 1:weapon_ops/17c24b78
-0^8 | -tap 0:util_ops/5389b250 1:weapon_ops/4155a627
-| 1:weapon_ops/21e13920
-0v12 1v38 | +v_scanning_trigger_scan -cancel 0:util_ops/f0c0df53 1:weapon_ops/236c0dcf
-0^12 1^38 | -tap 0:util_ops/a8d1518e 1:weapon_ops/f7de8546
-0v25 ship=Quantum | 0:util_ops/aebb0728 0=7f490c28 1:weapon_ops/4f18e8c5 1=780008e3
+1^19 | 0:player_ops/79b38e15 0=d46f9565 1:star_citizen/1cb44722 1=08f7821c
+1v38 | 1:star_citizen/002a0164
+0^27 1^38 | 1:weapon_ops/b04385a5 1=0d4d9be7
+0v12 1v27 | +v_eject 0:player_ops/8ba33453 1:weapon_ops/b263786b
+0^12 | 0:player_ops/79b38e15 1:weapon_ops/78611775
+0v12 | 0:player_ops/8ba33453 1:weapon_ops/3458a3b4
+0^12 | 0:player_ops/79b38e15 1:weapon_ops/2f34e1c1
+0v8 | +toggleEquipHelmet 0:player_ops/e58a9c34 1:weapon_ops/e249ecf4
+| 1:weapon_ops/96f22101
+| 1:weapon_ops/018d2c4c
+0^8 | -tap 0:player_ops/79b38e15 1:weapon_ops/5815c6e3
+| 1:weapon_ops/af2c67bc
+0v12 1v38 | -cancel 0:player_ops/8ba33453 1:weapon_ops/71b3441b
+0^12 1^38 | 0:player_ops/79b38e15 1:weapon_ops/9e1789b2
+0v25 ship=Quantum | 0:player_ops/b59d83ce 1:weapon_ops/f2bd7789 1=780008e3
 |
-0^25 | 0:ship_ops/4726be2b 0=140bbbc8
+0^25 | 0:ship_ops/2702bab4 0=140bbbc8
 |
 0v18 |
 0^18 |
-0v50 1v32 fuel=15 | 0:ship_ops/122397aa 1:weapon_ops/c67f324f
-1^32 | 1:weapon_ops/24b138b0
-0v16 | 0:ship_ops/8cd422b4 1:weapon_ops/0b3bf563
-0^50 | 0:ship_ops/c49bdf24
+0v50 1v32 fuel=15 | 0:ship_ops/6cba07f1 1:weapon_ops/eb1de0eb
+1^32 | 1:weapon_ops/b7d2e734
+0v16 | 0:ship_ops/c427f74f 1:weapon_ops/07f6e7b7
+0^50 | 0:ship_ops/02f24b27
 |
-| 0:ship_ops/a52756f7 1:weapon_ops/24b138b0
+| 0:ship_ops/1493d5f8 1:weapon_ops/b7d2e734
 |
-1^27 | 0:ship_ops/c49bdf24 1:weapon_ops/6029fad8
-0^16 1v19 | 0:ship_ops/72db0139 1:weapon_ops/1ed8a481
-0v23 1^19 | 0:weapon_ops/ca6e9d4a 0=780008e3 1:ship_ops/90a7d64d 1=140bbbc8
-| 0:weapon_ops/9b4ddcef 1:ship_ops/3e2d8bd0
-0^23 1v36 | +v_power_set_thrusters_off 1:ship_ops/17138988
-| 0:weapon_ops/ca6e9d4a 1:ship_ops/4762b460
-0v18 | 1:ship_ops/759a86d6
-0^18 1v38 | -tap +v_power_set_weapons_off 1:ship_ops/bae94acc
-| 0:weapon_ops/9b4ddcef 1:ship_ops/b6a4ae2c
-1^38 | -tap 1:ship_ops/bd6b15c3
-| 0:weapon_ops/ca6e9d4a 1:ship_ops/0ba1f002
-|
-|
-| 0:weapon_ops/9b4ddcef 1:ship_ops/bd6b15c3
-0v27 | +v_eject 0:weapon_ops/cb14f221
-| 0:weapon_ops/34ac83cc 1:ship_ops/0ba1f002
-1v32 | +v_power_set_off 0:weapon_ops/4dda2c4f 1:ship_ops/c9104407
-| 0:weapon_ops/898f8314 1:ship_ops/20dc4342
-1^32 | -tap 0:weapon_ops/1528ca6a 1:ship_ops/bd6b15c3
-| 0:weapon_ops/ef7dbc41
-0^27 | -tap 0:weapon_ops/ca6e9d4a 1:ship_ops/0ba1f002
-0v23 1v34 | +v_power_set_shields_off 0:weapon_ops/b1b277a5 1:ship_ops/e7df0c63
-0^23 | 0:star_citizen/3a7028ca 0=08f7821c 1:ship_ops/2f0efc32
-0v34 1^34 | -tap 0:star_citizen/f60b56b6 1:ship_ops/bd6b15c3
-0^34 | 0:commodity/3b025a1f
-0v19 | 0:commodity/d61998a5 1:ship_ops/0ba1f002
+1^27 | 0:ship_ops/02f24b27 1:weapon_ops/c87950dc
+0^16 1v19 | 0:ship_ops/56b70c36 1:weapon_ops/c0147957
+0v23 1^19 | 0:weapon_ops/95f1239e 0=780008e3 1:ship_ops/d8eb8c16 1=140bbbc8
+| 0:weapon_ops/5717adf3 1:ship_ops/d588bb77
+0^23 1v36 | +v_power_set_thrusters_off 1:ship_ops/e7e639a3
+| 0:weapon_ops/95f1239e 1:ship_ops/09cd0791
+0v18 | 1:ship_ops/0ecf5f5b
+0^18 1v38 | -tap +v_power_set_weapons_off 1:ship_ops/83d44193
+| 0:weapon_ops/5717adf3 1:ship_ops/a743ad81
+1^38 | -tap 1:ship_ops/a56fe1b0
+| 0:weapon_ops/95f1239e 1:ship_ops/cf5c3aed
 |
 |
-0^19 | 0:ship_ops/207d679a 0=140bbbc8 1:commodity/8a7a9b27 1=08f7821c
-0v10 1^36 | +v_unlock_all_doors 0:ship_ops/38550625
-0^10 1v19 fuel=16 | -tap 0:ship_ops/72db0139 1:commodity/9a1c6f47
-1^19 | 0:commodity/c01fcef4 0=08f7821c 1:ship_ops/90a7d64d 1=140bbbc8
+| 0:weapon_ops/5717adf3 1:ship_ops/a56fe1b0
+0v27 | +v_eject 0:weapon_ops/531889b5
+| 0:weapon_ops/ebf345c0 1:ship_ops/cf5c3aed
+1v32 | +v_power_set_off 0:weapon_ops/4dc73013 1:ship_ops/3391f76a
+| 0:weapon_ops/9dd50740 1:ship_ops/b9d94ebd
+1^32 | -tap 0:weapon_ops/1548d71e 1:ship_ops/a56fe1b0
+| 0:weapon_ops/8598357d
+0^27 | -tap 0:weapon_ops/95f1239e 1:ship_ops/cf5c3aed
+0v23 1v34 | +v_power_set_shields_off 0:weapon_ops/67378139 1:ship_ops/b9b8f270
+0^23 | 0:star_citizen/42c02518 0=08f7821c 1:ship_ops/bc9a3e1b
+0v34 1^34 | -tap 0:star_citizen/eda1ca78 1:ship_ops/a56fe1b0
+0^34 | 0:commodity/33037c97
+0v19 | 0:commodity/fd7abeab 1:ship_ops/cf5c3aed
 |
-0v12 1v25 | 0:commodity/31e7d31d 1:ship_ops/25cf318c
-0^12 1v18 | 0:commodity/7a04b79b
-0v12 1^25 | 0:commodity/3fe04666 1:star_citizen/6aae6d6c 1=08f7821c
-0^12 1^18 | 0:commodity/f0f1ed0c
-0v25 | 0:commodity/9a77e025
-0^25 | 0:weapon_ops/a6c657b5 0=780008e3 1:star_citizen/c072601d
 |
-0v19 1v23 | 0:weapon_ops/0fcf4923 1:star_citizen/252be3ef
-1^23 | 1:util_ops/fb128aff 1=7f490c28
+0^19 | 0:ship_ops/671dae79 0=140bbbc8 1:commodity/23d6fbf3 1=08f7821c
+0v10 1^36 | +v_unlock_all_doors 0:ship_ops/b84c1642
+0^10 1v19 fuel=16 | -tap 0:ship_ops/56b70c36 1:commodity/1a6ae72d
+1^19 | 0:commodity/521a28bc 0=08f7821c 1:ship_ops/d8eb8c16 1=140bbbc8
 |
-1v18 | 0:weapon_ops/fb9b3a02 1:util_ops/11941288
-0v16 1^18 | +v_weapon_pip_prec_line_off 0:weapon_ops/23e3336b
-0^19 | 0:util_ops/a2b4ccfb 0=7f490c28 1:weapon_ops/c07f1ec4 1=780008e3
-0^16 1v23 | -tap 1:weapon_ops/f7a27593
-1^23 | 1:commodity/606618a8 1=08f7821c
-| 0:util_ops/33948714 1:commodity/5d9b16c3
+0v12 1v25 | 0:commodity/b3ebdb39 1:ship_ops/d337e1ab
+0^12 1v18 | 0:commodity/3ba35419
+0v12 1^25 | 0:commodity/e91074d8 1:star_citizen/67c2c917 1=08f7821c
+0^12 1^18 | 0:commodity/bb3a92d8
+0v25 | 0:commodity/f4097ab9
+0^25 | 0:weapon_ops/3ea9c581 0=780008e3 1:star_citizen/9eac7c4a
+|
+0v19 1v23 | 0:weapon_ops/404f2529 1:star_citizen/05173588
+1^23 | 1:player_ops/3c0cd791 1=d46f9565
+|
+1v18 | 0:weapon_ops/0b16e158 1:player_ops/da4ed45e
+0v16 1^18 | +v_weapon_pip_prec_line_off 0:weapon_ops/20c8dd63
+0^19 | 0:player_ops/c8693143 0=d46f9565 1:weapon_ops/bc5e1160 1=780008e3
+0^16 1v23 | -tap 1:weapon_ops/9134e78f
+1^23 | 1:commodity/b2f19240 1=08f7821c
+| 0:player_ops/7a289c46 1:commodity/d22fe5cb
 1v41 |
-1^41 ship=Salvage | 0:util_ops/d11349fd 0=a2002daa 1:commodity_control/9aeeecb5
-0v14 1v27 | +v_salvage_decrease_beam_spacing 0:util_ops/40b348a0 1:commodity_control/93cd3024
-0^14 | -tap 0:util_ops/d11349fd
-0v27 1^27 | +v_salvage_focus_all_heads 0:util_ops/1febd11c 1:commodity_control/e45edd17
+1^41 ship=Salvage | 0:player_ops/75197a75 1:commodity_control/6228bc57
+0v14 1v27 | 1:commodity_control/01876572
+0^14 |
+0v27 1^27 | 1:commodity_control/0d2f2e3d
 |
-1v8 | 1:commodity_control/746a6244
-0^27 1^8 | -tap 0:util_ops/d11349fd 1:commodity_control/49960bb9
+1v8 | 1:commodity_control/cf88edf4
+0^27 1^8 | 1:commodity_control/afb3689f
 |
-0v21 | 0:util_ops/987651e0
-0^21 | 0:nav_ops/2c0bc01c 0=dddd63ce
-0v18 1v47 | 1:commodity_control/c1f1daf7
-|
-|
+0v21 | 0:player_ops/ac58344e
+0^21 | 0:nav_ops/893b84d1 0=dddd63ce
+0v18 1v47 | 1:commodity_control/f5190451
 |
 |
-0^18 1^47 | 1:commodity_control/d6d88cd2
 |
-0v23 hit=on | 0:nav_ops/c43d7d46 1:commodity_control/f8be427d
-0^23 hit=off | 0:util_ops/969da903 0=a2002daa 1:commodity_control/4d221ff4
+|
+0^18 1^47 | 1:commodity_control/e5f408b8
+|
+0v23 hit=on | 0:nav_ops/02475d7d 1:commodity_control/12f9fe63
+0^23 hit=off | 0:player_ops/9cc6d0eb 0=d46f9565 1:commodity_control/677c87da
 1v51 |
-0v38 | +v_salvage_focus_right 0:util_ops/4882fac9 1:commodity_control/f8be427d
-0^38 warnings | -tap 0:util_ops/22e6ed95 1:commodity_control/e5eece3e
+0v38 | +headtrack_enabled 0:player_ops/ea9ee8c2 1:commodity_control/12f9fe63
+0^38 warnings | -tap 0:player_ops/4da6ef41 1:commodity_control/3cb646f0
 |
-| 0:util_ops/62902e6a 1:commodity_control/dabb1593
-0v45 1^51 | 0:util_ops/2fc09b90 1:commodity_control/817ac80b
-| 0:util_ops/90ceb0ab 1:commodity_control/947cd328
-0v12 1v16 | +v_salvage_increase_beam_spacing 0:util_ops/dc452256 1:commodity_control/f2590cec
-0^45 1^16 | 0:util_seat_mode/581f4b0d 0=0a727020 1:commodity_control/77036224
-0^12 1v8 | -tap 0:util_seat_mode/97c889b2 1:commodity_control/2d138ca6
-1^8 | 1:commodity_control/e84d0199
-0v23 1v21 | 0:util_seat_mode/cac3246e 1:commodity_control/5b4747f7
-0^23 | 0:util_ops/22e6ed95 0=a2002daa
+| 0:player_ops/ae94c6f6 1:commodity_control/8928f3a5
+0v45 1^51 | +pc_pit_inventory 0:player_ops/833e22f8 1:commodity_control/28e5ea61
+| 0:player_ops/b4dbda3b 1:commodity_control/82a732b6
+0v12 1v16 | 0:player_ops/c87c6f69 1:commodity_control/a9071372
+0^45 1^16 | -tap 0:player_ops/a76ea6db 1:commodity_control/305cc2de
+0^12 1v8 | 0:player_ops/ae94c6f6 1:commodity_control/4e24f57a
+1^8 | 1:commodity_control/08b38755
+0v23 1v21 | 0:player_ops/36d19d7a 1:commodity_control/c020ee09
+0^23 | 0:star_citizen/bb3feba2 0=08f7821c
 0v51 |
-1^21 | 0:util_ops/62902e6a 1:nav_ops/799cb4a4 1=dddd63ce
-1v16 | +v_lights_off 1:nav_ops/e84c8737
-1^16 buyers | -tap 0:util_ops/22e6ed95 1:nav_ops/7ab4b36b
+1^21 | 0:star_citizen/9439540d 1:player_ops/cf2fd69b 1=d46f9565
+1v16 | +toggle_flashlight 1:player_ops/37dc4204
+1^16 buyers | -tap 0:star_citizen/bb3feba2 1:player_ops/8006bfac
 1v18 |
-0^51 | 0:util_ops/3bfc5d1d
-1^18 | 0:util_ops/37de5522 1:nav_ops/799cb4a4
-0v14 | +v_salvage_decrease_beam_spacing 0:util_ops/5382f705
-0^14 1v18 | -tap 0:util_ops/3bfc5d1d 1:nav_ops/7ab4b36b
-0v19 1v38 | +v_flightready 0:util_ops/4780293a 1:nav_ops/8add6e21
+0^51 | 0:star_citizen/95cfdada
+1^18 | 0:star_citizen/f02c5655 1:player_ops/cf2fd69b
+0v14 |
+0^14 1v18 | 0:star_citizen/95cfdada 1:player_ops/8006bfac
+0v19 1v38 | +headtrack_enabled 0:star_citizen/235794ad 1:player_ops/31d5aeec
 1^18 |
-1^38 | -tap 0:util_ops/a72b6d75 1:nav_ops/799cb4a4
-0^19 1v25 | 0:nav_ops/aac7c9bc 0=dddd63ce 1:util_ops/0bf943ba 1=a2002daa
-0v19 1^25 | 0:nav_ops/e3c69666 1:util_ops/8842e9b5
-0^19 1v8 | +v_salvage_focus_left 0:util_ops/3bfc5d1d 0=a2002daa 1:nav_ops/7ab4b36b 1=dddd63ce
-1^8 | -tap
-1v8 | +v_deploy_landing_system 0:util_ops/37de5522 1:nav_ops/30c7d872
-0v30 1^8 | +v_salvage_cycle_modifiers_structural -tap 0:util_ops/0c6a7aeb 1:nav_ops/799cb4a4
-1v19 | 0:util_ops/2eb8c718 1:nav_ops/dc26ecce
-1^19 | 0:nav_ops/ce0a8c73 0=dddd63ce 1:util_ops/8842e9b5 1=a2002daa
-0^30 1v36 | -tap +v_salvage_cycle_modifiers_right 1:util_ops/069ad29e
-0v23 1^36 | -tap 0:nav_ops/ed4ff895 1:util_ops/0bf943ba
-0v47 fuel=17 | +v_master_mode_set_nav 0:nav_ops/7866578b
-| 0:nav_ops/3b897bcc 1:util_ops/8842e9b5
-0^23 1v41 | +v_salvage_cycle_modifiers_focused 0:commodity/54878351 0=08f7821c 1:util_ops/c28a8a2a
+1^38 | -tap 0:star_citizen/61202892 1:player_ops/cf2fd69b
+0^19 1v25 | 0:player_ops/3373b277 0=d46f9565 1:star_citizen/ce8706f9 1=08f7821c
+0v19 1^25 | 0:player_ops/1333ba09 1:star_citizen/51cbda76
+0^19 1v8 | 0:star_citizen/95cfdada 0=08f7821c 1:player_ops/8006bfac 1=d46f9565
+1^8 |
+1v8 | +toggleEquipHelmet 0:star_citizen/f02c5655 1:player_ops/60b99fb0
+0v30 1^8 | -tap 1:player_ops/cf2fd69b
+1v19 | 0:star_citizen/95cfdada 1:player_ops/02533889
+1^19 | 0:player_ops/d20067cc 0=d46f9565 1:star_citizen/51cbda76 1=08f7821c
+0^30 1v36 | 1:star_citizen/cbe9316b
+0v23 1^36 | 0:player_ops/c8452d28 1:util_ops/0bf943ba 1=a2002daa
+0v47 fuel=17 | +mobiglas 0:player_ops/1c8d816a
+| 0:player_ops/b8b8f94d 1:util_ops/8842e9b5
+0^23 1v41 | +v_salvage_cycle_modifiers_focused 0:commodity/40e4664b 0=08f7821c 1:util_ops/c28a8a2a
 0^47 1^41 | -tap -tap 1:util_ops/8842e9b5
-1v47 prices | +v_lights_off 0:commodity/013735ec 1:util_ops/32fa20c1
+1v47 prices | +v_lights_off 0:commodity/0a8d4abe 1:util_ops/32fa20c1
 |
-0v19 1^47 | -tap 0:commodity/cba7d56e 1:util_ops/8842e9b5
-0^19 1v23 | 0:util_ops/3bfc5d1d 0=a2002daa 1:commodity/f6eda7b1 1=08f7821c
+0v19 1^47 | -tap 0:commodity/c5972d0a 1:util_ops/8842e9b5
+0^19 1v23 | 0:util_ops/3bfc5d1d 0=a2002daa 1:commodity/e7a2c00f 1=08f7821c
 1^23 |
-| 0:util_ops/37de5522 1:commodity/c53fe652
+| 0:util_ops/37de5522 1:commodity/519b5d20
 0v8 1v41 | +v_salvage_focus_left 0:util_ops/0ba0d903
-| 0:util_ops/0a1ea400 1:commodity/f6eda7b1
+| 0:util_ops/0a1ea400 1:commodity/e7a2c00f
 0^8 | -tap 0:util_ops/3bfc5d1d
-0v41 1^41 | +v_salvage_cycle_modifiers_focused 0:util_ops/4e4d922e 1:commodity_control/7ead4b6d
-| 0:util_ops/41267a89 1:commodity_control/e5b35844
-0v21 1v14 | 0:util_ops/6ffa372e 1:commodity_control/b9ddd1e3
-0^21 1^14 | 0:nav_ops/0e9363bf 0=dddd63ce 1:commodity_control/c0a44915
+0v41 1^41 | +v_salvage_cycle_modifiers_focused 0:util_ops/4e4d922e 1:commodity_control/896c5881
+| 0:util_ops/41267a89 1:commodity_control/c8c78fc8
+0v21 1v14 | 0:util_ops/6ffa372e 1:commodity_control/4afa0cc1
+0^21 1^14 | 0:nav_ops/0e9363bf 0=dddd63ce 1:commodity_control/29553995
 |
-0^41 1v49 | -tap 1:commodity_control/dbd9e707
-| 0:nav_ops/43788140 1:commodity_control/8c866dfa
-0v41 1^49 | 1:commodity_control/98f775eb
-0v38 1v47 | +v_flightready 0:nav_ops/ccb92dcd 1:commodity_control/5fed03c7
-1^47 | 1:commodity_control/43c789ff
-0^41 1v25 | 0:flight_controls/f1716638 0=00a5cf5a 1:commodity_control/a7ebd2b4
-0^38 1^25 | -tap 0:flight_controls/a2411389 1:weapon_ops/ce546d35 1=0d4d9be7
+0^41 1v49 | -tap 1:commodity_control/0eceff87
+| 0:nav_ops/43788140 1:commodity_control/4701ba7a
+0v41 1^49 | 1:commodity_control/9f11376b
+0v38 1v47 | +v_flightready 0:nav_ops/ccb92dcd 1:commodity_control/0b5f4447
+1^47 | 1:commodity_control/69c5da7f
+0^41 1v25 | 0:flight_controls/f1716638 0=00a5cf5a 1:commodity_control/09489434
+0^38 1^25 | -tap 0:flight_controls/a2411389 1:weapon_ops/35b64de1 1=0d4d9be7
 |
-| 0:flight_controls/f1716638 1:weapon_ops/fb90f0ce
-1v41 | +v_target_hail 1:weapon_ops/85a5a2ad
-0v21 1^41 | -tap 0:flight_controls/ab896217 1:weapon_ops/fb90f0ce
-| 0:flight_controls/07488886 1:weapon_ops/ce546d35
+| 0:flight_controls/f1716638 1:weapon_ops/2e4d1f6a
+1v41 | +v_target_hail 1:weapon_ops/5b405101
+0v21 1^41 | -tap 0:flight_controls/ab896217 1:weapon_ops/2e4d1f6a
+| 0:flight_controls/07488886 1:weapon_ops/35b64de1
 0^21 | 0:nav_ops/43788140 0=dddd63ce
-0v36 1v51 | +v_atc_request 0:nav_ops/7add36af 1:weapon_ops/fb90f0ce
-1^51 | 1:weapon_ops/f9311515
+0v36 1v51 | +v_atc_request 0:nav_ops/7add36af 1:weapon_ops/2e4d1f6a
+1^51 | 1:weapon_ops/a4faa0e3
 |
-0^36 | -tap 0:nav_ops/43788140 1:weapon_ops/8d67cfb6
-0v21 1v36 | 0:nav_ops/1f58ecdb 1:weapon_ops/78204d80
-1^36 | 0:nav_ops/7f95cf7c 1:weapon_ops/f9311515
-fuel=55 | 0:nav_ops/dce908c7 1:weapon_ops/73454cc6
+0^36 | -tap 0:nav_ops/43788140 1:weapon_ops/0d01d6fc
+0v21 1v36 | 0:nav_ops/1f58ecdb 1:weapon_ops/88e5071a
+1^36 | 0:nav_ops/7f95cf7c 1:weapon_ops/a4faa0e3
+fuel=55 | 0:nav_ops/dce908c7 1:weapon_ops/96a4f668
 1v55 |
 1^55 | 0:nav_ops/30aed85c 1:root/e344ddad 1=08f7821c
 0^21 1v19 | 0:star_citizen/34acece5 0=08f7821c
@@ -3026,244 +3026,244 @@ fuel=55 | 0:nav_ops/dce908c7 1:weapon_ops/73454cc6
 0^38 | 0:weapon_ops/81b27c1b 0=0d4d9be7
 |
 1v8 | 0:weapon_ops/06d76350 1:games/f760c1ce
-0v12 1^8 | 0:weapon_ops/441923a6 1:weapon_ops/445d95c5 1=0d4d9be7
-| 0:weapon_ops/19cce2e9 1:weapon_ops/73454cc6
+0v12 1^8 | 0:weapon_ops/441923a6 1:weapon_ops/1d0b6d37 1=0d4d9be7
+| 0:weapon_ops/19cce2e9 1:weapon_ops/96a4f668
 0^12 | 0:weapon_ops/81b27c1b
-0v14 1v36 | +v_weapon_pip_combination_type_set_single 0:weapon_ops/9c452e0b 1:weapon_ops/73d6d17c
-0^14 1^36 | -tap 0:weapon_ops/06d76350 1:weapon_ops/445d95c5
-1v41 | +v_target_hail 1:weapon_ops/875e1119
-0v25 1^41 | -tap 0:weapon_ops/0cb34e36 1:weapon_ops/73454cc6
+0v14 1v36 | +v_weapon_pip_combination_type_set_single 0:weapon_ops/9c452e0b 1:weapon_ops/437c83ba
+0^14 1^36 | -tap 0:weapon_ops/06d76350 1:weapon_ops/1d0b6d37
+1v41 | +v_target_hail 1:weapon_ops/c3e43b13
+0v25 1^41 | -tap 0:weapon_ops/0cb34e36 1:weapon_ops/96a4f668
 |
 1v17 |
-0^25 1^17 | 0:ship_ops/f82779a8 0=140bbbc8 1:weapon_ops/445d95c5
-1v34 | 1:weapon_ops/aedfb95a
-0v34 | +v_power_set_shields_off 0:ship_ops/6e142ed7 1:weapon_ops/b01b1919
-1^34 | 0:ship_ops/b9911e3e 1:weapon_ops/73454cc6
+0^25 1^17 | 0:ship_ops/f82779a8 0=140bbbc8 1:weapon_ops/1d0b6d37
+1v34 | 1:weapon_ops/12ceaa40
+0v34 | +v_power_set_shields_off 0:ship_ops/6e142ed7 1:weapon_ops/e33a6a67
+1^34 | 0:ship_ops/b9911e3e 1:weapon_ops/96a4f668
 0^34 | -tap 0:ship_ops/313d3a89
-0v10 1v19 | +v_unlock_all_doors 0:ship_ops/818a5351 1:weapon_ops/68446d65
-0^10 1^19 | -tap 0:weapon_ops/ca7c1456 0=0d4d9be7 1:ship_ops/363b83e3 1=140bbbc8
-| 0:weapon_ops/179924b9 1:ship_ops/a496e62a
-0v38 | 0:weapon_ops/8ef2d2de
-0^38 | 0:weapon_ops/179924b9
-| 0:weapon_ops/ca7c1456 1:ship_ops/363b83e3
+0v10 1v19 | +v_unlock_all_doors 0:ship_ops/818a5351 1:weapon_ops/3f8f8b97
+0^10 1^19 | -tap 0:weapon_ops/78e5644a 0=0d4d9be7 1:ship_ops/363b83e3 1=140bbbc8
+| 0:weapon_ops/f67a871d 1:ship_ops/a496e62a
+0v38 | 0:weapon_ops/faf32faa
+0^38 | 0:weapon_ops/f67a871d
+| 0:weapon_ops/78e5644a 1:ship_ops/363b83e3
 1v25 | 1:ship_ops/6289c97d
-0v12 | 0:weapon_ops/a4791f57 1:ship_ops/6aebf10c
+0v12 | 0:weapon_ops/04332a0f 1:ship_ops/6aebf10c
 0v18 |
-0^12 1^25 | 0:weapon_ops/179924b9 1:star_citizen/a5393554 1=08f7821c
-0^18 1v12 | 0:weapon_ops/ca7c1456 1:star_citizen/d344d8f5
-0v41 | +v_target_hail 0:weapon_ops/852b9b75
-1^12 | 0:weapon_ops/fb6249ea 1:player_ops/d3dbb0db 1=d46f9565
+0^12 1^25 | 0:weapon_ops/f67a871d 1:star_citizen/a5393554 1=08f7821c
+0^18 1v12 | 0:weapon_ops/78e5644a 1:star_citizen/d344d8f5
+0v41 | +v_target_hail 0:weapon_ops/8e373261
+1^12 | 0:weapon_ops/aff47696 1:player_ops/d3dbb0db 1=d46f9565
 |
-0^41 | -tap 0:weapon_ops/179924b9
-1v16 hit=on | +toggle_flashlight 0:weapon_ops/ca7c1456 1:player_ops/b9408388
-0v43 1^16 hit=off | +v_master_mode_set_nav -tap 0:weapon_ops/c4749ca4 1:player_ops/b42e06b0
-| 0:weapon_ops/e646b12f 1:player_ops/d3dbb0db
+0^41 | -tap 0:weapon_ops/f67a871d
+1v16 hit=on | +toggle_flashlight 0:weapon_ops/78e5644a 1:player_ops/b9408388
+0v43 1^16 hit=off | +v_master_mode_set_nav -tap 0:weapon_ops/afd764d0 1:player_ops/b42e06b0
+| 0:weapon_ops/47bd819b 1:player_ops/d3dbb0db
 1v18 |
-0^43 | -tap 0:weapon_ops/179924b9
-0v21 1^18 | 0:weapon_ops/2580f88b 1:player_ops/b42e06b0
+0^43 | -tap 0:weapon_ops/f67a871d
+0v21 1^18 | 0:weapon_ops/e8a148b5 1:player_ops/b42e06b0
 1v8 | +toggleEquipHelmet 1:player_ops/4c578df6
-| 0:weapon_ops/e88c1d10 1:player_ops/d8af0071
-0^21 1^8 | -tap 0:nav_ops/60547354 0=dddd63ce 1:player_ops/d3dbb0db
-0v47 1v36 | +v_master_mode_set_nav +headtrack_recenter_device 0:nav_ops/92623f36 1:player_ops/e70ed134
-| 0:nav_ops/e31f6bd9 1:player_ops/4f423e05
+| 0:weapon_ops/f5fe0aaa 1:player_ops/d8af0071
+0^21 1^8 | -tap 0:player_ops/22d44b37 0=d46f9565 1:player_ops/d3dbb0db
+0v47 1v36 | +mobiglas +headtrack_recenter_device 0:player_ops/746b5b91 1:player_ops/e70ed134
+| 0:player_ops/d7355434 1:player_ops/4f423e05
 |
-0^47 | -tap 0:nav_ops/77d57b6f
-0v47 | +v_master_mode_set_nav 0:nav_ops/e31f6bd9
-0^47 1^36 | -tap -tap 0:nav_ops/77d57b6f 1:player_ops/b27a6820
+0^47 | -tap 0:player_ops/7495e882
+0v47 | +mobiglas 0:player_ops/d7355434
+0^47 1^36 | -tap -tap 0:player_ops/7495e882 1:player_ops/b27a6820
 1v18 |
 1^18 |
-warnings | 0:nav_ops/ce0a8c73 1:player_ops/97e8f380
-0v34 1v17 limited | +v_toggle_docking_request 0:nav_ops/83e8abfd
+warnings | 0:player_ops/d20067cc 1:player_ops/97e8f380
+0v34 1v17 limited |
 |
-0^34 1^17 | -tap 0:nav_ops/aac7c9bc 1:player_ops/f01f902b
-0v12 | +v_vtol_on 0:nav_ops/6ba039a2
-1v25 | 0:nav_ops/f76e2821 1:player_ops/350e6a9a
-0^12 1^25 | -tap 0:nav_ops/ce0a8c73 1:star_citizen/c461978e 1=08f7821c
+0^34 1^17 | 0:player_ops/3373b277 1:player_ops/f01f902b
+0v12 | 0:player_ops/a7f5d385
+1v25 | 0:player_ops/d982c37a 1:player_ops/350e6a9a
+0^12 1^25 | 0:player_ops/d20067cc 1:star_citizen/c461978e 1=08f7821c
 |
-1v30 | 0:nav_ops/aac7c9bc 1:star_citizen/6ab02fa9
-0v30 1^30 | +v_emergency_exit 0:nav_ops/ae49f413 1:games/063a125b
-1v8 | 0:nav_ops/33a6fc10 1:games/5df0905e
-0v47 1^8 | -cancel +v_master_mode_set_nav 0:nav_ops/0021f264 1:player_ops/97e8f380 1=d46f9565
-0^47 | -tap 0:nav_ops/bc8bbdde
-| 0:nav_ops/46224495 1:player_ops/f01f902b
+1v30 | 0:player_ops/3373b277 1:star_citizen/6ab02fa9
+0v30 1^30 | 0:player_ops/c7816938 1:games/063a125b
+1v8 | 0:player_ops/b6ff2953 1:games/5df0905e
+0v47 1^8 | +mobiglas 0:player_ops/99b4d8fd 1:player_ops/97e8f380 1=d46f9565
+0^47 | -tap 0:player_ops/b6ff2953
+| 0:player_ops/c7816938 1:player_ops/f01f902b
 |
-1v12 | 0:nav_ops/bc8bbdde 1:player_ops/49a0d32b
+1v12 | 0:player_ops/b6ff2953 1:player_ops/49a0d32b
 |
-0v14 1^12 | 0:nav_ops/39f226b5 1:player_ops/97e8f380
-| 0:nav_ops/6f212b06 1:player_ops/f01f902b
+0v14 1^12 | 1:player_ops/97e8f380
+| 0:player_ops/c7816938 1:player_ops/f01f902b
 1v8 | +toggleEquipHelmet 1:player_ops/99b3c43d
-0^14 1^8 fuel=70 | -tap 0:nav_ops/2d89bdc0 1:player_ops/d3dbb0db
+0^14 1^8 fuel=70 | -tap 0:player_ops/d7f8ee88 1:player_ops/d3dbb0db
 |
 1v51 |
-0v41 1^51 | 0:nav_ops/766cbdf7 1:player_ops/bb0f8e10
-0^41 1v10 | +visor_wipe 0:flight_controls/793f3794 0=00a5cf5a 1:player_ops/062acf1b
-1^10 | -tap 0:flight_controls/7e181565 1:player_ops/8c8c0d61
-0v16 | +v_light_amplification_on 0:flight_controls/6bf0abd0
-0^16 1v30 | -tap 0:flight_controls/7e181565 1:player_ops/ef4dbcb8
-1^30 | 0:flight_controls/793f3794 1:player_ops/bb0f8e10
+0v41 1^51 | 0:player_ops/bb675be8 1:player_ops/bb0f8e10
+0^41 1v10 | +visor_wipe 0:player_ops/de462b03 1:player_ops/062acf1b
+1^10 | -tap 0:player_ops/d7f8ee88 1:player_ops/8c8c0d61
+0v16 | +toggle_flashlight 0:player_ops/cf697a1d
+0^16 1v30 | -tap 0:player_ops/d7f8ee88 1:player_ops/ef4dbcb8
+1^30 | 0:player_ops/de462b03 1:player_ops/bb0f8e10
 1v19 | 1:player_ops/b75515b1
-0v10 | +v_ifcs_stability_toggle 0:flight_controls/35e23008 1:player_ops/e5dc1b08
-0^30 |
-0^10 1^19 | -tap 0:player_ops/98e9b825 0=d46f9565 1:flight_controls/c6c9f52d 1=00a5cf5a
-0v30 1v16 | +v_light_amplification_on 0:player_ops/643ea1b9 1:flight_controls/2a614afd
-1^16 | -tap 1:flight_controls/a6085310
-| 0:player_ops/9b425d1e 1:flight_controls/c6c9f52d
+0v10 | +visor_wipe 0:player_ops/e7dd84f7 1:player_ops/e5dc1b08
+0^30 | 0:player_ops/ac1c6ebe
+0^10 1^19 | -tap 0:player_ops/98e9b825 1:player_ops/155def75
+0v30 1v16 | +toggle_flashlight 0:player_ops/643ea1b9 1:player_ops/6ce40695
+1^16 | -tap 1:player_ops/49023374
+| 0:player_ops/9b425d1e 1:player_ops/155def75
 0^30 | 0:player_ops/98e9b825
 0v47 | +mobiglas 0:player_ops/4bce1f8b
-0^47 1v45 | -tap +v_ifcs_toggle_gforce_safety 0:player_ops/5e460402 1:flight_controls/0198be71
+0^47 1v45 | -tap +pc_pit_inventory 0:player_ops/5e460402 1:player_ops/cd270bf0
 |
-0v51 | 0:player_ops/98e9b825 1:flight_controls/e89289b4
-1^45 | -tap 1:flight_controls/c6c9f52d
-0^51 1v19 | 0:player_ops/b38cb15d 1:flight_controls/2829be78
-0v49 | +v_starmap 0:player_ops/ce8f7ad2 1:flight_controls/fcce06d5
+0v51 | 0:player_ops/98e9b825 1:player_ops/31ec4b01
+1^45 | -tap 1:player_ops/155def75
+0^51 1v19 | 0:player_ops/b38cb15d 1:player_ops/b73d2610
+0v49 | +v_starmap 0:player_ops/ce8f7ad2 1:player_ops/3140a449
 |
-| 0:player_ops/3e0269bf 1:flight_controls/2829be78
+| 0:player_ops/3e0269bf 1:player_ops/b73d2610
 0^49 | -tap 0:player_ops/b38cb15d
-1^19 | 0:flight_controls/5fcf891d 0=00a5cf5a 1:player_ops/8c8c0d61 1=d46f9565
-| 0:flight_controls/eddfafc4 1:player_ops/bb0f8e10
+1^19 | 0:player_ops/a2273465 1:player_ops/8c8c0d61
+| 0:player_ops/739d9090 1:player_ops/bb0f8e10
 1v49 | +v_starmap 1:player_ops/5e7fa0a8
-| 0:flight_controls/5fcf891d 1:player_ops/5c068aa9
+| 0:player_ops/a2273465 1:player_ops/5c068aa9
 |
 0v18 1^49 | -tap 1:player_ops/8c8c0d61
-0^18 1v17 | 0:flight_controls/eddfafc4 1:player_ops/bb0f8e10
+0^18 1v17 | 0:player_ops/739d9090 1:player_ops/bb0f8e10
 1^17 |
-0v30 1v38 | +v_ifcs_proximity_assist_toggle +headtrack_enabled 0:flight_controls/52fcff25 1:player_ops/e0293db7
-0^30 1^38 | -tap -tap 0:flight_controls/5fcf891d 1:player_ops/8c8c0d61
+0v30 1v38 | +headtrack_enabled 0:player_ops/ec7b5dae 1:player_ops/e0293db7
+0^30 1^38 | -tap 0:player_ops/a2273465 1:player_ops/8c8c0d61
 fuel=31 |
-0v38 | +v_ifcs_speed_limiter_toggle 0:flight_controls/72a7ce4f 1:player_ops/bb0f8e10
+0v38 | +headtrack_enabled 0:player_ops/05545ba8 1:player_ops/bb0f8e10
 1v23 | 1:player_ops/763cfd7b
-0^38 | -tap 0:flight_controls/5fcf891d 1:player_ops/33d26842
+0^38 | -tap 0:player_ops/a2273465 1:player_ops/33d26842
 |
 |
-| 0:flight_controls/eddfafc4 1:player_ops/763cfd7b
+| 0:player_ops/739d9090 1:player_ops/763cfd7b
 1^23 | 1:util_ops/2f3a8e7e 1=a2002daa
-0v32 | +v_ifcs_throttle_swap_mode 0:flight_controls/1ab678d2 1:util_ops/49f84eb9
+0v32 | 0:player_ops/38d25f69 1:util_ops/49f84eb9
 1v18 |
 1^18 |
-0^32 1v30 | -tap +v_salvage_cycle_modifiers_structural 0:flight_controls/eddfafc4 1:util_ops/6d8b2305
-0v36 | +v_ifcs_speed_limiter_up 0:flight_controls/bd26b698
-| 0:flight_controls/29a79d51 1:util_ops/8df19c1a
+0^32 1v30 | +v_salvage_cycle_modifiers_structural 0:player_ops/739d9090 1:util_ops/6d8b2305
+0v36 | +headtrack_recenter_device 0:player_ops/ccdb8b16
+| 0:player_ops/709aa123 1:util_ops/8df19c1a
 |
-0^36 | -tap 0:flight_controls/5fcf891d
-1^30 | -tap 0:flight_controls/eddfafc4 1:util_ops/2f3a8e7e
+0^36 | -tap 0:player_ops/a2273465
+1^30 | -tap 0:player_ops/739d9090 1:util_ops/2f3a8e7e
 1v50 |
-ship=none | 0:flight_controls/594aafb7 0=c45a4f80 1:util_ops/85613c03 1=43c236ec
+ship=none | 0:player_ops/3ddbd8d7 1:util_ops/85613c03 1=43c236ec
 1^50 | 1:util_ops/4e1ad3a9
 |
 0v51 1v21 | 1:util_ops/f9d6d21d
-0^51 1^21 | 0:flight_controls/f7109c47 1:weapon_ops/8fed52c9 1=e6eacb5e
-0v49 | +v_ifcs_gravity_compensation_toggle 0:flight_controls/f44a4309
+0^51 1^21 | 0:player_ops/e16e4e4f 1:weapon_ops/8fed52c9 1=e6eacb5e
+0v49 | +v_starmap 0:player_ops/223f23e5
 |
-0^49 | -tap 0:flight_controls/f7109c47
-0v25 1v32 | 0:flight_controls/22dd4cf6 1:weapon_ops/43c9a1b5
-0^25 | 0:weapon_ops/b4976feb 0=e6eacb5e
+0^49 | -tap 0:player_ops/e16e4e4f
+0v25 1v32 | 0:player_ops/2ce2aeda 1:weapon_ops/43c9a1b5
+0^25 | 0:weapon_ops/d836672f 0=e6eacb5e
 1^32 | 1:weapon_ops/8fed52c9
-0v47 1v25 | +v_weapon_staggered_fire_toggle 0:weapon_ops/8b0b11c3 1:weapon_ops/63a48da7
-0^47 | -tap 0:weapon_ops/b4976feb
-0v34 | 0:weapon_ops/ef0a318f
-0^34 | 0:weapon_ops/b4976feb
+0v47 1v25 | +v_weapon_staggered_fire_toggle 0:weapon_ops/bfedcadf 1:weapon_ops/63a48da7
+0^47 | -tap 0:weapon_ops/d836672f
+0v34 | 0:weapon_ops/0bac5b23
+0^34 | 0:weapon_ops/d836672f
 |
 1^25 | 1:player_ops/614b18ed 1=d46f9565
-0v49 1v10 | +v_weapon_gimbals_state_toggle +visor_wipe 0:weapon_ops/15fbbb63 1:player_ops/976adf8b
-0^49 | -tap 0:weapon_ops/b4976feb
-0v10 1^10 buyers hit=on | -tap 0:weapon_ops/5cbafe18 1:player_ops/614b18ed
+0v49 1v10 | +v_weapon_gimbals_state_toggle +visor_wipe 0:weapon_ops/bbf1379f 1:player_ops/976adf8b
+0^49 | -tap 0:weapon_ops/d836672f
+0v10 1^10 buyers hit=on | -tap 0:weapon_ops/484ba79e 1:player_ops/614b18ed
 hit=off |
 |
 |
 1v29 |
-0^10 1^29 | 0:weapon_ops/b4976feb
-0v34 | 0:weapon_ops/ef0a318f
-0^34 | 0:weapon_ops/b4976feb
+0^10 1^29 | 0:weapon_ops/d836672f
+0v34 | 0:weapon_ops/0bac5b23
+0^34 | 0:weapon_ops/d836672f
 |
 0v17 |
 0^17 |
 1v32 | 1:player_ops/8ecc2860
 1^32 | 1:player_ops/614b18ed
 0v18 1v49 | +v_starmap 1:player_ops/8a9ac316
-0^18 1^49 ship=Guns | -tap 0:weapon_ops/8adc1463 0=0d4d9be7 1:player_ops/1bfb5348
+0^18 1^49 ship=Guns | -tap 0:weapon_ops/e7386127 0=0d4d9be7 1:player_ops/1bfb5348
 |
 0v17 1v49 | +v_starmap 1:player_ops/4156221b
 0^17 |
-0v16 1^49 | +v_weapon_pip_prec_line_off -tap 0:weapon_ops/dbc10088 1:player_ops/1bfb5348
+0v16 1^49 | +v_weapon_pip_prec_line_off -tap 0:weapon_ops/f19ca262 1:player_ops/1bfb5348
 |
-0^16 1v36 | -tap +headtrack_recenter_device 0:weapon_ops/8adc1463 1:player_ops/89dceb1d
+0^16 1v36 | -tap +headtrack_recenter_device 0:weapon_ops/e7386127 1:player_ops/89dceb1d
 0v55 1^36 | -tap 1:player_ops/1bfb5348
 0^55 1v45 | +pc_pit_inventory 0:root/b090e26f 0=08f7821c 1:player_ops/420cdf25
 0v19 1^45 | -tap 1:player_ops/1bfb5348
 0^19 | 0:games/88bae85d
 0v8 | 0:games/609d3dc8
-0^8 | 0:weapon_ops/8adc1463 0=0d4d9be7
-0v41 1v32 | +v_target_hail 0:weapon_ops/56e1060a 1:player_ops/d2bce0f1
+0^8 | 0:weapon_ops/e7386127 0=0d4d9be7
+0v41 1v32 | +v_target_hail 0:weapon_ops/3c6510e6 1:player_ops/d2bce0f1
 1^32 | 1:player_ops/1bfb5348
-0^41 | -tap 0:weapon_ops/8adc1463
-0v34 | 0:weapon_ops/dc17b3ff
-0v10 | 0:weapon_ops/5a90c140
+0^41 | -tap 0:weapon_ops/e7386127
+0v34 | 0:weapon_ops/9f3dbc53
+0v10 | 0:weapon_ops/a018af9a
 1v45 | +pc_pit_inventory 1:player_ops/420cdf25
-0^34 1^45 | -tap 0:weapon_ops/dac82a26 1:player_ops/1bfb5348
-0^10 | 0:weapon_ops/8adc1463
+0^34 1^45 | -tap 0:weapon_ops/c9fe8334 1:player_ops/1bfb5348
+0^10 | 0:weapon_ops/e7386127
 |
-0v38 | 0:weapon_ops/a1541622
-0^38 1v25 ship=Scan fuel=30 | 0:weapon_ops/0daed9ee 1:player_ops/3438908d
+0v38 | 0:weapon_ops/d53e156e
+0^38 1v25 ship=Scan fuel=30 | 0:weapon_ops/cc534092 1:player_ops/3438908d
 |
 |
 1^25 | 1:star_citizen/703cc51b 1=08f7821c
-0v45 1v30 | 0:weapon_ops/a3a0d03c
+0v45 1v30 | 0:weapon_ops/21947810
 1^30 | 1:games/af45abfd
-0^45 1v18 | 0:weapon_seat_mode/169ae764 0=0a727020
-0v23 1^18 | 0:weapon_seat_mode/5d362649
+0^45 1v18 | 0:weapon_seat_mode/7c17237e 0=0a727020
+0v23 1^18 | 0:weapon_seat_mode/f9cef5a3
 1v8 | 1:games/f4bf062b
-0^23 | 0:commodity/e246825b 0=08f7821c
+0^23 | 0:commodity/d83c30e1 0=08f7821c
 1^8 | 1:player_ops/8e60b7f3 1=d46f9565
-0v23 | 0:commodity/90e162fc
-0^23 1v32 | 0:star_citizen/5d6d3bbe 1:player_ops/1954ce9a
+0v23 | 0:commodity/a8b8606a
+0^23 1v32 | 0:star_citizen/7a8fcb4c 1:player_ops/1954ce9a
 1^32 | 1:player_ops/8e60b7f3
 |
 |
 |
-0v8 | 0:star_citizen/6153edf3
+0v8 | 0:star_citizen/2fa081b3
 |
-0^8 | 0:nav_ops/09517929 0=dddd63ce
+0^8 | 0:nav_ops/54549c8b 0=dddd63ce
 0v18 1v19 | 1:player_ops/7d3ecba1
-warnings | 0:nav_ops/2dee160c 1:player_ops/3d9a3fbe
-0^18 | 0:nav_ops/a416e17b 1:player_ops/359823c1
-1^19 | 0:player_ops/d577bff9 0=d46f9565 1:nav_ops/36472d34 1=dddd63ce
-0v41 1v12 | +v_vtol_on 0:player_ops/a5e8d393 1:nav_ops/49f9e2a2
+warnings | 0:nav_ops/19c1ce72 1:player_ops/3d9a3fbe
+0^18 | 0:nav_ops/301a05c9 1:player_ops/359823c1
+1^19 | 0:player_ops/d577bff9 0=d46f9565 1:nav_ops/16ec5d76 1=dddd63ce
+0v41 1v12 | +v_vtol_on 0:player_ops/a5e8d393 1:nav_ops/7ea14fb0
 |
-1^12 buyers | -tap 1:nav_ops/705e7f53
-0^41 | 0:player_ops/d577bff9 1:nav_ops/36472d34
+1^12 buyers | -tap 1:nav_ops/6955cc85
+0^41 | 0:player_ops/d577bff9 1:nav_ops/16ec5d76
 |
-| 0:player_ops/bab8bffa 1:nav_ops/705e7f53
+| 0:player_ops/bab8bffa 1:nav_ops/6955cc85
 |
-0v51 1v21 ship=Scan | 0:player_ops/536a803f 1:nav_ops/553434be
-0^51 | 0:player_ops/cff78056 1:nav_ops/436e2f59
-0v16 1^21 | +toggle_flashlight 0:player_ops/caf65e1e 1:commodity/6206e6ba 1=08f7821c
-1v8 | 0:player_ops/80f0173d 1:commodity/c081bdf9
+0v51 1v21 ship=Scan | 0:player_ops/536a803f 1:nav_ops/c32b7530
+0^51 | 0:player_ops/cff78056 1:nav_ops/5ca2d523
+0v16 1^21 | +toggle_flashlight 0:player_ops/caf65e1e 1:player_ops/5d601ce2 1=d46f9565
+1v8 | +toggleEquipHelmet 0:player_ops/80f0173d 1:player_ops/80e3bb37
 0^16 | -tap 0:player_ops/23a46a65
-0v10 1^8 | +visor_wipe 0:player_ops/e9e67397
-0^10 1v23 fuel=31 | -tap 0:player_ops/cff78056 1:commodity/0bbc2ca6
+0v10 1^8 | +visor_wipe -tap 0:player_ops/e9e67397 1:player_ops/6bb1c3a1
+0^10 1v23 fuel=31 | -tap 0:player_ops/cff78056 1:player_ops/593a326c
 |
-1^23 | 0:player_ops/23a46a65 1:nav_ops/9456d8b1 1=dddd63ce
-0v29 1v23 | 0:player_ops/1bfb5348 1:nav_ops/efdd7a7d
-0^29 1^23 | 1:star_citizen/691b9b00 1=08f7821c
-0v36 1v19 | +headtrack_recenter_device 0:player_ops/89dceb1d 1:star_citizen/c75d15da
+1^23 | 0:player_ops/23a46a65 1:nav_ops/46f3a6e7 1=dddd63ce
+0v29 1v23 | 0:player_ops/1bfb5348 1:nav_ops/b924ebbf
+0^29 1^23 | 1:star_citizen/b214000e 1=08f7821c
+0v36 1v19 | +headtrack_recenter_device 0:player_ops/89dceb1d 1:star_citizen/9043b6a0
 |
-1^19 | 0:star_citizen/691b9b00 0=08f7821c 1:player_ops/1bfb5348 1=d46f9565
+1^19 | 0:star_citizen/b214000e 0=08f7821c 1:player_ops/1bfb5348 1=d46f9565
 0^36 1v47 | -tap +mobiglas 1:player_ops/528b5e67
-0v12 1^47 | -tap 0:star_citizen/31f3fa86 1:player_ops/1bfb5348
+0v12 1^47 | -tap 0:star_citizen/45050a3c 1:player_ops/1bfb5348
 |
-0^12 | 0:player_ops/7b4c36e2 0=d46f9565
+0^12 | 0:player_ops/2a9eec18 0=d46f9565
 1v25 | 1:player_ops/ceeabac6
-0v23 1^25 | 0:player_ops/295231a1 1:star_citizen/4a5022ec 1=08f7821c
+0v23 1^25 | 0:player_ops/36cfdf17 1:star_citizen/4a5022ec 1=08f7821c
 |
-0^23 | 0:star_citizen/f8bc493a 0=08f7821c
-0v8 | 0:star_citizen/a9558080
-0^8 1v23 | 0:nav_ops/d859e1fe 0=dddd63ce 1:star_citizen/fdbe68ee
-1^23 | 1:util_ops/72d3f004 1=fe47ad8d
+0^23 | 0:star_citizen/79f31dec 0=08f7821c
+0v8 | 0:star_citizen/97b2982e
+0^8 1v23 | 0:nav_ops/a1c4a3b4 0=dddd63ce 1:star_citizen/fdbe68ee
+1^23 | 1:util_ops/edd80fd6 1=fe47ad8d
 |
 |
-0v47 | +v_master_mode_set_nav 0:nav_ops/5c8586f5
+0v47 | +v_master_mode_set_nav 0:nav_ops/22be0e2f
 |
-1v43 | 1:util_ops/b115c838
+1v43 | 1:util_ops/3a760042
 0v55 1^43 | 1:util_ops/e3cae101
 0^55 1v41 | 0:root/50ef6685 0=08f7821c
 0^47 1^41 | -tap
@@ -3291,31 +3291,31 @@ warnings | 0:nav_ops/2dee160c 1:player_ops/3d9a3fbe
 0v8 | 0:games/609d3dc8
 1^18 |
 1v47 ship=Salvage | +mobiglas 1:player_ops/be759b20
-0^8 | 0:nav_ops/d3ac399e 0=dddd63ce
+0^8 | 0:nav_ops/206fa788 0=dddd63ce
 |
-0v43 1^47 | +v_master_mode_set_nav -tap 0:nav_ops/86c3a03c 1:player_ops/b7c7ffec
-0^43 1v21 | -tap 0:nav_ops/d3ac399e 1:player_ops/837379fb
+0v43 1^47 | +v_master_mode_set_nav -tap 0:nav_ops/801811ca 1:player_ops/b7c7ffec
+0^43 1v21 | -tap 0:nav_ops/206fa788 1:player_ops/837379fb
 1v38 | +headtrack_enabled 1:player_ops/c53df8a5
 0v51 |
-0^51 1^21 | 0:nav_ops/01d6c14c 1:weapon_ops/8bb40f35 1=0d4d9be7
+0^51 1^21 | 0:nav_ops/09b0361a 1:weapon_ops/8bb40f35 1=0d4d9be7
 1^38 | -tap
-0v36 1v10 | +v_atc_request 0:nav_ops/93f378ab 1:weapon_ops/5d71e1b0
+0v36 1v10 | +v_atc_request 0:nav_ops/1285c229 1:weapon_ops/5d71e1b0
 |
-0^36 | -tap 0:nav_ops/01d6c14c
+0^36 | -tap 0:nav_ops/09b0361a
 0v18 |
 0^18 1v21 | 1:weapon_ops/8afa9535
 0v18 1^10 | 1:weapon_ops/95a4e5d2
 1^21 | 1:star_citizen/ff888d17 1=08f7821c
 1v34 | 1:star_citizen/4bbb275c
-0^18 1^34 | 1:commodity/15a88596
-0v25 1v18 | 0:nav_ops/4961b09c
-0^25 | 0:weapon_ops/3649fec1 0=0d4d9be7
-0v36 1^18 | 0:weapon_ops/e81d7643 1:commodity/029282be
-0^36 | 0:weapon_ops/3649fec1
-0v25 | 0:weapon_ops/83fb284e
-1v27 | 1:commodity/ef602639
+0^18 1^34 | 1:commodity/d3c8722b
+0v25 1v18 | 0:nav_ops/dd45affe
+0^25 | 0:weapon_ops/5b2c36eb 0=0d4d9be7
+0v36 1^18 | 0:weapon_ops/71f57e71 1:commodity/a699aa1c
+0^36 | 0:weapon_ops/5b2c36eb
+0v25 | 0:weapon_ops/65688518
+1v27 | 1:commodity/b7eec1ef
 1^27 fuel=32 | 1:commodity/d3c8722b
-0^25 1v8 | 0:star_citizen/befe3f3f 0=08f7821c 1:commodity/7dc171ba
+0^25 1v8 | 0:star_citizen/259ff991 0=08f7821c 1:commodity/7dc171ba
 |
 1^8 | 1:commodity/d3c8722b
 0v30 1v23 | 1:commodity/f0bbf406
@@ -3327,153 +3327,153 @@ ship=Flight | 1:util_ops/d35a7ae5 1=7f490c28
 0^51 1v23 | 0:games/a4bd8bd7 1:util_ops/ccdea102
 0v8 | 0:games/6f9f0bd2
 1^23 | 1:star_citizen/67a6bc9a 1=08f7821c
-0^8 | 0:weapon_ops/a27aac48 0=0d4d9be7
-0v45 1v25 | 0:weapon_ops/e5a6e750 1:star_citizen/92ee55bf
-0^45 1^25 | 0:weapon_seat_mode/c2f258f2 0=0a727020 1:player_ops/ce5b263c 1=d46f9565
-0v16 | +v_set_salvage_mode 0:weapon_seat_mode/651d9ed4
-0^16 1v36 buyers | -tap +headtrack_recenter_device 0:weapon_ops/a27aac48 0=0d4d9be7 1:player_ops/cac116cc
-0v27 1^36 | +v_eject -tap 0:weapon_ops/064f3076 1:player_ops/ce5b263c
-| 0:weapon_ops/c7c84be4
-0^27 1v30 | -tap 0:weapon_ops/a27aac48 1:player_ops/1dfb9d3b
+0^8 | 0:weapon_ops/482f8856 0=0d4d9be7
+0v45 1v25 | 0:weapon_ops/e3db0662 1:star_citizen/92ee55bf
+0^45 1^25 | 0:weapon_seat_mode/495e7d9c 0=0a727020 1:player_ops/ce5b263c 1=d46f9565
+0v16 | +v_set_salvage_mode 0:weapon_seat_mode/5cc2abbe
+0^16 1v36 buyers | -tap +headtrack_recenter_device 0:weapon_ops/482f8856 0=0d4d9be7 1:player_ops/cac116cc
+0v27 1^36 | +v_eject -tap 0:weapon_ops/d308233c 1:player_ops/ce5b263c
+| 0:weapon_ops/b2e03d16
+0^27 1v30 | -tap 0:weapon_ops/482f8856 1:player_ops/1dfb9d3b
 1^30 | 1:player_ops/ce5b263c
-0v8 | 0:weapon_ops/d3d5397d
-0^8 | 0:weapon_ops/a27aac48
-0v12 | 0:weapon_ops/07db4b86
-0^12 | 0:weapon_ops/a27aac48
+0v8 | 0:weapon_ops/373681ff
+0^8 | 0:weapon_ops/482f8856
+0v12 | 0:weapon_ops/2bcc863c
+0^12 | 0:weapon_ops/482f8856
 |
 1v18 |
-0v41 1^18 | +v_target_hail 0:weapon_ops/449f0b2b
-0^41 | -tap 0:weapon_ops/a27aac48
+0v41 1^18 | +v_target_hail 0:weapon_ops/104a51d1
+0^41 | -tap 0:weapon_ops/482f8856
 1v16 | +toggle_flashlight 1:player_ops/9c2d61fd
 |
 0v18 |
 0^18 1^16 | -tap 1:player_ops/ce5b263c
 1v49 | +v_starmap 1:player_ops/0534b134
-0v34 1^49 | -tap 0:weapon_ops/3f738218 1:player_ops/ce5b263c
-0^34 | 0:weapon_ops/a27aac48
-0v19 fuel=15 | 0:weapon_ops/23a97624 1:player_ops/e749a229
-0^19 1v25 | 0:player_ops/e386746a 0=d46f9565 1:weapon_ops/1c9206a6 1=0d4d9be7
+0v34 1^49 | -tap 0:weapon_ops/66dd2412 1:player_ops/ce5b263c
+0^34 | 0:weapon_ops/482f8856
+0v19 fuel=15 | 0:weapon_ops/a297ceb2 1:player_ops/e749a229
+0^19 1v25 | 0:player_ops/e386746a 0=d46f9565 1:weapon_ops/4c77a648 1=0d4d9be7
 1^25 |
-0v45 faults | +pc_pit_inventory 0:player_ops/863a9006 1:weapon_ops/61e01192
-| 0:player_ops/ce58d0f5 1:weapon_ops/db28ba01
+0v45 faults | +pc_pit_inventory 0:player_ops/863a9006 1:weapon_ops/b8298210
+| 0:player_ops/ce58d0f5 1:weapon_ops/1b3bef27
 |
-1v43 | +v_master_mode_set_nav 0:player_ops/863a9006 1:weapon_ops/a8220b80
+1v43 | +v_master_mode_set_nav 0:player_ops/863a9006 1:weapon_ops/5b53da12
 |
-0^45 1^43 | -tap -tap 0:player_ops/e386746a 1:weapon_ops/61e01192
-1v8 | 0:player_ops/e749a229 1:weapon_ops/32b55748
+0^45 1^43 | -tap -tap 0:player_ops/e386746a 1:weapon_ops/b8298210
+1v8 | 0:player_ops/e749a229 1:weapon_ops/9c35e26a
 0v38 | +headtrack_enabled 0:player_ops/0f12338b
-0^38 | -tap 0:player_ops/e386746a 1:weapon_ops/fa99fa33
+0^38 | -tap 0:player_ops/e386746a 1:weapon_ops/88bffced
 0v41 | 0:player_ops/beaddc25
 0^41 | 0:player_ops/e386746a
-0v8 1^8 | +toggleEquipHelmet 0:player_ops/7c131dd0 1:weapon_ops/db28ba01
-0^8 1v23 | -tap 0:player_ops/e749a229 1:weapon_ops/5d17e9ee
-0v36 1^23 | +headtrack_recenter_device 0:player_ops/0dd90c9a 1:nav_ops/fa1b362e 1=dddd63ce
+0v8 1^8 | +toggleEquipHelmet 0:player_ops/7c131dd0 1:weapon_ops/1b3bef27
+0^8 1v23 | -tap 0:player_ops/e749a229 1:weapon_ops/f6540244
+0v36 1^23 | +headtrack_recenter_device 0:player_ops/0dd90c9a 1:nav_ops/a80cccc0 1=dddd63ce
 |
-0^36 1v32 | -tap +v_atc_loading_area_request 0:player_ops/e386746a 1:nav_ops/2e098cf6
-| 0:player_ops/e749a229 1:nav_ops/d5d0dc6b
-0v32 1v38 | +v_flightready 0:player_ops/39b674cb 1:nav_ops/f0574063
-0^32 1^32 | -tap 0:player_ops/e386746a 1:nav_ops/951cde86
-1^38 | -tap 1:nav_ops/fa1b362e
-0v45 1v30 | +pc_pit_inventory +v_emergency_exit 0:player_ops/863a9006 1:nav_ops/681b4940
-0^45 | -tap 0:player_ops/e749a229 1:nav_ops/52b1da7b
-0v49 | +v_starmap 0:player_ops/23e6ad31 1:nav_ops/59b94892
-| 0:player_ops/097157a2 1:nav_ops/91017bb2
-faults | 1:nav_ops/289415b1
-0^49 | -tap 0:player_ops/e386746a 1:nav_ops/1435a028
-| 0:player_ops/e749a229 1:nav_ops/02e199d2
-0v36 | +headtrack_recenter_device 0:player_ops/5084f8b9 1:nav_ops/24bb0605
-| 0:player_ops/0dd90c9a 1:nav_ops/e2ad6889
-0^36 | -tap 0:player_ops/e386746a 1:nav_ops/70f2566d
-| 1:nav_ops/8ad3315f
-| 0:player_ops/e749a229 1:nav_ops/d51485cd
-| 1:nav_ops/6cb414c2
-0v25 | 0:player_ops/fa9501fa 1:nav_ops/e2537801
-hit=on | 0:player_ops/c766fcf7 1:nav_ops/556bf250
-hit=off | 1:nav_ops/6f17d217
-0^25 | 0:star_citizen/cb0f5e72 0=08f7821c 1:nav_ops/8e17e205
+0^36 1v32 | -tap +v_atc_loading_area_request 0:player_ops/e386746a 1:nav_ops/49fb188c
+| 0:player_ops/e749a229 1:nav_ops/2eb1d6e9
+0v32 1v38 | +v_flightready 0:player_ops/39b674cb 1:nav_ops/a9524225
+0^32 1^32 | -tap 0:player_ops/e386746a 1:nav_ops/ac263e44
+1^38 | -tap 1:nav_ops/a80cccc0
+0v45 1v30 | +pc_pit_inventory +v_emergency_exit 0:player_ops/863a9006 1:nav_ops/d939b18a
+0^45 | -tap 0:player_ops/e749a229 1:nav_ops/db8188c1
+0v49 | +v_starmap 0:player_ops/23e6ad31 1:nav_ops/7b06ec04
+| 0:player_ops/097157a2 1:nav_ops/d2472ea4
+faults | 1:nav_ops/cf4b566f
+0^49 | -tap 0:player_ops/e386746a 1:nav_ops/4727266e
+| 0:player_ops/e749a229 1:nav_ops/b596beb4
+0v36 | +headtrack_recenter_device 0:player_ops/5084f8b9 1:nav_ops/7f07ba4b
+| 0:player_ops/0dd90c9a 1:nav_ops/3b65c8e7
+0^36 | -tap 0:player_ops/e386746a 1:nav_ops/697588a3
+| 1:nav_ops/6a815705
+| 0:player_ops/e749a229 1:nav_ops/8db6afeb
+| 1:nav_ops/80a98ef8
+0v25 | 0:player_ops/fa9501fa 1:nav_ops/5b88e7bf
+hit=on | 0:player_ops/c766fcf7 1:nav_ops/609eb2ea
+hit=off | 1:nav_ops/597d30f9
+0^25 | 0:star_citizen/cb0f5e72 0=08f7821c 1:nav_ops/b457f55f
 0v38 | 0:star_citizen/87a6b68e
-0^38 | 0:weapon_ops/04ac755c 0=0d4d9be7 1:nav_ops/6f17d217
+0^38 | 0:weapon_ops/04ac755c 0=0d4d9be7 1:nav_ops/597d30f9
 |
 0v49 | +v_weapon_gimbals_state_set_locked 0:weapon_ops/ea865f92
-1v45 | -cancel 0:weapon_ops/dc77a7f4 1:nav_ops/ac8fa401
-0^49 1^30 | -tap 0:weapon_ops/3e15e4f6 1:nav_ops/0abacf46
-0v10 1^45 | 0:weapon_ops/fd29f5f1 1:seat_mode/7eeb801d 1=0a727020
-1v51 | 0:weapon_ops/b8c224e4 1:seat_mode/1cf3849e
+1v45 | -cancel 0:weapon_ops/dc77a7f4 1:nav_ops/c3382857
+0^49 1^30 | -tap 0:weapon_ops/3e15e4f6 1:nav_ops/560c9892
+0v10 1^45 | 0:weapon_ops/fd29f5f1 1:seat_mode/3d5b8c3b 1=0a727020
+1v51 | 0:weapon_ops/b8c224e4 1:seat_mode/855853c2
 |
-0^10 | 0:weapon_ops/af60225c 1:seat_mode/89f3523b
+0^10 | 0:weapon_ops/af60225c 1:seat_mode/de100469
 0v18 |
-1v10 | +v_set_guns_mode 0:weapon_ops/0ac8ff37 1:seat_mode/0fff8993
-1^51 | 1:seat_mode/19d9ac97
-0^18 1^10 | -tap 1:nav_ops/631822d5 1=dddd63ce
-0v21 | 0:weapon_ops/8734ce03 1:nav_ops/75677078
-1v10 | +v_transform_cycle 1:nav_ops/8763395b
-| 0:weapon_ops/10f341ac 1:nav_ops/e2e77b7a
+1v10 | +v_set_guns_mode 0:weapon_ops/0ac8ff37 1:seat_mode/2a5cf8cd
+1^51 | 1:seat_mode/b186baef
+0^18 1^10 | -tap 1:nav_ops/f3266bfd 1=dddd63ce
+0v21 | 0:weapon_ops/8734ce03 1:nav_ops/e2877dbe
+1v10 | +v_transform_cycle 1:nav_ops/e11acb17
+| 0:weapon_ops/10f341ac 1:nav_ops/3006dfa4
 |
 |
-0^21 | 0:commodity/e2869720 0=08f7821c 1:nav_ops/d2ad8a06
-1^10 | -tap 1:nav_ops/ea69d84d
-1v50 | 0:commodity/36cae6a5 1:nav_ops/67375204
-0v41 1^50 | 1:nav_ops/fa1b362e
+0^21 | 0:commodity/e2869720 0=08f7821c 1:nav_ops/0697b714
+1^10 | -tap 1:nav_ops/02d9e797
+1v50 | 0:commodity/36cae6a5 1:nav_ops/2441f616
+0v41 1^50 | 1:nav_ops/a80cccc0
 0^41 | 0:commodity_control/59e1187f
-1v18 | 0:commodity_control/a7c9ccdc 1:nav_ops/b9e97193
-ship=Salvage | 0:commodity_control/43a1f0e1 1:nav_ops/ab6b1794
+1v18 | 0:commodity_control/a7c9ccdc 1:nav_ops/534245dd
+ship=Salvage | 0:commodity_control/43a1f0e1 1:nav_ops/016847f6
 0v47 1^18 | 0:commodity_control/de21cb5b
-1v34 | +v_toggle_docking_request 1:nav_ops/4a245d50
-1^34 | -tap 1:nav_ops/ab6b1794
-0v21 1v21 | 0:commodity_control/98741376 1:nav_ops/92727103
+1v34 | +v_toggle_docking_request 1:nav_ops/a6cb6856
+1^34 | -tap 1:nav_ops/016847f6
+0v21 1v21 | 0:commodity_control/98741376 1:nav_ops/4e43bb81
 |
 0^47 | 0:commodity_control/98f9a0e8
 0^21 | 0:commodity/cbaad3b9
 1v50 |
-0v47 1^21 fuel=16 | 0:commodity/45cfed55 1:commodity/38eb99dd 1=08f7821c
-1^50 | 1:commodity/a7b6370b
+0v47 1^21 fuel=16 | 0:commodity/45cfed55 1:player_ops/f1574701 1=d46f9565
+1^50 | 1:player_ops/55eeabc7
 0^47 1v18 | 0:commodity/e75dd02f
 0v14 1^18 |
 0^14 |
 0v41 |
-0^41 1v10 | 0:commodity_control/4bfa00aa
+0^41 1v10 | +visor_wipe 0:commodity_control/4bfa00aa 1:player_ops/35fdecad
 |
-0v47 1^10 | 0:commodity_control/4cdbf0e0
+0v47 1^10 | -tap 0:commodity_control/4cdbf0e0 1:player_ops/55eeabc7
 |
 0v43 | 0:commodity_control/8354a2d0
-0^47 1v25 | 0:commodity_control/fd6d589a 1:commodity/8e462745
-1^25 | 1:weapon_ops/7095b6c2 1=0d4d9be7
+0^47 1v25 | 0:commodity_control/fd6d589a 1:player_ops/46dfa86b
+1^25 | 1:weapon_ops/dc17db20 1=0d4d9be7
 1v50 |
-1^50 | 1:weapon_ops/d11be41b
-0^43 1v43 | +v_master_mode_set_nav 0:commodity_planets/53664de5 1:weapon_ops/7d2c4e9d
+1^50 | 1:weapon_ops/9083b135
+0^43 1v43 | +v_master_mode_set_nav 0:commodity_planets/53664de5 1:weapon_ops/fa5036a3
 0v41 |
 0^41 | 0:commodity_control/ec9af14a
 0v18 |
 0^18 |
-1^43 | -tap 1:weapon_ops/d11be41b
+1^43 | -tap 1:weapon_ops/9083b135
 |
-1v25 | 1:weapon_ops/a42a82d4
+1v25 | 1:weapon_ops/a1dda846
 |
-1^25 | 1:star_citizen/52f66021 1=08f7821c
-0v8 1v38 | 0:commodity_control/3c8eb731 1:star_citizen/41887a10
+1^25 | 1:star_citizen/e13165ef 1=08f7821c
+0v8 1v38 | 0:commodity_control/3c8eb731 1:star_citizen/e5c3cbda
 0^8 | 0:commodity_control/93446cf8
 |
-1^38 | 1:weapon_ops/d11be41b 1=0d4d9be7
-0v16 1v23 | 0:commodity_control/f4392baa 1:weapon_ops/0c3eaf22
+1^38 | 1:weapon_ops/9083b135 1=0d4d9be7
+0v16 1v23 | 0:commodity_control/f4392baa 1:weapon_ops/297053c4
 0^16 | 0:commodity_control/76a2c8b4
-1^23 | 1:nav_ops/1f546b34 1=dddd63ce
+1^23 | 1:nav_ops/cc059f9a 1=dddd63ce
 0v21 1v41 | 0:commodity_control/05b9693d
 |
 |
-0^21 1^41 | 0:commodity/478ad9d7 1:flight_controls/d630f93f 1=00a5cf5a
-0v21 1v14 | +v_ifcs_toggle_esp 0:commodity/7eff1668 1:flight_controls/e1066cd0
-0^21 1^14 fuel=17 | -tap 0:star_citizen/9dc87377 1:flight_controls/d630f93f
-0v18 1v18 ship=Mining | 0:star_citizen/f1328a58 1:flight_controls/2853b652
+0^21 1^41 | 0:commodity/478ad9d7 1:flight_controls/1a2efda9 1=00a5cf5a
+0v21 1v14 | +v_ifcs_toggle_esp 0:commodity/7eff1668 1:flight_controls/906dff56
+0^21 1^14 fuel=17 | -tap 0:star_citizen/9dc87377 1:flight_controls/1a2efda9
+0v18 1v18 ship=Mining | 0:star_citizen/f1328a58 1:flight_controls/e5a57860
 1^18 |
-1v10 | +v_ifcs_stability_toggle 1:flight_controls/cc8e4409
-0^18 1^10 | -tap 1:flight_controls/2853b652
+1v10 | +v_ifcs_stability_toggle 1:flight_controls/e74936d3
+0^18 1^10 | -tap 1:flight_controls/e5a57860
 |
-1v34 | +v_ifcs_speed_limiter_down 1:flight_controls/2ce4d70e
+1v34 | +v_ifcs_speed_limiter_down 1:flight_controls/ae179c9c
 0v38 | 0:star_citizen/11677f64
 0^38 | 0:weapon_ops/bf849378 0=0d4d9be7
 |
 0v32 | 0:weapon_ops/bc56f411
-1^34 | -tap 1:flight_controls/2853b652
+1^34 | -tap 1:flight_controls/e5a57860
 |
 |
 |
@@ -3481,116 +3481,116 @@ ship=Salvage | 0:commodity_control/43a1f0e1 1:nav_ops/ab6b1794
 0v16 | +v_weapon_pip_prec_line_off 0:weapon_ops/bc85a875
 1v50 |
 |
-0^16 1^50 ship=none | -tap 0:weapon_ops/526fe4a0 0=e6eacb5e 1:flight_controls/4992b22f 1=c45a4f80
+0^16 1^50 ship=none | -tap 0:weapon_ops/526fe4a0 0=e6eacb5e 1:flight_controls/23039ff5 1=c45a4f80
 0v12 1v18 | 0:weapon_ops/ab18459a
 |
 1^18 |
-0^12 1v30 | +v_ifcs_proximity_assist_toggle 0:weapon_ops/526fe4a0 1:flight_controls/fb63b6eb
+0^12 1v30 | +v_ifcs_proximity_assist_toggle 0:weapon_ops/526fe4a0 1:flight_controls/8d600ae1
 |
 0v12 | 0:weapon_ops/ab18459a
 0^12 | 0:weapon_ops/526fe4a0
 0v17 |
-0^17 1^30 | -tap 1:flight_controls/4992b22f
-1v34 | +v_ifcs_speed_limiter_down 1:flight_controls/3c2844c9
+0^17 1^30 | -tap 1:flight_controls/23039ff5
+1v34 | +v_ifcs_speed_limiter_down 1:flight_controls/e64b05fb
 |
-0v38 1^34 | -tap 0:weapon_ops/3b64c45d 1:flight_controls/4992b22f
+0v38 1^34 | -tap 0:weapon_ops/3b64c45d 1:flight_controls/23039ff5
 0^38 | 0:weapon_ops/526fe4a0
-0v10 1v32 | +v_ifcs_throttle_swap_mode 0:weapon_ops/63ffb517 1:flight_controls/2f58edc8
+0v10 1v32 | +v_ifcs_throttle_swap_mode 0:weapon_ops/63ffb517 1:flight_controls/b7d5a8aa
 0^10 | 0:weapon_ops/526fe4a0
-1^32 | -tap 1:flight_controls/4992b22f
-1v32 | +v_ifcs_throttle_swap_mode 1:flight_controls/2f58edc8
+1^32 | -tap 1:flight_controls/23039ff5
+1v32 | +v_ifcs_throttle_swap_mode 1:flight_controls/b7d5a8aa
 0v16 hit=on | +v_weapon_pip_prec_line_toggle 0:weapon_ops/3d687b70
 hit=off |
-1^32 | -tap 1:flight_controls/4992b22f
+1^32 | -tap 1:flight_controls/23039ff5
 0^16 | -tap 0:weapon_ops/526fe4a0
 faults |
-1v49 | +v_ifcs_gravity_compensation_toggle 1:flight_controls/d3026355
+1v49 | +v_ifcs_gravity_compensation_toggle 1:flight_controls/d43d9d6b
 0v25 | 0:weapon_ops/6353bf21
-1^49 | -tap 1:flight_controls/4992b22f
+1^49 | -tap 1:flight_controls/23039ff5
 0^25 warnings | 0:commodity/88ec3bbd 0=08f7821c
 |
-0v41 1v16 | +v_light_amplification_toggle 1:flight_controls/253d1b4e
-0^41 1^16 | -tap 0:commodity_control/7a62a114 1:flight_controls/4992b22f
-1v16 | +v_light_amplification_toggle 1:flight_controls/253d1b4e
+0v41 1v16 | +v_light_amplification_toggle 1:flight_controls/d631c158
+0^41 1^16 | -tap 0:commodity_control/7a62a114 1:flight_controls/23039ff5
+1v16 | +v_light_amplification_toggle 1:flight_controls/d631c158
 0v43 | 0:commodity_control/223f0e2a
 0^43 | 0:commodity_planets/76a6352b
-0v12 1^16 | -tap 1:flight_controls/4992b22f
-0^12 1v12 | +v_ifcs_command_toggle 1:flight_controls/7a4f6ea6
-0v10 1^12 | -tap 1:flight_controls/4992b22f
+0v12 1^16 | -tap 1:flight_controls/23039ff5
+0^12 1v12 | +v_ifcs_command_toggle 1:flight_controls/c252abf0
+0v10 1^12 | -tap 1:flight_controls/23039ff5
 |
-0^10 1v45 | +v_ifcs_toggle_gforce_safety 1:flight_controls/6e924389
+0^10 1v45 | +v_ifcs_toggle_gforce_safety 1:flight_controls/b72e2947
 |
-0v38 1^45 | -tap 1:flight_controls/4992b22f
-1v30 | +v_ifcs_proximity_assist_toggle 1:flight_controls/fb63b6eb
-1v38 | +v_ifcs_speed_limiter_toggle 1:flight_controls/384ca180
-0^38 1^30 | -tap 1:flight_controls/5ef06d54
-0v16 1^38 | -tap 1:flight_controls/4992b22f
+0v38 1^45 | -tap 1:flight_controls/23039ff5
+1v30 | +v_ifcs_proximity_assist_toggle 1:flight_controls/8d600ae1
+1v38 | +v_ifcs_speed_limiter_toggle 1:flight_controls/99d4bc56
+0^38 1^30 | -tap 1:flight_controls/68e9e86a
+0v16 1^38 | -tap 1:flight_controls/23039ff5
 0v49 | 0:commodity_planets/3cf8fd19
 0^49 | 0:commodity_planets/0ec037d1
 0^16 |
-0v43 1v10 | +v_ifcs_stability_toggle 0:commodity_planets/9a6488f9 1:flight_controls/708aa054
-1^10 | -tap 1:flight_controls/4992b22f
+0v43 1v10 | +v_ifcs_stability_toggle 0:commodity_planets/9a6488f9 1:flight_controls/c757e4f6
+1^10 | -tap 1:flight_controls/23039ff5
 1v17 |
 0^43 1^17 | 0:commodity/d47ca3f1
-1v38 | +v_ifcs_speed_limiter_toggle 1:flight_controls/5ef06d54
+1v38 | +v_ifcs_speed_limiter_toggle 1:flight_controls/68e9e86a
 0v10 |
-0^10 1v12 | +v_ifcs_command_toggle 1:flight_controls/ad77ac01
-0v47 1^38 | -tap 0:commodity/8781f52d 1:flight_controls/7a4f6ea6
-1^12 fuel=55 | -tap 1:flight_controls/4992b22f
-0^47 1v41 | 0:commodity/7a40e841 1:flight_controls/219f905c
-0v47 1^41 | 0:commodity/e15b2b05 1:nav_ops/c468d148 1=d9bd86fc
+0^10 1v12 | +v_ifcs_command_toggle 1:flight_controls/f92c294b
+0v47 1^38 | -tap 0:commodity/8781f52d 1:flight_controls/c252abf0
+1^12 fuel=55 | -tap 1:flight_controls/23039ff5
+0^47 1v41 | 0:commodity/7a40e841 1:flight_controls/0148669e
+0v47 1^41 | 0:commodity/e15b2b05 1:nav_ops/c0089332 1=d9bd86fc
 0^47 1v18 | 0:commodity/0b3970d9
 |
 |
 |
-0v23 1v36 | +v_atc_request 0:commodity/8a629f90 1:nav_ops/71455f58
+0v23 1v36 | +v_atc_request 0:commodity/8a629f90 1:nav_ops/90bc46de
 1^18 |
-1^36 | -tap 1:nav_ops/c468d148
-0^23 1v49 | +v_starmap 0:util_ops/ef6a2074 0=8cf5c520 1:nav_ops/0eea5e5c
-0v17 1^49 | -tap 1:nav_ops/c468d148
+1^36 | -tap 1:nav_ops/c0089332
+0^23 1v49 | +v_starmap 0:util_ops/ef6a2074 0=8cf5c520 1:nav_ops/d9d03f26
+0v17 1^49 | -tap 1:nav_ops/c0089332
 0^17 |
-0v55 1v10 | +v_transform_cycle 1:nav_ops/0757a8eb
-0^55 1^10 | -tap 0:root/f56b6efd 0=08f7821c 1:nav_ops/c468d148
-0v27 1v21 | 1:nav_ops/8512dd0b
+0v55 1v10 | +v_transform_cycle 1:nav_ops/ea026861
+0^55 1^10 | -tap 0:root/f56b6efd 0=08f7821c 1:nav_ops/c0089332
+0v27 1v21 | 1:nav_ops/dd0d3e01
 0^27 | 0:sys/4a45e10f
-1^21 | 1:commodity/f4c3d128 1=08f7821c
+1^21 | 1:player_ops/45ccab63 1=d46f9565
 |
 |
-1v43 | 1:commodity/8f79486c
+1v43 |
 0v38 | 0:sys/52e87196
-1v8 |
-1^43 | 1:commodity_planets/e6ea5b2c
-0^38 1^8 | 0:sys/76da915f 1:commodity_planets/3fb780b9
+1v8 | +toggleEquipHelmet 1:player_ops/87812020
+1^43 |
+0^38 1^8 | -tap 0:sys/76da915f 1:player_ops/b4567dbe
 0v38 | 0:sys/2ef1f41b
-0^38 | 0:all pages/c141f0cd 0=b619ba56 1:trade, planets/97e6abab
+0^38 | 0:all pages/c141f0cd 0=b619ba56 1:on foot/ab7544ab 1=c3830e00
 0v8 | 0:all pages/79950ad7
 0^8 | 0:trade/250c552a 0=08f7821c
 0v23 | 0:trade/c3e4b65b
 0v18 |
 0^18 |
 |
-1v10 | 1:trade, planets/0eb5d8e1
+1v10 | +visor_wipe 1:on foot/1c1009f9
 0^23 | 0:ship/37ad023a 0=55f81e2b
 0v12 | +v_power_set_weapons_off 0:ship/e44233f7
 | 0:ship/207c6881
 fuel=70 | 0:ship/c6bd8872
-1^10 | 0:ship/b98ecd43 1:trade, planets/0a2f315f
+1^10 | -tap 0:ship/b98ecd43 1:on foot/ab7544ab
 | 0:ship/8ac389e7
 | 0:ship/37d12867
 | 0:ship/f9e3b76d
 | 0:ship/b6e9c9d7
 | 0:ship/4277f6a8
-1v36 | 0:ship/692a5165 1:trade, planets/32b505e6
+1v36 | +headtrack_recenter_device 0:ship/692a5165 1:on foot/e30ce026
 0v21 | 0:ship/8247a1b2
-1^36 | 1:trade, planets/81a5542d
+1^36 | -tap 1:on foot/ab7544ab
 1v50 |
 0^21 | 0:fight/f4c01300 0=636ae5ca
 |
 |
 |
-1^50 | 1:trade, planets/bfb7599a
-1v45 | 1:trade, planets/efa7a860
-1^45 | 1:trade/b9306614
+1^50 | 1:on foot/ffb678f4
+1v45 | +v_starmap 1:on foot/d1e7e53c
+1^45 | -tap 1:on foot/ffb678f4
 |
 1v18 |
 0^12 1^18 | -cancel
@@ -3602,12 +3602,12 @@ fuel=70 | 0:ship/c6bd8872
 0^27 1^18 | 0:trade/747c5fbc 0=08f7821c
 1v18 |
 1^18 |
-0v41 1v27 | 0:trade/ed7a7af3 1:trade/f684f7c2
+0v41 1v27 | 0:trade/ed7a7af3 1:on foot/8011bbf6
 0^41 | 0:trade/f091ae38
 |
 |
 |
-0v25 1^27 | 0:trade/c8ec1c05 1:all pages/37cc7be0 1=b619ba56
+0v25 1^27 | 0:trade/c8ec1c05 1:all pages/f70cfb2f 1=b619ba56
 0^25 | 0:work/3a013455 0=735c2b7d
 0v47 | +v_lights 0:work/cfb1077a
 0^47 hit=on | -tap 0:work/3a013455
@@ -3624,40 +3624,40 @@ fuel=70 | 0:ship/c6bd8872
 0v47 | 0:trade/f96a8296
 0^47 | 0:trade/1fdf6841
 |
-0v25 1v21 | 0:trade/dfa32900 1:all pages/8b4ac714
+0v25 1v21 | 0:trade/dfa32900 1:all pages/16d6bbdb
 0^25 | 0:work/3a013455 0=735c2b7d
 0v25 | 0:work/04a8626a
-0^25 1^21 | 0:all pages/b5128cdc 0=b619ba56 1:fight/6a45e93b 1=636ae5ca
+0^25 1^21 | 0:all pages/b5128cdc 0=b619ba56 1:fight/2d9ef97c 1=636ae5ca
 |
-1v14 | +v_weapon_pip_toggle_lead_lag 1:fight/e1fc86fe
+1v14 | +v_weapon_pip_toggle_lead_lag 1:fight/a51cc145
 |
-1v16 | +v_weapon_pip_prec_line_toggle 1:fight/c379c42b
-1^14 | -tap 1:fight/ce7aab0a
+1v16 | +v_weapon_pip_prec_line_toggle 1:fight/d20c44cc
+1^14 | -tap 1:fight/27ee4d89
 |
 0v19 | 0:all pages/078a64f0
-0^19 1v47 | +v_weapon_gimbals_state_toggle 0:fly/06ab8fbe 0=7faa604f 1:fight/dca37e22
-0v14 1^16 | +v_vtol_toggle -tap 0:fly/8cf662d4 1:fight/cdabfadd
-0^14 1^47 | -tap -tap 0:fly/06ab8fbe 1:fight/6a45e93b
-0v30 1v8 | 0:fly/edd28acf 1:fight/5f41167e
+0^19 1v47 | +v_weapon_gimbals_state_toggle 0:fly/06ab8fbe 0=7faa604f 1:fight/33c66661
+0v14 1^16 | +v_vtol_toggle -tap 0:fly/8cf662d4 1:fight/db7ec8c6
+0^14 1^47 | -tap -tap 0:fly/06ab8fbe 1:fight/2d9ef97c
+0v30 1v8 | 0:fly/edd28acf 1:fight/9f563cc5
 0^30 | 0:fly, seat mode/cfac089f 0=70d890e9
 |
 0v18 |
 0^18 |
-1^8 | 1:fight/6a45e93b
-0v21 1v16 | +v_weapon_pip_prec_line_toggle 0:fly, seat mode/1b29eec4 1:fight/ce7aab0a
+1^8 | 1:fight/2d9ef97c
+0v21 1v16 | +v_weapon_pip_prec_line_toggle 0:fly, seat mode/1b29eec4 1:fight/27ee4d89
 0^21 | 0:fight/0021ad15 0=636ae5ca
-1^16 | -tap 1:fight/6a45e93b
+1^16 | -tap 1:fight/2d9ef97c
 0v25 fuel=31 | 0:fight/a9146b64
-1v47 | +v_weapon_gimbals_state_toggle 1:fight/cdabfadd
-1^47 | -tap 1:fight/6a45e93b
-1v12 | +v_target_hail 1:fight/e0507346
+1v47 | +v_weapon_gimbals_state_toggle 1:fight/db7ec8c6
+1^47 | -tap 1:fight/2d9ef97c
+1v12 | +v_target_hail 1:fight/73a81e0d
 |
-0^25 1^12 faults | -tap 0:work/3a013455 0=735c2b7d 1:fight/6a45e93b
+0^25 1^12 faults | -tap 0:work/3a013455 0=735c2b7d 1:fight/2d9ef97c
 0v14 | +v_mining_use_permanent_modifier 0:work/acd439e3
-0^14 1v25 | -tap 0:work/3a013455 1:fight/838bcc65
+0^14 1v25 | -tap 0:work/3a013455 1:fight/a16f826e
 |
 |
-1^25 | 1:work/20669498 1=735c2b7d
+1^25 | 1:work/d3ef12a7 1=735c2b7d
 0v18 |
 0^18 1v50 |
 |
@@ -3665,15 +3665,15 @@ fuel=70 | 0:ship/c6bd8872
 0^23 1^50 | 0:ship/37ad023a 0=55f81e2b
 |
 |
-1v32 | +v_jettison_volatile_cargo 1:work/9d8ce758
-0v25 | 0:ship/5613af9f 1:work/e3ccf748
-0^25 | 0:work/3a013455 0=735c2b7d 1:work/dd17230e
-0v18 | 1:work/3beabc0c
-1v19 | -cancel 1:work/502b6849
-| 1:work/660ff497
-1^19 | 1:fly/0abfc880 1=7faa604f
+1v32 | +v_jettison_volatile_cargo 1:work/062d8fe7
+0v25 | 0:ship/5613af9f 1:work/f3e75d37
+0^25 | 0:work/3a013455 0=735c2b7d 1:work/a2104bf5
+0v18 | 1:work/12368473
+1v19 | -cancel 1:work/2b2cccca
+| 1:work/5c52e230
+1^19 | 1:fly/f6dbd0cf 1=7faa604f
 |
-0^18 ship=Salvage | 0:work/e07225ce 0=822f4bb3 1:fly/88a16bc3 1=6f5b59e7
+0^18 ship=Salvage | 0:work/e07225ce 0=822f4bb3 1:fly/4569c324 1=6f5b59e7
 0v49 | +v_invoke_ping 0:work/c927db72
 |
 1v28 |
@@ -3684,58 +3684,58 @@ fuel=70 | 0:ship/c6bd8872
 0^27 1v18 | 0:trade/ad86d022 0=08f7821c
 0^19 1^18 |
 0v17 |
-fuel=30 | 0:trade/5ef53c13 1:fly/21c84ea1
+fuel=30 | 0:trade/5ef53c13 1:fly/effd055e
 0^17 |
 |
 1^32 |
-0v25 1v14 | +v_vtol_on 0:trade/6660d47e 1:fly/07f814fe
-0^25 1^14 | -tap 0:work/75a692a7 0=822f4bb3 1:fly/21c84ea1
-0v10 1v45 | +v_salvage_decrease_beam_spacing +v_set_quantum_mode 0:work/8ee21920 1:fly/cc35c6af
+0v25 1v14 | +v_vtol_on 0:trade/6660d47e 1:fly/9009e3a1
+0^25 1^14 | -tap 0:work/75a692a7 0=822f4bb3 1:fly/effd055e
+0v10 1v45 | +v_salvage_decrease_beam_spacing +v_set_quantum_mode 0:work/8ee21920 1:fly/7fd74ab4
 |
-0^10 1^45 | -tap -tap 0:work/75a692a7 1:fly/21c84ea1
+0^10 1^45 | -tap -tap 0:work/75a692a7 1:fly/effd055e
 |
-1v49 | +v_starmap 1:fly/f830b046
+1v49 | +v_starmap 1:fly/55b5f089
 |
 |
-1^49 | -tap 1:fly/21c84ea1
+1^49 | -tap 1:fly/effd055e
 0v38 | +v_salvage_cycle_modifiers_focused 0:work/944c58fe
-0^38 1v12 | -tap +v_deploy_landing_system 0:work/75a692a7 1:fly/1317dbb6
+0^38 1v12 | -tap +v_deploy_landing_system 0:work/75a692a7 1:fly/957f0699
 |
 |
-1^12 | -tap 1:fly/21c84ea1
-0v8 1v30 | +v_salvage_increase_beam_spacing 0:work/ffd0f6c6 1:fly/1be31591
-1^30 | 1:fly, seat mode/665343eb 1=70d890e9
+1^12 | -tap 1:fly/effd055e
+0v8 1v30 | +v_salvage_increase_beam_spacing 0:work/ffd0f6c6 1:fly/4cdc45ee
+1^30 | 1:fly, seat mode/ed59d1a8 1=70d890e9
 |
-1v36 | +v_set_refuel_mode 1:fly, seat mode/aeb09e8f
-1^36 | -tap 1:fly/21c84ea1 1=6f5b59e7
+1v36 | +v_set_refuel_mode 1:fly, seat mode/28127b14
+1^36 | -tap 1:fly/effd055e 1=6f5b59e7
 0^8 | -tap 0:work/75a692a7
-0v38 1v16 | +v_salvage_cycle_modifiers_focused +v_transform_cycle 0:work/944c58fe 1:fly/93223c00
+0v38 1v16 | +v_salvage_cycle_modifiers_focused +v_transform_cycle 0:work/944c58fe 1:fly/6cc67d7b
 |
-0^38 1^16 | -tap -tap 0:work/75a692a7 1:fly/21c84ea1
-0v55 1v23 | 1:fly/bd508865
-1^23 | 1:ship/b513764e 1=71855cd2
+0^38 1^16 | -tap -tap 0:work/75a692a7 1:fly/effd055e
+0v55 1v23 | 1:fly/ef71e22a
+1^23 | 1:ship/594b6411 1=71855cd2
 0^55 | 0:all pages/f2812561 0=b619ba56
 |
 |
 |
 0v43 | 0:all pages/0d7a425e
 |
-0^43 1v51 ship=Guns | 0:test buttons/ac1d9145 0=08f7821c 1:ship/2866e371
-hit=on | 0:test buttons/0bbd2d25 1:ship/8c0e8fa1
-1^51 hit=off | 0:test buttons/b984c7e1 1:ship/b377c99f
-0v55 1v12 | +v_power_set_weapons_off 1:ship/7cfb8ebf
-0^55 | 0:all pages/0702e54a 0=b619ba56 1:ship/5847d3ed
-| 0:all pages/6907dbaa 1:ship/7c1396be
-| 1:ship/cf3a8ec7
-0v25 | 0:all pages/dc31d0c5 1:ship/bc889c0f
-0^25 | 0:work/4f2f654a 0=3d503162 1:ship/18e8d07d
-0v17 1^12 | -cancel 1:ship/97876488
-| 0:work/748dc6ea 1:ship/e0b2e1a1
-0^17 1v32 | +v_eject 0:work/942b6d48 1:ship/1bfef69d
-1v25 | -cancel 1:ship/6652f555
-0v23 | 0:work/1b0a5dc9 1:ship/7c4b8645
-1v30 | 1:ship/c995f51c
-1^25 | 1:work/ce60ba40 1=3d503162
+0^43 1v51 ship=Guns | 0:test buttons/ac1d9145 0=08f7821c 1:ship/a0f4beb2
+hit=on | 0:test buttons/0bbd2d25 1:ship/169c8cf0
+1^51 hit=off | 0:test buttons/b984c7e1 1:ship/122a3144
+0v55 1v12 | +v_power_set_weapons_off 1:ship/e376ade4
+0^55 | 0:all pages/0702e54a 0=b619ba56 1:ship/be9f3272
+| 0:all pages/6907dbaa 1:ship/a35ff595
+| 1:ship/aacd9178
+0v25 | 0:all pages/dc31d0c5 1:ship/0a6b4d40
+0^25 | 0:work/4f2f654a 0=3d503162 1:ship/2721562e
+0v17 1^12 | -cancel 1:ship/e581e217
+| 0:work/748dc6ea 1:ship/8a791a6e
+0^17 1v32 | +v_eject 0:work/942b6d48 1:ship/3b611c74
+1v25 | -cancel 1:ship/3b38f04c
+0v23 | 0:work/1b0a5dc9 1:ship/83d12b1c
+1v30 | 1:ship/66b20f8d
+1^25 | 1:work/5be45c79 1=3d503162
 0^23 | 0:ship/30fb1a47 0=71855cd2
 0v21 | 0:ship/24dd1850
 0^21 | 0:fight/296264a2 0=530090c2
@@ -3745,86 +3745,86 @@ hit=on | 0:test buttons/0bbd2d25 1:ship/8c0e8fa1
 0^8 | 0:fight/296264a2
 0v49 | 0:fight/a8d44626
 0^49 1v18 | 0:fight/296264a2
-1^18 | 1:work/d36ea85c
+1^18 | 1:work/8164d84d
 0v12 | +v_target_hail 0:fight/17e628d0
 0^12 | -tap 0:fight/296264a2
 0v51 |
-0^51 1v8 | 1:work/463e08d1
-1^8 | 1:work/5302b51f
-1v21 | 1:work/a0a05f0c
+0^51 1v8 | 1:work/41124a60
+1^8 | 1:work/4294f266
+1v21 | 1:work/ca9f541d
 0v38 | 0:fight/744ef76d
-0^38 1^21 | 0:fight/296264a2 1:fight/296264a2 1=530090c2
+0^38 1^21 | 0:fight/296264a2 1:fight/64bd44f3 1=530090c2
 0v38 | 0:fight/744ef76d
 0^38 | 0:fight/296264a2
 0v14 1^32 | +v_weapon_pip_set_lag 0:fight/09f7ef3e
 0^14 1^30 | -tap 0:fight/296264a2
 0v14 fuel=31 | +v_weapon_pip_set_lag 0:fight/09f7ef3e
-1v23 | 1:fight/a345199f
+1v23 | 1:fight/c5548ae6
 0^14 | -tap 0:fight/296264a2
 0v10 | 0:fight/e7a165d8
-0^10 1^23 | 0:fight/296264a2 1:ship/30fb1a47 1=71855cd2
+0^10 1^23 | 0:fight/296264a2 1:ship/f46e02ce 1=71855cd2
 |
-1v41 | +v_emergency_exit 1:ship/b1374add
-0v45 | +v_weapon_staggered_fire_off 0:fight/08a006fb 1:ship/51aecdbf
-| 1:ship/027afdc9
-| 1:ship/666a7714
-0v17 | 1:ship/4c0ddd82
-0^17 | 1:ship/6807f414
-0^45 | -tap 0:fight/296264a2 1:ship/db922b2f
-ship=Quantum | 0:fight/80cab774 1:ship/8581eb97
-| 1:ship/68c8695a
-| 1:ship/4c6bb829
-0v27 | 0:fight/62493bcd 1:ship/9561f0f3
-0^27 | 0:trade/ad86d022 0=08f7821c 1:ship/0c1b2da3
-0v47 | 0:trade/2d2a357b 1:ship/bf7ed20c
-0^47 | 0:trade/f091ae38 1:ship/c66c0f09
-buyers | 1:ship/462843be
-| 1:ship/058f11b9
+1v41 | +v_emergency_exit 1:ship/a6ee6d34
+0v45 | +v_weapon_staggered_fire_off 0:fight/08a006fb 1:ship/b45a4086
+| 1:ship/464a92b8
+| 1:ship/bcb2f925
+0v17 | 1:ship/57ccd453
+0^17 | 1:ship/9ec2fe25
+0^45 | -tap 0:fight/296264a2 1:ship/2246ef16
+ship=Quantum | 0:fight/80cab774 1:ship/724dc63e
+| 1:ship/4f4f41eb
+| 1:ship/6c871698
+0v27 | 0:fight/62493bcd 1:ship/7fcc3342
+0^27 | 0:trade/ad86d022 0=08f7821c 1:ship/fe1d4652
+0v47 | 0:trade/2d2a357b 1:ship/e238bf1d
+0^47 | 0:trade/f091ae38 1:ship/64782c78
+buyers | 1:ship/31112d67
+| 1:ship/c44fe3bd
 |
 0v49 | 0:trade/e7a3e002
 0^49 | 0:trade/fe73176a
 |
-1v8 | -cancel +v_power_set_thrusters_off 1:ship/f890f62b
-0v23 | 0:trade/1ebc8a9b 1:ship/b417d731
-| 1:ship/0635258c
-0^23 | 0:ship/30fb1a47 0=71855cd2 1:ship/fbf4db57
-0v25 | 0:ship/8e2697d6 1:ship/0eaf7f25
-0^25 1^41 | 0:work/d91c0f66 0=3d503162 1:ship/879bc8c3
-| 1:ship/3a96e24b
-0v25 | 0:work/3216e505 1:ship/0587b42d
-0^25 | 0:all pages/c9eef768 0=b619ba56 1:ship/f8b2fbe0
-| 1:ship/b376174b
-| 1:ship/a78be949
+1v8 | -cancel +v_power_set_thrusters_off 1:ship/4f01d05a
+0v23 | 0:trade/1ebc8a9b 1:ship/1e86cf40
+| 1:ship/88769e9d
+0^23 | 0:ship/30fb1a47 0=71855cd2 1:ship/7802f87e
+0v25 | 0:ship/8e2697d6 1:ship/b048047c
+0^25 1^41 | 0:work/d91c0f66 0=3d503162 1:ship/0b0aa8f2
+| 1:ship/4392357a
+0v25 | 0:work/3216e505 1:ship/dfce9264
+0^25 | 0:all pages/c9eef768 0=b619ba56 1:ship/30574799
+| 1:ship/f550b27a
+| 1:ship/48efb93f
 fuel=32 |
 0v21 | 0:all pages/d8863657
 0^21 | 0:fight/80cab774 0=530090c2
 0v23 | 0:fight/ba668ab1
-1v12 | -cancel +v_power_set_weapons_off 1:ship/69ebcbbb
-0^23 | 0:ship/30fb1a47 0=71855cd2 1:ship/ec1e7045
-0v10 1^12 | +v_power_set_shields_off -tap 0:ship/47df4629 1:ship/1b66f448
-| 0:ship/b48a59cb 1:ship/68b0c11b
+1v12 | -cancel +v_power_set_weapons_off 1:ship/bbf7fe0a
+0^23 | 0:ship/30fb1a47 0=71855cd2 1:ship/4616a51c
+0v10 1^12 | +v_power_set_shields_off -tap 0:ship/47df4629 1:ship/cdb0ffc1
+| 0:ship/b48a59cb 1:ship/0092286a
 | 0:ship/9945ed98
-1v10 | +v_power_set_shields_off 0:ship/3da29b4d 1:ship/40bed395
-| 0:ship/89d4704e 1:ship/f78970b7
-| 0:ship/0b0b404a 1:ship/eba4c984
-1^10 | -tap 0:ship/1814f1c2 1:ship/10919eb1
-ship=Mining | 0:ship/094b76e8 1:ship/68b0c11b
-1^8 | 0:ship/585393cb 1:ship/30fb1a47
+1v10 | +v_power_set_shields_off 0:ship/3da29b4d 1:ship/06aaaf0c
+| 0:ship/89d4704e 1:ship/556386de
+| 0:ship/0b0b404a 1:ship/682bcb75
+1^10 | -tap 0:ship/1814f1c2 1:ship/78ee42c0
+ship=Mining | 0:ship/094b76e8 1:ship/0092286a
+1^8 | 0:ship/585393cb 1:ship/f46e02ce
 | 0:ship/e5788ca2
-1v10 | +v_power_set_shields_off 0:ship/0794cae6 1:ship/47df4629
-| 1:ship/b48a59cb
-| 1:ship/9945ed98
-| 1:ship/3da29b4d
-| 1:ship/89d4704e
-| 1:ship/0b0b404a
-1v12 | -cancel +v_power_set_weapons_off 1:ship/36b5c6a7
-| 1:ship/b52ff5e1
-1^12 | -tap 1:ship/ecd323c4
-| 1:ship/d03ad747
+1v10 | +v_power_set_shields_off 0:ship/956870eb 1:ship/44f2d498
+| 1:ship/9d86d8fa
+| 1:ship/e3334bb1
+| 1:ship/bde8ed84
+| 1:ship/d0049817
+| 1:ship/fecb50fb
+1v12 | -cancel +v_power_set_weapons_off 1:ship/3cdc41ae
+| 1:ship/593e8e90
+1^12 | -tap 1:ship/19f8d335
+| 1:ship/743a47ce
 |
 |
-0^10 | -cancel 0:ship/5dd734b7
-1v32 | 1:ship/a85fe588
+0^10 | -cancel 0:ship/8061df0c
+1v32 | 1:ship/1de03781
 0v8 | +v_power_set_thrusters_off 0:ship/984b019b
 | 0:ship/f1aa59c9
 | 0:ship/f36fc780
@@ -3832,36 +3832,36 @@ ship=Mining | 0:ship/094b76e8 1:ship/68b0c11b
 | 0:ship/a42eab7d
 | 0:ship/879bc8c3
 | 0:ship/3a96e24b
-hit=on | 0:ship/4bab318d 1:ship/cfbd158a
-1^10 hit=off | 0:ship/9475a762 1:ship/0887268a
-| 0:ship/91d5e6b3 1:ship/cd96742a
-| 0:ship/a431a5ac
+hit=on | 0:ship/4bab318d 1:ship/a6ca0969
+1^10 hit=off | 0:ship/9475a762 1:ship/0e39c269
+| 0:ship/91d5e6b3 1:ship/0689554d
+| 0:ship/e487a615
 |
-| 0:ship/895f7294 1:ship/0887268a
-|
-|
-|
-|
-| 0:ship/1f213bd6 1:ship/a0dfd888
+| 0:ship/c09dee91 1:ship/0e39c269
 |
 |
 |
 |
+| 0:ship/a78be949 1:ship/44d72281
 |
 |
-1^32 | 1:ship/30fb1a47
-0^8 | -cancel 0:ship/a56afea9
-0v8 1v8 | +v_power_set_thrusters_off +v_power_set_thrusters_off 0:ship/984b019b 1:ship/984b019b
-| 0:ship/f1aa59c9 1:ship/f1aa59c9
-| 0:ship/f36fc780 1:ship/f36fc780
-| 0:ship/9ed01af7 1:ship/9ed01af7
-| 0:ship/a42eab7d 1:ship/a42eab7d
-| 0:ship/879bc8c3 1:ship/879bc8c3
-| 0:ship/3a96e24b 1:ship/3a96e24b
-limited | 0:ship/0587b42d 1:ship/0587b42d
-| 0:ship/f8b2fbe0 1:ship/f8b2fbe0
-| 0:ship/b376174b 1:ship/b376174b
-| 0:ship/a78be949 1:ship/19c53722
+|
+|
+|
+|
+1^32 | 1:ship/f46e02ce
+0^8 | -cancel 0:ship/9d6bd390
+0v8 1v8 | +v_power_set_thrusters_off +v_power_set_thrusters_off 0:ship/984b019b 1:ship/e877fcea
+| 0:ship/f1aa59c9 1:ship/4b744eb8
+| 0:ship/f36fc780 1:ship/ec1db439
+| 0:ship/9ed01af7 1:ship/5fccf99e
+| 0:ship/a42eab7d 1:ship/175c2a54
+| 0:ship/879bc8c3 1:ship/0b0aa8f2
+| 0:ship/3a96e24b 1:ship/4392357a
+limited | 0:ship/0587b42d 1:ship/dfce9264
+| 0:ship/f8b2fbe0 1:ship/30574799
+| 0:ship/b376174b 1:ship/f550b27a
+| 0:ship/1f213bd6 1:ship/8f11cb8a
 |
 |
 |
@@ -3869,161 +3869,161 @@ limited | 0:ship/0587b42d 1:ship/0587b42d
 | 0:ship/62ed535b
 | 0:ship/d6af4e5c
 | 0:ship/8ca0f5f5
-fuel=15 | 0:ship/4b9cc8f5 1:ship/4c7425fb
+fuel=15 | 0:ship/4b9cc8f5 1:ship/d8931763
 | 0:ship/03827da7
 0^14 | -cancel 0:ship/8ea537af
 | 0:ship/5d301aba
-1^8 | -cancel 0:ship/9bd8a7c6 1:ship/1d29bed4
-| 0:ship/cce0c55a 1:ship/0cbe48f8
-1v30 | +v_self_destruct 1:ship/ff6312a2
-0^8 1v14 | -cancel +v_power_set_off 0:ship/8b2d8186 1:ship/4e58c161
-buyers | 0:ship/f71c323a 1:ship/5d0a4d93
-1^30 | 1:ship/7bb1d735
-0v8 | +v_power_set_thrusters_off 0:ship/9e676446 1:ship/e60a0548
-| 0:ship/950f7508 1:ship/7660d9b7
-| 0:ship/9d7162cd 1:ship/025fa6df
-| 0:ship/e6508e16 1:ship/eb040de5
-0v43 1v43 | +v_unlock_all_doors +v_unlock_all_doors 0:ship/228f3d95 1:ship/4617e0e6
-1^43 | -tap 0:ship/b4646c57 1:ship/3c0b8300
-0^43 1v12 | -tap -cancel +v_power_set_weapons_off 0:ship/314c53d6 1:ship/cbec3a68
-| 0:ship/7e082b64 1:ship/c25a8f2e
-| 0:ship/78184eed 1:ship/789ed4a5
-0v12 | -cancel +v_power_set_weapons_off 0:ship/bee1dba6 1:ship/13f2ccdc
-| 0:ship/27b1c71c 1:ship/cf9c22a4
-| 0:ship/9d8955cd 1:ship/a53743de
-| 0:ship/2cf5cd3e 1:ship/ac8656de
-| 0:ship/5b7fbe9a 1:ship/cf9a273c
-| 0:ship/3d53e40a 1:ship/42122b27
-| 0:ship/eea1043a 1:ship/5f2f91b2
-| 0:ship/45889af4 1:ship/a930a9a9
+1^8 | -cancel 0:ship/9bd8a7c6 1:ship/e21e9052
+| 0:ship/cce0c55a 1:ship/4deaa39e
+1v30 | +v_self_destruct 1:ship/7b55c21b
+0^8 1v14 | -cancel +v_power_set_off 0:ship/8b2d8186 1:ship/d9a1b078
+buyers | 0:ship/f71c323a 1:ship/55c138f6
+1^30 | 1:ship/b7f02300
+0v8 | +v_power_set_thrusters_off 0:ship/9e676446 1:ship/3c258485
+| 0:ship/950f7508 1:ship/e97635b2
+| 0:ship/9d7162cd 1:ship/7d1a499a
+| 0:ship/e6508e16 1:ship/58e875b4
+0v43 1v43 | +v_unlock_all_doors +v_unlock_all_doors 0:ship/228f3d95 1:ship/10410407
+1^43 | -tap 0:ship/b4646c57 1:ship/daa443b1
+0^43 1v12 | -tap -cancel +v_power_set_weapons_off 0:ship/314c53d6 1:ship/c5aaf625
+| 0:ship/7e082b64 1:ship/ce4af20b
+| 0:ship/78184eed 1:ship/b32db0d0
+0v12 | -cancel +v_power_set_weapons_off 0:ship/bee1dba6 1:ship/d8f04051
+| 0:ship/27b1c71c 1:ship/5ed4ca79
+| 0:ship/9d8955cd 1:ship/13cad65f
+| 0:ship/2cf5cd3e 1:ship/834de15f
+| 0:ship/5b7fbe9a 1:ship/21928955
+| 0:ship/3d53e40a 1:ship/2de5bfc2
+| 0:ship/eea1043a 1:ship/3b0d8187
+| 0:ship/45889af4 1:ship/8b5578b8
 | 0:ship/30543bd1
 | 0:ship/7a9c7be2
-| 0:ship/6f67d3ae 1:ship/15e2f8c9
+| 0:ship/88056794 1:ship/2a40a254
 |
 |
-1^14 | 0:ship/4a0d8322 1:ship/35eeb55d
+1^14 | 0:ship/d3a837f8 1:ship/06625a74
 |
 |
-0^8 | 0:ship/eb2f91cc
+0^8 | 0:ship/3139cf2e
 |
-fuel=16 | 0:ship/6b383870 1:ship/050e4935
+fuel=16 | 0:ship/879c3a22 1:ship/fdb8b918
 |
-0v23 | 0:ship/75f56a73
-0^23 warnings | 0:all pages/7262c4e3 0=b619ba56 1:ship/b71def7a
-1^12 | -cancel 1:ship/334840e5
+0v23 | 0:ship/416e4845
+0^23 warnings | 0:all pages/9ef31ef5 0=b619ba56 1:ship/7949be4f
+1^12 | -cancel 1:ship/d87b0d38
 |
 0^12 | -cancel
-0v51 1v21 | 1:ship/74b95146
-1^21 | 0:all pages/0fbc2cd3 1:fight/5ea8f1b4 1=530090c2
-0^51 1v43 | +v_weapon_pip_combination_type_set_single 1:fight/e445848d
-| 1:fight/8eca4d34
-| 0:all pages/7262c4e3 1:fight/d3c9c040
-0v43 1v18 | 0:all pages/b11a490c
+0v51 1v21 | 1:ship/df7d3d03
+1^21 | 0:all pages/815d5995 1:fight/e337f6a5 1=530090c2
+0^51 1v43 | +v_weapon_pip_combination_type_set_single 1:fight/09e834a4
+| 1:fight/f6e95c59
+| 0:all pages/9ef31ef5 1:fight/f80dafd1
+0v43 1v18 | 0:all pages/d6faa44e
 0^43 1^18 | 0:test buttons/cc496b17 0=08f7821c
-1^43 | -tap 1:fight/b7bcb01d
+1^43 | -tap 1:fight/f6116384
 0v17 1v17 |
-1^17 | 0:test buttons/d2d5a77f 1:fight/d8bd153d
+1^17 | 0:test buttons/d2d5a77f 1:fight/b9677b50
 |
-0^17 1v49 | 1:fight/3388c6ef
-| 0:test buttons/cc496b17 1:fight/09ac6107
-1^49 | 1:fight/b7bcb01d
+0^17 1v49 | 1:fight/43b47cb2
+| 0:test buttons/cc496b17 1:fight/7b54dcfe
+1^49 | 1:fight/f6116384
 |
 |
-0v18 1v10 | 1:fight/7119576b
-0^18 1^10 buyers | 0:test buttons/d2d5a77f 1:fight/d8bd153d
-1v45 | +v_weapon_staggered_fire_off 1:fight/bc2e2184
-1^45 | -tap 1:fight/d8bd153d
-| 0:test buttons/cc496b17 1:fight/b7bcb01d
-1v36 | 1:fight/af97587c
+0v18 1v10 | 1:fight/4b8cbaea
+0^18 1^10 buyers | 0:test buttons/d2d5a77f 1:fight/b9677b50
+1v45 | +v_weapon_staggered_fire_off 1:fight/0288ab09
+1^45 | -tap 1:fight/b9677b50
+| 0:test buttons/cc496b17 1:fight/f6116384
+1v36 | 1:fight/0ea49315
 |
-0v55 1^36 | 1:fight/b7bcb01d
+0v55 1^36 | 1:fight/f6116384
 0^55 1v50 | 0:all pages/38d8cab2 0=b619ba56
-| 0:all pages/f1e0f5be 1:fight/d8bd153d
-0v45 1^50 | 0:all pages/ff4a96cd 1:fight/3a24ddb9
-0^45 1v25 | 0:blank screen/7157cd82 0=08f7821c 1:fight/5fe1cf11
-0v55 1^25 | 0:blank screen/e7f0fa4e 1:work/0241d4ce 1=5e50f223
+| 0:all pages/f1e0f5be 1:fight/b9677b50
+0v45 1^50 | 0:all pages/ff4a96cd 1:fight/b07eb5ae
+0^45 1v25 | 0:blank screen/7157cd82 0=08f7821c 1:fight/6cac5666
+0v55 1^25 | 0:blank screen/e7f0fa4e 1:work/f9a0260d 1=5e50f223
 |
 0v45 1v28 hit=on | 0:blank screen/f2768125
 buyers hit=off |
 |
-0^55 faults | 0:all pages/f1e0f5be 0=b619ba56 1:work/93d7c737
+0^55 faults | 0:all pages/f1e0f5be 0=b619ba56 1:work/55bcdfcc
 0^45 |
 0v25 1^28 | 0:all pages/ba93061f
-1v47 | +v_lights_off 0:all pages/580da137 1:work/aec14914
+1v47 | +v_lights_off 0:all pages/580da137 1:work/0d1438a3
 |
 0^25 | 0:work/b6a43e8c 0=5e50f223
-1^47 | -tap 1:work/0241d4ce
-0v18 | 0:work/17f20a2c 1:work/96fcface
+1^47 | -tap 1:work/f9a0260d
+0v18 | 0:work/17f20a2c 1:work/9ee7a777
 0^18 1v17 |
 0v23 | 0:work/31ba924b
 1^17 |
 buyers |
-0^23 1v30 | 0:ship/7e0a9431 0=71855cd2 1:work/810d4dfe
+0^23 1v30 | 0:ship/7e0a9431 0=71855cd2 1:work/24dd7c87
 |
 |
-1^30 | 1:work, seat mode/dbf447c2 1=70d890e9
+1^30 | 1:work, seat mode/37d29a03 1=70d890e9
 |
-1v30 | 1:work, seat mode/fa86b810
-0v19 1^30 | 0:ship/b8acc953 1:work/96fcface 1=5e50f223
-0^19 1v34 | +v_mining_use_consumable3 0:fly/bc5b6386 0=6f5b59e7 1:work/6429eb4a
-0v21 1^34 | -tap 0:fly/16c49ea7 1:work/96fcface
+1v30 | 1:work, seat mode/e0382779
+0v19 1^30 | 0:ship/b8acc953 1:work/9ee7a777 1=5e50f223
+0^19 1v34 | +v_mining_use_consumable3 0:fly/bc5b6386 0=6f5b59e7 1:work/58de11cb
+0v21 1^34 | -tap 0:fly/16c49ea7 1:work/9ee7a777
 |
 0^21 | 0:fight/d91a7bab 0=530090c2
-0v47 1v12 | +v_weapon_gimbals_state_set_locked +v_toggle_mining_laser_type 0:fight/f9f8daa4 1:work/ca0dcab1
+0v47 1v12 | +v_weapon_gimbals_state_set_locked +v_toggle_mining_laser_type 0:fight/f9f8daa4 1:work/5e6b5478
 0^47 | -tap 0:fight/d91a7bab
-0v8 1^12 | -tap 0:fight/5678058b 1:work/96fcface
-0^8 1v38 | +v_mining_use_consumable1 0:fight/d91a7bab 1:work/a749be84
-1^38 | -tap 1:work/96fcface
-0v25 1v47 | +v_lights_off 0:fight/5a75fb34 1:work/238deeac
-0^25 1^47 | -tap 0:work/17f20a2c 0=5e50f223 1:work/96fcface
+0v8 1^12 | -tap 0:fight/5678058b 1:work/9ee7a777
+0^8 1v38 | +v_mining_use_consumable1 0:fight/d91a7bab 1:work/b36213e5
+1^38 | -tap 1:work/9ee7a777
+0v25 1v47 | +v_lights_off 0:fight/5a75fb34 1:work/6353cd8d
+0^25 1^47 | -tap 0:work/17f20a2c 0=5e50f223 1:work/9ee7a777
 0v34 | +v_mining_use_consumable3 0:work/ffef2725
-0^34 1v43 | -tap 0:work/17f20a2c 1:work/eb2d596c
+0^34 1v43 | -tap 0:work/17f20a2c 1:work/6749e6cd
 |
-1^43 | 1:work/6cc29e0e
-1v19 fuel=17 | 1:work/7c3f71c3
-0v38 1^19 | +v_mining_use_consumable1 0:work/98cec2f9 1:fly/c9a8c5c4 1=6f5b59e7
+1^43 | 1:work/adfd8c37
+1v19 fuel=17 | 1:work/890922aa
+0v38 1^19 | +v_mining_use_consumable1 0:work/98cec2f9 1:fly/789233a5 1=6f5b59e7
 |
-1v36 | +v_toggle_docking_request 1:fly/2003d89e
-0^38 1^36 | -tap -tap 0:work/17f20a2c 1:fly/c9a8c5c4
+1v36 | +v_toggle_docking_request 1:fly/891c94a7
+0^38 1^36 | -tap -tap 0:work/17f20a2c 1:fly/789233a5
 |
 0v19 1v50 | 0:work/fa11f558
 1^50 |
 |
-1v8 | +v_flightready 1:fly/50069831
+1v8 | +v_flightready 1:fly/0c7cbdf8
 |
-0^19 1^8 | -tap 0:fly/cbde0002 0=6f5b59e7 1:fly/c9a8c5c4
-1v30 | 1:fly/242996ba
+0^19 1^8 | -tap 0:fly/cbde0002 0=6f5b59e7 1:fly/789233a5
+1v30 | 1:fly/a30c4cdb
 0v19 | 0:fly/b87ae17e
-0^19 1^30 | 0:all pages/9e3fba96 0=b619ba56 1:fly, seat mode/d3333d2f 1=70d890e9
+0^19 1^30 | 0:all pages/9e3fba96 0=b619ba56 1:fly, seat mode/aec6bc6e 1=70d890e9
 buyers |
 |
 |
 |
 |
-0v17 1v27 | 1:fly, seat mode/15f6d5d1
+0v17 1v27 | 1:fly, seat mode/7ada1198
 0^17 |
 0v49 | 0:all pages/ce412df0
-1^27 | 1:trade/1c2a5872 1=08f7821c
+1^27 | 1:on foot/ab18c03c 1=c3830e00
 |
 0^49 | 0:switch game/81e8781e 0=0540ceb4
 0v49 | 0:switch game/d87acd8a
 0^49 | 0:all pages/9e3fba96 0=b619ba56
 0v30 | 0:all pages/ed1c69e1
 |
-0^30 1v18 | 0:trade/b4d67f60 0=08f7821c 1:fly/c9a8c5c4 1=6f5b59e7
-0v21 | 0:trade/8365add1
-0^21 | 0:fight/d91a7bab 0=530090c2
+0^30 1v18 | 0:on foot/47024201 0=c3830e00 1:fly/c9a8c5c4 1=6f5b59e7
+0v21 | 0:on foot/66a3cf80
+0^21 | 0:fight/299365cc 0=530090c2
 0v18 |
 0^18 |
 1^18 |
-0v25 1v30 | 0:fight/5a75fb34 1:fly/242996ba
-0^25 fuel=55 | 0:work/e70e2b7d 0=5e50f223 1:fly/232b68a0
-0v36 | +v_mining_use_consumable2 0:work/2b5d683c
-0^36 | -tap 0:work/e70e2b7d
+0v25 1v30 | 0:fight/6c1ea353 1:fly/242996ba
+0^25 fuel=55 | 0:work/501d6e4a 0=5e50f223 1:fly/232b68a0
+0v36 | +v_mining_use_consumable2 0:work/24ed475f
+0^36 | -tap 0:work/501d6e4a
 0v55 |
-0^55 1^30 | 0:all pages/4a96fd57 0=b619ba56 1:fly, seat mode/d5a0e2f4 1=70d890e9
+0^55 1^30 | 0:all pages/ecfc790c 0=b619ba56 1:fly, seat mode/d5a0e2f4 1=70d890e9
 1v27 | 1:fly, seat mode/a96571f2
-0v12 1^27 | 0:all pages/b890533d 1:trade/28b1269d 1=08f7821c
+0v12 1^27 | 0:all pages/0757a08a 1:trade/28b1269d 1=08f7821c
 |
 0^12 | 0:set up/7432b8f6 0=f8bef734
 0v8 | 0:set up/8eccf8cc
@@ -4114,27 +4114,27 @@ hit=off |
 0^43 | -tap 0:ship/f9766ffc 1:ship/9a680d46
 | 1:ship/7e8d3991
 0v55 | 1:ship/f49a4db4
-0^55 | 0:all pages/c6f01a09 0=b619ba56 1:ship/75516e5a
+0^55 | 0:all pages/c6f01a09 0=b619ba56 1:ship/b6faf5c4
 0v23 | 0:all pages/0a69dea6
-0^23 1v25 | -cancel 0:ship/f9766ffc 0=71855cd2 1:ship/249a26b2
+0^23 1v25 | -cancel 0:ship/f9766ffc 0=71855cd2 1:ship/ccd0294c
 0v19 | 0:ship/80772536
 |
-1^25 ship=Scan | 1:work/87a9bd83 1=b4205f09
-0^19 1v38 | +v_scanning_trigger_scan 0:fly/e6336e99 0=6f5b59e7 1:work/18428f19 1=cb7f2676
+1^25 ship=Scan | 1:work/3fccc6d1 1=b4205f09
+0^19 1v38 | +v_scanning_trigger_scan 0:fly/e6336e99 0=6f5b59e7 1:work/55b5a58f 1=cb7f2676
 0v50 1^41 |
-1^38 | -tap 1:work/87a9bd83
+1^38 | -tap 1:work/3fccc6d1
 0^50 | 0:fly/22d26303
 0v10 | +v_lights_off 0:fly/d3c1d8c2
-0^10 1v47 | -tap +v_lights_off 0:fly/22d26303 1:work/03615a7b
+0^10 1v47 | -tap +v_lights_off 0:fly/22d26303 1:work/00d09929
 |
-1^47 | -tap 1:work/87a9bd83
+1^47 | -tap 1:work/3fccc6d1
 fuel=31 | 0:fly/c83f9f53
-1v43 | 1:work/c3f1aacf
+1v43 | 1:work/84fe47a5
 |
-0v32 1^43 | 0:fly/e0c893d5 1:work/210f1a7b
-1v21 | 1:work/37f63d31
-0^32 1^21 | 0:fly, flight settings/b58dbad5 0=ec292388 1:fight/c18040c8 1=530090c2
-1v36 | 1:fight/8fc4c012
+0v32 1^43 | 0:fly/e0c893d5 1:work/1e278d5d
+1v21 | 1:work/9d3aed8b
+0^32 1^21 | 0:fly, flight settings/b58dbad5 0=ec292388 1:fight/b2c7434a 1=530090c2
+1v36 | 1:fight/73f6dd40
 0v45 1^36 | +v_ifcs_throttle_swap_mode 0:fly, flight settings/bbf673fd 1:fight/ae9e88ee
 |
 0^45 | -tap 0:fly, flight settings/b58dbad5
@@ -4167,23 +4167,23 @@ fuel=31 | 0:fly/c83f9f53
 | 0:ship/7af61736
 1^34 hit=on | 0:ship/d57c00b3 1:trade, filters/d65b9ef2
 hit=off | 0:ship/58fa34e3
-1v30 ship=Mining | 0:ship/87786e65 1:trade, filters/3efd1fa2
+1v30 ship=Mining | 0:ship/84f74885 1:trade, filters/3efd1fa2
 1^30 ship=Mining | 1:trade, filters/e56fbeb9
 |
-1v45 | 0:ship/67885ad6 1:trade, filters/6aa803f2
+1v45 | 0:ship/7b71e9f6 1:trade, filters/6aa803f2
 |
 1^45 | 1:trade, planets/1e82de88
-| 0:ship/87786e65 1:trade, planets/1aa19b67
-0^30 | -tap 0:ship/427120ad
-1v47 | 0:ship/4d50404d 1:trade, planets/89eba8cd
+| 0:ship/84f74885 1:trade, planets/1aa19b67
+0^30 | -tap 0:ship/f768b94d
+1v47 | 0:ship/fbfc8d2d 1:trade, planets/89eba8cd
 |
 1^47 | 1:trade, planets/b5ca596a
 faults |
-0v21 1v34 | 0:ship/e5d7a051 1:trade, planets/8d4003c8
+0v21 1v34 | 0:ship/1343c1b1 1:trade, planets/8d4003c8
 1^34 | 1:trade, planets/bf019e15
-0v27 1v17 | 0:ship/6261060d
+0v27 1v17 | 0:ship/45c1026d
 |
-0^27 1^17 | 0:set up/f0b35777 0=f8bef734
+0^27 1^17 | 0:set up/cfa85ff6 0=f8bef734
 0^21 |
 1v45 | 1:trade, planets/13cfdb8f
 1^45 | 1:trade/4a46920f
@@ -4307,7 +4307,7 @@ hit=on | 0:work/c47bd828 1:fly/3b0bbcfc
 0v41 1v43 | +v_unlock_all_doors 1:ship/d612ce56
 1^43 | -tap 1:ship/35b0e04f
 | 1:ship/89794de0
-| 1:ship/89da6cd8
+| 1:ship/c1514558
 |
 0^41 |
 |
@@ -4318,7 +4318,7 @@ fuel=32 |
 0^36 | 0:fight/86c6bc21
 0v21 | 0:fight/01fc21e2
 0^21 | 0:all pages/c6f01a09 0=b619ba56
-0v25 1x | -cancel 0:all pages/f5b758b1 0=6cf0c9e1 1:ship/ca562231 1=nothing
+0v25 1x | -cancel 0:all pages/f5b758b1 0=6cf0c9e1 1:ship/bf0d07b1 1=nothing
 0^25 | 0:work/4bfa3e23 0=822f4bb3
 0v45 | +v_salvage_focus_left 0:work/a4d713d0
 |
@@ -4409,35 +4409,35 @@ buyers | 0:fight/d04fb94b 1:ship/0de65a93
 |
 0v38 | 0:all pages/0e55a096
 |
-0^38 | 0:sys/898c0b25 0=08f7821c 1:commodity/e0179013
-| 0:sys/74a9e7f0 1:commodity/1bb550e4
+0^38 | 0:sys/898c0b25 0=08f7821c 1:player_ops/d7a2720f
+| 0:sys/74a9e7f0 1:player_ops/20c574ec
 |
-| 0:sys/898c0b25 1:commodity/e0179013
+| 0:sys/898c0b25 1:player_ops/d7a2720f
 0v38 | 0:sys/51810478
 |
-0^38 | 0:sys/bccb2052 1:commodity/66c1b686
+0^38 | 0:sys/bccb2052 1:player_ops/e43c9374
 |
 0v19 | 0:sys/0014a83f
-0^19 | 0:empty/b586a5cb 1:commodity/06c3429c
+0^19 | 0:empty/b586a5cb 1:player_ops/c3923346
 0v17 |
 0^17 |
-0v55 | 0:empty/d39d4e55 1:commodity/66c1b686
+0v55 | 0:empty/d39d4e55 1:player_ops/e43c9374
 0^55 | 0:root/3973bba6
 |
 0v18 fuel=16 |
 |
-0^18 | 0:root/dfe6ca3c 1:commodity/06c3429c
+0^18 | 0:root/dfe6ca3c 1:player_ops/c3923346
 |
 |
-| 0:root/3973bba6 1:commodity/66c1b686
+| 0:root/3973bba6 1:player_ops/e43c9374
 |
 0v19 | 0:root/cb7453da
 |
 |
-0^19 | 0:games/5d4393d5 1:commodity/06c3429c
+0^19 | 0:games/5d4393d5 1:player_ops/c3923346
 |
 0v55 |
-ship=Mining | 0:games/97169abe 1:commodity/9931cb1b
+ship=Mining | 0:games/97169abe 1:player_ops/593729f5
 |
 0^55 | 0:root/79f71b3b
 0v30 | 0:root/5afe8aa5
@@ -4452,17 +4452,17 @@ buyers |
 |
 |
 |
-| 0:util_ops/601894d1
-0v8 | +v_toggle_mining_laser_type 0:util_ops/a42f2b03
+| 0:util_ops/0cd68a06
+0v8 | +v_toggle_mining_laser_type 0:util_ops/cb7b206c
 |
-0^8 limited | -tap 0:util_ops/b2e3ec81 1:commodity/cadc33a0
-0v45 | 0:util_ops/ae6c9a93
+0^8 limited | -tap 0:util_ops/4625dce2
+0v45 | 0:util_ops/a1aa7578
 0^45 | 0:util_seat_mode/4aefd145 0=0a727020
 0v34 | +v_enter_remote_turret_1 0:util_seat_mode/9471c3b6
 |
 |
-0^34 fuel=17 | -tap 0:util_ops/3eb93ed5 0=2bc3f48e 1:commodity/467fc180
-0v23 | 0:util_ops/329c9f63
+0^34 fuel=17 | -tap 0:util_ops/f7c98a9e 0=2bc3f48e 1:player_ops/7f7dc201
+0v23 | 0:util_ops/ff60c588
 0^23 | 0:star_citizen/1a61a096 0=08f7821c
 0v18 |
 0^18 |
@@ -4498,20 +4498,20 @@ buyers |
 0^36 | 0:weapon_ops/f8669b25
 0v27 | +v_eject 0:weapon_ops/651190df
 | 0:weapon_ops/59b33562
-hit=on | 0:weapon_ops/57a9df34 1:commodity/423f71a7
+hit=on | 0:weapon_ops/57a9df34 1:player_ops/6bb3fe58
 hit=off | 0:weapon_ops/e573afc4
 | 0:weapon_ops/43511e0b
-| 0:weapon_ops/e5192ca1 1:commodity/53d3dba1
+| 0:weapon_ops/e5192ca1 1:player_ops/7b4cd546
 | 0:weapon_ops/3f1d31f0
 | 0:weapon_ops/cf74e52f
 | 0:weapon_ops/4f283643
 | 0:weapon_ops/b07278d9
-| 0:weapon_ops/6d010eed 1:commodity/423f71a7
+| 0:weapon_ops/6d010eed 1:player_ops/6bb3fe58
 | 0:weapon_ops/14b4860f
-| 0:weapon_ops/ad177abb 1:commodity/467fc180
+| 0:weapon_ops/ad177abb 1:player_ops/7f7dc201
 | 0:weapon_ops/f79b7c87
 | 0:weapon_ops/8cd851c3
-buyers | 0:weapon_ops/1c679c86 1:commodity/691c313b
+buyers | 0:weapon_ops/0b3d3f9c
 |
 |
 |
@@ -4520,22 +4520,22 @@ buyers | 0:weapon_ops/1c679c86 1:commodity/691c313b
 |
 |
 |
-0^27 | -tap 0:weapon_ops/cfc08031
+0^27 | -tap 0:weapon_ops/81aec301
 |
-0v16 | +v_weapon_pip_prec_line_off 0:weapon_ops/65ecb9ad
+0v16 | +v_weapon_pip_prec_line_off 0:weapon_ops/f04c9015
 0v18 |
-0^16 | -tap 0:weapon_ops/cfc08031
+0^16 | -tap 0:weapon_ops/81aec301
 0^18 |
 |
 |
 |
 0v18 |
 0^18 |
-0v36 | 0:weapon_ops/7a732841
+0v36 | 0:weapon_ops/fb60c411
 0^36 | 0:weapon_ops/f8669b25
 |
 |
-fuel=55 | 0:weapon_ops/e58606b1 1:commodity/9931cb1b
+fuel=55 | 0:weapon_ops/e58606b1 1:player_ops/593729f5
 |
 0v10 | 0:weapon_ops/31a71426
 |
@@ -4609,17 +4609,17 @@ fuel=55 | 0:weapon_ops/e58606b1 1:commodity/9931cb1b
 0^50 buyers | 0:weapon_ops/e58606b1
 0v50 |
 0^50 | 0:weapon_ops/1fc89af6
-hit=on | 0:weapon_ops/430dfa4f 1:commodity/5fc8681c
-0v18 hit=off | 0:weapon_ops/619b6ea4 1:commodity/4024b62e
+hit=on | 0:weapon_ops/430dfa4f 1:player_ops/1f58f8aa
+0v18 hit=off | 0:weapon_ops/619b6ea4 1:player_ops/c09664d8
 |
 |
-| 0:weapon_ops/430dfa4f 1:commodity/5fc8681c
+| 0:weapon_ops/430dfa4f 1:player_ops/1f58f8aa
 |
 0^18 ship=Salvage | 0:weapon_ops/6d1b5850
 |
 |
-| 0:weapon_ops/a476e2a3 1:commodity/4024b62e
-| 0:weapon_ops/c8ed6057 1:commodity/9931cb1b
+| 0:weapon_ops/a476e2a3 1:player_ops/c09664d8
+| 0:weapon_ops/c8ed6057 1:player_ops/593729f5
 0v36 | 0:weapon_ops/3781f445
 0^36 | 0:weapon_ops/c8ed6057
 0v25 | 0:weapon_ops/00ebb886
@@ -4682,8 +4682,8 @@ fuel=31 |
 0v21 | 0:commodity/29b20dd1
 |
 |
-0^21 | 0:util_ops/93c0006f 0=2bc3f48e
-0v55 fuel=30 | 0:util_ops/2f1e5d77 1:commodity/691c313b
+0^21 | 0:util_ops/24566b38 0=2bc3f48e
+0v55 fuel=30 | 0:util_ops/1b19c6f8 1:player_ops/7f7dc201
 0^55 | 0:root/eaf19a9b 0=08f7821c
 0v27 | 0:root/0343484e
 |
@@ -4719,25 +4719,25 @@ fuel=31 |
 0^19 | 0:games/266e5d72
 0v8 | 0:games/9d6d84bc
 faults |
-0^8 | 0:util_ops/2f1e5d77 0=2bc3f48e
-hit=on | 0:util_ops/26235950 1:commodity/274eef04
-0v38 hit=off | 0:util_ops/c0d5861b
-0^38 | 0:util_ops/3853cde6 1:commodity/1c190a02
-0v45 | 0:util_ops/e0d76dd8
+0^8 | 0:util_ops/1b19c6f8 0=2bc3f48e
+hit=on | 0:util_ops/39d8ff59 1:player_ops/7b4cd546
+0v38 hit=off | 0:util_ops/4ea04894
+0^38 | 0:util_ops/50580c1f 1:player_ops/6bb3fe58
+0v45 | 0:util_ops/78cb6c65
 |
-0^45 | 0:util_seat_mode/7311ff44 0=0a727020 1:commodity/274eef04
+0^45 | 0:util_seat_mode/7311ff44 0=0a727020 1:player_ops/7b4cd546
 0v10 | +v_set_guns_mode 0:util_seat_mode/79be98fc
 |
 |
-0^10 | -tap 0:util_ops/9f33e300 0=2bc3f48e
-0v8 | +v_toggle_mining_laser_type 0:util_ops/f24dd8a9 1:commodity/691c313b
-0^8 | -tap 0:util_ops/3d5d5ee7
-0v45 | 0:util_ops/a090dc81
+0^10 | -tap 0:util_ops/39d8ff59 0=2bc3f48e
+0v8 | +v_toggle_mining_laser_type 0:util_ops/c3366ae6 1:player_ops/7f7dc201
+0^8 | -tap 0:util_ops/1b19c6f8
+0v45 | 0:util_ops/442f6e7e
 |
 0^45 | 0:util_seat_mode/0dd7837b 0=0a727020
-0v32 ship=Quantum | +v_enter_remote_turret_2 0:util_seat_mode/4a89e7fd 1:commodity/9931cb1b
-0^32 | -tap 0:util_ops/06780dff 0=7f490c28
-0v21 | 0:util_ops/a51167ef
+0v32 ship=Quantum | +v_enter_remote_turret_2 0:util_seat_mode/4a89e7fd 1:player_ops/593729f5
+0^32 | -tap 0:util_ops/6698d8f8 0=7f490c28
+0v21 | 0:util_ops/43fbd948
 |
 0^21 | 0:star_citizen/ab8111b8 0=08f7821c
 |
@@ -4759,8 +4759,8 @@ hit=on | 0:util_ops/26235950 1:commodity/274eef04
 |
 fuel=31 |
 0v23 | 0:weapon_ops/430f5b42
-0^23 | 0:util_ops/73794051 0=7f490c28
-0v43 | 0:util_ops/147d27c6
+0^23 | 0:util_ops/8c27e3ee 0=7f490c28
+0v43 | 0:util_ops/d9507ebb
 faults |
 |
 0^43 | 0:util_ops/d61191a8
@@ -4865,429 +4865,429 @@ start=Futuristic | 0:init/e7bc64a6 0=nothing 1:init/689e62ca 1=nothing
 1v8 | 1:games/ee060cf4
 1^28 |
 0v50 |
-1^8 | 1:weapon_ops/bcf6dab0 1=0d4d9be7
+1^8 | 1:player_ops/992328c3 1=d46f9565
 0^50 | 0:root/f56b6efd
 0v19 |
-hit=on | 0:root/95fecfdc 1:weapon_ops/0b61edf7
+hit=on | 0:root/95fecfdc 1:player_ops/a62c8bb2
 0^19 hit=off | 0:games/d93dad76
-1v51 | 0:games/1b9575ad 1:weapon_ops/43f22bd0
+1v51 | 0:games/1b9575ad 1:player_ops/8a2b4499
 |
-1^51 | 0:games/d93dad76 1:weapon_ops/6a5e9bdf
+1^51 | 0:games/d93dad76 1:player_ops/77a923c2
 |
 0v8 | 0:games/133bb581
-0^8 | 0:nav_ops/eedba914 0=dddd63ce 1:weapon_ops/872ff218
-0v34 | +v_toggle_docking_request 0:nav_ops/1d058710
-| 0:nav_ops/1472369f 1:weapon_ops/6a5e9bdf
-| 0:nav_ops/f7bf2fe6 1:weapon_ops/eaa1e818
-0^34 | -tap 0:nav_ops/d196e072
-0v25 | 0:nav_ops/c8012b99
+0^8 | 0:nav_ops/c1cd131c 0=dddd63ce 1:player_ops/82e14231
+0v34 | +v_toggle_docking_request 0:nav_ops/fef3fb18
+| 0:nav_ops/ee390277 1:player_ops/77a923c2
+| 0:nav_ops/80492c9e 1:player_ops/265a2d53
+0^34 | -tap 0:nav_ops/c25193aa
+0v25 | 0:nav_ops/bca99fb3
 |
-0v21 | 0:nav_ops/23aad8c0
-0^21 | 0:star_citizen/812f3c0c 0=08f7821c
+0v21 | 0:nav_ops/e53f3eac
+0^21 | 0:star_citizen/ce35269a 0=08f7821c
 |
 0^25 |
 |
 0v51 |
 |
 |
-0^51 | 0:star_citizen/22844318
+0^51 | 0:star_citizen/9b32dc36
 0v55 |
 |
 0^55 | 0:root/e4f64893
 0v19 |
 0^19 | 0:games/05d2ab31
-1v41 | +v_target_hail 1:weapon_ops/e59c9599
-0v17 1^41 | -tap 1:weapon_ops/eaa1e818
+1v41 | 1:player_ops/7c7b80c6
+0v17 1^41 | 1:player_ops/265a2d53
 |
 |
 0^17 |
-1v47 | +v_weapon_staggered_fire_off 1:weapon_ops/f4bc4f07
+1v47 | +mobiglas 1:player_ops/2ef00a09
 1v17 |
 |
-1^47 | -tap 1:weapon_ops/eaa1e818
-fuel=15 | 0:games/ec40563e 1:weapon_ops/ef78576b
+1^47 | -tap 1:player_ops/265a2d53
+fuel=15 | 0:games/ec40563e 1:player_ops/abf806f0
 0v8 | 0:games/dfae599b
-0^8 1^17 | 0:nav_ops/b8a74fd4 0=dddd63ce 1:weapon_ops/dc34aa7e
+0^8 1^17 | 0:nav_ops/6cfdbf2c 0=dddd63ce 1:player_ops/34527fcd
 |
-0v36 1^16 | +v_atc_request 0:nav_ops/6c12772e
-1v12 | 0:nav_ops/d6c6bb3f 1:weapon_ops/e917e6a9
+0v36 1^16 | +v_atc_request 0:nav_ops/58bf52a6
+1v12 | 0:nav_ops/9a728107 1:player_ops/7e6c670e
 |
-0^36 1^12 | -tap 0:nav_ops/b8a74fd4 1:weapon_ops/dc34aa7e
-1v45 | 1:weapon_ops/103bab68
-0v36 1^45 | +v_atc_request 0:nav_ops/6c12772e 1:weapon_seat_mode/5aa2a338 1=0a727020
-| 0:nav_ops/d6c6bb3f 1:weapon_seat_mode/f057a3e9
-1v19 | 1:weapon_seat_mode/e7fa7978
-1^19 | 0:weapon_seat_mode/5f335308 0=0a727020 1:nav_ops/0ae35abc 1=dddd63ce
+0^36 1^12 | -tap 0:nav_ops/6cfdbf2c 1:player_ops/34527fcd
+1v45 | +pc_pit_inventory 1:player_ops/8ac8297b
+0v36 1^45 | +v_atc_request -tap 0:nav_ops/58bf52a6 1:player_ops/34527fcd
+| 0:nav_ops/9a728107 1:player_ops/abf806f0
+1v19 | 1:player_ops/3ee48631
+1^19 | 0:player_ops/1605b4d5 0=d46f9565 1:nav_ops/f8620a74 1=dddd63ce
 |
-0^36 1v32 | -tap +v_atc_loading_area_request 1:nav_ops/35bc8570
-1^32 | -tap 0:weapon_seat_mode/d7c21d99 1:nav_ops/271eb425
-1v16 | +v_lights_off 1:nav_ops/fd79ab5e
-0v17 1^16 | -tap 0:weapon_seat_mode/5f335308 1:nav_ops/0ae35abc
+0^36 1v32 | -tap +v_atc_loading_area_request 1:nav_ops/ea595518
+1^32 | -tap 0:player_ops/f1903768 1:nav_ops/6cd15dcd
+1v16 | +v_lights_off 1:nav_ops/a7aab884
+0v17 1^16 | -tap 0:player_ops/1605b4d5 1:nav_ops/f8620a74
 1v18 |
 1^18 |
-0^17 1v8 | +v_deploy_landing_system 0:weapon_seat_mode/d7c21d99 1:nav_ops/b799976f
-0v10 1^8 | +v_set_guns_mode -tap 0:weapon_seat_mode/8a6c90d4 1:nav_ops/271eb425
-1v16 | +v_lights_off 0:weapon_seat_mode/21ef3699 1:nav_ops/b1e710c3
-0^10 1^16 | -tap -tap 0:weapon_ops/475d3b0e 0=0d4d9be7 1:nav_ops/0ae35abc
-0v32 | 0:weapon_ops/9ab454a1
-0^32 ship=Salvage | 0:weapon_ops/eb783813 1:nav_ops/b7b078c3
-0v8 | 0:weapon_ops/e76e85a2
-0^8 | 0:weapon_ops/eb783813
-0v16 1v10 | +v_weapon_pip_prec_line_off +v_transform_cycle 0:weapon_ops/0c757582 1:nav_ops/eeca5984
-0^16 | -tap 0:weapon_ops/eb783813
-1^10 | -tap 1:nav_ops/b7b078c3
+0^17 1v8 | +v_deploy_landing_system 0:player_ops/f1903768 1:nav_ops/49a718bb
+0v10 1^8 | +visor_wipe -tap 0:player_ops/84a45355 1:nav_ops/6cd15dcd
+1v16 | +v_lights_off 0:player_ops/0037c3bc 1:nav_ops/bff34231
+0^10 1^16 | -tap -tap 0:player_ops/1605b4d5 1:nav_ops/f8620a74
+0v32 | 0:player_ops/8e4f22b9
+0^32 ship=Salvage | 0:player_ops/992328c3 1:nav_ops/4acddb2b
+0v8 | +toggleEquipHelmet 0:player_ops/ce1b1110
+0^8 | -tap 0:player_ops/992328c3
+0v16 1v10 | +toggle_flashlight +v_transform_cycle 0:player_ops/c0a23784 1:nav_ops/b77f733e
+0^16 | -tap 0:player_ops/992328c3
+1^10 | -tap 1:nav_ops/4acddb2b
 |
-0v23 1v41 | 0:weapon_ops/dc6645c2
-1^41 | 1:flight_controls/663ba85b 1=00a5cf5a
-0^23 1v17 | 0:util_ops/acae407a 0=a2002daa
+0v23 1v41 | 0:player_ops/6fa99580
+1^41 | 1:flight_controls/c876f8f7 1=00a5cf5a
+0^23 1v17 | 0:util_ops/6d7a4138 0=a2002daa
 1^17 |
-1v25 | 1:flight_controls/c802347c
-1v12 fuel=16 | +v_ifcs_command_on 0:util_ops/468f1c15 1:flight_controls/07d083ce
-0v32 1^12 ship=Scan | +v_salvage_focus_disintegrate -tap 0:util_ops/1cd06199 0=fe47ad8d 1:flight_controls/c802347c
+1v25 | 1:flight_controls/954fb362
+1v12 fuel=16 | +v_ifcs_command_on 0:util_ops/d9c0c107 1:flight_controls/98adc302
+0v32 1^12 ship=Scan | +v_salvage_focus_disintegrate -tap 0:util_ops/19d4c635 0=fe47ad8d 1:flight_controls/954fb362
 |
-0v41 | 0:util_ops/22f711ca
-0^32 1^25 | -tap 1:player_ops/b9e4800c 1=d46f9565
-0^41 | 0:util_ore/b4d29fe8 0=5fcfd401
-0v10 | 0:util_ore/740b8f99
+0v41 | 0:util_ops/8ba3164e
+0^32 1^25 | -tap 1:weapon_ops/82163b34 1=0d4d9be7
+0^41 | 0:util_ore/b833db74 0=5fcfd401
+0v10 | 0:util_ore/d6f64d4f
 |
 |
-0^10 | 0:util_ore/234c16d0
-1v36 | +headtrack_recenter_device 1:player_ops/a2f3634c
-1^36 | -tap 1:player_ops/b9e4800c
-0v23 1v30 | 0:util_ore/f7ef9d7d 1:player_ops/c1533a95
-0^23 1^30 | 0:util_ops/1cd06199 0=fe47ad8d 1:player_ops/b9e4800c
+0^10 | 0:util_ore/8dbf078c
+1v36 | 1:weapon_ops/38b1ff77
+1^36 | 1:weapon_ops/82163b34
+0v23 1v30 | 0:util_ore/a7d10361
+0^23 1^30 | 0:util_ops/19d4c635 0=fe47ad8d
 |
-1v38 | +headtrack_enabled 1:player_ops/fa7febcc
+1v38 | 1:weapon_ops/62f79a27
 |
-0v43 1^38 | -tap 0:util_ops/ffa95d61 1:player_ops/b9e4800c
+0v43 1^38 | 0:util_ops/7eb8c255 1:weapon_ops/82163b34
 |
-0v47 | +v_lights_off 0:util_ops/6351b688
-0^43 1v30 | 0:util_ops/c9655c71 1:player_ops/c1533a95
-0^47 1^30 | -tap 0:util_ops/26bdac76 1:player_ops/b9e4800c
-0v12 1v30 | +v_scanning_trigger_scan 0:util_ops/d74c7ccf 1:player_ops/c1533a95
-1^30 ship=none | 0:util_ops/01ef9bf3 0=a9c18eb3 1:player_ops/8e2d2f85
-1v45 | +pc_pit_inventory 1:player_ops/9aabe77f
-0^12 | -tap 0:util_ops/7fe69f64
+0v47 | +v_lights_off 0:util_ops/3e26a4bc
+0^43 1v30 | 0:util_ops/e603d725
+0^47 1^30 | -tap 0:util_ops/6156a74a
+0v12 1v30 | +v_scanning_trigger_scan 0:util_ops/9eca7bd1
+1^30 ship=none | 0:util_ops/5a7e1add 0=a9c18eb3 1:weapon_ops/efd46e76 1=e6eacb5e
+1v45 | 1:weapon_ops/c805b666
+0^12 | -tap 0:util_ops/7bcd3808
 0v50 |
-0^50 1^45 | -tap 0:util_ops/42515c02 1:player_ops/8e2d2f85
-0v17 1v25 | 1:player_ops/0a36f8b7
-0v14 1^25 | 1:star_citizen/35051507 1=08f7821c
+0^50 1^45 | 0:util_ops/2352eb2e 1:weapon_seat_mode/89d8db2d 1=0a727020
+0v17 1v25 | 1:weapon_seat_mode/71567d94
+0v14 1^25 | 1:weapon_ops/efd46e76 1=e6eacb5e
 0^17 |
-0^14 1v36 | 1:star_citizen/9135b4aa
-0v41 1^36 | 1:util_ops/e524ca0b 1=a9c18eb3
+0^14 1v36 | 1:weapon_ops/65e7ef49
+0v41 1^36 | 1:weapon_ops/efd46e76
 |
 1v51 |
-1^51 | 1:util_ops/0a9c6ba3
+1^51 | 1:weapon_ops/c1da1120
 |
 0^41 hit=on |
-1v21 hit=off | 1:util_ops/2b74f7c4
-1v27 | 1:util_ops/02b015b3
+1v21 hit=off | 1:weapon_ops/1fcba6d7
+1v27 | 1:weapon_ops/fbc296e2
 0v18 |
-1^21 | 1:nav_ops/bb9f218e 1=d9bd86fc
+1^21 | 1:nav_ops/cc967465 1=d9bd86fc
 |
 |
 |
 0^18 1^27 |
 |
 warnings |
-1v34 | +v_toggle_docking_request 1:nav_ops/6e85b008
-0v21 1^34 | -tap 0:util_ops/27eafaf3 1:nav_ops/bb9f218e
+1v34 | +v_toggle_docking_request 1:nav_ops/d942be4f
+0v21 1^34 | -tap 0:util_ops/09836c1d 1:nav_ops/cc967465
 |
-0^21 1v49 | +v_starmap 0:weapon_ops/526fe4a0 0=e6eacb5e 1:nav_ops/f43e29ea
-1^49 | -tap 1:nav_ops/bb9f218e
-1v38 | +v_flightready 1:nav_ops/453775c4
+0^21 1v49 | +v_starmap 0:player_ops/1678db54 0=d46f9565 1:nav_ops/40e1b753
+1^49 | -tap 1:nav_ops/cc967465
+1v38 | +v_flightready 1:nav_ops/c28c0e7b
 0v50 |
-0^50 1^38 | -tap 0:weapon_ops/7a978503 1:nav_ops/bb9f218e
-1v43 | +v_master_mode_cycle 1:nav_ops/78b64cce
-0v8 | 0:weapon_ops/8b154ea3
+0^50 1^38 | -tap 0:player_ops/fee5cd72 1:nav_ops/cc967465
+1v43 | +v_master_mode_cycle 1:nav_ops/e7550ba3
+0v8 | +toggleEquipHelmet 0:player_ops/b76f20cc
 |
-0^8 1^43 | -tap 0:weapon_ops/7a978503 1:nav_ops/bb9f218e
-0v8 1v19 | 0:weapon_ops/8b154ea3 1:nav_ops/0d8bb8a3
+0^8 1^43 | -tap -tap 0:player_ops/fee5cd72 1:nav_ops/cc967465
+0v8 1v19 | +toggleEquipHelmet 0:player_ops/b76f20cc 1:nav_ops/505a1fa2
 |
-0^8 1^19 | 0:nav_ops/a8b83ff6 0=d9bd86fc 1:weapon_ops/462f2cbe 1=e6eacb5e
-1v43 | +v_master_mode_cycle 1:weapon_ops/e21a5566
-1^43 | -tap 1:weapon_ops/462f2cbe
+0^8 1^19 | -tap 0:nav_ops/ac77bf99 0=d9bd86fc 1:player_ops/b168c558 1=d46f9565
+1v43 |
+1^43 |
 |
-0v38 | +v_flightready 0:nav_ops/d4f36433
-0^38 1v12 | -tap 0:nav_ops/a8b83ff6 1:weapon_ops/d52692be
-0v16 1^12 | +v_lights 0:nav_ops/dc92bb27 1:weapon_ops/462f2cbe
+0v38 | +v_flightready 0:nav_ops/a47855de
+0^38 1v12 | -tap 0:nav_ops/ac77bf99 1:player_ops/d17873b8
+0v16 1^12 | +v_lights 0:nav_ops/d9d142be 1:player_ops/b168c558
 |
 |
-0^16 | -tap 0:nav_ops/a8b83ff6
+0^16 | -tap 0:nav_ops/ac77bf99
 0v18 |
-1v23 | 1:weapon_ops/bd73f829
+1v23 | 1:player_ops/8ffbab5b
 fuel=17 |
-0^18 1^23 | 1:util_ops/2917c53e 1=a9c18eb3
-1v25 | 1:util_ops/875e1be7
-0v34 | +v_toggle_docking_request 0:nav_ops/5be8c5e3
+0^18 1^23 | 1:util_ops/499aa132 1=a9c18eb3
+1v25 | 1:util_ops/f7cb4323
+0v34 | +v_toggle_docking_request 0:nav_ops/799227ee
 |
-1^25 | 1:commodity/be1c38c2 1=08f7821c
-1v12 | 1:commodity/aac09754
-1^12 | 1:commodity/933c07d7
-0^34 1v8 | -tap 0:nav_ops/a8b83ff6 1:commodity/7e725e48
-1^8 | 1:commodity/933c07d7
-1v47 prices | 1:commodity/2e1356a5
+1^25 | 1:commodity/fdc91306 1=08f7821c
+1v12 | 1:commodity/4da81744
+1^12 | 1:commodity/7b77a42d
+0^34 1v8 | -tap 0:nav_ops/ac77bf99 1:commodity/610bfe40
+1^8 | 1:commodity/7b77a42d
+1v47 prices | 1:commodity/d62a08af
 |
-0v43 | +v_master_mode_cycle 0:nav_ops/b5799c6f
+0v43 | +v_master_mode_cycle 0:nav_ops/17cb0344
 |
-0^43 | -tap 0:nav_ops/a8b83ff6
-1^47 | 1:commodity/fe7c4857
-1v45 | 1:commodity/2b872889
-1^45 | 1:commodity/a20a0674
-0v16 1v27 | +v_lights 0:nav_ops/dc92bb27 1:commodity/e78230f5
-0^16 1^27 | -tap 0:nav_ops/a8b83ff6 1:commodity/be1c38c2
-0v16 1v27 | +v_lights 0:nav_ops/dc92bb27 1:commodity/0e120e4f
+0^43 | -tap 0:nav_ops/ac77bf99
+1^47 | 1:commodity/495d6be5
+1v45 | 1:commodity/064aced7
+1^45 | 1:commodity/1aab39a2
+0v16 1v27 | +v_lights 0:nav_ops/d9d142be 1:commodity/0a47d127
+0^16 1^27 | -tap 0:nav_ops/ac77bf99 1:commodity/fdc91306
+0v16 1v27 | +v_lights 0:nav_ops/d9d142be 1:commodity/6440afeb
 |
-1^27 | 1:commodity/be1c38c2
+1^27 | 1:commodity/fdc91306
 |
 1v41 |
-0^16 1^41 | -tap 0:nav_ops/a8b83ff6 1:commodity_control/38932052
-0v45 1v19 | 0:nav_ops/4564a8cb 1:commodity_control/970e2ab1
-0^45 1^19 | 0:commodity_control/e9d8f2c9 0=08f7821c 1:seat_mode/a562190a 1=0a727020
+0^16 1^41 | -tap 0:nav_ops/ac77bf99 1:commodity_control/19f85a56
+0v45 1v19 | 0:nav_ops/cdd6304c 1:commodity_control/74b6823b
+0^45 1^19 | 0:commodity_control/83aaa2d1 0=08f7821c 1:seat_mode/62ae6a85 1=0a727020
 |
-0v38 1v14 | +v_set_mining_mode 0:commodity_control/df2fe79b 1:seat_mode/c2594a5f
+0v38 1v14 | +v_set_mining_mode 0:commodity_control/ee8033f3 1:seat_mode/7aa00c66
 |
-0^38 | 0:commodity_control/79155b96
-0v12 | 0:commodity_control/7b1cd817
-0v23 | 0:commodity_control/61ad5711
-0^23 1^14 | -tap 0:util_ops/f46065d2 0=a9c18eb3 1:nav_ops/bb9f218e 1=d9bd86fc
+0^38 | 0:commodity_control/b9b7affe
+0v12 | 0:commodity_control/025a5621
+0v23 | 0:commodity_control/ef54b383
+0^23 1^14 | -tap 0:util_ops/849a414e 0=a9c18eb3 1:nav_ops/cc967465 1=d9bd86fc
 0^12 |
 0v36 1v17 |
 0^36 fuel=55 |
 1^17 |
-1v30 | +v_emergency_exit 1:nav_ops/aec44bb4
-| 1:nav_ops/e0ba48f4
-| 1:nav_ops/d4ffe07d
-| 1:nav_ops/97718d74
-0v25 | 0:util_ops/648fd42e 1:nav_ops/3ce2d4bf
-0^25 | 0:commodity/49a10eb0 0=08f7821c 1:nav_ops/adf99c0e
-| 1:nav_ops/779a2727
-0v43 faults | 0:commodity/70ab4a7b 1:nav_ops/134b1bbc
-0v45 | 0:commodity/5fc42c6c 1:nav_ops/11b35977
-0^43 | 0:commodity_planets/18f66cf6 1:nav_ops/ed7325b3
-0^45 | 1:nav_ops/b87c2061
-0v18 | 1:nav_ops/73978dec
-| 1:nav_ops/484aef8f
-0^18 | 1:nav_ops/b217e5af
-0v25 | 0:commodity_planets/d95844a8 1:nav_ops/047f0137
-| 1:nav_ops/e40377ec
-0^25 | 0:commodity/49a10eb0
+1v30 | +v_emergency_exit 1:nav_ops/da5a1457
+| 1:nav_ops/9a0ddba9
+| 1:nav_ops/e67a2248
+| 1:nav_ops/97bea9fd
+0v25 | 0:util_ops/80f4dc62 1:nav_ops/a1364548
+0^25 | 0:commodity/3da828ba 0=08f7821c 1:nav_ops/527accfd
+| 1:nav_ops/57ed89c8
+0v43 faults | 0:commodity/063c3259 1:nav_ops/e5b884b7
+0v45 | 0:commodity/4b658246 1:nav_ops/ca25aa70
+0^43 | 0:commodity_planets/ddb73276 1:nav_ops/fa76b050
+0^45 | 1:nav_ops/754aa65e
+0v18 | 1:nav_ops/97743e1f
+| 1:nav_ops/bbe998f8
+0^18 | 1:nav_ops/ae49070c
+0v25 | 0:commodity_planets/f8dbca28 1:nav_ops/8c705e10
+| 1:nav_ops/a504aa9f
+0^25 | 0:commodity/3da828ba
 |
 0v38 1v17 | -cancel
 |
 1^17 |
 |
-1^30 | 1:nav_ops/338cfe65
-0^38 1v47 | +v_toggle_qdrive_engagement 1:nav_ops/0cbfe254
+1^30 | 1:nav_ops/36eadf68
+0^38 1v47 | +v_toggle_qdrive_engagement 1:nav_ops/1daa612d
 0v17 |
 |
-0v49 1^47 | -tap 0:commodity/2453eae1 1:nav_ops/338cfe65
+0v49 1^47 | -tap 0:commodity/92ebc2a7 1:nav_ops/36eadf68
 0^17 |
-0^49 | 0:commodity/974d749c
-1v49 | +v_starmap 1:nav_ops/9a86a039
-1^49 | -tap 1:nav_ops/338cfe65
+0^49 | 0:commodity/eb16a31a
+1v49 | +v_starmap 1:nav_ops/ecda20da
+1^49 | -tap 1:nav_ops/36eadf68
 |
 |
 |
-0v21 | 0:commodity/e9984842
-1v47 hit=on | +v_toggle_qdrive_engagement 1:nav_ops/0cbfe254
-1^47 hit=off | -tap 1:nav_ops/bb9f218e
-1v8 | +v_toggle_landing_system 1:nav_ops/7e167a1d
+0v21 | 0:commodity/d3dccb14
+1v47 hit=on | +v_toggle_qdrive_engagement 1:nav_ops/1daa612d
+1^47 hit=off | -tap 1:nav_ops/cc967465
+1v8 | +v_toggle_landing_system 1:nav_ops/615ad38c
 |
-0^21 1^8 | -tap 0:weapon_ops/7a978503 0=e6eacb5e 1:nav_ops/bb9f218e
-0v41 faults | +v_target_hail 0:weapon_ops/dc86afbf
-0^41 1v43 | -tap +v_master_mode_cycle 0:weapon_ops/7a978503 1:nav_ops/78b64cce
-0v50 1^43 | -tap 1:nav_ops/bb9f218e
+0^21 1^8 | -tap 0:player_ops/fee5cd72 0=d46f9565 1:nav_ops/cc967465
+0v41 faults | 0:player_ops/3078675a
+0^41 1v43 | +v_master_mode_cycle 0:player_ops/fee5cd72 1:nav_ops/e7550ba3
+0v50 1^43 | -tap 1:nav_ops/cc967465
 |
-0^50 1v23 | 0:weapon_ops/8192e7a4 1:nav_ops/fe4142a1
-1^23 | 1:ship_ops/3adf9223 1=dec6df9b
+0^50 1v23 | 0:player_ops/444c800e 1:nav_ops/d03549a0
+1^23 | 1:ship_ops/8ce3897c 1=dec6df9b
 0v17 |
-0^17 1v19 | 1:ship_ops/68e7216c
-0v19 | 0:weapon_ops/8d783799
-0^19 1^19 | 0:ship_ops/11a50265 0=dec6df9b 1:weapon_ops/462f2cbe 1=e6eacb5e
-1v19 | 1:weapon_ops/80001dd7
+0^17 1v19 | 1:ship_ops/29e863d9
+0v19 | 0:player_ops/17ae637b
+0^19 1^19 | 0:ship_ops/7413bebc 0=dec6df9b 1:player_ops/b168c558 1=d46f9565
+1v19 | 1:player_ops/4b1c2d3f
 |
 |
-1^19 | 0:weapon_ops/8192e7a4 0=e6eacb5e 1:ship_ops/3adf9223 1=dec6df9b
-1v27 | +v_eject 1:ship_ops/45f3ecc4
-0v49 | +v_weapon_gimbals_state_toggle 0:weapon_ops/0a736468 1:ship_ops/f235cc04
-| 1:ship_ops/3ec416cd
-0^49 1^27 | -tap -tap 0:weapon_ops/8192e7a4 1:ship_ops/3adf9223
+1^19 | 0:player_ops/444c800e 0=d46f9565 1:ship_ops/8ce3897c 1=dec6df9b
+1v27 | +v_eject 1:ship_ops/59ddb57b
+0v49 | +v_starmap 0:player_ops/f237fb9c 1:ship_ops/e5b853c5
+| 1:ship_ops/f530a944
+0^49 1^27 | -tap -tap 0:player_ops/444c800e 1:ship_ops/8ce3897c
 |
-1v8 | +v_toggle_all_doors 1:ship_ops/0d300ab6
+1v8 | +v_toggle_all_doors 1:ship_ops/91d452a3
 |
 0v18 |
-0^18 1^8 | -tap 1:ship_ops/3adf9223
-0v34 | 0:weapon_ops/e48b371e
-1v10 | +v_toggle_all_doorlocks 1:ship_ops/34f91e07
-0^34 1^10 | -tap 0:weapon_ops/8192e7a4 1:ship_ops/3adf9223
+0^18 1^8 | -tap 1:ship_ops/8ce3897c
+0v34 |
+1v10 | +v_toggle_all_doorlocks 1:ship_ops/64010250
+0^34 1^10 | -tap 1:ship_ops/8ce3897c
 |
-0v38 1v38 | +v_power_set_weapons_off 0:weapon_ops/cb5e30e7 1:ship_ops/75937dcc
-0^38 | 0:weapon_ops/8192e7a4 1:ship_ops/85885e6f
-| 1:ship_ops/fde5347d
-| 1:ship_ops/5d420485
-0v55 1v50 | 1:ship_ops/3428e261
-0^55 1^50 fuel=70 | 0:root/b090e26f 0=08f7821c 1:ship_ops/5704e341
-| 1:ship_ops/318cfcd3
-| 1:ship_ops/05412eac
-0v19 | 1:ship_ops/294f999b
-0^19 | 0:games/88bae85d 1:ship_ops/87db6297
-| 1:ship_ops/debb0d96
+0v38 1v38 | +headtrack_enabled +v_power_set_weapons_off 0:player_ops/8cc5e7dc 1:ship_ops/066a477d
+0^38 | -tap 0:player_ops/444c800e 1:ship_ops/32e6a640
+| 1:ship_ops/97fe3db6
+| 1:ship_ops/dfc759d0
+0v55 1v50 | 1:ship_ops/8e3d2c8a
+0^55 1^50 fuel=70 | 0:root/b090e26f 0=08f7821c 1:ship_ops/e7e8e820
+| 1:ship_ops/318588a2
+| 1:ship_ops/f6255311
+0v19 | 1:ship_ops/6e25317e
+0^19 | 0:games/88bae85d 1:ship_ops/2fbf5e36
+| 1:ship_ops/ec6114a9
 |
 |
 0v18 |
 |
 0^18 |
 |
-1v25 | 1:ship_ops/6e4f097b
+1v25 | 1:ship_ops/e7e38698
 |
 |
-0v8 1^25 | 0:games/609d3dc8 1:util_ops/16c18f74 1=a9c18eb3
-0^8 | 0:weapon_ops/8192e7a4 0=e6eacb5e
+0v8 1^25 | 0:games/609d3dc8 1:weapon_ops/a13c2f82 1=e6eacb5e
+0^8 | 0:player_ops/444c800e 0=d46f9565
 |
 |
-ship=Scan | 0:weapon_ops/a6f712f6 0=0d4d9be7 1:util_ops/231cd110 1=fe47ad8d
-0v47 1^38 | +v_weapon_staggered_fire_off -cancel 0:weapon_ops/437210b5
+ship=Scan | 0:player_ops/bc2dd5e7 1:weapon_ops/253fed55 1=0d4d9be7
+0v47 1^38 | +mobiglas -cancel 0:player_ops/20d96d6d
 |
-1v47 | +v_lights_off 1:util_ops/3a54eb7f
+1v47 | +v_weapon_staggered_fire_off 1:weapon_ops/9b6e99d2
 |
-1^47 | -tap 1:util_ops/231cd110
-0^47 1v10 | -tap +v_dec_scan_focus_level 0:weapon_ops/a6f712f6 1:util_ops/9fa9e117
-1^10 | -tap 1:util_ops/382e4f87
-0v14 ship=Scan | +v_weapon_pip_combination_type_set_single 0:weapon_ops/bd8790f2
-0^14 1v12 | -tap +v_scanning_trigger_scan 0:weapon_ops/a6f712f6 1:util_ops/a4b97a72
-1^12 | -tap 1:util_ops/382e4f87
-1v12 | +v_scanning_trigger_scan 1:util_ops/a4b97a72
+1^47 | -tap 1:weapon_ops/253fed55
+0^47 1v10 | -tap 0:player_ops/bc2dd5e7 1:weapon_ops/f326b1d8
+1^10 | 1:weapon_ops/82163b34
+0v14 ship=Scan |
+0^14 1v12 | 1:weapon_ops/85c72ae6
+1^12 | 1:weapon_ops/82163b34
+1v12 | 1:weapon_ops/85c72ae6
 0v17 |
 |
 0^17 |
-0v12 | 0:weapon_ops/431c09c0
-0^12 1^12 | -tap 0:weapon_ops/a6f712f6 1:util_ops/382e4f87
-1v36 | 1:util_ops/f416d880
-0v38 fuel=31 | 0:weapon_ops/31adbc95
-0^38 1^36 | 0:weapon_ops/a6f712f6 1:util_ops/301165cd
-1v12 | +v_scanning_trigger_scan 1:util_ops/3a17eec8
-1^12 | -tap 1:util_ops/301165cd
-0v36 | 0:weapon_ops/41ca4c45
-0^36 1v12 | +v_scanning_trigger_scan 0:weapon_ops/a6f712f6 1:util_ops/3a17eec8
-0v23 1^12 | -tap 0:weapon_ops/2393c7c7 1:util_ops/301165cd
+0v12 | 0:player_ops/71e2fe61
+0^12 1^12 | 0:player_ops/bc2dd5e7 1:weapon_ops/82163b34
+1v36 | 1:weapon_ops/38b1ff77
+0v38 fuel=31 | +headtrack_enabled 0:player_ops/7cdd5479
+0^38 1^36 | -tap 0:player_ops/bc2dd5e7 1:weapon_ops/82163b34
+1v12 | 1:weapon_ops/85c72ae6
+1^12 | 1:weapon_ops/82163b34
+0v36 | +headtrack_recenter_device 0:player_ops/2c665975
+0^36 1v12 | -tap 0:player_ops/bc2dd5e7 1:weapon_ops/85c72ae6
+0v23 1^12 | 0:player_ops/bbad0c58 1:weapon_ops/82163b34
 |
-0^23 | 0:util_ops/9a381612 0=fe47ad8d
-1v12 | +v_scanning_trigger_scan 1:util_ops/3a17eec8
-0v43 1^12 | -tap 0:util_ops/396d1292 1:util_ops/301165cd
+0^23 | 0:util_ops/f1860946 0=fe47ad8d
+1v12 | 1:weapon_ops/85c72ae6
+0v43 1^12 | 0:util_ops/e2bf0c56 1:weapon_ops/82163b34
 |
-0^43 1v36 | 0:util_ops/8b8f3449 1:util_ops/acbeae5a
-0v12 1^36 | +v_scanning_trigger_scan 0:util_ops/7983ff88 1:util_ops/d1477d4f
+0^43 1v36 | 0:util_ops/fbfcfb75 1:weapon_ops/38b1ff77
+0v12 1^36 | +v_scanning_trigger_scan 0:util_ops/c3244032 1:weapon_ops/82163b34
 |
-1v12 | +v_scanning_trigger_scan 1:util_ops/ed4733c8
-1^12 | -tap 1:util_ops/d1477d4f
+1v12 | 1:weapon_ops/85c72ae6
+1^12 | 1:weapon_ops/82163b34
 |
-0^12 | -tap 0:util_ops/8b8f3449
-|
-|
-0v12 1v43 | +v_scanning_trigger_scan 0:util_ops/7983ff88 1:util_ops/33d4a273
-|
-0v21 | 0:util_ops/3b5bea8b
-0^12 | -tap 0:util_ops/70d964f8
-0^21 | 0:weapon_ops/a6f712f6 0=0d4d9be7
-0v32 1^43 | 0:weapon_ops/7cb9ee4d 1:util_ops/c0c6a5dc
-0^32 | 0:weapon_ops/a6f712f6
-0v47 | +v_weapon_staggered_fire_off 0:weapon_ops/437210b5
-0^47 | -tap 0:weapon_ops/a6f712f6
-|
-1v12 | +v_scanning_trigger_scan 1:util_ops/e03e8de5
-0v19 1^12 | -tap 0:weapon_ops/9fdb0473 1:util_ops/c0c6a5dc
-|
-0^19 | 0:util_ops/9730aed4 0=fe47ad8d 1:weapon_ops/03155406 1=0d4d9be7
-0v41 1v47 | +v_weapon_staggered_fire_off 1:weapon_ops/7a04a50d
-0^41 |
-hit=on | 0:util_ops/d1c26394 1:weapon_ops/06e1891f
-0v47 1^47 hit=off | +v_lights_off -tap 0:util_ops/04ee6266 1:weapon_ops/3d99277d
-1v38 | 1:weapon_ops/a7747e48
-|
-0^47 | -tap 0:util_ops/d1c26394 1:weapon_ops/eb1518b7
-0v45 | 0:util_ops/1a72507e
-| 0:util_ops/cad4a9e5 1:weapon_ops/a7747e48
-1^38 | 1:weapon_ops/3d99277d
-0^45 | 0:util_seat_mode/1e078235 0=0a727020
-0v23 | 0:util_seat_mode/7c218327 1:weapon_ops/02e62566
-| 0:util_seat_mode/076b92b1 1:weapon_ops/03155406
+0^12 | -tap 0:util_ops/fbfcfb75
 |
 |
+0v12 1v43 | +v_scanning_trigger_scan +v_master_mode_set_nav 0:util_ops/c3244032 1:weapon_ops/c19550f2
 |
-0^23 | 0:ship_ops/550be492 0=140bbbc8
-1v23 | 1:weapon_ops/7dd6e9b3
-0v32 1^23 | +v_power_set_off 0:ship_ops/1419e87d 1:util_ops/5af8bf59 1=fe47ad8d
-ship=Flight | 0:ship_ops/6af0f960 1:util_ops/ff368780 1=7f490c28
-0v16 1v25 | 0:ship_ops/ba78a6b5 1:util_ops/e0ed2245
-1^25 | 0:ship_ops/de531275 1:commodity/f5be7244 1=08f7821c
-0^16 1v12 | 0:ship_ops/2f58f3f4 1:commodity/14e176f2
-1^12 | 0:ship_ops/974e4de6 1:commodity/cee3d460
-0v38 | -cancel +v_power_set_weapons_off 0:ship_ops/676e2458
-| 0:ship_ops/0d3caaa5
-1v43 | 0:ship_ops/f9c3de77 1:commodity/500a45a2
-1v10 | 0:ship_ops/a5998937 1:commodity/30110f19
-1^43 | 0:ship_ops/752d582b 1:commodity_planets/31b92e74
-1^10 | 0:ship_ops/a936af0d
-0^38 1v25 | -cancel 0:ship_ops/3ebcf758 1:commodity_planets/a057d0ea
-1^25 | 1:commodity/cee3d460
-1v25 | 1:commodity/1b25f6c2
-1^25 | 1:star_citizen/94c64f63
-faults | 0:ship_ops/a56d3165
+0v21 | 0:util_ops/5771911f
+0^12 | -tap 0:util_ops/c557c676
+0^21 | 0:player_ops/bc2dd5e7 0=d46f9565
+0v32 1^43 | -tap 0:player_ops/17dd0b97 1:weapon_ops/82163b34
+0^32 | 0:player_ops/bc2dd5e7
+0v47 | +mobiglas 0:player_ops/20d96d6d
+0^47 | -tap 0:player_ops/bc2dd5e7
+|
+1v12 | 1:weapon_ops/85c72ae6
+0v19 1^12 | 0:player_ops/0cfdd026 1:weapon_ops/82163b34
+|
+0^19 | 0:weapon_ops/8be19fdc 0=0d4d9be7 1:player_ops/265a2d53 1=d46f9565
+0v41 1v47 | +v_target_hail +mobiglas 0:weapon_ops/26116e51 1:player_ops/2ef00a09
+0^41 | -tap 0:weapon_ops/8be19fdc
+hit=on | 0:weapon_ops/06c015fc 1:player_ops/217f0e6f
+0v47 1^47 hit=off | +v_weapon_staggered_fire_off -tap 0:weapon_ops/5a907992 1:player_ops/77a923c2
+1v38 | +headtrack_enabled 1:player_ops/23a5ac1c
+|
+0^47 | -tap 0:weapon_ops/06c015fc 1:player_ops/8de6ebc3
+0v45 | 0:weapon_ops/4e143fb6
+| 0:weapon_ops/06a41039 1:player_ops/23a5ac1c
+1^38 | -tap 1:player_ops/77a923c2
+0^45 | 0:weapon_seat_mode/5a67cefb 0=0a727020
+0v23 | 0:weapon_seat_mode/075f0297 1:player_ops/82e14231
+| 0:weapon_seat_mode/0204e381 1:player_ops/265a2d53
+|
+|
+|
+0^23 | 0:ship_ops/5dceb835 0=140bbbc8
+1v23 | 1:player_ops/d89d4a30
+0v32 1^23 | +v_power_set_off 0:ship_ops/0e96e8b8 1:util_ops/3d17ced5 1=fe47ad8d
+ship=Flight | 0:ship_ops/1db8531d 1:util_ops/d3f7c0f4 1=7f490c28
+0v16 1v25 | 0:ship_ops/7890a092 1:util_ops/bc234329
+1^25 | 0:ship_ops/c9186ebc 1:commodity/31bc06b8 1=08f7821c
+0^16 1v12 | 0:ship_ops/9c3263e1 1:commodity/af4efbca
+1^12 | 0:ship_ops/70213e2f 1:commodity/bea1f4fa
+0v38 | -cancel +v_power_set_weapons_off 0:ship_ops/e8d8b683
+| 0:ship_ops/075c65be
+1v43 | 0:ship_ops/c573d2c4 1:commodity/375af6a8
+1v10 | 0:ship_ops/6aeeaede 1:commodity/eab01231
+1^43 | 0:ship_ops/e0c1b588 1:commodity_planets/3f8f5420
+1^10 | 0:ship_ops/66c5d31a
+0^38 1v25 | -cancel 0:ship_ops/d2a30e1f 1:commodity_planets/67b387de
+1^25 | 1:commodity/bea1f4fa
+1v25 | 1:commodity/0878c834
+1^25 | 1:star_citizen/6937d823
+faults | 0:ship_ops/544f0cf2
 |
 |
 1v45 |
-1v36 | 1:star_citizen/96b05dfe
-1^45 fuel=30 | 0:ship_ops/9fe48d28 1:star_citizen/7d843c09
-0^32 1^36 | 0:ship_ops/e52fd96a 1:util_ops/5420d5dc 1=7f490c28
-0v25 | 0:ship_ops/24dc3359
-0^25 | 0:util_ops/f4f73070 0=7f490c28
-1v36 | 1:util_ops/a4af2f43
-0v25 | 0:util_ops/68b4ff06
-0^25 1^36 | 0:star_citizen/ca637ded 0=08f7821c 1:util_ops/584624a6
-0v38 | 0:star_citizen/d350c7a5
+1v36 | 1:star_citizen/85bf053e
+1^45 fuel=30 | 0:ship_ops/04a7aa7b 1:star_citizen/fd9dccc9
+0^32 1^36 | 0:ship_ops/8a354709 1:util_ops/84e1a9e8 1=7f490c28
+0v25 | 0:ship_ops/3ec9fab4
+0^25 | 0:weapon_ops/1ba404fe 0=0d4d9be7
+1v36 | 1:util_ops/bbb7683f
+0v25 | 0:weapon_ops/7b75eefb
+0^25 1^36 | 0:star_citizen/27bdc8c0 0=08f7821c 1:util_ops/4f2ff992
+0v38 | 0:star_citizen/6b475169
 0^38 | 0:weapon_ops/1ba404fe 0=0d4d9be7
-0v50 1v23 | 1:util_ops/6e99f0ef
-1^23 | 1:commodity/80fef44c 1=08f7821c
+0v50 1v23 | 1:util_ops/08636753
+1^23 | 1:commodity/d347d09a 1=08f7821c
 0^50 | 0:weapon_ops/690b5976
 |
 1v50 |
-0v8 1^50 | 0:weapon_ops/75466731 1:commodity/745e78bc
+0v8 1^50 | 0:weapon_ops/75466731 1:commodity/099afa32
 0^8 1v18 | 0:weapon_ops/690b5976
-0v55 1^18 | 1:commodity/221676c9
+0v55 1^18 | 1:commodity/278d4373
 1v28 |
 |
 0^55 | 0:root/36794052 0=08f7821c
 1^28 |
-0v27 1v43 | 1:commodity/52b92d0f
+0v27 1v43 | 1:commodity/97f6ca1d
 |
-0^27 1^43 | 0:sys/4ef7396c 1:commodity_planets/571bba96
+0^27 1^43 | 0:sys/4ef7396c 1:commodity_planets/a15e2bda
 0v38 | 0:sys/49bd6bf3
 |
-0^38 1v23 | 0:sys/54b70147 1:commodity_planets/241dffe3
-1^23 | 1:commodity/e34fea00
+0^38 1v23 | 0:sys/54b70147 1:commodity_planets/cde5ed59
+1^23 | 1:commodity/9eedda0e
 0v30 |
 0^30 |
 |
 |
 |
-0v27 1v21 | 0:sys/b8a86a08 1:commodity/3500ca7b
+0v27 1v21 | 0:sys/b8a86a08 1:commodity/762a87ac
 |
 |
 0^27 | 0:test/18f6c53c
 0v55 fuel=31 |
-1^21 | 1:weapon_ops/7cd1e8b5 1=0d4d9be7
+1^21 | 1:player_ops/868dc85d 1=d46f9565
 0^55 | 0:root/eaf19a9b
-ship=Quantum | 0:root/79f71b3b 1:weapon_ops/5e9a9f49 1=780008e3
-1v32 | 1:weapon_ops/f2821fe3
+ship=Quantum | 0:root/79f71b3b 1:player_ops/df35b1c9
+1v32 | 1:player_ops/700b5ebd
 0v19 | 0:root/ef50a127
-0^19 1^32 limited | 0:games/7d317c39 1:weapon_ops/5e9a9f49
-1v25 | 1:weapon_ops/9708dcb3
+0^19 1^32 limited | 0:games/7d317c39 1:player_ops/df35b1c9
+1v25 | 1:player_ops/9e03617b
 |
 |
-0v8 1^25 | 0:games/b88f07fb 1:util_ops/bdf354a3 1=7f490c28
-1v36 | 1:util_ops/1970c28c
-0^8 1^36 | 0:weapon_ops/d6786744 0=780008e3 1:util_ops/1c1df39d
+0v8 1^25 | 0:games/b88f07fb 1:util_ops/cbc6de11 1=7f490c28
+1v36 | 1:util_ops/2738b2a2
+0^8 1^36 | 0:weapon_ops/d6786744 0=780008e3 1:util_ops/5b2610db
 1v17 |
 0v10 ship=Quantum | 0:weapon_ops/9e9334eb
 |
@@ -5296,25 +5296,25 @@ ship=Quantum | 0:root/79f71b3b 1:weapon_ops/5e9a9f49 1=780008e3
 0^25 | 0:star_citizen/9ac23b81 0=08f7821c
 0^10 |
 0v43 |
-1v23 ship=Scan | 1:util_ops/284d1f18 1=fe47ad8d
-ship=Flight | 1:util_ops/4a4cc1ed 1=7f490c28
+1v23 ship=Scan | 1:util_ops/3305c9a6 1=fe47ad8d
+ship=Flight | 1:util_ops/006c29a9 1=7f490c28
 |
-1^23 | 1:commodity/52fc0f7f 1=08f7821c
+1^23 | 1:commodity/757e91a9 1=08f7821c
 0^43 |
-0v25 1v23 | 0:star_citizen/bea696cd 1:commodity/47e919c1
-1^23 | 1:star_citizen/0bde04ea
+0v25 1v23 | 0:star_citizen/bea696cd 1:commodity/a3af5717
+1^23 | 1:star_citizen/171621d8
 |
 0v38 | 0:star_citizen/33ad2af6
-0^38 1v21 | 0:weapon_ops/905ebd11 0=0d4d9be7 1:star_citizen/caea25e7
+0^38 1v21 | 0:weapon_ops/905ebd11 0=0d4d9be7 1:star_citizen/8c34fc3e
 0^25 |
-0v34 1^21 | 0:weapon_ops/6e5d50bd 1:weapon_ops/ff40b6be 1=0d4d9be7
+0v34 1^21 | 0:weapon_ops/6e5d50bd 1:player_ops/df35b1c9 1=d46f9565
 |
 0^34 limited | 0:weapon_ops/905ebd11
-0v43 1v12 | +v_master_mode_set_nav 0:weapon_ops/51ca1f9f 1:weapon_ops/8067438c
-0^43 1^12 | -tap 0:weapon_ops/905ebd11 1:weapon_ops/ff40b6be
-hit=on | 0:weapon_ops/e3546cf6 1:weapon_ops/c3c68b37
-1v16 hit=off | +v_weapon_pip_prec_line_off 1:weapon_ops/4499c803
-1^16 | -tap 0:weapon_ops/6959dadc 1:weapon_ops/32cb5995
+0v43 1v12 | +v_master_mode_set_nav 0:weapon_ops/51ca1f9f 1:player_ops/86746c43
+0^43 1^12 | -tap 0:weapon_ops/905ebd11 1:player_ops/df35b1c9
+hit=on | 0:weapon_ops/e3546cf6 1:player_ops/ccf565ae
+1v16 hit=off | +toggle_flashlight 1:player_ops/45ec4368
+1^16 | -tap 0:weapon_ops/6959dadc 1:player_ops/c7fb7614
 0v34 1v55 | 0:weapon_ops/bbff7960
 0v10 1^55 | 0:weapon_ops/9694aab9 1:root/4310350b 1=08f7821c
 | 0:weapon_ops/0eb561b3 1:root/a13bd079
@@ -5348,160 +5348,160 @@ hit=on | 0:weapon_ops/e3546cf6 1:weapon_ops/c3c68b37
 0v19 1v19 | 0:sys/7c699306 1:root/5cf0cd70
 0^19 | 0:empty/7f737ec0
 |
-0v55 1^19 | 1:games/7d317c39
-0^55 1v8 fuel=32 | 0:root/4c74e83d 1:games/b88f07fb
+0v55 1^19 | 1:games/6db7c833
+0^55 1v8 fuel=32 | 0:root/4c74e83d 1:games/2d674ea5
 |
-0v30 1^8 | 0:root/bfb4db46 1:weapon_ops/ff40b6be 1=0d4d9be7
+0v30 1^8 | 0:root/bfb4db46 1:player_ops/df35b1c9 1=d46f9565
 0^30 | 0:root/471cd65c
 1v18 |
 0v19 | 0:root/d886ca89
-0^19 1v43 | +v_master_mode_set_nav 0:games/a72a4685 1:weapon_ops/85e766d0
-0v8 1^43 | -tap 0:games/ad26f42c 1:weapon_ops/ff40b6be
+0^19 1v43 | 0:games/a72a4685
+0v8 1^43 | 0:games/ad26f42c
 0^8 | 0:weapon_ops/6f904f13 0=0d4d9be7
 0v45 1^18 | 0:weapon_ops/514fd79b
 |
 0^45 | 0:weapon_seat_mode/1b8cb475 0=0a727020
-0v34 1v25 | +v_enter_remote_turret_1 0:weapon_seat_mode/35a5d839 1:weapon_ops/40765cce
-1^25 | 1:util_ops/d79569cc 1=7f490c28
+0v34 1v25 | +v_enter_remote_turret_1 0:weapon_seat_mode/35a5d839 1:player_ops/9e03617b
+1^25 | 1:util_ops/fff5a068 1=7f490c28
 | 0:weapon_seat_mode/8aa02cd2
 0v30 1v17 | +v_enter_remote_turret_3 0:weapon_seat_mode/a0d1f48d
 |
 0^34 | -tap 0:weapon_ops/478de380 0=0d4d9be7
 0^30 1^17 | -tap
 |
-0v41 1v43 | +v_target_hail 0:weapon_ops/74b8b675 1:util_ops/06131003
-1^43 ship=Salvage | 0:weapon_ops/d2d3ca83 1:util_ops/05baca4e 1=a2002daa
+0v41 1v43 | +v_target_hail 0:weapon_ops/74b8b675 1:util_ops/6c9a9eaf
+1^43 ship=Salvage | 0:weapon_ops/d2d3ca83 1:util_ops/628cb890 1=a2002daa
 0^41 | -tap 0:weapon_ops/cc43279c
 0v47 1v17 | +v_weapon_staggered_fire_off 0:weapon_ops/9c570a6e
 1^17 |
 |
-0^47 1v27 | -tap +v_salvage_focus_all_heads 0:weapon_ops/cc43279c 1:util_ops/260cb537
-0v14 1^27 | +v_weapon_pip_combination_type_set_single -tap 0:weapon_ops/0b493487 1:util_ops/05baca4e
+0^47 1v27 | -tap +v_salvage_focus_all_heads 0:weapon_ops/cc43279c 1:util_ops/cf938df3
+0v14 1^27 | +v_weapon_pip_combination_type_set_single -tap 0:weapon_ops/0b493487 1:util_ops/628cb890
 0^14 | -tap 0:weapon_ops/cc43279c
-1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/57418f8b
-1^14 | -tap 1:util_ops/05baca4e
+1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/55ef0975
+1^14 | -tap 1:util_ops/628cb890
 |
-0v30 1v16 | +v_salvage_toggle_gimbal_mode 1:util_ops/683f228e
-0^30 1^16 | -tap 1:util_ops/05baca4e
+0v30 1v16 | +v_salvage_toggle_gimbal_mode 1:util_ops/a0d28e20
+0^30 1^16 | -tap 1:util_ops/628cb890
 |
 |
-0v18 1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/57418f8b
-fuel=15 | 0:weapon_ops/2d1532c3 1:util_ops/bcbd83ac
-0v10 1^14 | -tap 0:weapon_ops/6c9f7c25 1:util_ops/92bfcf85
+0v18 1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/55ef0975
+fuel=15 | 0:weapon_ops/2d1532c3 1:util_ops/209da6c6
+0v10 1^14 | -tap 0:weapon_ops/6c9f7c25 1:util_ops/33a50ee7
 0^18 |
-0^10 | 0:weapon_ops/160b35bd 1:util_ops/7d247e23
-1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/113206d6
+0^10 | 0:weapon_ops/160b35bd 1:util_ops/c7575a19
+1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/9af46af4
 0v55 |
-1^14 | -tap 1:util_ops/7d247e23
+1^14 | -tap 1:util_ops/c7575a19
 |
-0^55 1v10 | +v_salvage_cycle_modifiers_left 0:root/50beabd2 0=08f7821c 1:util_ops/4e71fb2e
-0v55 1^10 | -tap 1:util_ops/92bfcf85
-0^55 1v36 | +v_salvage_cycle_modifiers_right 1:util_ops/a51884f0
-0v27 1^36 | -tap 0:root/f6f0e95c 1:util_ops/7d247e23
-1v27 | +v_salvage_focus_all_heads 1:util_ops/69728fca
+0^55 1v10 | +v_salvage_cycle_modifiers_left 0:root/50beabd2 0=08f7821c 1:util_ops/897a5c24
+0v55 1^10 | -tap 1:util_ops/33a50ee7
+0^55 1v36 | +v_salvage_cycle_modifiers_right 1:util_ops/8970ebca
+0v27 1^36 | -tap 0:root/f6f0e95c 1:util_ops/c7575a19
+1v27 | +v_salvage_focus_all_heads 1:util_ops/8f02741e
 0^27 | 0:sys/966a4f1d
 0v23 | 0:sys/9c9677ca
 0^23 | 0:root/8bab59d4
-| 0:root/50beabd2 1:util_ops/618d0498
-1^27 | -tap 1:util_ops/92bfcf85
-0v19 1v14 | +v_salvage_decrease_beam_spacing 0:root/ae026bc1 1:util_ops/bcbd83ac
-1^14 | -tap 0:root/3c214ae3 1:util_ops/7d247e23
-1v49 | +v_invoke_ping 1:util_ops/8b3e8068
-0^19 1^49 | -tap 0:games/32917cb0 1:util_ops/7d247e23
-1v47 | +v_lights_off 1:util_ops/8545d0ab
+| 0:root/50beabd2 1:util_ops/f06e7014
+1^27 | -tap 1:util_ops/33a50ee7
+0v19 1v14 | +v_salvage_decrease_beam_spacing 0:root/ae026bc1 1:util_ops/209da6c6
+1^14 | -tap 0:root/3c214ae3 1:util_ops/c7575a19
+1v49 | +v_invoke_ping 1:util_ops/feddfc2c
+0^19 1^49 | -tap 0:games/32917cb0 1:util_ops/c7575a19
+1v47 | +v_lights_off 1:util_ops/ec4bd721
 |
-1^47 | -tap 0:games/452c3126 1:util_ops/92bfcf85
+1^47 | -tap 0:games/452c3126 1:util_ops/33a50ee7
 |
 |
-0v8 1v14 | +v_salvage_decrease_beam_spacing 0:games/95880e79 1:util_ops/113206d6
-1^14 | -tap 1:util_ops/7d247e23
-0^8 1v32 buyers | +v_salvage_focus_disintegrate 0:weapon_ops/160b35bd 0=0d4d9be7 1:util_ops/09e8bc63
+0v8 1v14 | +v_salvage_decrease_beam_spacing 0:games/95880e79 1:util_ops/9af46af4
+1^14 | -tap 1:util_ops/c7575a19
+0^8 1v32 buyers | +v_salvage_focus_disintegrate 0:weapon_ops/160b35bd 0=0d4d9be7 1:util_ops/87b3341d
 0v14 | +v_weapon_pip_combination_type_set_single 0:weapon_ops/775d246a
-0^14 1^32 | -tap -tap 0:weapon_ops/160b35bd 1:util_ops/7d247e23
-faults | 0:weapon_ops/a3f1968e 1:util_ops/92bfcf85
+0^14 1^32 | -tap -tap 0:weapon_ops/160b35bd 1:util_ops/c7575a19
+faults | 0:weapon_ops/a3f1968e 1:util_ops/33a50ee7
 |
 0v27 | +v_eject 0:weapon_ops/354b604b
-1v23 | 0:weapon_ops/748229f8 1:util_ops/3d951228
+1v23 | 0:weapon_ops/748229f8 1:util_ops/11ec737e
 | 0:weapon_ops/6ce58323
-1^23 hit=on | 0:weapon_ops/2fc21a56 1:commodity/da146a9f 1=08f7821c
-1v12 hit=off | 0:weapon_ops/35124279 1:commodity/7ceaeb4c
+1^23 hit=on | 0:weapon_ops/2fc21a56 1:commodity/4bffc2a5 1=08f7821c
+1v12 hit=off | 0:weapon_ops/35124279 1:commodity/60d96646
 | 0:weapon_ops/361e31ad
-| 0:weapon_ops/e3388088 1:commodity/c01d7b38
-1^12 | 0:weapon_ops/bade5203 1:commodity/be9ad1ed
+| 0:weapon_ops/e3388088 1:commodity/86ce0542
+1^12 | 0:weapon_ops/bade5203 1:commodity/2f05d547
 | 0:weapon_ops/33a6038b
-1v10 | 0:weapon_ops/14598b23 1:commodity/549e4ec0
-1^10 | 0:weapon_ops/6bea7181 1:commodity/8a2c3026
+1v10 | 0:weapon_ops/14598b23 1:commodity/45cf5772
+1^10 | 0:weapon_ops/6bea7181 1:commodity/63e636e4
 | 0:weapon_ops/735ad70b
 | 0:weapon_ops/c4c725e6
-0v17 1v41 | -cancel 0:weapon_ops/6babe302 1:commodity/39d84640
-buyers | 0:weapon_ops/e9936140 1:commodity/b58e905a
+0v17 1v41 | -cancel 0:weapon_ops/6babe302 1:commodity/47de6124
+buyers | 0:weapon_ops/e9936140 1:commodity/6dad0376
 |
 0^17 |
-| 0:weapon_ops/6babe302 1:commodity/39d84640
-1^41 | 1:commodity_control/685548f3
-1v23 | 1:commodity_control/caf85bc5
+| 0:weapon_ops/6babe302 1:commodity/47de6124
+1^41 | 1:commodity_control/379e289d
+1v23 | 1:commodity_control/1743c80b
 |
-1^23 | 1:commodity/5aaf0ddf
-0^27 | 0:weapon_ops/009206ee 1:commodity/2d6a25f9
-1v10 | 1:commodity/6289726a
-0v25 1^10 | 0:weapon_ops/a206f9b5 1:commodity/ec5e34bf
-0^25 | 0:star_citizen/0aa8c043 0=08f7821c 1:commodity/d16b3bd1
-0v30 1v8 | 0:star_citizen/f4a77592 1:commodity/2386c1bc
-0^30 1^8 | 0:games/32917cb0 1:commodity/5aaf0ddf
+1^23 | 1:commodity/ff220759
+0^27 | 0:weapon_ops/009206ee 1:commodity/e667a327
+1v10 | 1:commodity/9482d258
+0v25 1^10 | 0:weapon_ops/a206f9b5 1:commodity/9b7e053d
+0^25 | 0:star_citizen/0aa8c043 0=08f7821c 1:commodity/1d537e3b
+0v30 1v8 | 0:star_citizen/f4a77592 1:commodity/584802d6
+0^30 1^8 | 0:games/32917cb0 1:commodity/ff220759
 |
-0v8 1v12 | 0:games/95880e79 1:commodity/02d07a5a
-1^12 | 0:games/b06b64a7 1:commodity/1ab9a848
+0v8 1v12 | 0:games/95880e79 1:commodity/772a2998
+1^12 | 0:games/b06b64a7 1:commodity/8c8d9caa
 1v18 |
-1v43 | 1:commodity/626390cc
-1^18 | 0:games/95880e79 1:commodity/371c92a4
+1v43 | 1:commodity/4b28b44e
+1^18 | 0:games/95880e79 1:commodity/ea7f8886
 0^8 | 0:weapon_ops/52350098 0=0d4d9be7
-0v34 1^43 | 0:weapon_ops/8dbc2f07 1:commodity_planets/1d5d8010
-0^34 1v47 | 0:weapon_ops/52350098 1:commodity_planets/a842129c
-0v19 1^47 | 0:weapon_ops/2abb34ea 1:commodity_planets/828d1b1a
-0^19 | 0:commodity_planets/baee8a60 0=08f7821c 1:weapon_ops/a678a175 1=0d4d9be7
-0v21 1v34 | 0:commodity_planets/4bfff7ea 1:weapon_ops/cc9b9721
+0v34 1^43 | 0:weapon_ops/8dbc2f07 1:commodity_planets/adc1054a
+0^34 1v47 | 0:weapon_ops/52350098 1:commodity_planets/9e076556
+0v19 1^47 | 0:weapon_ops/2abb34ea 1:commodity_planets/229a0ec8
+0^19 | 0:commodity_planets/ce326574 0=08f7821c 1:weapon_ops/a678a175 1=0d4d9be7
+0v21 1v34 | 0:commodity_planets/90659aa3 1:weapon_ops/cc9b9721
 fuel=16 |
-0^21 1^34 | 0:weapon_ops/032d809f 0=0d4d9be7 1:weapon_ops/0a400693
-0v41 1v47 | +v_target_hail +v_weapon_staggered_fire_off 0:weapon_ops/64fdfec0 1:weapon_ops/f827c324
+0^21 1^34 | 0:player_ops/5c07abc7 0=d46f9565 1:weapon_ops/0a400693
+0v41 1v47 | +v_weapon_staggered_fire_off 0:player_ops/832f9191 1:weapon_ops/f827c324
 1^47 | -tap 1:weapon_ops/0a400693
 |
-0^41 1v18 | -tap 0:weapon_ops/032d809f
-1^18 | 0:weapon_ops/b754ac65 1:weapon_ops/a678a175
-0v21 | 0:weapon_ops/c2b300a4
-0^21 | 0:star_citizen/88b3ae24 0=08f7821c
-| 0:star_citizen/1b3172be 1:weapon_ops/0a400693
-0v23 | 0:star_citizen/dd7b6278
-0^23 | 0:commodity/97b6c5f3
+0^41 1v18 | 0:player_ops/5c07abc7
+1^18 | 0:player_ops/94e23b0d 1:weapon_ops/a678a175
+0v21 | 0:player_ops/9e88235b
+0^21 | 0:star_citizen/3c042a87 0=08f7821c
+| 0:star_citizen/a7016dd9 1:weapon_ops/0a400693
+0v23 | 0:star_citizen/2fad008d
+0^23 | 0:commodity/68a2116f
 |
 1v12 | 1:weapon_ops/eaadb119
-1^12 | 0:commodity/3b3b8091 1:weapon_ops/a678a175
-0v45 | 0:commodity/90cc4337
-0^45 1v14 | +v_weapon_pip_combination_type_set_single 0:commodity/ed151428 1:weapon_ops/9ed59f4b
-0v19 1^14 | -tap 0:commodity/e7f945f8 1:weapon_ops/0a400693
+1^12 | 0:commodity/44abc335 1:weapon_ops/a678a175
+0v45 | 0:commodity/8be52513
+0^45 1v14 | +v_weapon_pip_combination_type_set_single 0:commodity/7700a7c4 1:weapon_ops/9ed59f4b
+0v19 1^14 | -tap 0:commodity/1ac1ae1c 1:weapon_ops/0a400693
 0v50 1v23 | 1:weapon_ops/735faf5a
-0^19 1^23 | 0:weapon_ops/52350098 0=0d4d9be7 1:commodity/fd302b08 1=08f7821c
+0^19 1^23 | 0:weapon_ops/52350098 0=0d4d9be7 1:commodity/62312416 1=08f7821c
 0^50 1v18 | 0:weapon_ops/0a400693
 |
-0v32 | 0:weapon_ops/af931fbb 1:commodity/a60453c2
+0v32 | 0:weapon_ops/af931fbb 1:commodity/8321c6ec
 0^32 | 0:weapon_ops/a678a175
 |
-0v19 1^18 | 0:weapon_ops/ce3d2aa0 1:commodity/5e3768ca
-0^19 1v21 | 0:commodity/5e3768ca 0=08f7821c 1:weapon_ops/0a400693 1=0d4d9be7
-0v43 1v32 | 0:commodity/aab98666 1:weapon_ops/72c714c5
-0^43 1^21 | 0:commodity_planets/828d1b1a
+0v19 1^18 | 0:weapon_ops/ce3d2aa0 1:commodity/54f6d65c
+0^19 1v21 | 0:commodity/54f6d65c 0=08f7821c 1:weapon_ops/0a400693 1=0d4d9be7
+0v43 1v32 | 0:commodity/5d14a8d8 1:weapon_ops/72c714c5
+0^43 1^21 | 0:commodity_planets/229a0ec8
 1^32 | 1:weapon_ops/0a400693
-0v18 1v38 | 0:commodity_planets/f68cf928 1:weapon_ops/7c013c9f
+0v18 1v38 | 0:commodity_planets/cab4ac82 1:weapon_ops/7c013c9f
 0^18 |
 1^38 | 1:weapon_ops/a678a175
-1v43 | +v_master_mode_set_nav 0:commodity_planets/828d1b1a 1:weapon_ops/1584244d
-0v27 | 0:commodity_planets/00d44630
-0^27 1^43 | -tap 0:commodity_planets/f5d141d4 1:weapon_ops/0a400693
+1v43 | +v_master_mode_set_nav 0:commodity_planets/229a0ec8 1:weapon_ops/1584244d
+0v27 | 0:commodity_planets/84e8126e
+0^27 1^43 | -tap 0:commodity_planets/9100978e 1:weapon_ops/0a400693
 1v16 | +v_weapon_pip_prec_line_off 1:weapon_ops/8c7a780f
-0v16 1^16 fuel=17 | -tap 0:commodity_planets/dde16da1 1:weapon_ops/8e738f52
+0v16 1^16 fuel=17 | -tap 0:commodity_planets/5b70ff63 1:weapon_ops/8e738f52
 |
 0^16 1v25 | 1:weapon_ops/2b55a54c
-0v49 1^25 | 0:commodity_planets/25352902 1:star_citizen/015e5dd5 1=08f7821c
-0^49 1v18 | 0:commodity_planets/8c70c95d
+0v49 1^25 | 0:commodity_planets/a20a41fe 1:star_citizen/015e5dd5 1=08f7821c
+0^49 1v18 | 0:commodity_planets/acd5b3ff
 1^18 |
 0v38 |
 0^38 |
@@ -5509,22 +5509,22 @@ fuel=16 |
 1v36 | 1:star_citizen/426909f8
 0v10 |
 0^10 |
-0v23 1^36 | 0:commodity_planets/241dffe3 1:util_ops/e869a401 1=a2002daa
-0^23 1v18 buyers | 0:commodity/799a6e2a
+0v23 1^36 | 0:commodity_planets/cde5ed59 1:util_ops/e869a401 1=a2002daa
+0^23 1v18 buyers | 0:commodity/6b2089f0
 1^18 |
 |
-0v49 1v51 | 0:commodity/abe9382c
+0v49 1v51 | 0:commodity/8d77deba
 |
-0^49 | 0:commodity/188161c4
+0^49 | 0:commodity/704e7b8e
 1^51 | 1:util_ops/ab5538f3
-0v8 | 0:commodity/9dc8921b
-0^8 | 0:commodity/188161c4
+0v8 | 0:commodity/d6542c5d
+0^8 | 0:commodity/704e7b8e
 |
 |
-0v45 1v45 | 0:commodity/d772a721 1:util_ops/d8657e9a
-0^45 | 0:commodity/eae51483
-0v19 | 0:commodity/13ce910e
-0^19 1^45 | 0:util_ops/e869a401 0=a2002daa 1:commodity/c2b2b723 1=08f7821c
+0v45 1v45 | 0:commodity/2d4272d7 1:util_ops/d8657e9a
+0^45 | 0:commodity/aaecbd5d
+0v19 | 0:commodity/b909d1ba
+0^19 1^45 | 0:util_ops/e869a401 0=a2002daa 1:commodity/0e9771ef 1=08f7821c
 |
 0v8 1v34 | +v_salvage_focus_left 0:util_ops/07e03851
 0^8 | -tap 0:util_ops/e869a401
@@ -5532,38 +5532,38 @@ fuel=16 |
 1v50 |
 0^16 | -tap 0:util_ops/e869a401
 |
-1^50 | 1:commodity/eae51483
+1^50 | 1:commodity/aaecbd5d
 |
-0v21 1v47 hit=on | 0:util_ops/152ea78f 1:commodity/2949f310
+0v21 1v47 hit=on | 0:util_ops/152ea78f 1:commodity/76ba9f86
 0^21 hit=off | 0:nav_ops/ab7e1713 0=dddd63ce
 |
-0v25 1^47 | 0:nav_ops/db403307 1:commodity/99660079
-1v8 | 0:nav_ops/73c66749 1:commodity/dc273258
-1^8 | 1:commodity/dd62d93f
+0v25 1^47 | 0:nav_ops/db403307 1:commodity/e3f42e97
+1v8 | 0:nav_ops/73c66749 1:commodity/d34a7302
+1^8 | 1:commodity/8ced0a59
 0v19 | 0:nav_ops/30814280
-0^19 | 0:commodity/99660079 0=08f7821c 1:nav_ops/ab7e1713 1=dddd63ce
+0^19 | 0:commodity/e3f42e97 0=08f7821c 1:nav_ops/ab7e1713 1=dddd63ce
 0^25 |
-0v8 | 0:commodity/22e66946
-0^8 1v16 | +v_lights_off 0:commodity/e3383a18 1:nav_ops/73daf5b3
-0v49 1^16 | -tap 0:commodity/9f9b1b1f 1:nav_ops/158f20c6
+0v8 | 0:commodity/13e51004
+0^8 1v16 | +v_lights_off 0:commodity/a722eaca 1:nav_ops/73daf5b3
+0v49 1^16 | -tap 0:commodity/fc9893bb 1:nav_ops/158f20c6
 1v43 | +v_master_mode_set_nav 1:nav_ops/26350620
 1^43 | -tap 1:nav_ops/158f20c6
 1v38 | +v_flightready 1:nav_ops/a5087c08
 |
-0^49 | 0:commodity/ab61c908
-1^38 limited | -tap 0:commodity/e5380a2f 1:nav_ops/158f20c6
+0^49 | 0:commodity/83fa246e
+1^38 limited | -tap 0:commodity/5aca3e5d 1:nav_ops/158f20c6
 |
 1v51 |
-0v10 | 0:commodity/140d5ede
-0^10 | 0:commodity/e0988556
-0v45 1^51 | 0:commodity/023be578 1:nav_ops/885d7bca
+0v10 | 0:commodity/7170f4dc
+0^10 | 0:commodity/a038bb1c
+0v45 1^51 | 0:commodity/a522f506 1:nav_ops/885d7bca
 1v18 |
-0^45 1^18 | 0:commodity/c8a8c85d
+0^45 1^18 | 0:commodity/33f7adb7
 1v23 | 1:nav_ops/5b1b6722
-0v25 1^23 | 0:commodity/9509fd4f 1:ship_ops/35166c9a 1=140bbbc8
-0^25 | 0:util_ops/9d9675e2 0=a2002daa
-0v19 | 0:util_ops/7f457aa7
-0^19 1v51 | 0:ship_ops/cb0d2338 0=140bbbc8 1:util_ops/080e4456 1=a2002daa
+0v25 1^23 | 0:commodity/295c7565 1:ship_ops/35166c9a 1=140bbbc8
+0^25 | 0:util_ops/4ef01b10 0=a2002daa
+0v19 | 0:util_ops/5c10881b
+0^19 1v51 | 0:ship_ops/cb0d2338 0=140bbbc8 1:util_ops/bc895c1a 1=a2002daa
 1^51 |
 0v27 1v51 | +v_eject 0:ship_ops/1921de69
 | 0:ship_ops/8e02df98
@@ -5571,76 +5571,76 @@ fuel=16 |
 0v36 1^51 | +v_power_set_thrusters_off 0:ship_ops/fc0ee09c
 | 0:ship_ops/cb009220
 0^36 1v51 | -tap 0:ship_ops/cb0d2338
-fuel=55 | 0:ship_ops/ccb7bc78 1:util_ops/53335c10
+fuel=55 | 0:ship_ops/ccb7bc78 1:util_ops/a6d63594
 0v23 1^51 | 0:ship_ops/e53e6880
 0^23 | 0:star_citizen/7b25ef2a 0=08f7821c
-1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/fba19092
+1v14 | +v_salvage_decrease_beam_spacing 1:util_ops/03925e9e
 0v34 | 0:star_citizen/08dcf609
-1^14 | -tap 1:util_ops/53335c10
-0^34 1v36 | +v_salvage_cycle_modifiers_right 0:commodity/3ba4b693 1:util_ops/f601ba0c
-0v21 1^36 | -tap 0:commodity/ebff90a4 1:util_ops/53335c10
+1^14 | -tap 1:util_ops/a6d63594
+0^34 1v36 | +v_salvage_cycle_modifiers_right 0:commodity/3ba4b693 1:util_ops/1c8f81a0
+0v21 1^36 | -tap 0:commodity/ebff90a4 1:util_ops/a6d63594
 0^21 | 0:nav_ops/6afb122b 0=dddd63ce
 |
-0v18 1v45 | 1:util_ops/cdad25d9
-0v8 1^45 | +v_deploy_landing_system 0:nav_ops/5799d9c0 1:util_seat_mode/453ec0ea 1=0a727020
-0^18 1v34 | +v_enter_remote_turret_1 1:util_seat_mode/4ba73e26
-0^8 1^34 | -tap -tap 0:nav_ops/6afb122b 1:util_ops/53335c10 1=a2002daa
-ship=Scan | 0:nav_ops/915f2dd5 1:util_ops/caddd9f3 1=fe47ad8d
-1v12 | +v_scanning_trigger_scan 1:util_ops/5faff81a 1=3b3cbd93
-1^12 | -tap 1:util_ops/ac739f06
+0v18 1v45 | 1:util_ops/5ed8e92f
+0v8 1^45 | +v_deploy_landing_system 0:nav_ops/5799d9c0 1:util_seat_mode/9e85396e 1=0a727020
+0^18 1v34 | +v_enter_remote_turret_1 1:util_seat_mode/127bbcaa
+0^8 1^34 | -tap -tap 0:nav_ops/6afb122b 1:util_ops/a6d63594 1=a2002daa
+ship=Scan | 0:nav_ops/915f2dd5 1:util_ops/f942d0df 1=fe47ad8d
+1v12 | +v_scanning_trigger_scan 1:util_ops/4e5a6e1e 1=3b3cbd93
+1^12 | -tap 1:util_ops/f3238f7a
 |
-0v32 1v10 | +v_atc_loading_area_request +v_dec_scan_focus_level 0:nav_ops/3e7e69f7 1:util_ops/db57a9c4
-0^32 1^10 buyers | -tap -tap 0:nav_ops/915f2dd5 1:util_ops/88e3d9f0
+0v32 1v10 | +v_atc_loading_area_request +v_dec_scan_focus_level 0:nav_ops/3e7e69f7 1:util_ops/0ee50740
+0^32 1^10 buyers | -tap -tap 0:nav_ops/915f2dd5 1:util_ops/8fd075a4
 |
-0v49 1v41 | +v_starmap 0:nav_ops/211d5965 1:util_ops/b91a4534
+0v49 1v41 | +v_starmap 0:nav_ops/211d5965 1:util_ops/7f9da0b8
 0v18 |
-0^49 1^41 | -tap 0:nav_ops/915f2dd5 1:util_ore/589ca63c 1=5fcfd401
+0^49 1^41 | -tap 0:nav_ops/915f2dd5 1:util_ore/d3051186 1=5fcfd401
 |
 0^18 1v29 |
 |
 1v51 |
 0v16 1^29 | +v_lights_off 0:nav_ops/9a37b59a
 0^16 1^51 | -tap 0:nav_ops/915f2dd5
-1v21 | 1:util_ore/8306e56c
-0v55 1^21 | 1:weapon_ops/82de63ce 1=0d4d9be7
+1v21 | 1:util_ore/ebf364c1
+0v55 1^21 | 1:player_ops/7d10a702 1=d46f9565
 1v30 |
 0^55 1^30 | 0:root/79f71b3b 0=08f7821c
 0v19 | 0:root/ef50a127
 1v14 |
 1^14 |
-0^19 1v19 fuel=70 | 0:games/77cf1ebf 1:weapon_ops/042c3014
-1^19 | 0:weapon_ops/c9d91725 0=0d4d9be7 1:games/e7af1593 1=08f7821c
-0v21 | 0:weapon_ops/4d607d17
-ship=Guns | 0:weapon_ops/899641f9
+0^19 1v19 fuel=70 | 0:games/77cf1ebf 1:player_ops/27d78964
+1^19 | 0:player_ops/df35b1c9 0=d46f9565 1:games/e7af1593 1=08f7821c
+0v21 | 0:player_ops/972cad3a
+ship=Guns |
 |
 |
 1v8 | 1:games/803ad88e
-0^21 1^8 | 0:star_citizen/f65ed002 0=08f7821c 1:nav_ops/a4c63138 1=dddd63ce
-0v21 | 0:star_citizen/11da99d8
-0^21 1v30 | +v_emergency_exit 0:weapon_ops/7719ad6b 0=0d4d9be7 1:nav_ops/ecd021c9
+0^21 1^8 | 0:star_citizen/9c94b9a1 0=08f7821c 1:nav_ops/a4c63138 1=dddd63ce
+0v21 | 0:star_citizen/43d0202e
+0^21 1v30 | +v_emergency_exit 0:player_ops/df35b1c9 0=d46f9565 1:nav_ops/ecd021c9
 | 1:nav_ops/bbe7b454
-0v34 1^30 | -tap 0:weapon_ops/18de87a7 1:nav_ops/911597ad
+0v34 1^30 | -tap 1:nav_ops/911597ad
 1v16 | +v_lights_off 1:nav_ops/82202751
 1^16 | -tap 1:nav_ops/911597ad
 |
 |
-0^34 | 0:weapon_ops/7719ad6b
+0^34 |
 1v21 | 1:nav_ops/bf0c72d0
-0v14 1^21 | +v_weapon_pip_combination_type_set_single 0:weapon_ops/9f86aa91 1:star_citizen/d9efea19 1=08f7821c
+0v14 1^21 | 1:star_citizen/d9efea19 1=08f7821c
 1v30 | 1:star_citizen/e100e8e2
 1^30 | 1:games/06e441d5
 |
 1v8 | 1:games/803ad88e
-0^14 1^8 | -tap 0:weapon_ops/7719ad6b 1:nav_ops/a4c63138 1=dddd63ce
-0v36 | 0:weapon_ops/8c04173b
+0^14 1^8 | 1:nav_ops/a4c63138 1=dddd63ce
+0v36 | +headtrack_recenter_device 0:player_ops/2861ad0f
 |
 1v12 | +v_vtol_on 1:nav_ops/8b3a2e37
-0^36 1^12 | -tap 0:weapon_ops/7719ad6b 1:nav_ops/a4c63138
+0^36 1^12 | -tap -tap 0:player_ops/df35b1c9 1:nav_ops/a4c63138
 buyers |
-0v16 | +v_weapon_pip_prec_line_off 0:weapon_ops/6924208f
+0v16 | +toggle_flashlight 0:player_ops/5e27ce47
 1v36 | +v_atc_request 1:nav_ops/b196f0ef
 1^36 | -tap 1:nav_ops/a4c63138
-0^16 | -tap 0:weapon_ops/7719ad6b
+0^16 | -tap 0:player_ops/df35b1c9
 0v55 |
 0^55 | 0:root/79f71b3b 0=08f7821c
 0v27 1v16 | +v_lights_off 0:root/fbcb7fb2 1:nav_ops/ad818d3c
@@ -5658,54 +5658,54 @@ buyers |
 1^18 | 0:root/79f71b3b 1:binds/0ab02a2f
 |
 0v19 | 0:root/ef50a127
-0^19 1v30 | 0:games/7d317c39 1:binds/130dea9e
+0^19 1v30 | 0:games/6db7c833 1:binds/130dea9e
 |
-0v8 | 0:games/b88f07fb
+0v8 | 0:games/2d674ea5
 1^30 | 1:binds/0ab02a2f
-0^8 | 0:weapon_ops/7719ad6b 0=0d4d9be7
+0^8 | 0:player_ops/df35b1c9 0=d46f9565
 |
 |
-0v8 | 0:weapon_ops/a79335b6
+0v8 | +toggleEquipHelmet 0:player_ops/69beeec2
 1v19 | 1:binds/ca42cb19
-0^8 1^19 ship=Mining | 0:binds/27641307 0=34b3e5ba 1:weapon_ops/dd0f5ac0 1=0d4d9be7
+0^8 1^19 ship=Mining | -tap 0:binds/27641307 0=34b3e5ba 1:player_ops/7d10a702 1=d46f9565
 0v10 1v17 | 0:binds/28c7a43d
 0^10 1^17 | 0:binds/27641307
-1v38 | 1:weapon_ops/9b4c2f63
+1v38 | +headtrack_enabled 1:player_ops/d7b0d904
 0v16 | 0:binds/f4e47a9a
 |
-1^38 | 1:weapon_ops/dd0f5ac0
-0^16 1v41 | +v_target_hail 0:binds/27641307 1:weapon_ops/d07ccaad
-1^41 | -tap 1:weapon_ops/dd0f5ac0
-0v25 1v45 | 0:binds/297c6e49 1:weapon_ops/d221dd45
-0^25 | 0:util_ops/f8365198 0=2bc3f48e
+1^38 | -tap 1:player_ops/7d10a702
+0^16 1v41 | 0:binds/27641307 1:player_ops/bdc88148
+1^41 | 1:player_ops/7d10a702
+0v25 1v45 | +pc_pit_inventory 0:binds/297c6e49 1:player_ops/b7a0daf1
+0^25 | 0:util_ops/b17a4ae8 0=2bc3f48e
 |
-0v10 1v55 | +v_mining_use_consumable1 0:util_ops/df1b9b12
+0v10 1v55 | +v_mining_use_consumable1 0:util_ops/a4dc4616
 |
-0^10 1^45 | -tap 0:util_ops/f8365198 1:weapon_seat_mode/0b813b97 1=0a727020
-0v10 1^55 fuel=31 | +v_mining_use_consumable1 0:util_ops/df1b9b12 1:root/919cf5ba 1=08f7821c
-0v8 | +v_toggle_mining_laser_type 0:util_ops/85326c24
-0^10 1v19 | -tap 0:util_ops/a18a203e 1:root/54484ef9
-0^8 1^19 | -tap 0:util_ops/f8365198 1:games/1a15d781
-0v30 | +v_mining_use_permanent_modifier 0:util_ops/efa0513e
-0^30 | -tap 0:util_ops/f8365198
-0v23 | 0:util_ops/c45bc925
+0^10 1^45 | -tap -tap 0:util_ops/b17a4ae8 1:player_ops/7d10a702
+0v10 1^55 fuel=31 | +v_mining_use_consumable1 0:util_ops/a4dc4616 1:root/919cf5ba 1=08f7821c
+0v8 | +v_toggle_mining_laser_type 0:util_ops/287edf1c
+0^10 1v19 | -tap 0:util_ops/c49d8d3a 1:root/54484ef9
+0^8 1^19 | -tap 0:util_ops/b17a4ae8 1:games/bf964137
+0v30 | +v_mining_use_permanent_modifier 0:util_ops/d1ef903a
+0^30 | -tap 0:util_ops/b17a4ae8
+0v23 | 0:util_ops/2849b62b
 |
-1v8 | 1:games/19b3e2f0
+1v8 | 1:games/3c95bcec
 0^23 | 0:commodity/c1e1283f 0=08f7821c
-1^8 | 1:weapon_ops/dd0f5ac0 1=0d4d9be7
-0v55 1v21 | 1:weapon_ops/b9eae025
+1^8 | 1:player_ops/7d10a702 1=d46f9565
+0v55 1v21 | 1:player_ops/ec97ce54
 0^55 | 0:root/79f71b3b
 0v19 | 0:root/ef50a127
 0^19 | 0:games/ae226e6d
 |
-0v51 1^21 | 1:star_citizen/ca6a9443 1=08f7821c
+0v51 1^21 | 1:star_citizen/65330e50 1=08f7821c
 1v17 |
 0^51 1^17 | 0:games/162b7a95
 0v8 | 0:games/3f4a101e
 0^8 | 0:commodity/52dcee6e
 0v16 |
 |
-0^16 1v8 | 1:star_citizen/01597476
+0^16 1v8 | 1:star_citizen/0e2cf371
 1^8 | 1:nav_ops/7dcb525a 1=dddd63ce
 0v19 | 0:commodity/4a592b54
 |
@@ -5739,24 +5739,24 @@ buyers |
 0^23 1^18 | 0:star_citizen/df2364b8 0=08f7821c
 0v36 1v21 | 0:star_citizen/5c42d4d2 1:nav_ops/a284c263
 1^21 | 1:star_citizen/06f0d666 1=08f7821c
-0^36 | 0:util_ops/0a4fecad 0=2bc3f48e
-0v19 | 0:util_ops/8bfbf73b
-0^19 1v50 | 0:star_citizen/37ac2407 0=08f7821c 1:util_ops/cfbc5b89 1=2bc3f48e
-| 1:util_ops/0a4fecad
+0^36 | 0:util_ops/fe12723c 0=2bc3f48e
+0v19 | 0:util_ops/1082cd06
+0^19 1v50 | 0:star_citizen/37ac2407 0=08f7821c 1:util_ops/18c7def9 1=2bc3f48e
+| 1:util_ops/fe12723c
 |
-1^50 | 1:util_ops/1c0640df
+1^50 | 1:util_ops/aeb3d8e5
 0v36 | 0:star_citizen/d96567f5
 |
 0^36 | 0:util_ops/6420e2bb 0=2bc3f48e
-0v30 1v36 | +v_mining_use_permanent_modifier 0:util_ops/9473283e
-1^36 |
+0v30 1v36 | +v_mining_use_permanent_modifier 0:util_ops/9473283e 1:util_ops/d2874c64
+1^36 | 1:util_ops/05626811
 0^30 1v17 | -tap 0:util_ops/6420e2bb
 0v14 1^17 | +v_mining_use_consumable3 0:util_ops/0559b500
 |
 0^14 1v51 | -tap 0:util_ops/6420e2bb
 |
-0v41 1^51 | 0:util_ops/d56680ed 1:util_ops/0a4fecad
-1v23 hit=on | 0:util_ops/9dd33dc8 1:util_ops/bbf4ba1f
+0v41 1^51 | 0:util_ops/d56680ed 1:util_ops/cdfe9e42
+1v23 hit=on | 0:util_ops/9dd33dc8 1:util_ops/3476c256
 0^41 1^23 hit=off | 0:util_ore/d11a8d13 0=5fcfd401 1:star_citizen/370ac629 1=08f7821c
 0v21 | 0:util_ore/c2498644
 0^21 1v21 | 0:util_ops/b8fe6a30 0=2bc3f48e 1:star_citizen/fe417c78
@@ -5813,7 +5813,7 @@ buyers |
 1^21 | 1:fight/683391a3 1=530090c2
 0^30 1v43 | +v_weapon_pip_combination_type_set_single 0:set up/d696db7f 1:fight/8c910df6
 0v25 1^43 | -tap 0:set up/6e62b948 1:fight/683391a3
-0^25 | 0:work/f5a36997 0=5e50f223
+0^25 | 0:work/f1b7f4d8 0=5e50f223
 0v23 1v47 ship=Salvage | +v_weapon_gimbals_state_set_locked 0:work/feb15f8c 0=822f4bb3 1:fight/54339679
 0^23 1^47 | -tap 0:ship/f9766ffc 0=71855cd2 1:fight/3c8dfcb0
 1v49 | 1:fight/b22337cc
@@ -5857,16 +5857,16 @@ buyers |
 | 1:ship/9c92b1c2
 0^36 | -tap 0:work/4bfa3e23 1:ship/d65aab29
 0v18 | 1:ship/72510071
-| 1:ship/b3e0f5db
+| 1:ship/8318f2b0
 1v50 | -cancel
 |
-warnings | 0:work/1ccda9bd 1:ship/0de763d5
-0^18 | 0:work/fbcd449d 1:ship/9da0d835
+warnings | 0:work/1ccda9bd 1:ship/393f8e46
+0^18 | 0:work/fbcd449d 1:ship/abcbc97a
 0v43 | +v_salvage_focus_all_heads 0:work/e2987326
-0^43 1^50 | -tap 0:work/fbcd449d 1:ship/d84884ca
+0^43 1^50 | -tap 0:work/fbcd449d 1:ship/c8f49574
 0v21 | 0:work/4b637b88
 0^21 | 0:fight/d01baebb 0=530090c2
-1^30 | 0:fight/df74e32b 1:ship/ad75b6cb
+1^30 | 0:fight/df74e32b 1:ship/40b8fd49
 0v18 1v12 hit=on | +v_power_set_weapons_off 1:ship/e331dcdb
 0^18 hit=off | 1:ship/39db2311
 0v18 | 0:fight/d01baebb 1:ship/6fcc5059
@@ -5938,28 +5938,28 @@ ship=Guns | 0:fight, seat mode/fef62e6b 1:all pages/76aa8a51
 1v19 | 1:all pages/62cc5470
 |
 0v25 | 0:all pages/5d3cd57c
-0^25 1^19 | 0:work/1a1da91d 0=3d503162 1:fly/c53797c5 1=6f5b59e7
+0^25 1^19 | 0:work/0b076f0b 0=3d503162 1:fly/c53797c5 1=6f5b59e7
 1v38 | +v_atc_request 1:fly/dc729edd
 |
-1^38 fuel=16 | -tap 0:work/51be6382 1:fly/a041ef76
-0v27 | 0:work/765b28c6
+1^38 fuel=16 | -tap 0:work/e3d2e7a4 1:fly/a041ef76
+0v27 | 0:work/96e3cbe8
 1v27 | 1:fly/55604db0
 1^27 | 1:trade/f2b8bed6 1=08f7821c
 0^27 1v45 | 0:set up/1feada7c 0=f8bef734 1:trade/19798e40
 0v25 1^45 | 0:set up/be34a3a4 1:trade, planets/2a3b2910
 |
-0^25 | 0:work/51be6382 0=3d503162
-0v47 | +v_lights_off 0:work/385a9ba4
+0^25 | 0:work/e3d2e7a4 0=3d503162
+0v47 | +v_lights_off 0:work/003de5fe
 |
-0^47 1v19 | -tap 0:work/51be6382 1:trade, planets/d7a26e67
+0^47 1v19 | -tap 0:work/e3d2e7a4 1:trade, planets/d7a26e67
 1^19 | 1:fly/a041ef76 1=6f5b59e7
 1v27 | 1:fly/55604db0
 1^27 | 1:trade/f2b8bed6 1=08f7821c
 |
-1v8 ship=Quantum | 0:work/f9000f55 1:trade/8e00575a
+1v8 ship=Quantum | 0:work/1f4f1795 1:trade/8e00575a
 1^8 | 1:trade/ae6ebb29
 |
-0v19 | 0:work/d54af698
+0v19 | 0:work/2de552d8
 0^19 | 0:fly/501489a3 0=dde22e76
 0v23 | 0:fly/f283a067
 0^23 1v17 | 0:ship/53e61f96 0=71855cd2
@@ -6160,12 +6160,12 @@ ship=Guns | 0:fight, seat mode/fef62e6b 1:all pages/76aa8a51
 1v10 | +v_mining_use_consumable1 0:games/7ca7f740 1:util_ops/070275e4
 0v8 1^10 | -tap 0:games/fbfd98b1 1:util_ops/fe98d57b
 1v51 |
-0^8 1^51 | 0:util_ops/96fc4416 0=2bc3f48e 1:util_ops/89e5b86c
-0v14 | +v_mining_use_consumable3 0:util_ops/f01b40fd 1:util_ops/dc3212cc
+0^8 1^51 | 0:util_ops/c3c28827 0=2bc3f48e 1:util_ops/89e5b86c
+0v14 | +v_mining_use_consumable3 0:util_ops/65a3f8cc 1:util_ops/dc3212cc
 |
-0^14 1v43 fuel=31 | -tap 0:util_ops/ac00af7e 1:util_ops/b0e9949c
+0^14 1v43 fuel=31 | -tap 0:util_ops/ac622a31 1:util_ops/b0e9949c
 1^43 | 1:util_ops/728656ac
-0v23 | 0:util_ops/aeb8d013
+0v23 | 0:util_ops/17576dc2
 0^23 | 0:commodity/0cc5f2b1 0=08f7821c
 |
 |
@@ -6254,7 +6254,7 @@ ship=Mining |
 | 1:ship_ops/52aa1828
 | 1:ship_ops/ebb91ccf
 | 1:ship_ops/74e0b223
-| 1:ship_ops/b470c216
+| 1:ship_ops/10b3727e
 0^45 1v41 | 0:seat_mode/fb48d41d 0=0a727020
 |
 |
@@ -6281,21 +6281,21 @@ fuel=31 | 1:ship_ops/b2bebcdf
 | 1:ship_ops/52b28efb
 0v43 | 0:commodity/0654faf8 1:ship_ops/43f46bc4
 0v21 | 0:commodity/14eb92d7 1:ship_ops/24684689
-0^21 | 0:util_ops/0f947d89 0=2bc3f48e 1:ship_ops/3999a67c
+0^21 | 0:util_ops/fed71bfc 0=2bc3f48e 1:ship_ops/3999a67c
 0^43 | 1:ship_ops/d182c56c
 | 1:ship_ops/50a077c6
-0v25 faults | 0:util_ops/d4ee70e8 1:ship_ops/7b7d8251
+0v25 faults | 0:util_ops/e2865bcf 1:ship_ops/7b7d8251
 | 1:ship_ops/deffd114
 | 1:ship_ops/abbe7970
 | 1:ship_ops/b0fa831c
-ship=Scan | 0:util_ops/16e038c1 0=fe47ad8d 1:ship_ops/9c469230
+ship=Scan | 0:util_ops/c2e38c64 0=fe47ad8d 1:ship_ops/50b75b0c
 0^25 | 0:nav_ops/4697fc84 0=dddd63ce
 |
 |
 0v18 |
 0^18 |
 0v38 | +v_flightready 0:nav_ops/c6ca1b6a
-1^27 | -tap 1:ship_ops/707ede91
+1^27 | -tap 1:ship_ops/ecb58381
 |
 0^38 1v32 | -tap +v_power_set_off 0:nav_ops/4697fc84 1:ship_ops/738a66f7
 0v17 | 1:ship_ops/94eaa21e
@@ -6347,7 +6347,7 @@ ship=Flight | 0:nav_ops/ce1bb204 0=dddd63ce 1:ship_ops/cbb60b71
 | 1:ship_ops/d8cedefd
 0^45 | 1:ship_ops/b6d05e62
 prices | 1:ship_ops/d56b7a62
-| 1:ship_ops/6ba96a23
+| 1:ship_ops/72c4bdf5
 fuel=32 |
 0v43 | 0:commodity_planets/827f21c0
 0^43 | 0:commodity/ec1ae31e
@@ -6361,10 +6361,10 @@ fuel=32 |
 0v34 | +v_toggle_docking_request 0:nav_ops/cf405574
 0^34 | -tap 0:nav_ops/321871a2
 0v32 | +v_atc_loading_area_request 0:nav_ops/263e98e8
-1^32 | -cancel 1:ship_ops/d2668aa5
+1^32 | -cancel 1:ship_ops/11349b6f
 0v19 | 0:nav_ops/a28ce799
 0^32 1v30 | -tap 0:nav_ops/c1f006d7
-0^19 | 0:ship_ops/02479922 0=140bbbc8 1:nav_ops/acbfd075 1=dddd63ce
+0^19 | 0:ship_ops/02479922 0=140bbbc8 1:nav_ops/2a8b51ff 1=dddd63ce
 0v55 |
 |
 |
@@ -6457,12 +6457,12 @@ hit=off | 0:ship_ops/54dbf722
 1^17 | 0:ship_ops/e79ca0df
 | 0:ship_ops/8129f5ab 1:commodity_planets/a342a351
 1v47 | 0:ship_ops/32846fc7 1:commodity_planets/82a4ac23
-| 0:ship_ops/ca2e9bcb 1:commodity_planets/9f59e580
+| 0:ship_ops/5615dd09 1:commodity_planets/9f59e580
 1^47 | 1:commodity_planets/3be43bd3
 1v41 fuel=16 |
-1v14 | 0:ship_ops/e049074e 1:commodity_planets/5854abc4
+1v14 | 0:ship_ops/1c119b4a 1:commodity_planets/5854abc4
 1^41 | 1:commodity_control/bdeb7004
-| 0:ship_ops/ca2e9bcb 1:commodity_control/1d9b4f93
+| 0:ship_ops/5615dd09 1:commodity_control/1d9b4f93
 0v36 1^14 | -cancel +v_power_set_thrusters_off 0:ship_ops/b1fe564a
 0v18 | 0:ship_ops/760bcab7
 | 0:ship_ops/a8015586 1:commodity_control/bdeb7004
@@ -6473,22 +6473,22 @@ hit=off | 0:ship_ops/54dbf722
 1^49 | 0:ship_ops/a63f7c25 1:commodity/0e86ea85
 | 0:ship_ops/edb3b87e
 0^38 1v49 | 0:ship_ops/fd265644 1:commodity/2df8b920
-| 0:ship_ops/ec578227
+| 0:ship_ops/65d5f72f
 1^49 | 1:commodity/c699dbc9
-0^16 1v18 | 0:ship_ops/3df7679d 1:commodity/c867bbc4
+0^16 1v18 | 0:ship_ops/9dc77591 1:commodity/c867bbc4
 |
-1^18 | 0:ship_ops/99559808 1:commodity/47cbaab9
+1^18 | 0:ship_ops/5641f858 1:commodity/47cbaab9
 1v23 | 1:commodity/8cec8a18
 1^23 | 1:nav_ops/6cca05bd 1=dddd63ce
-| 0:ship_ops/3df7679d 1:nav_ops/a02de060
+| 0:ship_ops/9dc77591 1:nav_ops/a02de060
 |
-| 0:ship_ops/99559808 1:nav_ops/6cca05bd
+| 0:ship_ops/5641f858 1:nav_ops/6cca05bd
 1v21 | 1:nav_ops/32960202
-1^21 | 1:util_ops/ebb93763 1=7f490c28
-1v51 | 0:ship_ops/3df7679d 1:util_ops/dc72aa36
-1v21 | 1:util_ops/0457ad43
-| 0:ship_ops/99559808 1:util_ops/0352fd3a
-0^36 1^51 | -cancel 0:ship_ops/1e6fcfe5 1:util_ops/928a31d8
+1^21 | 1:util_ops/56c8834c 1=7f490c28
+1v51 | 0:ship_ops/9dc77591 1:util_ops/e272c6e1
+1v21 | 1:util_ops/fd52b6bc
+| 0:ship_ops/5641f858 1:util_ops/4b9c3bc5
+0^36 1^51 | -cancel 0:ship_ops/add4ffa9 1:util_ops/a088339d
 0v32 1^21 | +v_power_set_off 0:ship_ops/dcefe17d 1:star_citizen/11a1ed4e 1=08f7821c
 | 0:ship_ops/7a0790f1 1:star_citizen/05e9cf77
 1v16 | 0:ship_ops/20d51717 1:star_citizen/ef1f3d80
@@ -6499,9 +6499,9 @@ ship=none | 0:ship_ops/b47fb5d1 0=dec6df9b 1:star_citizen/1a45dedf
 1^16 fuel=17 | 0:ship_ops/c1863622 1:binds/f5cee967 1=34b3e5ba
 1v14 | 0:ship_ops/8d028e11 1:binds/3f73bde9
 | 0:ship_ops/442e7fed
-1v18 | 0:ship_ops/0846f872
-0v25 1^14 | 0:ship_ops/86e5bbf7 1:binds/f5cee967
-0^25 | 0:binds/571e516d 0=34b3e5ba
+1v18 | 0:ship_ops/7feee996
+0v25 1^14 | 0:ship_ops/bc5a3e7f 1:binds/f5cee967
+0^25 | 0:binds/286a5c71 0=34b3e5ba
 1^18 |
 1v10 | 1:binds/ad54a75d
 1^10 | 1:binds/f5cee967
@@ -6510,7 +6510,7 @@ ship=none | 0:ship_ops/b47fb5d1 0=dec6df9b 1:star_citizen/1a45dedf
 1v19 | 1:binds/78956862
 |
 |
-0v16 1^19 | 0:binds/5cd94e1a 1:binds/5870fb1e
+0v16 1^19 | 0:binds/bd4698fe 1:binds/5870fb1e
 0^32 | -cancel
 1v30 | 1:binds/6c927a46
 0^16 |
@@ -6639,27 +6639,27 @@ ship=none | 0:ship_ops/b47fb5d1 0=dec6df9b 1:star_citizen/1a45dedf
 0^19 | 0:ship_ops/662fcce1 0=140bbbc8 1:binds/e1863486 1=34b3e5ba
 | 1:binds/e3a8d522
 0v30 | 1:binds/ecd41239
-0v21 | 0:ship_ops/4b0c03b6 1:binds/7ced6aee
+0v21 | 0:ship_ops/4b0c03b6 1:binds/a1da4ed2
 0^21 | 0:util_ops/ac5c2d20 0=a2002daa
 |
 |
 0^30 |
-0v27 hit=on | +v_salvage_focus_all_heads 0:util_ops/69c6097f 1:binds/b1fa5c8d
-hit=off | 0:util_ops/29b621a1 1:binds/b70d614f
+0v27 hit=on | +v_salvage_focus_all_heads 0:util_ops/69c6097f 1:binds/40914d49
+hit=off | 0:util_ops/29b621a1 1:binds/95a439b3
 0^27 | -tap 0:util_ops/1c0a44a5
-1v25 | 1:binds/c0eb6f4b
-0v18 1^25 | 1:commodity/bcbd2482 1=08f7821c
+1v25 | 1:binds/0e3c056f
+0v18 1^25 | 1:commodity/8f93d262 1=08f7821c
 |
-| 0:util_ops/754b2a4b 1:commodity/1f2ff400
+| 0:util_ops/754b2a4b 1:commodity/a3990f60
 1^36 | -cancel
 |
-0^18 | 0:util_ops/1c0a44a5 1:commodity/bcbd2482
-0v45 1v27 | 0:util_ops/87b75775 1:commodity/9ee68ba6
+0^18 | 0:util_ops/1c0a44a5 1:commodity/8f93d262
+0v45 1v27 | 0:util_ops/87b75775 1:commodity/19a0849a
 0^45 | 0:util_seat_mode/bcc98c4e 0=0a727020
 0v18 |
-0^18 1^27 | 1:commodity/50bb55f7
-1v12 | 1:commodity/0705cd00
-0v10 1^12 | +v_set_guns_mode 0:util_seat_mode/0a77e1b9 1:commodity/5dd7db42
+0^18 1^27 | 1:commodity/68f8f1f3
+1v12 | 1:commodity/f663e010
+0v10 1^12 | +v_set_guns_mode 0:util_seat_mode/0a77e1b9 1:commodity/1c6b0b76
 | 1:commodity/677c7d13
 |
 0^10 1v25 | -tap 0:util_ops/ac5c2d20 0=a2002daa 1:commodity/5516bbe6
@@ -6769,7 +6769,7 @@ hit=off | 0:util_ops/29b621a1 1:binds/b70d614f
 | 0:ship_ops/38b55e85
 | 0:ship_ops/25965f15
 | 0:ship_ops/421985b8
-| 0:ship_ops/8f4cd268
+| 0:ship_ops/3abdd88e
 |
 |
 |
@@ -6781,11 +6781,11 @@ hit=off | 0:util_ops/29b621a1 1:binds/b70d614f
 |
 |
 |
-0^36 | -cancel 0:ship_ops/a907901f
+0^36 | -cancel 0:ship_ops/13e90da5
 |
-0v23 | 0:ship_ops/cca8519d
-ship=Guns | 0:ship_ops/0f9b1209 1:commodity/e25a3d83
-0^23 | 0:star_citizen/7d54e7a0 0=08f7821c
+0v23 | 0:ship_ops/35ca1893
+ship=Guns | 0:ship_ops/5ed59a93 1:commodity/e25a3d83
+0^23 | 0:star_citizen/e754e9aa 0=08f7821c
 0v55 |
 |
 |

@@ -80,7 +80,7 @@ Some pages have smaller pages below them. The flight settings are one example. T
 Each MFD has its own bottom row. What it starts with depends on how many MFDs you have.
 
 - With one MFD, you start with **NAV**, **WPN**, and **SHIP**.
-- With two MFDs, the first starts with **NAV**, **SHIP**, and **PLYR**. The second starts with **WPN**, **UTIL**, and **TRDE**.
+- With two MFDs, the first starts with **NAV**, **SHIP**, and **WPN**. The second starts with **PLYR**, **UTIL**, and **TRDE**.
 - With three or more, each one starts with **NAV**, **WPN**, and **SHIP**.
 
 The numbers are the ones on the start screen. The first is **MFD1**, and the second is **MFD2**.

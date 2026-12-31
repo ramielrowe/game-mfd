@@ -1491,7 +1491,7 @@ pub(crate) mod tests {
                 let panel = app.add_panel(device.clone());
                 panels.push((Panel::default(), device, vec![BUTTON_REPORT_ID, 0, 0, 0, 0, 0, 0, 0]));
                 let page = CurrentPage::Registered(pages[i as usize]);
-                // WPN, UTIL and TRDE.
+                // PLYR, UTIL and TRDE.
                 let mut row = Formats::at_start(2, 2);
                 row.come_back(pages[i as usize]);
                 app.add_mfd(i + 1, page, Page::new(), row, Some(panel))

@@ -51,7 +51,7 @@ star_citizen
    5  SWAP [push] -> swap
    6  NAV [this page] -> format 1
    7  SHIP [page] -> format 2
-   8  PLYR [page] -> format 3
+   8  WPN [page] -> format 3
   10  GAMES [page] -> open games
   12  TRDE [page] -> open star_citizen_commodity
   13  UTIL [page] -> open star_citizen_util_ops
@@ -70,7 +70,7 @@ star_citizen_nav_ops
    5  SWAP [push] -> swap
    6  NAV [this page] -> format 1
    7  SHIP [page] -> format 2
-   8  PLYR [page] -> format 3
+   8  WPN [page] -> format 3
   10  SHIP SEAT [hold] -> v_emergency_exit, after 1.5s
   11  LOAD AREA [push] -> v_atc_loading_area_request
   12  DOCK REQUEST [push] -> v_toggle_docking_request
@@ -197,7 +197,7 @@ star_citizen_flight_controls
    5  SWAP [push] -> swap
    6  NAV [this page] -> format 1
    7  SHIP [page] -> format 2
-   8  PLYR [page] -> format 3
+   8  WPN [page] -> format 3
   10  PROX ASSIST [off] -> v_ifcs_proximity_assist_toggle
   11  CRUISE [off] -> v_ifcs_throttle_swap_mode
   12  LIMIT down [push] -> v_ifcs_speed_limiter_down, while it is down
@@ -259,7 +259,7 @@ star_citizen_seat_mode
    5  SWAP [push] -> swap
    6  NAV [this page] -> format 1
    7  SHIP [page] -> format 2
-   8  PLYR [page] -> format 3
+   8  WPN [page] -> format 3
   10  TURRET 3 [page] -> v_enter_remote_turret_3, open star_citizen_nav_ops
   11  TURRET 2 [page] -> v_enter_remote_turret_2, open star_citizen_nav_ops
   12  TURRET 1 [page] -> v_enter_remote_turret_1, open star_citizen_nav_ops
@@ -318,9 +318,9 @@ star_citizen_weapon_ops
    3  PIPPER LEAD GROUP [1 of 4] -> v_weapon_pip_combination_type_set_single
    4  PREC LINE [on] -> v_weapon_pip_prec_line_off
    5  SWAP [push] -> swap
-   6  WPN [this page] -> format 1
-   7  UTIL [page] -> format 2
-   8  TRDE [page] -> format 3
+   6  NAV [page] -> format 1
+   7  SHIP [page] -> format 2
+   8  WPN [this page] -> format 3
    9  EJECT [hold] -> v_eject, after 1.5s
   11  EVEN SPLIT [push] -> vjoy 57
   12  SHIELD MAX [push] -> vjoy 52
@@ -385,7 +385,6 @@ star_citizen_weapon_ops
   16  MASTER - - [unknown of 2] -> v_master_mode_cycle
   one MFD
    5  dark
-   6  NAV [page] -> format 1
    7  WPN [this page] -> format 2
    8  SHIP [page] -> format 3
 star_citizen_weapon_seat_mode
@@ -396,9 +395,9 @@ star_citizen_weapon_seat_mode
    3  MINE [page] -> v_set_mining_mode, open star_citizen_weapon_ops
    4  SALV [page] -> v_set_salvage_mode, open star_citizen_weapon_ops
    5  SWAP [push] -> swap
-   6  WPN [this page] -> format 1
-   7  UTIL [page] -> format 2
-   8  TRDE [page] -> format 3
+   6  NAV [page] -> format 1
+   7  SHIP [page] -> format 2
+   8  WPN [this page] -> format 3
   10  TURRET 3 [page] -> v_enter_remote_turret_3, open star_citizen_weapon_ops
   11  TURRET 2 [page] -> v_enter_remote_turret_2, open star_citizen_weapon_ops
   12  TURRET 1 [page] -> v_enter_remote_turret_1, open star_citizen_weapon_ops
@@ -447,7 +446,6 @@ star_citizen_weapon_seat_mode
   17  MODE SCAN [this page] -> open star_citizen_weapon_ops
   one MFD
    5  dark
-   6  NAV [page] -> format 1
    7  WPN [this page] -> format 2
    8  SHIP [page] -> format 3
 star_citizen_ship_ops
@@ -458,7 +456,7 @@ star_citizen_ship_ops
    5  SWAP [push] -> swap
    6  NAV [page] -> format 1
    7  SHIP [this page] -> format 2
-   8  PLYR [page] -> format 3
+   8  WPN [page] -> format 3
    9  EJECT [hold] -> v_eject, after 1.5s
   11  ALL PWR [hold, on] -> v_power_set_off, after 1s, or v_power_set_on
   12  SHIELD PWR [hold, on] -> v_power_set_shields_off, after 1s, or v_power_set_shields_on
@@ -493,7 +491,7 @@ star_citizen_ship_ops
 star_citizen_util_ops
   as it is
    5  SWAP [push] -> swap
-   6  WPN [page] -> format 1
+   6  PLYR [page] -> format 1
    7  UTIL [this page] -> format 2
    8  TRDE [page] -> format 3
    9  S-J [hold] -> v_jettison_volatile_cargo, after 1.5s
@@ -594,7 +592,7 @@ star_citizen_util_ore
    3  REFINE up [push] -> prices: RefineAt { up: true }
    4  REFINE down [push] -> prices: RefineAt { up: false }
    5  SWAP [push] -> swap
-   6  WPN [page] -> format 1
+   6  PLYR [page] -> format 1
    7  UTIL [this page] -> format 2
    8  TRDE [page] -> format 3
   15  DETAIL [this page] -> prices: OneOre { open: true }
@@ -628,7 +626,7 @@ star_citizen_util_seat_mode
    3  MINE [page] -> v_set_mining_mode, open star_citizen_util_ops
    4  SALV [page] -> v_set_salvage_mode, open star_citizen_util_ops
    5  SWAP [push] -> swap
-   6  WPN [page] -> format 1
+   6  PLYR [page] -> format 1
    7  UTIL [this page] -> format 2
    8  TRDE [page] -> format 3
   10  TURRET 3 [page] -> v_enter_remote_turret_3, open star_citizen_util_ops
@@ -688,7 +686,7 @@ star_citizen_commodity
    1  LINE down [push] -> prices: Down(Goods)
    2  SCU ANY [1 of 8] -> prices: Size
    5  SWAP [push] -> swap
-   6  WPN [page] -> format 1
+   6  PLYR [page] -> format 1
    7  UTIL [page] -> format 2
    8  TRDE [this page] -> format 3
    9  RESET [push] -> prices: Reset
@@ -732,7 +730,7 @@ star_citizen_commodity_control
    3  HARVEST ANY [1 of 3] -> prices: Harvest
    4  ILLEGAL ANY [1 of 3] -> prices: Illegal
    5  SWAP [push] -> swap
-   6  WPN [page] -> format 1
+   6  PLYR [page] -> format 1
    7  UTIL [page] -> format 2
    8  TRDE [this page] -> format 3
    9  RESET [push] -> prices: Reset
@@ -766,7 +764,7 @@ star_citizen_commodity_control
 star_citizen_commodity_planets
   as it is
    5  SWAP [push] -> swap
-   6  WPN [page] -> format 1
+   6  PLYR [page] -> format 1
    7  UTIL [page] -> format 2
    8  TRDE [this page] -> format 3
    9  RESET [push] -> prices: Reset
@@ -808,9 +806,9 @@ star_citizen_player_ops
    2  GUN MODE [push] -> vjoy 95
    4  LIGHT [push] -> toggle_flashlight
    5  SWAP [push] -> swap
-   6  NAV [page] -> format 1
-   7  SHIP [page] -> format 2
-   8  PLYR [this page] -> format 3
+   6  PLYR [this page] -> format 1
+   7  UTIL [page] -> format 2
+   8  TRDE [page] -> format 3
   10  PLAY SEAT [push] -> vjoy 76
   11  PIT WHEEL [push] -> vjoy 82
   13  HEAD RESET [push] -> headtrack_recenter_device
@@ -834,7 +832,7 @@ star_citizen_binds
    5  SWAP [push] -> swap
    6  NAV [this page] -> format 1
    7  SHIP [page] -> format 2
-   8  PLYR [page] -> format 3
+   8  WPN [page] -> format 3
   10  75 RESPAWN [push] -> vjoy 75
   11  95 GUN MODE [push] -> vjoy 95
   12  88 TARGET RESET [push] -> vjoy 88

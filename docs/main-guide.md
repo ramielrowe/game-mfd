@@ -67,8 +67,8 @@ With one MFD, you start with these.
 
 With two MFDs, each one starts with its own three pages. This way, you can see two of them at the same time.
 
-- The first MFD has **NAV**, **SHIP**, and **PLYR**. **PLYR** is the player page.
-- The second MFD has **WPN**, **UTIL**, and **TRDE**. **UTIL** is for mining and salvage. **TRDE** is for prices.
+- The first MFD has **NAV**, **SHIP**, and **WPN**.
+- The second MFD has **PLYR**, **UTIL**, and **TRDE**. **PLYR** is the player page. **UTIL** is for mining and salvage. **TRDE** is for prices.
 
 ### Opening other pages
 

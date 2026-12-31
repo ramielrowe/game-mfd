@@ -1,7 +1,7 @@
 start 31127368f03a0aa7
   MFD1
   EXIT
-nav 64a4525848d0e265
+nav 527cf4e313a9dbf5
   MAP | QD | MODE | MSTR | CNTL
   CAL | QT | NAV
   GEAR
@@ -27,8 +27,8 @@ nav 64a4525848d0e265
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-nav-aligning 26877b88f39c9a01
+  SWAP | [NAV] | SHIP | WPN
+nav-aligning 9f1bdb393a59d511
   MAP | QD | MODE | MSTR | CNTL
   ALGN | QT | NAV
   GEAR
@@ -53,8 +53,8 @@ nav-aligning 26877b88f39c9a01
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-flight-settings bfe3e4cac31fe368
+  SWAP | [NAV] | SHIP | WPN
+flight-settings 33e3f81df5fbd8d0
   [G] | [WIND] | [G] | G | [CNTL]
   [COMP] | [SAFE] | RST
   SPD
@@ -69,8 +69,8 @@ flight-settings bfe3e4cac31fe368
   LT
   PROX
   AMP
-  SWAP | [NAV] | SHIP | PLYR
-modes aeed1a5143f013e3
+  SWAP | [NAV] | SHIP | WPN
+modes fc9f4a1a4638a723
   [MODE]
   [FLT]
   [FLT] | QT
@@ -78,14 +78,14 @@ modes aeed1a5143f013e3
   SCAN | TRRT 1
   MINE | TRRT 2
   SALV | TRRT 3
-  SWAP | [NAV] | SHIP | PLYR
-menu 622ace533a707271
+  SWAP | [NAV] | SHIP | WPN
+menu 8dfe2cf341eef64f
   [NAV] | WPN
   SHIP | UTIL
   PLYR | TRDE
   BINDS | GAMES
-  SWAP | [NAV] | SHIP | PLYR
-ship 5198e372a14a77d6
+  SWAP | [NAV] | SHIP | WPN
+ship df4e385ceda8aa6c
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -105,8 +105,8 @@ ship 5198e372a14a77d6
   SHLD | COOL (highlight) | QDRV
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-warnings 182bf49118f6d5bb
+  SWAP | NAV | [SHIP] | WPN | EJECT
+warnings 8d07c423a015144b
   MAP | QD | MODE | MSTR | CNTL
   STBY | FLT | SCM
   GEAR
@@ -133,8 +133,8 @@ warnings 182bf49118f6d5bb
   [LIGHTS]
   SEAT
   PROX (highlight) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | FUEL (highlight)
-  SWAP | [NAV] | SHIP | PLYR
-faults 75473e30515f5dae
+  SWAP | [NAV] | SHIP | WPN
+faults 87e8c1bda3b098ec
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -154,8 +154,8 @@ faults 75473e30515f5dae
   SHLD | COOL (highlight) | QDRV OFF
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-player bacc9d3a599b220b
+  SWAP | NAV | [SHIP] | WPN | EJECT
+player 7d68fc6701515f5a
   MAP | MOBI | INV | RESPAWN
   GLAS
   HEAD
@@ -179,8 +179,8 @@ player bacc9d3a599b220b
   PLAY
   LIGHT
   SEAT
-  SWAP | NAV | SHIP | [PLYR]
-weapons 38963ea903c35aef
+  SWAP | [PLYR] | UTIL | TRDE
+weapons 78579e843cd3e34f
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -202,8 +202,8 @@ weapons 38963ea903c35aef
   LEAD GRP | RST
   [PREC]
   [MISL] (negative)
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-mining 8fa286194112c995
+  SWAP | NAV | SHIP | [WPN] | EJECT
+mining 38a86bc4b31ad655
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
@@ -230,8 +230,8 @@ mining 8fa286194112c995
   PERM
   MOD
   FETCHED 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-ore-details 1ce3f10100b50505
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+ore-details a88c5af2e775579d
   EXP
   BEXALITE | 47,689
   SELL | RUIN STATION, PYRO
@@ -251,8 +251,8 @@ ore-details 1ce3f10100b50505
   ARC-L2 | STANTON | +3
   CHECKMATE | PYRO | -2 (highlight)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-salvage acb56b387e599318
+  SWAP | PLYR | [UTIL] | TRDE
+salvage 3b50314b46d8a526
   PING | [LIGHTS] | MODE | AXIS | HEAD
   SALV | MOD
   LEFT | RIGHT
@@ -265,8 +265,8 @@ salvage acb56b387e599318
   AIM
   MOD
   ALL
-  SWAP | WPN | [UTIL] | TRDE | HEADS
-scanning bbc643e54f3423a2
+  SWAP | PLYR | [UTIL] | TRDE | HEADS
+scanning 986b943294bae3ca
   PING | [LIGHTS] | MODE | [ORES] | NORM
   SCAN
   QUANTAINIUM | 173,040
@@ -288,8 +288,8 @@ scanning bbc643e54f3423a2
   HEPHAESTANITE | RUIN STATION | P | 2,399
   TUNGSTEN | TDD NEW BABBA | S | 694
   FETCHED 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-prices 3c539a0c2da72914
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+prices 2c2362ccc42aa00c
   BEST | SYS | NORM | PLNT | CNTL
   SELL | STANTON | ALL
   STILERON | 141,500
@@ -312,8 +312,8 @@ prices 3c539a0c2da72914
   AGRICIUM | TDD NEW BABBAG | S | 6550 | 2,782
   -RAW -ILLEGAL
   FETCHED 3 MIN AGO | PG 1/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-price-details d6e74bb8cc0809d0
+  SWAP | PLYR | UTIL | [TRDE] | RST
+price-details 133f1c2bb1c23188
   BEST | SYS | EXP | PLNT | CNTL
   BUY | STANTON | ALL
   BERYL | 299
@@ -332,8 +332,8 @@ price-details d6e74bb8cc0809d0
   TDD ORISON | STANTON | 1820 | 2,290
   +MINERAL -RAW -ILLEGAL
   FETCHED 3 MIN AGO | 4/14
-  SWAP | WPN | UTIL | [TRDE] | RST
-price-filters 51fee7f464bfe397
+  SWAP | PLYR | UTIL | [TRDE] | RST
+price-filters 610b3249fc2ff299
   BEST | SYS | PLNT | [CNTL]
   SELL | STANTON | ALL
   MINERAL | BUYABLE
@@ -354,8 +354,8 @@ price-filters 51fee7f464bfe397
   FETCHED 3 MIN AGO
   ILLEGAL
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-price-planets a50e679c17be76a8
+  SWAP | PLYR | UTIL | [TRDE] | RST
+price-planets 6afeb968d7ef0ba6
   BEST | SYS | [PLNT] | CNTL
   SELL | PYRO | [-2]
   PYRO I | TERMINUS
@@ -376,16 +376,16 @@ price-planets a50e679c17be76a8
   FETCHED 3 MIN AGO
   PYRO V
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-binds 303026e0d92826a0
+  SWAP | PLYR | UTIL | [TRDE] | RST
+binds 6317c4d3385cfb96
   76 PLAY SEAT | 82 PIT
   49 ENG MAX | 86 TGT +
   52 SHLD MAX | 87 TGT -
   55 WPN MAX | 88 TGT RST
   57 PWR RST | 95 GUN MODE
   96 JUMP | 75 RESPAWN
-  SWAP | [BINDS] | SHIP | PLYR
-hold e05345bcd79530c3
+  SWAP | [BINDS] | SHIP | WPN
+hold c22cb4820986bab3
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -400,8 +400,8 @@ hold e05345bcd79530c3
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-power-off 43e6fa26fd231c4b
+  SWAP | NAV | [SHIP] | WPN | EJECT
+power-off 706c3539ce5a06b1
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -416,7 +416,7 @@ power-off 43e6fa26fd231c4b
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
+  SWAP | NAV | [SHIP] | WPN | EJECT
 x-root 5d84b70ea90262d9
   EXIT
   GAMES | SYS
@@ -434,7 +434,7 @@ x-test 9ce65234bb4c8e24
   TGL4 | MMT10
   TGL5 | TGL6 | TGL7 | TGL8 | TGL9
 x-blank 202cd89599981b9a
-x-modes-weapons 98fb439c864303a6
+x-modes-weapons 0e3e9ae5c885c240
   [MODE]
   [GUNS]
   FLT | QT
@@ -442,16 +442,16 @@ x-modes-weapons 98fb439c864303a6
   SCAN | TRRT 1
   MINE | TRRT 2
   SALV | TRRT 3
-  SWAP | [WPN] | UTIL | TRDE
-x-modes-unknown ce960c9543471f1b
+  SWAP | NAV | SHIP | [WPN]
+x-modes-unknown 262db8645601b0f9
   [MODE]
   FLT | QT
   GUNS | RFUEL
   SCAN | TRRT 1
   MINE | TRRT 2
   SALV | TRRT 3
-  SWAP | WPN | [UTIL] | TRDE
-x-guns10 231d62fb22d2e00d
+  SWAP | PLYR | [UTIL] | TRDE
+x-guns10 12d7f527a590212d
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -479,8 +479,8 @@ x-guns10 231d62fb22d2e00d
   M6A LASER CANNON | OFF
   [PREC]
   M6A LASER CANNON | RDY
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-x-guns12 9f72e1bddfc65a77
+  SWAP | NAV | SHIP | [WPN] | EJECT
+x-guns12 dcc16d877297da57
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -509,8 +509,8 @@ x-guns12 9f72e1bddfc65a77
   [PREC]
   +3 MORE
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-x-noshield cccd9ae9722a378f
+  SWAP | NAV | SHIP | [WPN] | EJECT
+x-noshield 2d96e37d94efe32f
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -530,8 +530,8 @@ x-noshield cccd9ae9722a378f
   PIP | PWR
   LEAD GRP | RST
   [PREC]
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-x-shiphurt 195fbd40fb157f80
+  SWAP | NAV | SHIP | [WPN] | EJECT
+x-shiphurt 237c6c5abf63b792
   DOOR | WPN
   SHIELDS
   CLSD | PWR
@@ -552,8 +552,8 @@ x-shiphurt 195fbd40fb157f80
   SELF
   DEST
   [HIT] (negative)
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-ship2 9d2c7cbd645152ae
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-ship2 b9ae65490677fe4c
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -573,8 +573,8 @@ x-ship2 9d2c7cbd645152ae
   SHLD | COOL (highlight)
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-ship1 f2f021c6f5bae8d4
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-ship1 f51dbaad69aaff1e
   DOOR | [WPN]
   100 | 87
   CLSD | [PWR]
@@ -588,8 +588,8 @@ x-ship1 f2f021c6f5bae8d4
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-util d09af20533a2f29f
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-util d747c21743fea3bf
   PING | [LIGHTS] | MODE | [ORES] | NORM
   FLT
   QUANTAINIUM | 173,040
@@ -610,8 +610,8 @@ x-util d09af20533a2f29f
   HEPHAESTANITE | RUIN STATION | P | 2,399
   TUNGSTEN | TDD NEW BABBA | S | 694
   FETCHED 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-util-turret 4fa76987a5859ec2
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-util-turret b6750f493bbdf082
   PING | [LIGHTS] | MODE | [ORES] | NORM
   TRRT
   QUANTAINIUM | 173,040
@@ -638,8 +638,8 @@ x-util-turret 4fa76987a5859ec2
   PERM
   MOD
   FETCHED 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-nothing 786d4ff852cf0475
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-nothing 97d7d53c942fe5c9
   GMBL | STGR | MODE | MSTR | HAIL
   WPN
   MAX
@@ -653,8 +653,8 @@ x-nothing 786d4ff852cf0475
   PIP
   RST
   PREC
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-x-nothing-nav 942a26b41338fc24
+  SWAP | NAV | SHIP | [WPN] | EJECT
+x-nothing-nav 3a951ffde435fb74
   MAP | QD | MODE | MSTR | CNTL
   GEAR | RDY
   WING | ATC
@@ -668,8 +668,8 @@ x-nothing-nav 942a26b41338fc24
   SHIP
   LIGHTS
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-nothing-ship 065b0207eeace0c3
+  SWAP | [NAV] | SHIP | WPN
+x-nothing-ship 5e925785e6d176b1
   WPN
   DOOR
   PWR
@@ -683,8 +683,8 @@ x-nothing-ship 065b0207eeace0c3
   PWR
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-nothing-player dd32c43a2f866149
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-nothing-player 4dc49343f8c0cac8
   MAP | MOBI | INV | RESPAWN
   GLAS
   HEAD
@@ -699,8 +699,8 @@ x-nothing-player dd32c43a2f866149
   PLAY
   LIGHT
   SEAT
-  SWAP | NAV | SHIP | [PLYR]
-x-nothing-settings 4393c593eb3064e1
+  SWAP | [PLYR] | UTIL | TRDE
+x-nothing-settings f0d0595581623857
   G | WIND | G | G | [CNTL]
   COMP | SAFE | RST
   SPD
@@ -713,8 +713,8 @@ x-nothing-settings 4393c593eb3064e1
   LT
   PROX
   AMP
-  SWAP | [NAV] | SHIP | PLYR
-x-player-hurt b35585b43c496fa4
+  SWAP | [NAV] | SHIP | WPN
+x-player-hurt dcefa9e08c982f57
   MAP | MOBI | INV | RESPAWN
   GLAS
   HEAD
@@ -739,8 +739,8 @@ x-player-hurt b35585b43c496fa4
   TIME | 1:02:05
   LIGHT
   SEAT
-  SWAP | NAV | SHIP | [PLYR]
-x-nav-landing 3c4bed2c4970f09a
+  SWAP | [PLYR] | UTIL | TRDE
+x-nav-landing 418776afd851fc60
   MAP | QD | MODE | MSTR | CNTL
   STBY | FLT | SCM
   GEAR
@@ -769,8 +769,8 @@ x-nav-landing 3c4bed2c4970f09a
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-nav-unknown c65a67dc972fc257
+  SWAP | [NAV] | SHIP | WPN
+x-nav-unknown a6cd3d4d613071c7
   MAP | QD | MODE | MSTR | CNTL
   88 | 63 | 100
   GEAR | RDY
@@ -792,8 +792,8 @@ x-nav-unknown c65a67dc972fc257
   SHIP
   LIGHTS
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-nav-unfitted 17ef22b71d3f8e0a
+  SWAP | [NAV] | SHIP | WPN
+x-nav-unfitted efb493c32d8136b0
   MAP | MODE | CNTL
   FLT
   88 | 100
@@ -815,8 +815,8 @@ x-nav-unfitted 17ef22b71d3f8e0a
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-nav-spooling 80b98a4d244480dc
+  SWAP | [NAV] | SHIP | WPN
+x-nav-spooling e9027299d8caf56c
   MAP | QD | MODE | MSTR | CNTL
   SPOOL | FLT | NAV
   GEAR
@@ -842,8 +842,8 @@ x-nav-spooling 80b98a4d244480dc
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-nav-ready 77b523f71a3c5498
+  SWAP | [NAV] | SHIP | WPN
+x-nav-ready 125842d9baa89a88
   MAP | QD | MODE | MSTR | CNTL
   RDY | QT | NAV
   GEAR
@@ -872,8 +872,8 @@ x-nav-ready 77b523f71a3c5498
   [LIGHTS]
   SEAT
   SPOOL | CAL
-  SWAP | [NAV] | SHIP | PLYR
-x-nav-travelling 5fee600afa6f18da
+  SWAP | [NAV] | SHIP | WPN
+x-nav-travelling e452db0d2142996a
   MAP | QD | MODE | MSTR | CNTL
   TRVL | QT | NAV
   GEAR
@@ -900,8 +900,8 @@ x-nav-travelling 5fee600afa6f18da
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-nav-close ad25124815e95796
+  SWAP | [NAV] | SHIP | WPN
+x-nav-close c43ad01b5efebba6
   MAP | QD | MODE | MSTR | CNTL
   COOL | QT | NAV
   GEAR
@@ -927,8 +927,8 @@ x-nav-close ad25124815e95796
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-f-prices 52b704ea8777338d
+  SWAP | [NAV] | SHIP | WPN
+x-f-prices 2864bb364ea9d4e5
   BEST | SYS | NORM | PLNT | CNTL
   SELL | STANTON | ALL
   STILERON | 141,500
@@ -952,8 +952,8 @@ x-f-prices 52b704ea8777338d
   -RAW -ILLEGAL
   FETCHED 3 MIN AGO | PG 1/4
   FUEL (highlight)
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-f-details 234a37f0f2b968f3
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-f-details d7dfdf58f6ede24b
   BEST | SYS | EXP | PLNT | CNTL
   BUY | STANTON | ALL
   BERYL | 299
@@ -973,8 +973,8 @@ x-f-details 234a37f0f2b968f3
   +MINERAL -RAW -ILLEGAL
   FETCHED 3 MIN AGO | 4/14
   FUEL (highlight)
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-f-mining a111c89820382393
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-f-mining 2fae51c42e159f53
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
@@ -1002,8 +1002,8 @@ x-f-mining a111c89820382393
   MOD
   FETCHED 3 MIN AGO | PG 1/2
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-f-salvage 02aa743623dd5d5e
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-f-salvage 43fe0c01a3aa6664
   PING | [LIGHTS] | MODE | AXIS | HEAD
   SALV | MOD
   LEFT | RIGHT
@@ -1017,8 +1017,8 @@ x-f-salvage 02aa743623dd5d5e
   MOD
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
   ALL
-  SWAP | WPN | [UTIL] | TRDE | HEADS
-x-f-nav 63d5ec52c0a46aab
+  SWAP | PLYR | [UTIL] | TRDE | HEADS
+x-f-nav c416c8805cfb239b
   MAP | QD | MODE | MSTR | CNTL
   RDY | QT | NAV
   GEAR
@@ -1048,8 +1048,8 @@ x-f-nav 63d5ec52c0a46aab
   SEAT
   SPOOL | CAL
   FUEL (highlight)
-  SWAP | [NAV] | SHIP | PLYR
-x-f-ship e124dd25a143ace1
+  SWAP | [NAV] | SHIP | WPN
+x-f-ship 11a4ed0bbb209d2f
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -1070,11 +1070,11 @@ x-f-ship e124dd25a143ace1
   SELF
   DEST
   FUEL (highlight)
-  SWAP | NAV | [SHIP] | PLYR | EJECT
+  SWAP | NAV | [SHIP] | WPN | EJECT
 x-f-sys f47ebfd1f649043d
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
   BLK | ROOT | TEST
-x-f-flashing 49b707449dbb3be0
+x-f-flashing 928c1ede71d9aef0
   MAP | QD | MODE | MSTR | CNTL
   STBY | FLT | SCM
   GEAR
@@ -1102,8 +1102,8 @@ x-f-flashing 49b707449dbb3be0
   [LIGHTS]
   SEAT
   PROX (highlight) | [MISL] (negative)
-  SWAP | [NAV] | SHIP | PLYR
-x-prices-all 8f7651a909bc4c3d
+  SWAP | [NAV] | SHIP | WPN
+x-prices-all b703efff42b9cc25
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | 34,913,568
@@ -1125,8 +1125,8 @@ x-prices-all 8f7651a909bc4c3d
   WIDOW | RUIN STATION | P | 3930 (highlight) | 8,476
   NEON | TDD NEW BABBAG | S | 9170 | 7,383
   FETCHED 3 MIN AGO | PG 1/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-page2 0451c7dcdb3432ef
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-page2 5cd54c4aa63b3bf7
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   LARANITE | 3,198
@@ -1148,8 +1148,8 @@ x-prices-page2 0451c7dcdb3432ef
   HEPHAESTANITE | RUIN STATION | P | 9170 | 2,399
   AMMO S1 | TDD NEW BABBAG | S | 3930 | 2,353
   FETCHED 3 MIN AGO | PG 2/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-buy 389676c6b7c49355
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-buy 1f6d04e93844ff7b
   BEST | SYS | NORM | PLNT | CNTL
   BUY | ALL | ALL
   REVENANT POD | 1,404
@@ -1162,8 +1162,8 @@ x-prices-buy 389676c6b7c49355
   32
   +HARVEST
   FETCHED 3 MIN AGO | PG 1/1
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-alert 18e99595e6c968be
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-alert 8fb30d23108515f6
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   QUANTAINIUM | 173,040
@@ -1186,8 +1186,8 @@ x-prices-alert 18e99595e6c968be
   TUNGSTEN | TDD NEW BABBAG | S | 2620 | 694
   +MINERAL -RAW
   FETCHED 3 MIN AGO | RATE LIMITED (highlight) | PG 1/2
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-none 7a0a1a12649d7e8f
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-none 1f6312e80e02ac37
   BEST | SYS | PLNT | CNTL
   SELL | ALL | ALL
   SCU
@@ -1195,29 +1195,29 @@ x-prices-none 7a0a1a12649d7e8f
   ANY
   +MINERAL +HARVEST
   FETCHED 3 MIN AGO
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-loading 9846fbf7385cb402
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-loading ccd311d9a17aba7a
   BEST | SYS | PLNT | CNTL
   SELL | ALL | ALL
   SCU
   LOADING
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-nokey 7258a0c8bb3b67fb
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-nokey 289fab725eb0bf33
   BEST | SYS | PLNT | CNTL
   SELL | ALL | ALL
   SCU
   NO UEX KEY
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-offline fef6ed14f6ce306e
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-offline 354de59e7e68d616
   BEST | SYS | PLNT | CNTL
   SELL | ALL | ALL
   SCU
   NO CONNECTION
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-old 22ed1b23b098a9a8
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-old 104b18012bf8f360
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | 34,913,568
@@ -1239,8 +1239,8 @@ x-prices-old 22ed1b23b098a9a8
   WIDOW | RUIN STATION | P | 3930 (highlight) | 8,476
   NEON | TDD NEW BABBAG | S | 9170 | 7,383
   FETCHED 3 H AGO | NO CONNECTION (highlight) | PG 1/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-long bd76b1a2447c6a4e
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-long e47e9f8c7c040146
   BEST | SYS | EXP | PLNT | CNTL
   SELL | ALL | ALL
   RE-AUTHORIZER CRYPTOKEY (RECALLE | 1,287,500
@@ -1257,8 +1257,8 @@ x-details-long bd76b1a2447c6a4e
   BUY AT | STOCK | PRICE
   NOT FOR SALE
   FETCHED 3 MIN AGO | UEX ERROR (highlight) | 2/47
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-nobody 5fa9f4cc783485df
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-nobody b45af046d0a218ff
   BEST | SYS | EXP | PLNT | CNTL
   SELL | NYX | ALL
   QUANTAINIUM | 156,240
@@ -1271,8 +1271,8 @@ x-details-nobody 5fa9f4cc783485df
   BUY AT | STOCK | PRICE
   NOT FOR SALE HERE IN 24 SCU
   FETCHED 3 MIN AGO | 2/31
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-off-list 9f7a9add155e8a41
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-off-list a6598210d21692d9
   BEST | SYS | EXP | PLNT | CNTL
   SELL | ALL | ALL
   RE-AUTHORIZER CRYPTOKEY (RECALLE | 1,287,500
@@ -1290,8 +1290,8 @@ x-details-off-list 9f7a9add155e8a41
   NOT FOR SALE
   +RAW
   FETCHED 3 MIN AGO | -/3
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-long e45168e886ec1452
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-long 4310ac4380fa4c9a
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   RE-AUTHORIZER CRYPTOKEY (RECALLED) | 190,000
@@ -1304,8 +1304,8 @@ x-prices-long e45168e886ec1452
   ANY
   FETCHED 3 MIN AGO | PG 1/1
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-dear 2045743d394630fc
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-dear 558aceb506b17f84
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | 34,913,568
@@ -1318,8 +1318,8 @@ x-prices-dear 2045743d394630fc
   ANY
   FETCHED 3 MIN AGO | PG 1/1
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-here dc9d30f38423282e
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-here 62a46f31b4f6b4f6
   BEST | SYS | NORM | PLNT | CNTL
   SELL | STANTON | ALL
   STILERON | 141,500
@@ -1341,8 +1341,8 @@ x-prices-here dc9d30f38423282e
   WIDOW | TDD ORISON | S | 3930 | 8,230
   NEON | TDD NEW BABBAG | S | 9170 | 7,383
   FETCHED 3 MIN AGO | PG 1/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-prices-last c8cea87b045e9b22
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-prices-last b4d0fa1cf470d2ca
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   AGRICULTURAL SUPPLIES | 123
@@ -1363,8 +1363,8 @@ x-prices-last c8cea87b045e9b22
   [AGRICULTURAL ] | [TDD NEW BABBAG] | [S] | [2620] | [123]
   HYDROGEN FUEL | RUIN STATION | P | 9170 | 116
   FETCHED 3 MIN AGO | PG 4/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-loss ae8f023950c5e992
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-loss 9bb4398a87c088ba
   BEST | SYS | EXP | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | -86,432
@@ -1377,8 +1377,8 @@ x-details-loss ae8f023950c5e992
   BUY AT | STOCK | PRICE
   AREA18 TRADE AND DEVE | STANTON | 1040 (highlight) | 35.00 | M (second)
   FETCHED 3 MIN AGO | 1/2
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-sell 72ab778ad6ede26e
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-sell 996188bb43c26cc6
   BEST | SYS | EXP | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | 34,913,568
@@ -1392,8 +1392,8 @@ x-details-sell 72ab778ad6ede26e
   NOT FOR SALE
   FETCHED 3 MIN AGO | 1/2
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-buy ba30f697dbadcf7a
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-buy 392b09870babaea2
   BEST | SYS | EXP | PLNT | CNTL
   BUY | ALL | ALL
   WASTE | 1,100
@@ -1406,8 +1406,8 @@ x-details-buy ba30f697dbadcf7a
   BUY AT | STOCK | PRICE
   AREA18 TRADE AND DEVE | STANTON | 1820 (highlight) | 1,100
   FETCHED 3 MIN AGO | 1/1
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-details-neither 0e9bfda9107a205e
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-details-neither 3816251d392c348c
   BEST | SYS | EXP | PLNT | CNTL
   SELL | PYRO | ALL
   YEAR OF THE RAT ENVELOPE
@@ -1419,8 +1419,8 @@ x-details-neither 0e9bfda9107a205e
   BUY AT | STOCK | PRICE
   NOT FOR SALE HERE IN 32 SCU
   FETCHED 3 MIN AGO
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-filters-many e9d622aa1726907b
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-filters-many e2c1b0ec269ca273
   BEST | SYS | PLNT | [CNTL]
   BUY | ALL | ALL
   MINERAL
@@ -1441,8 +1441,8 @@ x-filters-many e9d622aa1726907b
   FETCHED 3 MIN AGO
   ILLEGAL
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-filters-none f67019e763dc26ab
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-filters-none 1ab048db3ce9cc8b
   BEST | SYS | PLNT | [CNTL]
   SELL | ALL | ALL
   MINERAL | BUYABLE
@@ -1456,8 +1456,8 @@ x-filters-none f67019e763dc26ab
   ONLY
   ILLEGAL
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-filters-nokey 9db8e0ee3685bd63
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-filters-nokey 1ab97c8112c5f8c3
   BEST | SYS | PLNT | [CNTL]
   SELL | ALL | ALL
   MINERAL | BUYABLE
@@ -1471,14 +1471,14 @@ x-filters-nokey 9db8e0ee3685bd63
   ANY
   ILLEGAL
   ANY
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-planets-no-system 1b9c0c4a301fd7bf
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-planets-no-system 9a29985767157f1f
   BEST | SYS | [PLNT] | CNTL
   SELL | ALL | [ALL]
   SELECT A SYSTEM
   WITH SYS
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-planets-one 3f7269d0abbde60f
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-planets-one c3fd6fc21efd6c87
   BEST | SYS | [PLNT] | CNTL
   SELL | STANTON | [HURSTON]
   ARCCORP
@@ -1499,8 +1499,8 @@ x-planets-one 3f7269d0abbde60f
   ANY
   FETCHED 3 MIN AGO
   KEY REJECTED
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-ores-line ad6cc7fb22cfa8b2
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-ores-line 9ae3047979e2e172
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   ALUMINUM | 344
@@ -1523,8 +1523,8 @@ x-ores-line ad6cc7fb22cfa8b2
   PERM
   MOD
   FETCHED 3 MIN AGO | PG 2/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-tie cbf11488ddd8ab2b
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-tie 8b5a3a8ef22cdaeb
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   AGRICIUM | 2,782
@@ -1551,8 +1551,8 @@ x-ores-tie cbf11488ddd8ab2b
   PERM
   MOD
   FETCHED 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-unknown cbe210c95b080df7
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-unknown 871555f45483c8b7
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   STILERON | 145,745
@@ -1579,8 +1579,8 @@ x-ores-unknown cbe210c95b080df7
   PERM
   MOD
   FETCHED 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-negative 9492e965818681ce
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-negative baeb6e3617a4f80e
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUARTZ | 405
@@ -1603,8 +1603,8 @@ x-ores-negative 9492e965818681ce
   PERM
   MOD
   FETCHED 3 MIN AGO | PG 2/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-no-data b6324ec5bc0efbdc
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-no-data 476a1062b5a39b9c
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
@@ -1632,8 +1632,8 @@ x-ores-no-data b6324ec5bc0efbdc
   MOD
   FETCHED 3 MIN AGO | PG 1/2
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-long 8673d8642e425182
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-long c0e28a1e4680b142
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
@@ -1661,8 +1661,8 @@ x-ores-long 8673d8642e425182
   MOD
   FETCHED 3 MIN AGO | PG 1/2
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-old 76765779f1d6e295
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-old 5cd5a3719695fdd5
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   QUANTAINIUM | 173,040
@@ -1689,8 +1689,8 @@ x-ores-old 76765779f1d6e295
   PERM
   MOD
   NO CONNECTION (highlight) | 47 H AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-hidden e7fd42fa7047b0d5
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-hidden f815d17eece25c15
   PING | [LIGHTS] | MODE | ORES
   MINE
   HEAD
@@ -1699,8 +1699,8 @@ x-ores-hidden e7fd42fa7047b0d5
   MOD3
   PERM
   MOD
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-alert 7ca61e0e9ae4173d
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-alert 119bc374d5dde99d
   PING | [LIGHTS] | MODE | [ORES] | NORM
   FLT
   QUANTAINIUM | 173,040
@@ -1721,8 +1721,8 @@ x-ores-alert 7ca61e0e9ae4173d
   HEPHAESTANITE | RUIN STATION | P | 2,399
   TUNGSTEN | TDD NEW BABBA | S | 694
   UEX BLOCKED (highlight) | 3 MIN AGO | PG 1/2
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-ores-nokey 458fb3361d7c7993
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-ores-nokey b73d76640dd6cc53
   PING | [LIGHTS] | MODE | [ORES]
   MINE
   HEAD
@@ -1732,8 +1732,8 @@ x-ores-nokey 458fb3361d7c7993
   MOD3
   PERM
   MOD
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-hold-eject 8a463575a5a826df
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-hold-eject 211050bdc6bb4e3f
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -1750,8 +1750,8 @@ x-hold-eject 8a463575a5a826df
   PIP | PWR
   LEAD GRP | RST
   [PREC]
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-x-hold-seat 938cff6648884a0c
+  SWAP | NAV | SHIP | [WPN] | EJECT
+x-hold-seat 9b9a36ea9fbe2d1c
   MAP | QD | MODE | MSTR | CNTL
   STBY | FLT | SCM
   GEAR
@@ -1770,8 +1770,8 @@ x-hold-seat 938cff6648884a0c
   SHIP
   [LIGHTS]
   SEAT
-  SWAP | [NAV] | SHIP | PLYR
-x-hold-cargo 339ce5581a3fc7f1
+  SWAP | [NAV] | SHIP | WPN
+x-hold-cargo bf457845c1061b31
   PING | [LIGHTS] | MODE | [ORES] | NORM
   MINE
   HEAD
@@ -1786,8 +1786,8 @@ x-hold-cargo 339ce5581a3fc7f1
   PERM
   MOD
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE | S-J
-x-hold-all 17dd1d441f34f60d
+  SWAP | PLYR | [UTIL] | TRDE | S-J
+x-hold-all 576e8ecaa12ce163
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1802,8 +1802,8 @@ x-hold-all 17dd1d441f34f60d
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-engines 3982f81617f31123
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-engines b9d180c80833240d
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1818,8 +1818,8 @@ x-hold-engines 3982f81617f31123
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-weapons 7c775663acc9c36b
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-weapons b0b5ff37f7d33a11
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1834,8 +1834,8 @@ x-hold-weapons 7c775663acc9c36b
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-due 9bca457dfa7c8de4
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-due a14382bbc411ae34
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1849,8 +1849,8 @@ x-hold-due 9bca457dfa7c8de4
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-let-go cca7c24c4aafeecd
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-let-go 07514f8fdacf3f23
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1863,8 +1863,8 @@ x-hold-let-go cca7c24c4aafeecd
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-cancelled 5198e372a14a77d6
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-cancelled df4e385ceda8aa6c
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -1884,8 +1884,8 @@ x-hold-cancelled 5198e372a14a77d6
   SHLD | COOL (highlight) | QDRV
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-accepted d92e265f4701e814
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-accepted 70922e84db061784
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1900,8 +1900,8 @@ x-hold-accepted d92e265f4701e814
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-offline acedb3f9d9262586
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-offline 29113457be1e5256
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1916,8 +1916,8 @@ x-hold-offline acedb3f9d9262586
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-too-soon 2a51bbf63fe42d6f
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-too-soon b99922e97a9638bf
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1932,8 +1932,8 @@ x-hold-too-soon 2a51bbf63fe42d6f
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-refused 68de18208349f11a
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-refused 1ecd40c18f7ebb0a
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1948,8 +1948,8 @@ x-hold-refused 68de18208349f11a
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-hold-no-answer 046511ba804a3114
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-hold-no-answer cb6e2055e3762484
   DOOR | [WPN]
   CLSD | [PWR]
   LOCKS | [ENG]
@@ -1964,8 +1964,8 @@ x-hold-no-answer 046511ba804a3114
   [PWR]
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-colours1 5a6a2df64027d190
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-colours1 951ba02457112244
   GMBL | [STGR] | MODE | MSTR | HAIL
   FREE | GUNS | SCM
   WPN
@@ -1987,8 +1987,8 @@ x-colours1 5a6a2df64027d190
   LEAD GRP | RST
   [PREC]
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | [WPN] | UTIL | TRDE | EJECT
-x-colours2 1702ee71c0e448b5
+  SWAP | NAV | SHIP | [WPN] | EJECT
+x-colours2 ba7913ff50407c77
   BEST | SYS | NORM | PLNT | CNTL
   SELL | ALL | ALL
   YEAR OF THE RAT ENVELOPE | 34,913,568
@@ -2010,8 +2010,8 @@ x-colours2 1702ee71c0e448b5
   WIDOW | RUIN STATION | P | 3930 (highlight) | 8,476
   NEON | TDD NEW BABBAG | S | 9170 | 7,383
   FETCHED 3 MIN AGO | PG 1/4
-  SWAP | WPN | UTIL | [TRDE] | RST
-x-colours3 305f170ed1907c21
+  SWAP | PLYR | UTIL | [TRDE] | RST
+x-colours3 a2e609f140a7c381
   MAP | QD | MODE | MSTR | CNTL
   STBY | FLT | SCM
   GEAR
@@ -2039,8 +2039,8 @@ x-colours3 305f170ed1907c21
   [LIGHTS]
   SEAT
   FUEL (highlight)
-  SWAP | [NAV] | SHIP | PLYR
-x-colours4 8d8f51ad938a6721
+  SWAP | [NAV] | SHIP | WPN
+x-colours4 3d731b37edaf4443
   DOOR | [WPN]
   SHIELDS
   CLSD | [PWR]
@@ -2060,8 +2060,8 @@ x-colours4 8d8f51ad938a6721
   SHLD | COOL (highlight) | QDRV
   SELF
   DEST
-  SWAP | NAV | [SHIP] | PLYR | EJECT
-x-colours5 dc6782703c32159b
+  SWAP | NAV | [SHIP] | WPN | EJECT
+x-colours5 1e2f7fa7713c8322
   MAP | MOBI | INV | RESPAWN
   GLAS
   HEAD
@@ -2085,8 +2085,8 @@ x-colours5 dc6782703c32159b
   PLAY
   LIGHT
   SEAT
-  SWAP | NAV | SHIP | [PLYR]
-ore-colours1 740cd1f310b8ea8e
+  SWAP | [PLYR] | UTIL | TRDE
+ore-colours1 9d2aa7268aa2d1ae
   EXP
   BEXALITE | 47,689
   SELL | RUIN STATION, PYRO
@@ -2106,8 +2106,8 @@ ore-colours1 740cd1f310b8ea8e
   STANTON GATEWAY | PYRO | -2 (highlight)
   [PYRO GATEWAY] | [NYX] | -2 (highlight) (cut out)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-colours5 dc798e01aed2b99a
+  SWAP | PLYR | [UTIL] | TRDE
+ore-colours5 2e1bfdf2f0098782
   EXP
   BEXALITE | 47,689
   SELL | RUIN STATION, PYRO
@@ -2127,8 +2127,8 @@ ore-colours5 dc798e01aed2b99a
   STANTON GATEWAY | PYRO | -2 (highlight)
   [PYRO GATEWAY] | [NYX] | -2 (highlight) (cut out)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-down 4f7e5bbb4820f11f
+  SWAP | PLYR | [UTIL] | TRDE
+ore-down e56e4b104425c8c5
   EXP
   QUANTAINIUM | 173,040
   SELL | RUIN STATION, PYRO
@@ -2148,8 +2148,8 @@ ore-down 4f7e5bbb4820f11f
   CRU-L1 | STANTON | +4
   ARC-L4 | STANTON | +3
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-scrolled 1435b925afcb7100
+  SWAP | PLYR | [UTIL] | TRDE
+ore-scrolled 2b09719dadd0b808
   EXP
   BEXALITE | 45,837
   SELL | CBD LORVILLE, STANTON
@@ -2169,8 +2169,8 @@ ore-scrolled 1435b925afcb7100
   ARC-L2 | STANTON | +3
   [CHECKMATE] | [PYRO] | -2 (highlight) (cut out)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-both-far 0a2766e39814429b
+  SWAP | PLYR | [UTIL] | TRDE
+ore-both-far f3445f7fe39b5693
   EXP
   BEXALITE | 43,059
   SELL | LEVSKI, NYX
@@ -2187,8 +2187,8 @@ ore-both-far 0a2766e39814429b
   PYRO GATEWAY | STANTON | -5 (highlight)
   ARC-L1 | STANTON | -
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-at-the-end dc769d13812f198b
+  SWAP | PLYR | [UTIL] | TRDE
+ore-at-the-end e4dc98cc3e3a2c33
   EXP
   BEXALITE | 43,059
   SELL | LEVSKI, NYX
@@ -2205,8 +2205,8 @@ ore-at-the-end dc769d13812f198b
   NYX GATEWAY | STANTON | -
   [TERRA GATEWAY] | [STANTON] | [-]
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-scarce-and-less 8ca112ffd9522432
+  SWAP | PLYR | [UTIL] | TRDE
+ore-scarce-and-less d7816f0e8905419a
   EXP
   BEXALITE | 46,763
   SELL | TDD NEW BABBAGE, STANTON
@@ -2227,8 +2227,8 @@ ore-scarce-and-less 8ca112ffd9522432
   ARC-L1 | STANTON | -
   FETCHED 3 MIN AGO
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE
-ore-tie f468356849e98a10
+  SWAP | PLYR | [UTIL] | TRDE
+ore-tie 7fce145931672608
   EXP
   AGRICIUM | 2,782
   SELL | TDD NEW BABBAGE, STANTON
@@ -2248,8 +2248,8 @@ ore-tie f468356849e98a10
   HUR-L2 | STANTON | -1 (highlight)
   ARC-L4 | STANTON | -4 (highlight)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-tie-left 33291d3fdd7570d1
+  SWAP | PLYR | [UTIL] | TRDE
+ore-tie-left 07cd9ddb71f244c9
   EXP
   AGRICIUM | 2,782
   SELL | TDD NEW BABBAGE, STANTON
@@ -2269,8 +2269,8 @@ ore-tie-left 33291d3fdd7570d1
   HUR-L2 | STANTON | -1 (highlight)
   ARC-L4 | STANTON | -4 (highlight)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-most-known 30668d3c811b2741
+  SWAP | PLYR | [UTIL] | TRDE
+ore-most-known 1e2aec6d33114689
   EXP
   CORUNDUM | 398
   SELL | RUIN STATION, PYRO
@@ -2290,8 +2290,8 @@ ore-most-known 30668d3c811b2741
   [ARC-L4] | [STANTON] | -9 (highlight) (cut out)
   MIC-L5 | STANTON | -
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-two-known 2ecb2e709f1c1ae4
+  SWAP | PLYR | [UTIL] | TRDE
+ore-two-known fe971c8073e5243c
   EXP
   RICCITE | 119,432
   SELL | TDD NEW BABBAGE, STANTON
@@ -2311,8 +2311,8 @@ ore-two-known 2ecb2e709f1c1ae4
   ARC-L2 | STANTON | -
   ARC-L4 | STANTON | -
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-two-known-one-buyer 38328a01659dddce
+  SWAP | PLYR | [UTIL] | TRDE
+ore-two-known-one-buyer a1055e025ebdea56
   EXP
   RICCITE | 119,432
   SELL | TDD NEW BABBAGE, STANTON
@@ -2327,8 +2327,8 @@ ore-two-known-one-buyer 38328a01659dddce
   ARC-L2 | STANTON | -
   ARC-L4 | STANTON | -
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-only-less 1409aafafd1d2acf
+  SWAP | PLYR | [UTIL] | TRDE
+ore-only-less ce7e3214838b60c7
   EXP
   QUARTZ | 405
   SELL | TDD NEW BABBAGE, STANTON
@@ -2348,8 +2348,8 @@ ore-only-less 1409aafafd1d2acf
   ARC-L1 | STANTON | -
   ARC-L2 | STANTON | -
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-nothing-known fc749731d0da2d6e
+  SWAP | PLYR | [UTIL] | TRDE
+ore-nothing-known dcc95d06ecaa500e
   EXP
   STILERON | 145,745
   SELL | RUIN STATION, PYRO
@@ -2365,8 +2365,8 @@ ore-nothing-known fc749731d0da2d6e
   RAT'S NEST | PYRO | 5240 | 130,180
   REFINE AT | NOT KNOWN
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-nothing-known-one-buyer 8a64a6164c0b5929
+  SWAP | PLYR | [UTIL] | TRDE
+ore-nothing-known-one-buyer 0b54e5d54b05a649
   EXP
   STILERON | 145,745
   SELL | RUIN STATION, PYRO
@@ -2375,8 +2375,8 @@ ore-nothing-known-one-buyer 8a64a6164c0b5929
   [RUIN STATION] | [PYRO] | 9170 (highlight) (cut out) | [145,745]
   REFINE AT | NOT KNOWN
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-nothing-known-many 09ee2996c2bb52d8
+  SWAP | PLYR | [UTIL] | TRDE
+ore-nothing-known-many 1cebe1dc3cfc4e78
   EXP
   STILERON | 113,256
   SELL | RAYARI OUTPOST 14, PYRO
@@ -2397,8 +2397,8 @@ ore-nothing-known-many 09ee2996c2bb52d8
   REFINE AT | NOT KNOWN
   FETCHED 3 MIN AGO
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE
-ore-many-buyers 047c0dcb58d6c472
+  SWAP | PLYR | [UTIL] | TRDE
+ore-many-buyers 3f938d133fa94f6a
   EXP
   BEXALITE | 31,863
   SELL | RAYARI OUTPOST 27, NYX
@@ -2415,8 +2415,8 @@ ore-many-buyers 047c0dcb58d6c472
   ARC-L2 | STANTON | +3
   CHECKMATE | PYRO | -2 (highlight)
   FETCHED 3 MIN AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-longest 005e1615be74cc89
+  SWAP | PLYR | [UTIL] | TRDE
+ore-longest 7ba1d57980547831
   EXP
   AGRICIUM | 34,913,568
   SELL | AREA18 TRADE AND DEVELOPMENT D S
@@ -2435,8 +2435,8 @@ ore-longest 005e1615be74cc89
   REFINE
   FETCHED 3 MIN AGO
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE
-ore-not-loaded bd54f2bd2fc14d40
+  SWAP | PLYR | [UTIL] | TRDE
+ore-not-loaded 18382818d7571560
   EXP
   QUANTAINIUM | 173,040
   SELL | RUIN STATION, PYRO
@@ -2453,8 +2453,8 @@ ore-not-loaded bd54f2bd2fc14d40
   REFINE AT | NO DATA
   FETCHED 3 MIN AGO
   [PROX] (negative) | [MISL] (negative) | [HIT] (negative) | [SHLD] (negative) | [FUEL] (negative)
-  SWAP | WPN | [UTIL] | TRDE
-ore-old 2743dd42e20ff0f5
+  SWAP | PLYR | [UTIL] | TRDE
+ore-old a04da0542739565d
   EXP
   QUANTAINIUM | 173,040
   SELL | RUIN STATION, PYRO
@@ -2474,8 +2474,8 @@ ore-old 2743dd42e20ff0f5
   CRU-L1 | STANTON | +4
   ARC-L4 | STANTON | +3
   NO CONNECTION (highlight) | 47 H AGO
-  SWAP | WPN | [UTIL] | TRDE
-ore-no-key fcc6d998a70a14f8
+  SWAP | PLYR | [UTIL] | TRDE
+ore-no-key 7921d56008a900d8
   EXP
   NO UEX KEY
-  SWAP | WPN | [UTIL] | TRDE
+  SWAP | PLYR | [UTIL] | TRDE
