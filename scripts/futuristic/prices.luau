@@ -84,9 +84,9 @@ end
 
 local BY_ITSELF = "The app tries again by itself"
 local TROUBLE = {
-  no_key = { "No UEX key", "Put your key in uexkeys.txt" },
+  no_key = { "No UEX key", "Open Settings from the tray icon" },
   no_connection = { "No connection to UEX", "Check your internet connection" },
-  key_rejected = { "Key rejected", "Check the key in uexkeys.txt" },
+  key_rejected = { "Key rejected", "Open Settings from the tray icon" },
   blocked = { "UEX blocked us", BY_ITSELF },
   rate_limited = { "UEX asked us to wait", BY_ITSELF },
   uex_error = { "UEX has a problem", BY_ITSELF },

@@ -26,8 +26,9 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DispatchMessageW, EnumWindows, FindWindowW, GetClassNameW,
     GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
     IsWindowVisible, PM_REMOVE, PeekMessageW, PostMessageW, SW_SHOWMINNOACTIVE, SWP_ASYNCWINDOWPOS,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetProcessDPIAware, SetWindowPos,
-    ShowWindowAsync, WM_CLOSE, WS_POPUP, WS_VISIBLE,
+    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SendDlgItemMessageW, SetForegroundWindow,
+    SetProcessDPIAware, SetWindowPos, ShowWindowAsync, WM_CLOSE, WM_COMMAND, WM_SETTEXT, WS_POPUP,
+    WS_VISIBLE,
 };
 
 /// The part of the desktop that a picture shows, from its top left corner.
@@ -124,6 +125,32 @@ impl Window {
         // SAFETY: the text lives longer than the call.
         let window = unsafe { FindWindowW(null(), title.as_ptr()) };
         (!window.is_null()).then_some(Self(window))
+    }
+
+    /// The one of this class. It can be a hidden one.
+    pub fn of_class(class: &str) -> Option<Self> {
+        let class = wide(class);
+        // SAFETY: the text lives longer than the call.
+        let window = unsafe { FindWindowW(class.as_ptr(), null()) };
+        (!window.is_null()).then_some(Self(window))
+    }
+
+    /// Chooses this item of its menu.
+    pub fn choose(self, item: usize) {
+        // SAFETY: any window will do, also one that is gone.
+        unsafe { PostMessageW(self.0, WM_COMMAND, item, 0) };
+    }
+
+    /// Types into this field of a dialog.
+    pub fn fill(self, field: i32, text: &str) {
+        // Windows passes on this message, but doesn't let one program set the text of another.
+        // SAFETY: the text lives longer than the call.
+        unsafe { SendDlgItemMessageW(self.0, field, WM_SETTEXT, 0, wide(text).as_ptr() as LPARAM) };
+    }
+
+    /// Presses this button of a dialog, which may close it.
+    pub fn click(self, button: usize) {
+        self.choose(button);
     }
 
     /// The one that has the focus.

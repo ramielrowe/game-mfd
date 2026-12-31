@@ -158,10 +158,10 @@ fn trouble(status: UexStatus) -> Option<(&'static str, &'static str)> {
     const BY_ITSELF: &str = "The app tries again by itself";
     Some(match status {
         UexStatus::Loading | UexStatus::Ready => return None,
-        UexStatus::NoKey => ("No UEX key", "Put your key in uexkeys.txt"),
+        UexStatus::NoKey => ("No UEX key", "Open Settings from the tray icon"),
         UexStatus::Failed(failure) => match failure {
             Failure::NoConnection => ("No connection to UEX", "Check your internet connection"),
-            Failure::KeyRejected => ("Key rejected", "Check the key in uexkeys.txt"),
+            Failure::KeyRejected => ("Key rejected", "Open Settings from the tray icon"),
             Failure::Blocked => ("UEX blocked us", BY_ITSELF),
             Failure::RateLimited => ("UEX asked us to wait", BY_ITSELF),
             Failure::UexError => ("UEX has a problem", BY_ITSELF),

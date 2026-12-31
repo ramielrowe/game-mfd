@@ -147,8 +147,8 @@ impl Missing {
             Self::Fault(word) => (
                 word,
                 match word {
-                    "NO UEX KEY" => ["PUT YOUR KEY IN THE FILE", "uexkeys.txt"],
-                    "KEY REJECTED" => ["UEX DID NOT ACCEPT THE KEY", "IN uexkeys.txt"],
+                    "NO UEX KEY" => ["ADD YOUR KEY IN SETTINGS", "FROM THE TRAY ICON"],
+                    "KEY REJECTED" => ["UEX DID NOT ACCEPT THE KEY", "CHECK IT IN SETTINGS"],
                     "NO CONNECTION" => ["UEX CANNOT BE REACHED", "CHECK YOUR INTERNET"],
                     "RATE LIMITED" => ["UEX ASKED FOR A PAUSE", "THE APP TRIES AGAIN"],
                     "UEX BLOCKED" => ["THE SITE TURNED US AWAY", "THE APP TRIES AGAIN"],

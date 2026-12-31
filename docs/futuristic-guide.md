@@ -533,7 +533,7 @@ The middle shows where to sell the two materials you collect. The best place is 
 
 ## Trade
 
-You need a UEX key for this page. The [README](../README.md#2-add-your-uex-key) shows you how to add one.
+You need a UEX key for this page. The [README](../README.md#4-add-your-keys) shows you how to add one.
 
 <p align="center">
   <img src="images/futuristic/trade.png" width="49%" alt="The Trade page, with the price of one item at the top and a list of goods below">
@@ -663,7 +663,7 @@ Most buttons talk to the game directly. The game does not offer this for twelve 
   <img src="images/futuristic/set-up.png" width="49%" alt="The Set up page, with a number and a name next to twelve buttons">
 </p>
 
-First, follow the vJoy steps in the [README](../README.md#5-set-up-the-vjoy-buttons). They talk about a page called **BINDS**. In this design, that page is **Set up**. Then do this for each button on the page.
+First, follow the vJoy steps in the [README](../README.md#6-set-up-the-vjoy-buttons). They talk about a page called **BINDS**. In this design, that page is **Set up**. Then do this for each button on the page.
 
 1. In the game, open the key settings.
 2. Pick the command you want to set.
@@ -684,7 +684,7 @@ Your choices on the **Trade** page go along, and so does the last button in the 
 ## When something is missing
 
 - **No data** means that the game is not sending anything. Get into the pilot seat and look again. If it still says so, see the [help section](../README.md#if-something-does-not-work) in the README.
-- **No UEX key** means that the app cannot find your key for prices.
+- **No UEX key** means that the app has no key for prices. Add it in the [settings](../README.md#4-add-your-keys).
 - **Loading prices** means that the first prices are on their way.
 - **No matches** means that nothing fits your choices. Press **Clear all**.
 - **Key rejected** means that UEX did not accept your key.

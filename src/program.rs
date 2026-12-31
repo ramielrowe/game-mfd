@@ -220,7 +220,8 @@ impl Program {
             buttons_then = self.next_buttons(now);
         }
         self.show(buttons_then, window);
-        if [prompts, buttons].contains(&Go::Close) { Go::Close } else { Go::On }
+        let quit = self.links.as_ref().is_some_and(|links| links.tray.wants_to_quit());
+        if quit || [prompts, buttons].contains(&Go::Close) { Go::Close } else { Go::On }
     }
 
     /// The scripts of the page on each MFD.
@@ -425,6 +426,16 @@ mod tests {
         let frames: Vec<u64> = (2..200).map(|frame| frame * 16).collect();
         let closes = frames.iter().find(|millis| app.at(**millis).closed_now());
         assert!((1_500..2_000).contains(closes.unwrap()));
+    }
+
+    #[test]
+    fn quit_in_the_menu_of_the_icon_closes_the_program() {
+        let (mut links, _ends) = Links::loose();
+        let mut program = Program::new(Designs::default());
+        assert_eq!(program.frame(Duration::ZERO, |_| None), Go::On);
+        links.tray = crate::tray::Tray::quitting();
+        program.links = Some(links);
+        assert_eq!(program.frame(Duration::ZERO, |_| None), Go::Close);
     }
 
     #[test]

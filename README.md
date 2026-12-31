@@ -97,15 +97,14 @@ Star Citizen can share live ship data with apps on your computer. You need to tu
 3. Set **Game Telemetry** to **Yes**.
 4. Set **Game Telemetry Actions** to **Yes**. This lets the buttons work.
 5. Click **Game Telemetry Passphrase** to copy your passphrase.
-6. In the project folder, make a file called `sc_passphrase.txt`. Paste the passphrase into it and save.
 
-### 2. Add your UEX key
+You will paste it into the app in [step 4](#4-add-your-keys).
+
+### 2. Get a UEX key
 
 Skip this step if you do not want prices.
 
-In the project folder, make a file called `uexkeys.txt`. Paste your UEX key into it and save.
-
-Git ignores both of these files. Please keep them private.
+You get a key from [UEX](https://uexcorp.space). Keep it private, just like your passphrase.
 
 ### 3. Start the app
 
@@ -121,13 +120,25 @@ The first build takes a while. After that, it starts quickly.
 
 There is also [a newer program](#the-newer-program) that you can try.
 
-### 4. Match each screen to its buttons
+### 4. Add your keys
+
+The app has an icon next to the clock of Windows. It may be behind the small arrow there.
+
+1. Double-click the icon. You can also right-click it and pick **Settings**.
+2. Paste your **UEX key** and your **Game Telemetry Passphrase**.
+3. Click **Save**. You do not need to restart the app.
+
+The app keeps both in a file in your Windows user folder. They are not encrypted, so please do not share that file. If you had them in `uexkeys.txt` and `sc_passphrase.txt` before, the app takes them over by itself. It does not use those two files after that.
+
+The icon is only there on Windows. The [advanced guide](docs/advanced-guide.md#the-settings-file) tells you where the file is on Linux.
+
+### 5. Match each screen to its buttons
 
 Each screen shows a label, such as **MFD1**. Press the button next to that label. The app now knows which buttons belong to which screen.
 
 Then press **GAMES**, and press **STAR CITIZEN**. You are ready to fly.
 
-### 5. Set up the vJoy buttons
+### 6. Set up the vJoy buttons
 
 Most buttons work through the game's own link. A few controls are not part of that link. For those, the app uses vJoy to act like a joystick.
 
@@ -208,8 +219,8 @@ Would you like to help with testing? The [Windows test](docs/windows-test.md) go
 ## If something does not work
 
 - **No screens appear.** Check that Windows sees each MFD as a display of 768 by 1024 pixels. Then restart the app.
-- **The page says NO DATA.** Check that the game is running and that both telemetry options are on. Then check your passphrase. You can fix the file while the app is running.
-- **The page says NO UEX KEY.** Check that `uexkeys.txt` is in the project folder.
+- **The page says NO DATA.** Check that the game is running and that both telemetry options are on. Then check your passphrase in the [settings](#4-add-your-keys). You can fix it while the app is running.
+- **The page says NO UEX KEY.** Add your key in the [settings](#4-add-your-keys).
 - **One of the vJoy buttons does nothing.** Check that you have set it up in the game. The **BINDS** page lists them all.
 - **An MFD was unplugged.** Plug it back in and restart the app. Without that, its buttons do nothing.
 - **The app says that it is running already.** Close the other one first. It can be either of the [two programs](#the-newer-program).

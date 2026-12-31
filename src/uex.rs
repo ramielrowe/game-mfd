@@ -10,7 +10,7 @@
 //! 3. the [`UexData`] that the results land in, and
 //!    [`UexData::best_prices`], which the tables in [`crate::trade`] are made from.
 //!
-//! It needs an API key in `uexkeys.txt`; without one there is no data and
+//! It needs an API key in the [`settings`](crate::settings); without one there is no data and
 //! [`UexStatus::NoKey`] says so.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -584,18 +584,20 @@ fn in_places(tc: &TerminalCommodity, places: &HashMap<&'static str, bool>) -> bo
 // The way from the feed.
 // ---------------------------------------------------------------------------
 
-/// Starts the thread that fetches the prices.
+/// Starts the thread that fetches the prices. `key` is asked for the one that counts now.
 ///
 /// A rehearsal never looks for the key, and never asks UEX. With `GAME_MFD_PRICES=<address>`
 /// it gets the prices from there. Without that it is as if there were no key.
-pub(crate) fn start() -> Receiver<feed::Update> {
+pub(crate) fn start(
+    key: impl Fn() -> Option<String> + Send + 'static,
+) -> Receiver<feed::Update> {
     let (tx, rx) = unbounded();
     #[cfg(feature = "rehearsal")]
     if let Some((base, key)) = rehearsed(|name| std::env::var_os(name)) {
         run(feed::Feed::new(base, move || key.clone()), tx);
         return rx;
     }
-    run(feed::Feed::new(feed::API_BASE, feed::key_from_file), tx);
+    run(feed::Feed::new(feed::API_BASE, key), tx);
     rx
 }
 

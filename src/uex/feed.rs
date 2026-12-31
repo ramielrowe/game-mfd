@@ -47,7 +47,7 @@ const MAX_RETRY_AFTER: Duration = Duration::from_secs(6 * 60 * 60);
 /// A list this close to the end of its time is fetched along with the others.
 const SLACK: Duration = Duration::from_secs(60);
 
-/// How often to look for another key while there is none or it doesn't work.
+/// How often to look for another key.
 const KEY_POLL: Duration = Duration::from_secs(10);
 
 /// Per-request timeout, so a hung connection can't stop the updates.
@@ -59,27 +59,10 @@ const USER_AGENT: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 \
      (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-/// Where the bearer token is read from, in order. The crate can run from its own
-/// directory or from the one below the repo root.
-const KEY_FILE_CANDIDATES: &[&str] = &["uexkeys.txt", "../uexkeys.txt"];
-
-/// The first non-empty line of the first key file that has one.
-pub fn key_from_file() -> Option<String> {
-    KEY_FILE_CANDIDATES
-        .iter()
-        .find_map(|path| parse_key(&std::fs::read_to_string(path).ok()?))
-}
-
-fn parse_key(contents: &str) -> Option<String> {
-    // Some Windows editors start a file with a byte order mark.
-    let contents = contents.trim_start_matches('\u{feff}');
-    contents.lines().map(str::trim).find(|line| !line.is_empty()).map(str::to_string)
-}
-
 /// Whether the data is current and, if not, why.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum UexStatus {
-    /// There is no key file.
+    /// There is no key.
     NoKey,
     /// Nothing has been fetched yet.
     #[default]
@@ -344,6 +327,9 @@ pub struct Feed<K> {
     pending: bool,
     /// The key of the last attempt.
     used: Option<String>,
+    /// How long UEX has asked to be left alone in the last attempt. Another key changes
+    /// nothing about that.
+    asked_for: Duration,
 }
 
 impl<K: Fn() -> Option<String>> Feed<K> {
@@ -360,6 +346,7 @@ impl<K: Fn() -> Option<String>> Feed<K> {
             yields_retry: Retry::default(),
             pending: false,
             used: None,
+            asked_for: Duration::ZERO,
         }
     }
 
@@ -368,6 +355,7 @@ impl<K: Fn() -> Option<String>> Feed<K> {
     /// prices don't wait for them.
     pub fn step(&mut self, now: SystemTime) -> (Update, Duration) {
         self.used = (self.key)();
+        self.asked_for = Duration::ZERO;
         let Some(key) = self.used.clone() else {
             return (Update { data: None, status: UexStatus::NoKey }, KEY_POLL);
         };
@@ -381,6 +369,7 @@ impl<K: Fn() -> Option<String>> Feed<K> {
                 }
                 // Only now: if the prices failed, the refineries most likely would as well.
                 let refused = self.fetch_yields(&key, now).err();
+                self.asked_for = refused.as_ref().map_or(Duration::ZERO, FetchError::asked_for);
                 data = data.or_else(|| self.take_new(now));
                 let next = [
                     self.prices.good_for(now),
@@ -400,6 +389,7 @@ impl<K: Fn() -> Option<String>> Feed<K> {
             }
             Err(e) => {
                 let wait = self.retry.after(&e, now);
+                self.asked_for = e.asked_for();
                 warn!("UEX: update failed, next try in {} min. {e}", wait.as_secs() / 60);
                 (Update { data, status: UexStatus::Failed(e.failure) }, wait)
             }
@@ -463,19 +453,20 @@ impl<K: Fn() -> Option<String>> Feed<K> {
     pub fn run(mut self, updates: &Sender<Update>) {
         loop {
             let (update, wait) = self.step(SystemTime::now());
-            // Another key may be what it takes, so don't make the pilot wait.
-            let fixable =
-                matches!(update.status, UexStatus::NoKey | UexStatus::Failed(Failure::KeyRejected));
             if updates.send(update).is_err() {
                 return;
             }
-            sleep(wait, || fixable && self.has_new_key());
+            // Another key may be what it takes, so don't make the pilot wait. If it isn't, the
+            // lists that are still good aren't fetched again.
+            let start = Instant::now();
+            sleep(wait, || self.may_try_again(start.elapsed()));
         }
     }
 
-    fn has_new_key(&self) -> bool {
-        let key = (self.key)();
-        key.is_some() && key != self.used
+    /// Whether there is another key, or none any more, and UEX can be asked this long after
+    /// the last attempt.
+    fn may_try_again(&self, after: Duration) -> bool {
+        after >= self.asked_for && (self.key)() != self.used
     }
 }
 
@@ -774,11 +765,34 @@ mod tests {
         let key = std::cell::RefCell::new(Some("wrong".to_string()));
         let mut feed = Feed::new("http://127.0.0.1:1", || key.borrow().clone());
         settle(&mut feed, SystemTime::now());
-        assert!(!feed.has_new_key());
-        *key.borrow_mut() = None;
-        assert!(!feed.has_new_key(), "the file may be half saved");
+        let soon = Duration::ZERO;
+        assert!(!feed.may_try_again(soon));
         *key.borrow_mut() = Some("right".to_string());
-        assert!(feed.has_new_key());
+        assert!(feed.may_try_again(soon));
+        *key.borrow_mut() = None;
+        assert!(feed.may_try_again(soon), "taken away, so the page has to say so");
+        assert_eq!(settle(&mut feed, SystemTime::now()).0.status, UexStatus::NoKey);
+        assert!(!feed.may_try_again(soon));
+    }
+
+    #[test]
+    fn another_key_does_not_end_a_pause_that_uex_has_asked_for() {
+        for list in ["commodities_prices_all", "refineries_yields"] {
+            let (uex, feed) = FakeUex::start();
+            let key = std::cell::RefCell::new(Some(KEY.to_string()));
+            let mut feed = Feed::new(feed.client.base, || key.borrow().clone());
+            uex.reply_with(list, 429, "retry-after: 600\r\n", "");
+            settle(&mut feed, SystemTime::now());
+            let known = key.take();
+            assert!(!feed.may_try_again(minutes(9)), "{list}");
+            assert!(feed.may_try_again(minutes(10)), "{list}");
+            // The next attempt begins anew.
+            uex.reply(list, if list == "refineries_yields" { YIELDS } else { PRICES });
+            key.replace(known);
+            settle(&mut feed, SystemTime::now() + minutes(600));
+            key.take();
+            assert!(feed.may_try_again(Duration::ZERO), "{list}");
+        }
     }
 
     #[test]
@@ -853,12 +867,5 @@ mod tests {
         };
         assert_eq!(rows(1, 20), Ok(20));
         assert!(rows(5, 20).unwrap_err().contains("5 of 25"));
-    }
-
-    #[test]
-    fn the_key_is_the_first_line_with_anything_on_it() {
-        assert_eq!(parse_key("\u{feff}abc\r\n").as_deref(), Some("abc"));
-        assert_eq!(parse_key("\n  \n abc \ndef\n").as_deref(), Some("abc"));
-        assert_eq!(parse_key("\n"), None);
     }
 }

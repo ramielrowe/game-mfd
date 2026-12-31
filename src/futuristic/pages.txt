@@ -208,7 +208,7 @@ work, one ore, ore-many-buyers: Bexalite | Wants | amber(9,170 SCU) / 31,863 per
 work, one ore, ore-longest: Agricium | Wants | amber(123,456 SCU) / 34.91M per SCU / Sell / Sell at | Area18 Trade and Development Division, S / Refine at | Terra Gateway, Stanton | 3 at +12 / Sell at, 1 of 8 | Wants | Price / Area18 Trade and Dev… | Stanton | amber(123K) | 34.91M / Area18 Trade and Dev… | Stanton | amber(123K) | 34.91M / Area18 Trade and Dev… | Stanton | amber(123K) | 34.91M / Area18 Trade and Dev… | Stanton | amber(123K) | 34.91M / Refine at, 1 of 3 | Yield / Terra Gateway | Stanton | +12 / Stanton Gateway | Nyx | +12 / Refine | Stanton Gateway | Pyro | +12 / 3 min old
 work, one ore, ore-not-loaded: Quantainium | Wants | – / 173,040 per SCU / Sell / Sell at | Ruin Station, Pyro / Refine at | Not loaded / Sell at, 1 of 7 | Wants | Price / Ruin Station | Pyro | – | 173,040 / TDD New Babbage | Stanton | amber(6,550) | 169,680 / CBD Lorville | Stanton | 2,620 | 166,320 / Pyro Gateway | Stanton | 1,310 | 162,960 / Orbituary | Pyro | amber(3,930) | 159,600 / HDMS-Stanhope | Stanton | 5,240 | 157,920 / Levski | Nyx | 2,620 | 156,240 / Refine at | Not loaded / 3 min old
 work, one ore, ore-old: Quantainium | Wants | – / 173,040 per SCU / Sell / Sell at | Ruin Station, Pyro / Refine at | MIC-L5, Stanton | +6 / Sell at, 1 of 7 | Wants | Price / Ruin Station | Pyro | – | 173,040 / TDD New Babbage | Stanton | amber(6,550) | 169,680 / CBD Lorville | Stanton | 2,620 | 166,320 / Pyro Gateway | Stanton | 1,310 | 162,960 / Refine at, 1 of 20 | Yield / MIC-L5 | Stanton | +6 / Levski | Nyx | +5 / Refine | ARC-L1 | Stanton | +4 / CRU-L1 | Stanton | +4 / amber dot No connection to UEX
-work, one ore, ore-no-key: No UEX key / Put your key in uexkeys.txt
+work, one ore, ore-no-key: No UEX key / Open Settings from the tray icon
 work, 0 ms after Scan: Scanning / 5 s to go
 work, 1000 ms after Scan: blue well up to 139 / Scanning / 4 s to go
 work, 2500 ms after Scan: blue well up to 148 / Scanning / 3 s to go
@@ -239,11 +239,11 @@ trade, details of what nobody buys: Recycled Material Composite / 7,452 per SCU 
 trade, details of what nobody trades in Nyx: Recycled Material Composite / Not traded here / Sell at / Nobody buys it here / Buy at / Not for sale here / 3 min old | Not in the list
 trade, no prices, Loading: Loading prices
 filters, old prices, Loading: 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / 3 min old
-trade, no prices, NoKey: No UEX key / Put your key in uexkeys.txt
+trade, no prices, NoKey: No UEX key / Open Settings from the tray icon
 filters, old prices, NoKey: 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot No UEX key
 trade, no prices, Failed(NoConnection): No connection to UEX / Check your internet connection
 filters, old prices, Failed(NoConnection): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot No connection to UEX
-trade, no prices, Failed(KeyRejected): Key rejected / Check the key in uexkeys.txt
+trade, no prices, Failed(KeyRejected): Key rejected / Open Settings from the tray icon
 filters, old prices, Failed(KeyRejected): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot Key rejected
 trade, no prices, Failed(Blocked): UEX blocked us / The app tries again by itself
 filters, old prices, Failed(Blocked): 7 kinds of goods / Best to sell | Price / Re-Authorizer Cryptok… | 1.29M / WiDoW | 8,476 / Neon | 7,383 / Maze | 7,302 / SLAM | 6,859 / E'tam | 6,251 / amber dot UEX blocked us

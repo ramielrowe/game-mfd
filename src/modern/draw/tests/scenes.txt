@@ -147,7 +147,7 @@ d8f33ebbb0539eb3 util-negative
 98e7eb861d5a6001 util-last
 05cfd6c5ec9fd06a trde-no-offers
 aeaac0576d87d443 filters-one
-e6f237edf0dd1f49 util-no-prices
+a3287a55dd400a43 util-no-prices
 b638a3b6b96de760 util-none
 f2a38dc6f46471db mode-unknown
 7ab03a322eb5a009 cntl-unknown
@@ -157,9 +157,9 @@ de32d19a927e274d cntl-off
 a6c40e18f8e9acac trde-pyro
 37c539cf44f1d364 trde-long
 432f75a0285ef0be trde-loading
-1faf310611ac6afc trde-no-key
+099aa0c14ef176dc trde-no-key
 aa37164b5bcc7cf7 trde-no-connection
-4f64a914346533da trde-key-rejected
+38ef508b17d94314 trde-key-rejected
 4aae41141e279e02 trde-blocked
 ee5e820b4614f1cb trde-rate-limited
 ef541b33911c760c trde-uex-error
@@ -250,4 +250,4 @@ a345c66fc60879ab ore-many-buyers
 2e03d9bc6253c253 ore-longest
 2fb390c0e6573409 ore-not-loaded
 af5354bdb496f8cd ore-old
-0780e2407f4bbeb8 ore-no-key
+3f9a6e5429104ae0 ore-no-key

@@ -1,5 +1,5 @@
 //! The threads that the program has running beside it: one for each panel, one for the
-//! game and one for the prices.
+//! game, one for the prices, and one for the icon beside the clock.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,11 +13,13 @@ use crossbeam_channel::{Sender, unbounded};
 use tokio::sync::{mpsc::UnboundedReceiver, watch};
 use tracing::{info, warn};
 
+use crate::settings::Store;
 #[cfg(test)]
 use crate::ship::ShipState;
 #[cfg(test)]
 use crate::telemetry::{Command, ConfirmResult, TelemetryHandle};
 use crate::telemetry::{self, Telemetry};
+use crate::tray::{self, Tray};
 use crate::uex::{self, feed};
 use crate::vjoy::VJoyHandle;
 use crate::winwing::{self, FastPathSnapshots, GameOutputs, Panels, Started, WinwingEvent};
@@ -30,10 +32,11 @@ pub(crate) struct Links {
     pub(crate) events: Receiver<WinwingEvent>,
     pub(crate) telemetry: Telemetry,
     pub(crate) uex: Receiver<feed::Update>,
+    pub(crate) tray: Tray,
     /// Tells the threads of the panels to end.
     stop: Arc<AtomicBool>,
-    /// Those that end with the program: the ones of the panels and the one of the game. The
-    /// one of the prices holds nothing, and can sleep for half an hour.
+    /// Those that end with the program: the ones of the panels, the one of the game and the one
+    /// of the icon. The one of the prices holds nothing, and can sleep for half an hour.
     threads: Vec<JoinHandle<()>>,
     /// Keeps the device of vJoy for as long as the program runs, with or without panels. It
     /// is given back once the threads have let go of it too.
@@ -43,10 +46,18 @@ pub(crate) struct Links {
 impl Links {
     /// Starts them all, and adds the panels that there are to `panels`.
     pub(crate) fn start(panels: &mut Panels, snapshots: &FastPathSnapshots) -> Self {
-        let (vjoy, game, uex) = (VJoyHandle::acquire(), telemetry::start(), uex::start());
-        Self::with(vjoy, game, uex, |outputs, stop| {
+        let store = Store::of_this_person();
+        store.take_over();
+        let game = telemetry::start(store.follow(|keys| keys.passphrase));
+        let uex = uex::start(store.follow(|keys| keys.uex));
+        let mut links = Self::with(VJoyHandle::acquire(), game, uex, |outputs, stop| {
             winwing::start(panels, outputs, snapshots.clone(), stop)
-        })
+        });
+        // The last one, as nothing is held there.
+        let (tray, thread) = tray::start(store);
+        links.tray = tray;
+        links.threads.extend(thread);
+        links
     }
 
     /// With these ways out to the game. `start_panels` gets them too, as the panels send to
@@ -61,7 +72,7 @@ impl Links {
         let stop = Arc::new(AtomicBool::new(false));
         let (events, mut threads) = start_panels(outputs, stop.clone());
         threads.push(game);
-        Self { events, telemetry, uex, stop, threads, _vjoy: vjoy }
+        Self { events, telemetry, uex, tray: Tray::default(), stop, threads, _vjoy: vjoy }
     }
 }
 
@@ -70,6 +81,7 @@ impl Drop for Links {
         // The game first. A hold can't come to its end while the panels take their time.
         self.telemetry.close();
         self.stop.store(true, Ordering::Relaxed);
+        self.tray.close();
         let start = Instant::now();
         for thread in self.threads.drain(..) {
             let name = thread.thread().name().unwrap_or("without a name").to_string();
@@ -105,7 +117,8 @@ impl Links {
         let (telemetry, game, answers) = telemetry::tests::connection();
         let (stop, threads) = (Arc::default(), Vec::new());
         let vjoy = VJoyHandle::unavailable();
-        let links = Self { events, telemetry, uex, stop, threads, _vjoy: vjoy };
+        let tray = Tray::default();
+        let links = Self { events, telemetry, uex, tray, stop, threads, _vjoy: vjoy };
         (links, Ends { presses, prices, game, answers })
     }
 

@@ -12,8 +12,8 @@
 //!
 //! Setup: turn on *Game Telemetry* and *Game Telemetry Actions* under Options >
 //! Comms, FOIP, VR & Head Tracking, then paste the *Game Telemetry Passphrase*
-//! into `sc_passphrase.txt` (see [`PASSPHRASE_FILE_CANDIDATES`]). The file is
-//! re-read while running, so a regenerated passphrase needs no restart.
+//! into the [`settings`](crate::settings). They are re-read while running, so a
+//! regenerated passphrase needs no restart.
 //!
 //! CIG's licence requires the player to deliberately start every action: only a
 //! physical button press may call [`TelemetryHandle::press`], never a telemetry
@@ -38,10 +38,7 @@ use crate::ship::{Contract, ShipState, Warning};
 /// The game's default telemetry address.
 const GAME_ADDR: &str = "127.0.0.1:2942";
 
-/// Where the passphrase is read from — same search order as `uexkeys.txt`.
-const PASSPHRASE_FILE_CANDIDATES: &[&str] = &["sc_passphrase.txt", "../sc_passphrase.txt"];
-
-/// How often the passphrase file is checked for a change.
+/// How often the passphrase is checked for a change.
 const PASSPHRASE_POLL: Duration = Duration::from_secs(2);
 
 /// Length of each hold sent for a [`Press::Repeat`] action. The API can't end a
@@ -191,8 +188,10 @@ impl Telemetry {
     }
 }
 
-/// Starts the telemetry thread.
-pub(crate) fn start() -> (Telemetry, thread::JoinHandle<()>) {
+/// Starts the telemetry thread. `passphrase` is asked for the one that counts now.
+pub(crate) fn start(
+    passphrase: impl Fn() -> Option<String> + Send + 'static,
+) -> (Telemetry, thread::JoinHandle<()>) {
     let (commands, command_rx) = mpsc::unbounded_channel();
     let (ship_tx, ship) = watch::channel(ShipState::default());
     let (results_tx, results) = crossbeam_channel::unbounded();
@@ -200,7 +199,7 @@ pub(crate) fn start() -> (Telemetry, thread::JoinHandle<()>) {
         .name("sc-telemetry".into())
         .spawn(move || {
             match tokio::runtime::Builder::new_current_thread().enable_all().build() {
-                Ok(rt) => rt.block_on(run(GAME_ADDR, read_passphrase, command_rx, ship_tx, results_tx)),
+                Ok(rt) => rt.block_on(run(GAME_ADDR, passphrase, command_rx, ship_tx, results_tx)),
                 Err(e) => warn!("SC telemetry: runtime failed to start: {e}"),
             }
         })
@@ -245,15 +244,6 @@ impl ReadoutClock {
     }
 }
 
-/// First non-empty passphrase file's first line, if any.
-fn read_passphrase() -> Option<String> {
-    PASSPHRASE_FILE_CANDIDATES.iter().find_map(|path| {
-        let contents = std::fs::read_to_string(path).ok()?;
-        let line = contents.lines().next()?.trim();
-        (!line.is_empty()).then(|| line.to_string())
-    })
-}
-
 /// One SDK connection task, for one passphrase.
 struct Session {
     task: stream::GameTask,
@@ -270,7 +260,7 @@ impl Session {
         let passphrase = match Passphrase::parse(passphrase) {
             Ok(passphrase) => passphrase,
             Err(e) => {
-                warn!("SC telemetry: unusable passphrase file: {e}");
+                warn!("SC telemetry: unusable passphrase: {e}");
                 return None;
             }
         };
@@ -312,7 +302,7 @@ async fn run(
     let mut held: HashMap<PressId, (Press, JoinHandle<()>)> = HashMap::new();
 
     if passphrase_source().is_none() {
-        info!("SC telemetry: no sc_passphrase.txt found — game-action buttons disabled.");
+        info!("SC telemetry: no passphrase in the settings — game-action buttons disabled.");
     }
 
     loop {

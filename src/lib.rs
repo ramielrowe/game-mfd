@@ -17,11 +17,13 @@
 //! - [`futuristic`]: the third, with pages of its own.
 //! - [`mfd_window`]: which monitors are MFDs, and their start screens.
 //! - [`input`]: what the buttons of a panel do to its MFD.
+//! - [`settings`]: the keys that a person has set, and the file with them.
 //! - [`ship`]: the live ship state the pages show.
 //! - [`guard`]: only one program at a time.
 //! - [`limits`]: from where on a percentage is low or critical.
 //! - [`telemetry`]: Star Citizen telemetry API — sends game actions, receives [`ship`] state.
 //! - [`trade`]: the price lists and each MFD's filters for them.
+//! - `tray`: the icon beside the clock of Windows, and the window for the settings.
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 pub mod actions;
@@ -43,11 +45,13 @@ pub mod modern;
 pub mod program;
 pub mod scripts;
 pub mod seen;
+pub mod settings;
 #[cfg(feature = "winit")]
 pub mod shell;
 pub mod ship;
 pub mod telemetry;
 pub mod trade;
+mod tray;
 pub mod uex;
 pub mod vjoy;
 pub mod winwing;

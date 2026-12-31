@@ -50,10 +50,11 @@ mkdir "$2"
 out=$(realpath "$2")
 
 # The app looks for its files in the folder where it starts and in the one above. This
-# passphrase is the one of the mock.
+# passphrase is the one of the mock. Older versions have it in a file of its own.
 place=$(mktemp -d)
 mkdir "$place/run"
 echo rehearsal > "$place/run/sc_passphrase.txt"
+echo '{"version": 1, "star_citizen": {"telemetry_passphrase": "rehearsal"}}' > "$place/settings.json"
 
 pids=()
 finish() {
@@ -93,6 +94,7 @@ unset WAYLAND_DISPLAY
 # Bevy's way over OpenGL doesn't work on Xvfb.
 export WGPU_BACKEND=vulkan VK_DRIVER_FILES=${VK_DRIVER_FILES:-/usr/share/vulkan/icd.d/lvp_icd.json}
 export GAME_MFD_PANELS=$session GAME_MFD_SCREENS=$screens NO_COLOR=1
+export GAME_MFD_SETTINGS=$place/settings.json
 if grep -qx "# prices" "$session"; then export GAME_MFD_PRICES=http://127.0.0.1:2943; fi
 (cd "$place/run" && exec "$program") > "$out/app.log" 2>&1 &
 app=$!

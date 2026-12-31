@@ -97,8 +97,8 @@ end
 -- Why there are no prices, or nothing to list: the word for it, and what to do about it.
 
 local FAULTS = {
-  no_key = { "NO UEX KEY", "PUT YOUR KEY IN THE FILE", "uexkeys.txt" },
-  key_rejected = { "KEY REJECTED", "UEX DID NOT ACCEPT THE KEY", "IN uexkeys.txt" },
+  no_key = { "NO UEX KEY", "ADD YOUR KEY IN SETTINGS", "FROM THE TRAY ICON" },
+  key_rejected = { "KEY REJECTED", "UEX DID NOT ACCEPT THE KEY", "CHECK IT IN SETTINGS" },
   no_connection = { "NO CONNECTION", "UEX CANNOT BE REACHED", "CHECK YOUR INTERNET" },
   rate_limited = { "RATE LIMITED", "UEX ASKED FOR A PAUSE", "THE APP TRIES AGAIN" },
   blocked = { "UEX BLOCKED", "THE SITE TURNED US AWAY", "THE APP TRIES AGAIN" },

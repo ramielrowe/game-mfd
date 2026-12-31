@@ -6,8 +6,8 @@
 //! cargo run --release --example mock_game
 //! ```
 //!
-//! Put that word into the `sc_passphrase.txt` of a folder made for this, and start the
-//! app from there. `tools/session.sh` does all of it.
+//! Put that word into a settings file made for this, and name it in `GAME_MFD_SETTINGS`. The
+//! app looks at that only in a rehearsal. `tools/session.sh` does all of it.
 
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::ExitCode;

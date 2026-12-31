@@ -130,7 +130,22 @@ For that last step, start the program in a terminal of its own. It worked at Git
 
 - [ ] None of these shows a message that the program has stopped working.
 
-## 8. Start two of them
+## 8. Try the icon and the settings
+
+The icon is next to the clock. It may be behind the small arrow there.
+
+- [ ] The icon is sharp, and its name is **game-mfd**.
+- [ ] Double-click it. The settings open, and have your keys in them as dots. **Show** makes them readable.
+- [ ] Move the window to a monitor with another scale. It has the right size there, and nothing is cut off.
+- [ ] Press **Tab** to go through it, and **Esc** to close it.
+- [ ] Right-click the icon, and pick **Open settings folder**. The folder opens, with `settings.json` in it.
+- [ ] While the menu is open, the pages on the MFDs still change when you press a button.
+- [ ] Open the Task Manager, find **Windows Explorer**, and restart it. The icon comes back.
+- [ ] Hold a vJoy button, and pick **Quit** in the menu. The program ends, the icon goes, and the light in the vJoy monitor goes out.
+
+Start `game-mfd` once, the version on Bevy, and do the same with that one.
+
+## 9. Start two of them
 
 Start the program without a log this time, so that you can read what it says:
 
@@ -143,7 +158,7 @@ target\release\game-mfd-next.exe
 
 There is one case that it does not notice. Windows can ask for the password of another account when you run a terminal as administrator. Programs in there belong to that other user, and each user can have one. So do not start one there while yours is running.
 
-## 9. Fly
+## 10. Fly
 
 Start the game first. Go somewhere safe, and start the program with the log from step 2.
 
@@ -172,4 +187,4 @@ One thing can look like a fault. If the messages go to the terminal, do not sele
 
 ## Going back
 
-Close the new program, and start `game-mfd-old.exe`. That is all. Nothing was installed, and all files work with both.
+Close the new program, and start `game-mfd-old.exe`. That is all. Nothing was installed. The old program still reads your keys from `uexkeys.txt` and `sc_passphrase.txt`, so keep those files until you no longer need it.

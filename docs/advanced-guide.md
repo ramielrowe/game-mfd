@@ -29,6 +29,7 @@ Read the [main guide](main-guide.md) first if you are new. You can use this guid
 
 - [The connection to the game](#the-connection-to-the-game)
 - [The connection to UEX](#the-connection-to-uex)
+- [The settings file](#the-settings-file)
 - [Known limits](#known-limits)
 
 ## Screens and menus
@@ -902,7 +903,7 @@ Most buttons talk to the game directly. The game does not offer this for twelve 
   <img src="images/binds.png" width="49%" alt="The binds page, with a number and a name for each vJoy button">
 </p>
 
-The [README](../README.md#5-set-up-the-vjoy-buttons) explains how to set them up. This list tells you what each one is for. It also gives the game's own key, which can help you find the right control. These were the keys when this guide was written.
+The [README](../README.md#6-set-up-the-vjoy-buttons) explains how to set them up. This list tells you what each one is for. It also gives the game's own key, which can help you find the right control. These were the keys when this guide was written.
 
 **Power**
 
@@ -942,9 +943,9 @@ You can start the app and the game in any order. If the connection drops, the ap
 
 ### The passphrase
 
-The app reads the first line of `sc_passphrase.txt`. It looks in the folder where you start the app, and then in the folder above.
+You set the passphrase in the [settings](../README.md#4-add-your-keys).
 
-The app checks this file every two seconds. If you make a new passphrase in the game, paste it into the file and save. You do not need to restart.
+The app checks for a new one every two seconds. If you make a new passphrase in the game, paste it into the settings and save. You do not need to restart.
 
 ### If the buttons do nothing
 
@@ -956,9 +957,9 @@ The app gets its prices from UEX, and the bonus of each refinery too. Without a 
 
 ### The key
 
-The app reads the first line with text in `uexkeys.txt`. It looks in the folder where you start the app, and then in the folder above.
+You set the key in the [settings](../README.md#4-add-your-keys).
 
-If the key is missing or wrong, the app checks the file every ten seconds. Fix the file, and the prices will load by themselves.
+The app checks for a new one every ten seconds. If your key was missing or wrong, the prices then load by themselves. If UEX has asked the app to wait, it waits first. If your prices are up to date, the app first uses a new key at the next update.
 
 ### How often prices update
 
@@ -990,6 +991,29 @@ Players report the figures for the refineries, just like the prices. If those fi
 
 If the app already has prices, it shows them along with the message.
 
+## The settings file
+
+Right-click the icon next to the clock and pick **Open settings folder**. The file is called `settings.json`. These are the places for it:
+
+- On Windows, `%APPDATA%\game-mfd\settings.json`
+- On Linux, `~/.config/game-mfd/settings.json`
+
+This is what is in it:
+
+```json
+{
+  "version": 1,
+  "uex": { "key": "your UEX key" },
+  "star_citizen": { "telemetry_passphrase": "your passphrase" }
+}
+```
+
+You can change it by hand while the app is running. If you make a mistake, the app goes on with the last keys that it could read, and the log says what is wrong. If you then save in the settings window, the app makes a new file and keeps the broken one as `settings.json.bad`.
+
+The keys are not encrypted. Anyone who can read your files can read them.
+
+**Quit** in the menu of the icon closes the app. It lets go of all buttons first.
+
 ## Known limits
 
 Some things are not possible yet, because the game does not share them.
@@ -1007,6 +1031,6 @@ Some things have not been tested in the live game yet.
 - We do not know if you need quantum mode for every quantum trip.
 - We do not know if the speed limiter arrowheads work on every ship.
 
-The app remembers which design you use. It keeps that in a file called `design.txt`. It does not save anything else. Your pages, colors, and price choices start fresh each time.
+The app remembers which design you use. It keeps that in a file called `design.txt`. Your keys are in the [settings file](#the-settings-file). It does not save anything else. Your pages, colors, and price choices start fresh each time.
 
 If you find something that is wrong in this guide, please tell us. The app and the game both change often.

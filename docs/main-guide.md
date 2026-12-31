@@ -197,7 +197,7 @@ Then comes a list of your guns. The guns you are using now are highlighted. **RD
 
 ### Choosing a target
 
-The **arrows** next to **TGT ALL** move through all your targets. **TGT RST** goes back to the first one. These three buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons).
+The **arrows** next to **TGT ALL** move through all your targets. **TGT RST** goes back to the first one. These three buttons need [vJoy](../README.md#6-set-up-the-vjoy-buttons).
 
 **GMBL** changes how your guns aim. **FREE** lets them turn to follow a target. **FIX** locks them straight ahead.
 
@@ -208,7 +208,7 @@ The **arrows** next to **TGT ALL** move through all your targets. **TGT RST** go
 - **SHLD MAX** gives more power to your shields.
 - **PWR RST** goes back to an even split.
 
-These four buttons need [vJoy](../README.md#5-set-up-the-vjoy-buttons) too.
+These four buttons need [vJoy](../README.md#6-set-up-the-vjoy-buttons) too.
 
 ### Getting out
 

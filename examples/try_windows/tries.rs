@@ -68,6 +68,10 @@ const HOLD: &str = "\
 ";
 const DESTRUCT: &str = "v_self_destruct";
 
+/// The settings for all tries.
+const SETTINGS: &str =
+    r#"{"version": 1, "star_citizen": {"telemetry_passphrase": "rehearsal"}, "more": true}"#;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 pub fn main() -> ExitCode {
@@ -86,6 +90,7 @@ pub fn main() -> ExitCode {
         tries.screens()?;
         tries.crash()?;
         tries.console()?;
+        tries.tray()?;
         Ok(!tries.wrong.get())
     };
     match tries() {
@@ -175,7 +180,7 @@ impl Tries {
         let place = std::env::temp_dir().join(format!("game-mfd-try-{}", std::process::id()));
         fs::create_dir_all(place.join("run"))?;
         // It is the one of the mock.
-        fs::write(place.join("run/sc_passphrase.txt"), "rehearsal")?;
+        fs::write(place.join("settings.json"), SETTINGS)?;
         let (told, log) = (folder.join("game.txt"), folder.join("game.log"));
         let mock = Command::new(mock)
             .stdin(Stdio::null())
@@ -239,6 +244,7 @@ impl Tries {
             .current_dir(self.place.join("run"))
             .env("GAME_MFD_PANELS", &panels)
             .env("GAME_MFD_SCREENS", SCREENS)
+            .env("GAME_MFD_SETTINGS", self.place.join("settings.json"))
             .env("NO_COLOR", "1")
             .spawn()?;
         let mut rehearsal = Rehearsal { app: Running(app), log, start: Instant::now() };
@@ -413,6 +419,42 @@ impl Tries {
         Ok(())
     }
 
+    /// Changes the settings from the menu of the icon, and ends the program there while a hold
+    /// goes on. What stands in the menu is sent to the hidden window that has the icon.
+    fn tray(&self) -> Result<()> {
+        let before = self.destructs();
+        // The settings come first, so the hold is later than in the other tries.
+        let mut app = self.start("tray", &HOLD.replace("3 0 down 16", "9 0 down 16"))?;
+        self.check_focus("with an icon beside the clock");
+        if app.log().contains("shows no icon") {
+            self.cannot("Windows shows no icon beside the clock");
+        }
+        let Some(icon) = Window::of_class("game-mfd tray") else {
+            return Err("the window of the icon is missing".into());
+        };
+        icon.choose(1);
+        let settings = || Window::named("game-mfd settings").filter(|window| window.is_visible());
+        self.check(until(5, || settings().is_some()), "the menu opens the settings");
+        self.picture("settings")?;
+        if let Some(window) = settings() {
+            window.fill(101, "a-key");
+            window.click(1);
+        }
+        self.check(until(5, || settings().is_none()), "saving closes the settings");
+        let file = fs::read_to_string(self.place.join("settings.json"))?;
+        let has = |text: &str| file.contains(text);
+        self.check(has("a-key") && has("rehearsal") && has("more"), "the file has the new key");
+        // The hold takes a second and a half.
+        app.at(9.7);
+        icon.choose(3);
+        let code = app.end(5)?;
+        self.check(code == Some(0), &format!("Quit ends the program with 0, here {code:?}"));
+        desktop::wait(Duration::from_secs(1));
+        self.check(self.destructs() == before, "Quit doesn't finish a hold");
+        self.check(Window::of_class("game-mfd tray").is_none(), "the icon is gone");
+        Ok(())
+    }
+
     /// Starts again after the crash, and closes the console window. With Windows Terminal a
     /// program has only a window that nobody sees, so this asks for the older console.
     fn console(&self) -> Result<()> {
@@ -464,7 +506,7 @@ fn part(pixels: &[[u8; 3]], columns: std::ops::Range<usize>) -> Vec<[u8; 3]> {
 fn start_screen() -> Vec<[u8; 3]> {
     let mut program = Program::new(Designs::default());
     program.add_mfds(2);
-    let _ = program.frame(Duration::ZERO);
+    let _ = program.frame(Duration::ZERO, |_| None);
     let painted = paint(&program.mfds[0].picture, 1.0);
     let pixels = painted.data().chunks_exact(4).map(|rgba| [rgba[0], rgba[1], rgba[2]]);
     pixels.take(768 * VIEW).collect()
