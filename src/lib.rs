@@ -2,8 +2,7 @@
 //!
 //! - [`program`]: the MFDs, what they share, and what happens in a frame.
 //! - `links`: the threads beside it, for the panels, the game and the prices.
-//! - `bevy_shell`: the windows of the program on Bevy, with the feature `bevy`.
-//! - `shell`: the windows of the program without Bevy, with the feature `winit`.
+//! - [`shell`]: the windows of the program.
 //! - [`buttons`]: bezel layout constants + button-kind data model.
 //! - [`actions`]: what the buttons can send to the game.
 //! - [`console`]: what happens when the console window is closed.
@@ -27,8 +26,6 @@
 //! - [`uex`]: UEX Corp trade data, kept up to date in the background.
 
 pub mod actions;
-#[cfg(feature = "bevy")]
-pub mod bevy_shell;
 pub mod buttons;
 pub mod canvas;
 pub mod classic;
@@ -46,7 +43,6 @@ pub mod program;
 pub mod scripts;
 pub mod seen;
 pub mod settings;
-#[cfg(feature = "winit")]
 pub mod shell;
 pub mod ship;
 pub mod telemetry;

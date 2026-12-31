@@ -6,8 +6,8 @@
 //! `<seconds> <panel> unplug`. The seconds count from the start, and the panels from 0.
 //! `<seconds> screen <number> off|on` takes one of the screens of `GAME_MFD_SCREENS` away
 //! and brings it back, also counted from 0. `<seconds> screen <number> at <x>,<y>` moves it
-//! there, counted from where the first one is at the start. The program on Bevy doesn't look
-//! at those. A line that begins with `#` is not for the app.
+//! there, counted from where the first one is at the start. A line that begins with `#` is not
+//! for the app.
 
 use std::time::{Duration, Instant};
 
@@ -37,8 +37,6 @@ enum Change {
 /// A line of the file.
 enum Line {
     Panel(usize, Duration, Event),
-    // Only the program without Bevy looks at it.
-    #[cfg_attr(not(feature = "winit"), allow(dead_code))]
     Screen(ScreenEvent),
 }
 
@@ -64,13 +62,13 @@ pub(super) fn scripts() -> Option<Vec<Script>> {
 }
 
 /// When the screens go and come back.
-#[cfg(all(feature = "rehearsal", feature = "winit"))]
+#[cfg(feature = "rehearsal")]
 pub(crate) fn screen_events() -> Vec<ScreenEvent> {
     from_environment(read_screens).unwrap_or_default()
 }
 
 /// Whether this screen is away.
-#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+#[cfg(any(test, feature = "rehearsal"))]
 pub(crate) fn is_off(events: &[ScreenEvent], screen: usize, now: Duration) -> bool {
     let mut changes = changes(events, screen, now);
     let last = changes.rfind(|change| !matches!(change, Change::At(_)));
@@ -78,7 +76,7 @@ pub(crate) fn is_off(events: &[ScreenEvent], screen: usize, now: Duration) -> bo
 }
 
 /// Where this screen is by now, if it has moved.
-#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+#[cfg(any(test, feature = "rehearsal"))]
 pub(crate) fn moved_to(events: &[ScreenEvent], screen: usize, now: Duration) -> Option<[i32; 2]> {
     changes(events, screen, now).rev().find_map(|change| match change {
         Change::At(place) => Some(place),
@@ -87,7 +85,7 @@ pub(crate) fn moved_to(events: &[ScreenEvent], screen: usize, now: Duration) -> 
 }
 
 /// What has happened to this screen until now.
-#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+#[cfg(any(test, feature = "rehearsal"))]
 fn changes(
     events: &[ScreenEvent],
     screen: usize,
@@ -97,7 +95,7 @@ fn changes(
     events.iter().filter(until_now).map(|event| event.change)
 }
 
-#[cfg(any(test, all(feature = "rehearsal", feature = "winit")))]
+#[cfg(any(test, feature = "rehearsal"))]
 fn read_screens(text: &str) -> Result<Vec<ScreenEvent>, String> {
     let screen = |(_, line)| match line {
         Line::Screen(event) => Some(event),

@@ -1,5 +1,4 @@
-//! Runs the [`Program`] in windows of its own, without Bevy. Nothing here knows what an MFD
-//! does.
+//! Runs the [`Program`] in windows of its own. Nothing here knows what an MFD does.
 
 use std::error::Error;
 use std::sync::Arc;

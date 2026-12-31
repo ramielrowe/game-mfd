@@ -1,5 +1,5 @@
-//! Sees to it that only one of the two programs runs on the PC. Both read the panels, so
-//! with two of them the game would get each press twice.
+//! Sees to it that the program runs only once on the PC. Each one reads the panels, so with
+//! two of them the game would get each press twice.
 //!
 //! The one that runs keeps a file open that nobody else may open meanwhile. Windows closes
 //! it with the program, also after a crash, so there is nothing to clean up. A program from
@@ -15,18 +15,18 @@ pub struct Guard {
     _file: Option<std::fs::File>,
 }
 
-/// Says no if one of the two programs runs already, and doesn't end soon. It says so to the
-/// player too, and gives them time to read it.
+/// Says no if the program runs already, and doesn't end soon. It says so to the player too,
+/// and gives them time to read it.
 #[cfg(windows)]
 pub fn only_one() -> Option<Guard> {
     use std::time::Duration;
 
     let guard = windows::take_soon(&std::env::temp_dir().join("game-mfd.lock"));
     if guard.is_none() {
-        // There is no log yet in one of the two programs.
+        // There is no log yet.
         eprintln!(
-            "ERROR: game-mfd or game-mfd-next is running already. With two of them, each \
-             press would count twice, so this one ends. Close the other one first."
+            "ERROR: game-mfd is running already. With two of them, each press would \
+             count twice, so this one ends. Close the other one first."
         );
         if crate::console::is_ours_alone() {
             eprintln!("This window closes in 15 seconds.");

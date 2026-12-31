@@ -1,6 +1,5 @@
 # A session with two MFDs whose screens go and come back, for `tools/session.sh`. Their
-# buttons go on working meanwhile. The program on Bevy leaves its windows where they are, so
-# only the pictures with both screens are the same there.
+# buttons go on working meanwhile.
 #
 # The HID numbers are in `src/buttons.rs`.
 #

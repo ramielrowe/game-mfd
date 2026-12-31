@@ -1,5 +1,5 @@
 //! The icon beside the clock of Windows. Its menu opens the window for the settings and ends
-//! the program. It knows nothing of the MFDs, and works the same in both programs.
+//! the program. It knows nothing of the MFDs.
 //!
 //! The icon and the window have a thread of their own, with the messages of Windows and
 //! nothing else. winit allows one event loop only, and a menu that is open would hold up the

@@ -4,14 +4,13 @@
 # to the real game or to UEX, and reads none of your key files.
 #
 #   cargo build --release --features rehearsal --bin game-mfd --example mock_game
-#   cargo build --release --no-default-features --features winit,lua,rehearsal --bin game-mfd-next
 #   tools/session.sh <session> <new folder> <program> [<folder to compare with>]
 #
-# For example, to compare the program without Bevy with the other one, in folders outside the
-# project:
+# For example, to compare the program before and after a change, in folders outside the
+# project. Build it again in between:
 #
-#   tools/session.sh tools/session.txt /tmp/bevy target/release/game-mfd
-#   tools/session.sh tools/session.txt /tmp/next target/release/game-mfd-next /tmp/bevy
+#   tools/session.sh tools/session.txt /tmp/before target/release/game-mfd
+#   tools/session.sh tools/session.txt /tmp/after target/release/game-mfd /tmp/before
 #
 # `tools/session-one.txt` does it with one MFD. `tools/session-trade.txt` has the lists with
 # prices, swaps and more holds. In `tools/session-screens.txt` the screens go, move and come
@@ -32,8 +31,7 @@
 # counts the pixels that differ, compares the first two files, and fails if anything is
 # different.
 #
-# It needs Linux, Xvfb, xdotool, setxkbmap, ImageMagick, and Vulkan in software for the
-# version on Bevy (the package mesa-vulkan-drivers).
+# It needs Linux, Xvfb, xdotool and ImageMagick.
 set -eu
 export LC_ALL=C
 
@@ -91,8 +89,6 @@ DISPLAY=:$(cat "$place/display")
 export DISPLAY
 unset WAYLAND_DISPLAY
 
-# Bevy's way over OpenGL doesn't work on Xvfb.
-export WGPU_BACKEND=vulkan VK_DRIVER_FILES=${VK_DRIVER_FILES:-/usr/share/vulkan/icd.d/lvp_icd.json}
 export GAME_MFD_PANELS=$session GAME_MFD_SCREENS=$screens NO_COLOR=1
 export GAME_MFD_SETTINGS=$place/settings.json
 if grep -qx "# prices" "$session"; then export GAME_MFD_PRICES=http://127.0.0.1:2943; fi
@@ -102,17 +98,8 @@ pids+=("$app")
 until_true 20 grep -q "Rehearsal with" "$out/app.log" || fail "no rehearsal in $out/app.log"
 start=$EPOCHREALTIME
 
-# With Bevy, the windows wait for something to happen on the screen. A new keyboard will do.
 windows() { [ "$(xdotool search --onlyvisible --name '^MFD[0-9]' 2> /dev/null | wc -l)" = "$screens" ]; }
-wake() {
-    windows && return
-    for keyboard in us de us; do
-        setxkbmap "$keyboard"
-        sleep 0.2
-    done
-    windows
-}
-until_true 10 wake || fail "not every window is there"
+until_true 10 windows || fail "not every window is there"
 
 while read -r at name; do
     sleep "$(awk "BEGIN { left = $start + $at - $EPOCHREALTIME; print (left > 0 ? left : 0) }")"

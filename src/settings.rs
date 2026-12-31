@@ -1,5 +1,5 @@
 //! What a person sets once and keeps: the key for UEX and the passphrase of the game. It is in
-//! `%APPDATA%\game-mfd\settings.json`, whichever of the two programs runs and wherever it is
+//! `%APPDATA%\game-mfd\settings.json`, wherever the program is
 //! started. Elsewhere than on Windows it is in the folder for such files, mostly `~/.config`.
 //!
 //! ```json

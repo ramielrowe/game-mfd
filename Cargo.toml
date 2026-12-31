@@ -7,12 +7,7 @@ license = "MIT"
 publish = false
 
 [features]
-default = ["bevy", "lua"]
-# The program on Bevy, which has the windows, the clock and the graphics card.
-bevy = ["dep:bevy"]
-# The program without Bevy. Build it with
-# `--no-default-features --features winit,lua`.
-winit = ["dep:winit", "dep:softbuffer", "dep:tracing-subscriber", "dep:ctrlc"]
+default = ["lua"]
 # Panels, screens and a game that aren't there, to try the app without any of them. Nothing
 # changes until the environment asks for it. See `tools/session.sh`.
 rehearsal = []
@@ -22,45 +17,22 @@ lua = ["dep:mlua"]
 [[bin]]
 name = "game-mfd"
 path = "src/main.rs"
-required-features = ["bevy"]
-
-[[bin]]
-name = "game-mfd-next"
-path = "src/bin/next.rs"
-required-features = ["winit"]
 
 [[bin]]
 name = "hid_debug"
 path = "src/bin/hid_debug.rs"
 
 [dependencies]
-bevy = { version = "0.16", optional = true, default-features = false, features = [
-    "bevy_window",
-    "bevy_winit",
-    "bevy_ui",
-    "bevy_text",
-    "bevy_core_pipeline",
-    "bevy_render",
-    "bevy_sprite",
-    "bevy_log",
-    "bevy_state",
-    "default_font",
-    "x11",
-    "wayland",
-    "webgl2",
-    "multi_threaded",
-] }
-# The windows without Bevy, their pixels, the log, and Ctrl+C. Bevy brings the same winit. The
-# features of softbuffer are for Linux.
-winit = { version = "0.30.13", optional = true }
-softbuffer = { version = "0.4.8", optional = true, default-features = false, features = [
+# The windows, their pixels, the log, and Ctrl+C. The features of softbuffer are for Linux.
+winit = "0.30.13"
+softbuffer = { version = "0.4.8", default-features = false, features = [
     "x11",
     "x11-dlopen",
     "wayland",
     "wayland-dlopen",
 ] }
-tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter"] }
-ctrlc = { version = "3.5", optional = true }
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ctrlc = "3.5"
 serde = { version = "1", features = ["derive"] }
 tracing = "0.1"
 hidapi = "2"
@@ -74,7 +46,7 @@ sc-telemetry-client = { git = "https://github.com/cig-oss/starcitizen-sdk", tag 
 sc-telemetry-proto = { git = "https://github.com/cig-oss/starcitizen-sdk", tag = "sc-5.0.4" }
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 # These draw the designs: the order of the letters, the small and sharp ones of Classic, and
-# the shapes. Bevy brings the same rustybuzz and swash, and winit the same tiny-skia on Linux.
+# the shapes. On Linux, winit brings the same tiny-skia.
 rustybuzz = "0.14.1"
 mlua = { version = "0.11.6", optional = true, features = ["luau", "vendored", "send"] }
 swash = "0.2.7"

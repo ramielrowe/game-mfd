@@ -1,4 +1,4 @@
-//! Tries the program without Bevy on a Windows that has no panels and no game: whether the
+//! Tries the program on a Windows that has no panels and no game: whether the
 //! pictures get to the screen, whether another window keeps the focus, whether a window
 //! hides and comes back with its screen, whether the menu of the icon opens the settings, and
 //! whether every way out lets go of a hold. The workflow runs it. Build all with the feature

@@ -231,8 +231,6 @@ impl Program {
 
     /// Shows the pictures. Only then do the panels get their new buttons. The windows can be held
     /// up for a while, and until then a key must do what the player still sees.
-    ///
-    /// The program on Bevy has its windows get the pictures later, so there it isn't so.
     pub(crate) fn show(
         &self,
         mut buttons: NextButtons,

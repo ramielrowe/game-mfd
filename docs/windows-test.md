@@ -1,8 +1,8 @@
 # Windows test
 
-This is a list of things to try with the newer program, `game-mfd-next`. It needs a real PC with real MFDs. It takes about an hour, and you can do it in one sitting.
+This is a list of things to try with the app after a big change. It needs a real PC with real MFDs. It takes about an hour, and you can do it in one sitting.
 
-Most of it is only looking and pressing buttons. The game comes last. You can stop at any time and go back to the program that you know.
+Most of it is only looking and pressing buttons. The game comes last. You can stop at any time and go back to the version that you had.
 
 ## What we know already
 
@@ -18,24 +18,26 @@ The program has run on a Windows PC at GitHub. That one has no MFDs, no vJoy, an
 - A second program ends and says why.
 - After a crash, the program starts again.
 
-So this list is about the rest. That is real screens, real buttons, vJoy, and the game.
+It has also been used on a PC with real MFDs and the live game. Everything that was tried there worked. That was normal use, and not this list step by step.
+
+So this list is about the details. Those are real screens, real buttons, vJoy, and the game.
 
 ## 1. Get ready
 
-Keep a program that works.
+Keep a version that works.
 
 1. Build the one that you use today, if you have not done that yet.
 2. Copy `target\release\game-mfd.exe` to `game-mfd-old.exe` in the project folder.
 
 An old copy may not notice that another program is running. With two of them, **every press counts twice**. So always close one before you start another.
 
-Now build the new one. Run this in the project folder:
+Now get the new version, and build it. Run this in the project folder:
 
 ```sh
-cargo build --release --no-default-features --features winit,lua --bin game-mfd-next
+cargo build --release --bin game-mfd
 ```
 
-You can also use the `game-mfd-next.exe` that GitHub has built. Put it in the project folder, and use its name in the commands below. It also has the parts for the pretend MFDs, but they do nothing in normal use.
+You can also use the `game-mfd.exe` that GitHub has built. Put it in the project folder, and use its name in the commands below. It also has the parts for the pretend MFDs, but they do nothing in normal use.
 
 Plug in your MFDs. Leave the game closed for now.
 
@@ -44,7 +46,7 @@ Plug in your MFDs. Leave the game closed for now.
 Open a terminal in the project folder, and run this:
 
 ```sh
-cmd /c "set RUST_LOG=info,game_mfd=debug&& target\release\game-mfd-next.exe 2> new.log"
+cmd /c "set RUST_LOG=info,game_mfd=debug&& target\release\game-mfd.exe 2> new.log"
 ```
 
 The messages now go to the file `new.log`. The terminal stays empty, and that is fine. Each start makes a new file, so copy it first if something went wrong.
@@ -104,8 +106,6 @@ A few things are known already. The first two are about pages on the wrong MFD. 
 - If you swap the plugs of the two screens, their pages swap too.
 - An MFD that was off at the start can get the page of one whose screen is away just then.
 
-The program that you use today does these two as well.
-
 - After you unplug the USB cable of the buttons, they do nothing until you restart the program. The log says so.
 - Otherwise, an MFD that was off at the start is not used until the next start.
 
@@ -143,14 +143,12 @@ The icon is next to the clock. It may be behind the small arrow there.
 - [ ] Open the Task Manager, find **Windows Explorer**, and restart it. The icon comes back.
 - [ ] Hold a vJoy button, and pick **Quit** in the menu. The program ends, the icon goes, and the light in the vJoy monitor goes out.
 
-Start `game-mfd` once, the version on Bevy, and do the same with that one.
-
 ## 9. Start two of them
 
 Start the program without a log this time, so that you can read what it says:
 
 ```sh
-target\release\game-mfd-next.exe
+target\release\game-mfd.exe
 ```
 
 - [ ] Start it once more in a second terminal. It says that one is running already, and it ends.
@@ -187,4 +185,4 @@ One thing can look like a fault. If the messages go to the terminal, do not sele
 
 ## Going back
 
-Close the new program, and start `game-mfd-old.exe`. That is all. Nothing was installed. The old program still reads your keys from `uexkeys.txt` and `sc_passphrase.txt`, so keep those files until you no longer need it.
+Close the new version, and start `game-mfd-old.exe`. That is all. Nothing was installed. A version from before the settings window still reads your keys from `uexkeys.txt` and `sc_passphrase.txt`, so keep those files until you no longer need it.
