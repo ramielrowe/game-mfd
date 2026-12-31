@@ -36,7 +36,7 @@ Now get the new version, and build it. Run this in the project folder:
 cargo build --release --bin game-mfd
 ```
 
-You can also use the `game-mfd.exe` that GitHub has built. Put it in the project folder, and use its name in the commands below. It also has the parts for the pretend MFDs, but they do nothing in normal use.
+You can also use the `game-mfd.exe` from the [latest release](https://github.com/ramielrowe/game-mfd/releases/latest). Put it in the project folder, and use its name in the commands below.
 
 Plug in your MFDs. Leave the game closed for now.
 

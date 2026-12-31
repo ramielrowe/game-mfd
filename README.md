@@ -74,17 +74,11 @@ You can also change a design, or write one of your own. The guide [Make it your 
 
 - One or more WinWing MFDs with screens
 - A Windows PC with Star Citizen
-- [Rust](https://rustup.rs), version 1.88 or newer
-- [The Protocol Buffers compiler](https://protobuf.dev/installation/), called `protoc`
-
-Make sure you can run `protoc` from a terminal. The build needs it.
 
 Two more things are useful, but you can skip them.
 
 - [vJoy](https://github.com/jshafer817/vJoy) adds a virtual joystick. Twelve of the buttons need it.
 - [UEX](https://uexcorp.space) is a trading site run by players. You need a key from them to see prices.
-
-The app also builds on Linux. You need a C++ compiler there. But vJoy only works on Windows, so those twelve buttons will do nothing.
 
 ## Setting it up
 
@@ -110,15 +104,13 @@ You get a key from [UEX](https://uexcorp.space). Keep it private, just like your
 
 Plug in your MFDs first. The app only looks for screens when it starts.
 
-Open a terminal in the project folder and run this command:
+1. Download [game-mfd-windows.zip](https://github.com/ramielrowe/game-mfd/releases/latest/download/game-mfd-windows.zip).
+2. Unpack it into a folder of its own.
+3. Double-click `game-mfd.exe`.
 
-```sh
-cargo run --release --bin game-mfd
-```
+Windows may warn you, because the app is not signed. If you want to go on, click **More info**, then **Run anyway**. You can also [build the app yourself](#building-the-app).
 
-The first build takes a while. After that, it starts quickly.
-
-The finished app is `target\release\game-mfd.exe`. You can also start it with a double click. It has no window of its own on your main monitor, only the icon from the next step. To close it, right-click that icon and pick **Quit**.
+The app has no window of its own on your main monitor, only the icon from the next step. To close it, right-click that icon and pick **Quit**.
 
 ### 4. Add your keys
 
@@ -219,6 +211,27 @@ The app also writes down what happens. To read it, right-click the icon next to 
 ## For developers
 
 The app is written in Rust. Its windows come from [winit](https://github.com/rust-windowing/winit). The app talks to the game through the official [Star Citizen SDK](https://github.com/cig-oss/starcitizen-sdk). The SDK version is set in `Cargo.toml`, and it should match your version of the game.
+
+### Building the app
+
+You need two things.
+
+- [Rust](https://rustup.rs), version 1.88 or newer
+- [The Protocol Buffers compiler](https://protobuf.dev/installation/), called `protoc`. Make sure you can run it from a terminal.
+
+Open a terminal in the project folder and run this command:
+
+```sh
+cargo run --release --bin game-mfd
+```
+
+The first build takes a while. After that, it starts quickly. The finished app is `target\release\game-mfd.exe`.
+
+The app also builds on Linux. You need a C++ compiler there. But vJoy only works on Windows, so its twelve buttons will do nothing.
+
+Each push to `main` is tested on Windows and Linux. If all goes well, a new release follows by itself. `.github/workflows/ci.yml` has the details.
+
+### Tests
 
 Run the tests with this command.
 
