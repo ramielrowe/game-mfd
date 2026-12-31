@@ -260,7 +260,7 @@ Mistakes are part of this. Nothing bad happens to the app.
 
 If your design is based on another one, a broken page can look quite normal. You see the page of the design below, and only your change is missing. So look at the app's own page whenever a change does not show up.
 
-The same messages go to the terminal where you started the app. If you write `print("hello")` in a script, that goes there too. The line comes each time something is new for your page, and only the first 50 show up. They start again when you save a file.
+The same messages go to the [log](advanced-guide.md#the-log). If you write `print("hello")` in a script, that goes there too. The line comes each time something is new for your page, and only the first 50 show up. They start again when you save a file.
 
 There are a few limits, so that one page can't hold up the whole app:
 

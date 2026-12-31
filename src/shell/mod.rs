@@ -42,8 +42,10 @@ const QUIET: Duration = Duration::from_secs(10);
 /// Why the program has ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum End {
-    /// Somebody closed it, or there is no MFD.
+    /// Somebody closed it.
     Closed,
+    /// There is no MFD.
+    NoScreens,
     /// Ctrl+C.
     Interrupted,
     /// There are MFDs, but not one window.
@@ -54,7 +56,7 @@ impl End {
     /// The exit code. 130 is the usual one after Ctrl+C.
     pub fn code(self) -> u8 {
         match self {
-            Self::Closed => 0,
+            Self::Closed | Self::NoScreens => 0,
             Self::Failed => 1,
             Self::Interrupted => 130,
         }
@@ -136,6 +138,7 @@ impl<P: Pane> Desk<P> {
         }
         if screens.is_empty() {
             warn!("No 768x1024 monitors detected, so there are no MFD windows.");
+            self.end = End::NoScreens;
         } else if self.screens.is_empty() {
             self.end = End::Failed;
         }

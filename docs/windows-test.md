@@ -13,8 +13,7 @@ The program has run on a Windows PC at GitHub. That one has no MFDs, no vJoy, an
 - A window hides when its screen goes, and comes back with it.
 - When the screens move, each page follows its own screen.
 - A window that was minimized when its screen went comes back too.
-- **Ctrl+C** ends the program. A hold that was going on sends nothing.
-- Closing the terminal with the **X** also sends nothing of a hold that was not finished.
+- **Ctrl+C** and closing the terminal end the version that has one. A hold that was going on sends nothing.
 - A second program ends and says why.
 - After a crash, the program starts again.
 
@@ -49,9 +48,9 @@ Open a terminal in the project folder, and run this:
 cmd /c "set RUST_LOG=info,game_mfd=debug&& target\release\game-mfd.exe 2> new.log"
 ```
 
-The messages now go to the file `new.log`. The terminal stays empty, and that is fine. Each start makes a new file, so copy it first if something went wrong.
+The messages now go to the file `new.log`. Without the part at the end, they go to `game-mfd.log` in the settings folder. Each start makes a new file, so copy it first if something went wrong.
 
-- [ ] There is one window on each MFD.
+- [ ] There is one window on each MFD, and no new terminal window.
 - [ ] Each window fills its screen exactly. There is no line around the edge, and there are no round corners.
 - [ ] Nothing flashes white when the windows open.
 - [ ] The part above the square is black.
@@ -123,11 +122,6 @@ Start the program again after each step. The log must say `vJoy: acquired device
 - [ ] Hold **EXIT** on the first page in Classic or Modern, or **Close app** in Futuristic.
 - [ ] Hold a vJoy button on one MFD, and hold **EXIT** on the other. The light in the vJoy monitor goes out.
 - [ ] Click on an MFD and press **Alt+F4**. Only that window closes. Do the same with the last one, and the program ends.
-- [ ] Press **Ctrl+C** in the terminal.
-- [ ] Hold a vJoy button, and close the terminal with the **X** in its corner. The light in the vJoy monitor goes out.
-
-For that last step, start the program in a terminal of its own. It worked at GitHub, but there was no vJoy there.
-
 - [ ] None of these shows a message that the program has stopped working.
 
 ## 8. Try the icon and the settings
@@ -145,14 +139,13 @@ The icon is next to the clock. It may be behind the small arrow there.
 
 ## 9. Start two of them
 
-Start the program without a log this time, so that you can read what it says:
+Start the program with a double click on `target\release\game-mfd.exe` this time.
 
-```sh
-target\release\game-mfd.exe
-```
-
-- [ ] Start it once more in a second terminal. It says that one is running already, and it ends.
+- [ ] No terminal window opens.
+- [ ] Pick **Open settings folder** in the menu of the icon. There is a `game-mfd.log`, and it is new.
+- [ ] Start it once more. A message says that one is running already.
 - [ ] Close the first one, and start it again right away. It starts, and it does not complain.
+- [ ] Close it, unplug all MFDs, and start it. A message says that no MFD was found.
 
 There is one case that it does not notice. Windows can ask for the password of another account when you run a terminal as administrator. Programs in there belong to that other user, and each user can have one. So do not start one there while yours is running.
 
@@ -180,8 +173,6 @@ Open the Task Manager and find the program. Write down how much processor time, 
 3. Write down which step it was, and what you saw instead.
 
 The log has the names and serial numbers of your screens and panels. It never has your passphrase or your UEX key.
-
-One thing can look like a fault. If the messages go to the terminal, do not select any text there. That stops the program until you press a key.
 
 ## Going back
 

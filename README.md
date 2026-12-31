@@ -118,6 +118,8 @@ cargo run --release --bin game-mfd
 
 The first build takes a while. After that, it starts quickly.
 
+The finished app is `target\release\game-mfd.exe`. You can also start it with a double click. It has no window of its own on your main monitor, only the icon from the next step. To close it, right-click that icon and pick **Quit**.
+
 ### 4. Add your keys
 
 The app has an icon next to the clock of Windows. It may be behind the small arrow there.
@@ -204,7 +206,7 @@ The power buttons on the **SHIP** page are similar. Press one quickly to turn a 
 - **An MFD was unplugged.** Its window hides, and it comes back with the screen. The buttons do nothing until you restart the app.
 - **The app says that it is running already.** Close the other one first. Only one can run at a time, because each press would count twice with two.
 
-The terminal window shows messages from the app. They often explain what went wrong.
+The app also writes down what happens. To read it, right-click the icon next to the clock, pick **Open settings folder**, and open `game-mfd.log`. It often explains what went wrong. If the icon is not there, you find the file in `%APPDATA%\game-mfd`.
 
 ## Good to know
 

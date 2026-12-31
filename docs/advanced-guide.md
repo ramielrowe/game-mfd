@@ -1008,11 +1008,23 @@ This is what is in it:
 }
 ```
 
-You can change it by hand while the app is running. If you make a mistake, the app goes on with the last keys that it could read, and the log says what is wrong. If you then save in the settings window, the app makes a new file and keeps the broken one as `settings.json.bad`.
+You can change it by hand while the app is running. If you make a mistake, the app goes on with the last keys that it could read, and the [log](#the-log) says what is wrong. If you then save in the settings window, the app makes a new file and keeps the broken one as `settings.json.bad`.
 
 The keys are not encrypted. Anyone who can read your files can read them.
 
 **Quit** in the menu of the icon closes the app. It lets go of all buttons first.
+
+### The log
+
+The app has no terminal window. It writes its messages to `game-mfd.log`, in the same folder as `settings.json`. Each start makes a new file. The one before is kept as `game-mfd.old.log`.
+
+To have the messages somewhere else, start the app from a terminal and send them to a file of your choice:
+
+```sh
+cmd /c "target\release\game-mfd.exe 2> my.log"
+```
+
+On Linux, and if you build the app without `--release`, the messages go to the terminal.
 
 ## Known limits
 

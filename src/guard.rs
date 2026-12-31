@@ -24,10 +24,10 @@ pub fn only_one() -> Option<Guard> {
     let guard = windows::take_soon(&std::env::temp_dir().join("game-mfd.lock"));
     if guard.is_none() {
         // There is no log yet.
-        eprintln!(
-            "ERROR: game-mfd is running already. With two of them, each press would \
-             count twice, so this one ends. Close the other one first."
-        );
+        let why = "game-mfd is running already. With two of them, each press would count \
+                   twice, so this one ends. Close the other one first.";
+        eprintln!("ERROR: {why}");
+        crate::console::tell(why);
         if crate::console::is_ours_alone() {
             eprintln!("This window closes in 15 seconds.");
             std::thread::sleep(Duration::from_secs(15));

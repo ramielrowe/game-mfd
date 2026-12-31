@@ -167,6 +167,8 @@ struct Tries {
     /// The window that has the focus, if Windows gives it.
     game: Option<Window>,
     wrong: Cell<bool>,
+    /// Whether Ctrl+C could be pressed there.
+    has_console: Cell<bool>,
 }
 
 impl Drop for Tries {
@@ -203,6 +205,7 @@ impl Tries {
             _mock: mock,
             game: Window::game(),
             wrong: Cell::new(false),
+            has_console: Cell::new(true),
         };
         if tries.game.is_none() {
             tries.cannot("Windows gives no window the focus, so only ours are looked at");
@@ -353,7 +356,8 @@ impl Tries {
             desktop::wait(Duration::from_secs(1));
             self.check(self.destructs() == 0, "Ctrl+C doesn't finish a hold");
         } else {
-            self.cannot("Ctrl+C can't be pressed");
+            self.has_console.set(false);
+            println!("The program has no console, so there is no Ctrl+C");
         }
         Ok(())
     }
@@ -457,7 +461,14 @@ impl Tries {
 
     /// Starts again after the crash, and closes the console window. With Windows Terminal a
     /// program has only a window that nobody sees, so this asks for the older console.
+    ///
+    /// The version that people use has no console. Then it only starts again.
     fn console(&self) -> Result<()> {
+        if !self.has_console.get() {
+            let app = self.start("console", HOLD);
+            self.check(app.is_ok(), "it starts again after a crash");
+            return app.map(drop);
+        }
         // Its command line needs no quotes this way.
         fs::write(self.place.join("start.cmd"), "@\"%TRY_PROGRAM%\" 2> \"%TRY_LOG%\"\r\n")?;
         let mut command = Command::new("conhost.exe");

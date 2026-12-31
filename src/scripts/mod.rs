@@ -352,6 +352,7 @@ impl Memories {
 pub fn command(args: impl IntoIterator<Item = String>) -> Option<ExitCode> {
     let mut args = args.into_iter().skip_while(|arg| arg != "--copy-design");
     args.next()?;
+    crate::console::answer_there();
     #[cfg(feature = "lua")]
     let done = copy::copy(&args.collect::<Vec<_>>());
     #[cfg(not(feature = "lua"))]
